@@ -81,6 +81,13 @@ function LoginScreenContent() {
       }
       if (data?.session) {
         router.push(redirectTarget);
+      } else if (Array.isArray(data?.user?.identities) && data.user.identities.length === 0) {
+        // Supabase returns empty identities when an account with this email already exists
+        setIsSignUp(false);
+        setError({
+          title: 'Account Already Exists',
+          message: 'An account with this email address already exists. Please sign in below, or use "Forgot Password?" if you need to reset it.',
+        });
       } else {
         // Confirmation email required
         setSignUpEmailSent(true);

@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { sendTicketConfirmationEmail, sendWalkInFollowUpEmail } from '../../../../src/lib/emailService';
 import { formatShareLocation } from '../../../../src/lib/location';
 import { getDefaultAvatar } from '../../../../src/lib/avatar';
+import { findExistingUserByEmail } from '../../../../src/lib/guestDedupe';
 
 function isValidServiceRoleKey(key, url) {
   if (!key) return false;
@@ -24,8 +25,12 @@ function getDbClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co';
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QMPEXQKfkPDK1XktnEOIDQ_Fhs_p7rQ';
   const rawService = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const key = isValidServiceRoleKey(rawService, url) ? rawService : anonKey;
-  return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+  const hasServiceRole = isValidServiceRoleKey(rawService, url);
+  const key = hasServiceRole ? rawService : anonKey;
+  return {
+    db: createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } }),
+    hasServiceRole,
+  };
 }
 
 export async function POST(request) {
@@ -56,7 +61,7 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Please enter a valid name and email address.' }, { status: 400 });
     }
 
-    const db = getDbClient();
+    const { db, hasServiceRole } = getDbClient();
 
     // 1. Fetch Event details
     const { data: event, error: eventErr } = await db
@@ -79,8 +84,9 @@ export async function POST(request) {
           ? `Cash Due at Door (£${numericCash})`
           : 'Free / Complimentary';
 
-    // 2. Create guest profile in public.users (store internal tracking inside __profile_meta so it never leaks into public bio/interests)
-    const guestId = `guest_${crypto.randomUUID()}`;
+    // 2. Reuse existing Member or Guest profile for this email (prevents duplicate accounts for the same email)
+    const existingMatch = await findExistingUserByEmail(db, cleanEmail, hasServiceRole);
+    const guestId = existingMatch?.id || `guest_${crypto.randomUUID()}`;
     const sourceTag = isWalkIn ? 'walk_in' : 'guest_rsvp';
     const guestMeta = {
       guest_email: cleanEmail,
@@ -92,24 +98,26 @@ export async function POST(request) {
       ...(answer ? { answer: String(answer).trim() } : {}),
     };
 
-    const userPayload = {
-      id: guestId,
-      name: cleanName,
-      role: 'Guest',
-      bio: '',
-      joined: `Joined ${new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`,
-      avatar: getDefaultAvatar(cleanName),
-      interests: [`__profile_meta:${JSON.stringify(guestMeta)}`],
-      onboarded: true,
-      location: formatShareLocation(event.location, '').split(',')[0].trim()
-    };
+    if (!existingMatch) {
+      const userPayload = {
+        id: guestId,
+        name: cleanName,
+        role: 'Guest',
+        bio: '',
+        joined: `Joined ${new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`,
+        avatar: getDefaultAvatar(cleanName),
+        interests: [`__profile_meta:${JSON.stringify(guestMeta)}`],
+        onboarded: true,
+        location: formatShareLocation(event.location, '').split(',')[0].trim()
+      };
 
-    const { error: userErr } = await db.from('users').insert(userPayload);
-    if (userErr) {
-      console.error('[GuestRSVP] Error creating user record:', userErr.message);
+      const { error: userErr } = await db.from('users').insert(userPayload);
+      if (userErr) {
+        console.error('[GuestRSVP] Error creating user record:', userErr.message);
+      }
     }
 
-    // 3. Insert RSVP into public.event_rsvps (with column fallback if older schema lacks metadata cols)
+    // 3. Insert or update RSVP in public.event_rsvps (prevent duplicate RSVPs for same user & event)
     const shouldCheckIn = Boolean(checkInNow || isWalkIn);
     const resolvedTicketType = isCashPayment ? 'cash_on_arrival' : 'free';
     const rsvpAnswerNote = [
@@ -121,36 +129,51 @@ export async function POST(request) {
       .filter(Boolean)
       .join(' · ');
 
-    const rsvpPayload = {
-      event_id: eventId,
-      user_id: guestId,
-      status: 'going',
-      checked_in: shouldCheckIn,
-      ticket_type: resolvedTicketType,
-      ...(guestName ? { guest_name: String(guestName).trim() } : {}),
-      ...(rsvpAnswerNote ? { answer: rsvpAnswerNote } : {}),
-    };
+    const { data: existingRsvp } = await db
+      .from('event_rsvps')
+      .select('id, checked_in')
+      .eq('event_id', eventId)
+      .eq('user_id', guestId)
+      .maybeSingle();
 
-    let { error: rsvpErr } = await db.from('event_rsvps').insert(rsvpPayload);
-    if (rsvpErr && (rsvpErr.code === '42703' || rsvpErr.code === 'PGRST204' || rsvpErr.message?.includes('column'))) {
-      const retry = await db.from('event_rsvps').insert({
+    const alreadyRegistered = Boolean(existingRsvp);
+
+    if (existingRsvp) {
+      if (shouldCheckIn && !existingRsvp.checked_in) {
+        await db.from('event_rsvps').update({ checked_in: true }).eq('id', existingRsvp.id);
+      }
+    } else {
+      const rsvpPayload = {
         event_id: eventId,
         user_id: guestId,
         status: 'going',
         checked_in: shouldCheckIn,
-      });
-      rsvpErr = retry.error;
-      if (rsvpErr) {
-        const retryMinimal = await db.from('event_rsvps').insert({
+        ticket_type: resolvedTicketType,
+        ...(guestName ? { guest_name: String(guestName).trim() } : {}),
+        ...(rsvpAnswerNote ? { answer: rsvpAnswerNote } : {}),
+      };
+
+      let { error: rsvpErr } = await db.from('event_rsvps').insert(rsvpPayload);
+      if (rsvpErr && (rsvpErr.code === '42703' || rsvpErr.code === 'PGRST204' || rsvpErr.message?.includes('column'))) {
+        const retry = await db.from('event_rsvps').insert({
           event_id: eventId,
           user_id: guestId,
           status: 'going',
+          checked_in: shouldCheckIn,
         });
-        rsvpErr = retryMinimal.error;
+        rsvpErr = retry.error;
+        if (rsvpErr) {
+          const retryMinimal = await db.from('event_rsvps').insert({
+            event_id: eventId,
+            user_id: guestId,
+            status: 'going',
+          });
+          rsvpErr = retryMinimal.error;
+        }
       }
-    }
-    if (rsvpErr) {
-      console.error('[GuestRSVP] Error creating RSVP record:', rsvpErr.message);
+      if (rsvpErr) {
+        console.error('[GuestRSVP] Error creating RSVP record:', rsvpErr.message);
+      }
     }
 
     // 4. Handle +1 Guest if provided
@@ -162,23 +185,26 @@ export async function POST(request) {
       };
 
       if (plusOneData.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(plusOneData.email)) {
-        const plusOneId = `guest_${crypto.randomUUID()}`;
-        const plusOneMeta = {
-          guest_email: plusOneData.email,
-          source: 'plus_one_guest',
-          invited_by: cleanEmail,
-          event_id: eventId,
-          opt_in: true,
-        };
-        await db.from('users').insert({
-          id: plusOneId,
-          name: plusOneData.name,
-          role: 'Guest',
-          bio: '',
-          joined: `Joined ${new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`,
-          avatar: getDefaultAvatar(plusOneData.name),
-          interests: [`__profile_meta:${JSON.stringify(plusOneMeta)}`]
-        });
+        const existingPlusOne = await findExistingUserByEmail(db, plusOneData.email, hasServiceRole);
+        if (!existingPlusOne) {
+          const plusOneId = `guest_${crypto.randomUUID()}`;
+          const plusOneMeta = {
+            guest_email: plusOneData.email,
+            source: 'plus_one_guest',
+            invited_by: cleanEmail,
+            event_id: eventId,
+            opt_in: true,
+          };
+          await db.from('users').insert({
+            id: plusOneId,
+            name: plusOneData.name,
+            role: 'Guest',
+            bio: '',
+            joined: `Joined ${new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`,
+            avatar: getDefaultAvatar(plusOneData.name),
+            interests: [`__profile_meta:${JSON.stringify(plusOneMeta)}`]
+          });
+        }
 
         try {
           await sendTicketConfirmationEmail({
@@ -225,6 +251,7 @@ export async function POST(request) {
     return NextResponse.json({
       success: true,
       guestId,
+      alreadyRegistered,
       ticketNumber,
       attendeeName: cleanName,
       attendeeEmail: cleanEmail,

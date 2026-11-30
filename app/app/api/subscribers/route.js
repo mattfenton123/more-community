@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendTownAlertConfirmationEmail } from '../../../src/lib/emailService';
 import { getDefaultAvatar } from '../../../src/lib/avatar';
+import { findExistingUserByEmail } from '../../../src/lib/guestDedupe';
 
 function isValidServiceRoleKey(key, url) {
   if (!key) return false;
@@ -23,8 +24,12 @@ function getDbClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co';
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QMPEXQKfkPDK1XktnEOIDQ_Fhs_p7rQ';
   const rawService = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const key = isValidServiceRoleKey(rawService, url) ? rawService : anonKey;
-  return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+  const hasServiceRole = isValidServiceRoleKey(rawService, url);
+  const key = hasServiceRole ? rawService : anonKey;
+  return {
+    db: createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } }),
+    hasServiceRole,
+  };
 }
 
 export async function POST(request) {
@@ -38,29 +43,33 @@ export async function POST(request) {
 
     const cleanEmail = String(email).trim().toLowerCase();
     const subscriberName = (name || cleanEmail.split('@')[0]).trim();
-    const subId = `sub_${crypto.randomUUID()}`;
-    const db = getDbClient();
+    const { db, hasServiceRole } = getDbClient();
 
-    const subscriberMeta = {
-      guest_email: cleanEmail,
-      source,
-      town: town || 'general',
-      opt_in: true,
-    };
+    // Prevent duplicate user/subscriber records for the same email
+    const existingMatch = await findExistingUserByEmail(db, cleanEmail, hasServiceRole);
+    if (!existingMatch) {
+      const subId = `sub_${crypto.randomUUID()}`;
+      const subscriberMeta = {
+        guest_email: cleanEmail,
+        source,
+        town: town || 'general',
+        opt_in: true,
+      };
 
-    const { error: userErr } = await db.from('users').insert({
-      id: subId,
-      name: subscriberName,
-      role: 'Subscriber',
-      bio: '',
-      joined: `Joined ${new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`,
-      avatar: getDefaultAvatar(subscriberName),
-      interests: [`__profile_meta:${JSON.stringify(subscriberMeta)}`],
-      location: town || ''
-    });
+      const { error: userErr } = await db.from('users').insert({
+        id: subId,
+        name: subscriberName,
+        role: 'Subscriber',
+        bio: '',
+        joined: `Joined ${new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`,
+        avatar: getDefaultAvatar(subscriberName),
+        interests: [`__profile_meta:${JSON.stringify(subscriberMeta)}`],
+        location: town || ''
+      });
 
-    if (userErr) {
-      console.error('[Subscribers] Error creating subscriber:', userErr.message);
+      if (userErr) {
+        console.error('[Subscribers] Error creating subscriber:', userErr.message);
+      }
     }
 
     if (town) {
