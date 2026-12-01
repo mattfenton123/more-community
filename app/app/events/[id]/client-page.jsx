@@ -1165,15 +1165,15 @@ export default function EventClient({ id }) {
 
             {partnerCommunities.length > 0 && (
               <>
-                <span style={{ color: 'var(--slate-600)', fontSize: '0.85rem' }}>•</span>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '3px 10px', background: 'rgba(56,189,248,0.1)', border: '1px solid rgba(56,189,248,0.25)', borderRadius: '99px', fontSize: '0.78rem', color: '#7dd3fc', fontWeight: 600 }}>
+                <span style={{ color: 'var(--ink-muted)', fontSize: '0.85rem' }}>•</span>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', padding: '4px 11px', background: 'var(--brand-accent-soft)', border: '1px solid rgba(235, 87, 56, 0.32)', borderRadius: '99px', fontSize: '0.78rem', color: 'var(--brand-accent)', fontWeight: 700 }}>
                   <span>🤝 Co-hosted with</span>
                   {partnerCommunities.map((pc, idx) => (
                     <span 
                       key={pc.id}
                       onClick={(ev) => { ev.stopPropagation(); router.push(`/community/${pc.id}`); }}
                       className="interactive-press"
-                      style={{ cursor: 'pointer', textDecoration: 'underline', color: 'var(--white)' }}
+                      style={{ cursor: 'pointer', textDecoration: 'underline', color: 'var(--ink-primary)', fontWeight: 700 }}
                     >
                       {pc.name}{idx < partnerCommunities.length - 1 ? ', ' : ''}
                     </span>

@@ -132,12 +132,14 @@ export default function EventStudioModal({
   onToggleSpeech,
   isDictatingDescription = false,
   onToggleDictateDescription,
+  focusSection = null,
 }) {
   const [mounted, setMounted] = useState(false);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
   const [showIdeaChips, setShowIdeaChips] = useState(false);
   const [showRecurring, setShowRecurring] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
+  const [coHostSearch, setCoHostSearch] = useState('');
   const [confirmCancelStep, setConfirmCancelStep] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [cropDraft, setCropDraft] = useState(null); // { src, fileName, revokeOnClose }
@@ -151,6 +153,7 @@ export default function EventStudioModal({
   const titleInputRef = useRef(null);
   const whenSectionRef = useRef(null);
   const whereSectionRef = useRef(null);
+  const coHostSectionRef = useRef(null);
 
   useEffect(() => {
     setMounted(true);
@@ -187,11 +190,17 @@ export default function EventStudioModal({
     const hasAdvanced = Boolean(
       eventForm?.requireApproval ||
         eventForm?.rsvpQuestion?.trim() ||
-        eventForm?.whatsappGroup?.trim() ||
-        (eventForm?.collabCommunityIds && eventForm.collabCommunityIds.length > 0)
+        eventForm?.whatsappGroup?.trim()
     );
     setShowMoreOptions(Boolean(isEditing && hasAdvanced));
-  }, [isOpen, isEditing, editingEventId]);
+    setCoHostSearch('');
+
+    if (focusSection === 'cohost') {
+      setTimeout(() => {
+        coHostSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+    }
+  }, [isOpen, isEditing, editingEventId, focusSection]);
 
   // Keep paid/capped modes synced if AI fills price or capacity
   useEffect(() => {
@@ -310,7 +319,7 @@ export default function EventStudioModal({
       parts.push(`${eventForm.collabCommunityIds.length} co-host${eventForm.collabCommunityIds.length === 1 ? '' : 's'}`);
     }
     if (eventForm?.autoReminders !== false) parts.push('24h reminder');
-    return parts.length > 0 ? parts.join(' • ') : 'Reminders, approval & co-hosting';
+    return parts.length > 0 ? parts.join(' • ') : 'Reminders, approval & venue perks';
   }, [eventForm]);
 
   if (!mounted || !isOpen) return null;
@@ -1801,7 +1810,138 @@ export default function EventStudioModal({
               </div>
             </div>
 
-            {/* 5. COLLAPSIBLE MORE OPTIONS DRAWER */}
+            {/* 5. CO-HOST WITH ANOTHER COMMUNITY (Always visible on Create & Edit) */}
+            {partnerClubs.length > 0 && (() => {
+              const selectedIds = Array.isArray(eventForm?.collabCommunityIds) ? eventForm.collabCommunityIds : [];
+              const selectedClubs = partnerClubs.filter((p) => selectedIds.includes(p.id));
+              const filteredClubs = coHostSearch.trim()
+                ? partnerClubs.filter((p) => (p.name || '').toLowerCase().includes(coHostSearch.trim().toLowerCase()))
+                : partnerClubs;
+              return (
+                <div
+                  ref={coHostSectionRef}
+                  style={{
+                    background: 'var(--surface-elevated)',
+                    border: selectedIds.length > 0
+                      ? '1.5px solid rgba(235, 87, 56, 0.45)'
+                      : focusSection === 'cohost'
+                        ? '1.5px solid var(--brand-accent)'
+                        : '1px solid var(--hairline-border)',
+                    borderRadius: '16px',
+                    padding: '15px 16px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+                      <span style={{ fontSize: '1rem', lineHeight: 1 }}>🤝</span>
+                      <span style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
+                        Co-Host with Another Community
+                      </span>
+                    </div>
+                    <span
+                      style={{
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        padding: '3px 9px',
+                        borderRadius: '99px',
+                        background: selectedIds.length > 0 ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
+                        color: selectedIds.length > 0 ? 'var(--brand-accent)' : 'var(--ink-muted)',
+                        border: selectedIds.length > 0
+                          ? '1px solid rgba(235, 87, 56, 0.35)'
+                          : '1px solid var(--hairline-border)',
+                      }}
+                    >
+                      {selectedIds.length > 0 ? `${selectedIds.length} Co-Host${selectedIds.length === 1 ? '' : 's'} Selected` : 'Optional'}
+                    </span>
+                  </div>
+
+                  <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                    Tap any partner club to share this event on <strong>both calendars</strong> with one combined RSVP list, shared Event Discussion, and joint host branding.
+                  </div>
+
+                  {partnerClubs.length > 6 && (
+                    <input
+                      type="text"
+                      value={coHostSearch}
+                      onChange={(e) => setCoHostSearch(e.target.value)}
+                      placeholder="Filter partner communities..."
+                      style={{ ...fieldStyle, padding: '8px 12px', fontSize: '0.82rem' }}
+                    />
+                  )}
+
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
+                    {filteredClubs.map((partner) => {
+                      const selected = selectedIds.includes(partner.id);
+                      return (
+                        <button
+                          key={partner.id}
+                          type="button"
+                          onClick={() => {
+                            const updated = selected
+                              ? selectedIds.filter((id) => id !== partner.id)
+                              : [...selectedIds, partner.id];
+                            setEventForm((prev) => ({ ...prev, collabCommunityIds: updated }));
+                          }}
+                          className="interactive-press"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '7px',
+                            padding: '6px 12px 6px 7px',
+                            borderRadius: '99px',
+                            fontSize: '0.78rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            background: selected ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
+                            border: selected
+                              ? '1.5px solid var(--brand-accent)'
+                              : '1px solid var(--hairline-border-strong)',
+                            color: selected ? 'var(--brand-accent)' : 'var(--ink-primary)',
+                          }}
+                        >
+                          {partner.image ? (
+                            <img
+                              src={partner.image}
+                              alt=""
+                              style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                            />
+                          ) : (
+                            <Users size={13} />
+                          )}
+                          <span>{partner.name}</span>
+                          {selected && <Check size={13} strokeWidth={2.75} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {selectedClubs.length > 0 && (
+                    <div
+                      style={{
+                        padding: '9px 12px',
+                        borderRadius: '10px',
+                        background: 'var(--surface-card)',
+                        border: '1px solid rgba(235, 87, 56, 0.25)',
+                        fontSize: '0.76rem',
+                        color: 'var(--ink-secondary)',
+                        lineHeight: 1.4,
+                      }}
+                    >
+                      <strong style={{ color: 'var(--ink-primary)' }}>How it will appear:</strong>{' '}
+                      Hosted by <strong>{community?.name}</strong> 🤝 Co-hosted with{' '}
+                      <strong style={{ color: 'var(--brand-accent)' }}>
+                        {selectedClubs.map((c) => c.name).join(' & ')}
+                      </strong>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {/* 6. COLLAPSIBLE MORE OPTIONS DRAWER */}
             <div
               style={{
                 background: 'var(--surface-elevated)',
@@ -1963,55 +2103,6 @@ export default function EventStudioModal({
                       ))}
                     </div>
                   </div>
-
-                  {/* Co-Host with Partner Communities */}
-                  {partnerClubs.length > 0 && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-                      <label style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                        <Users size={14} color="var(--brand-accent)" /> Co-Host &amp; Cross-Promote with Partner Clubs
-                      </label>
-                      <div style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
-                        Select nearby clubs in {clubTown} to co-host and share this event with their members.
-                      </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
-                        {partnerClubs.map((partner) => {
-                          const selected = (eventForm?.collabCommunityIds || []).includes(partner.id);
-                          return (
-                            <button
-                              key={partner.id}
-                              type="button"
-                              onClick={() => {
-                                const current = eventForm?.collabCommunityIds || [];
-                                const updated = selected
-                                  ? current.filter((id) => id !== partner.id)
-                                  : [...current, partner.id];
-                                setEventForm((prev) => ({ ...prev, collabCommunityIds: updated }));
-                              }}
-                              className="interactive-press"
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '6px',
-                                padding: '6px 11px',
-                                borderRadius: '99px',
-                                fontSize: '0.76rem',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                                background: selected ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
-                                border: selected
-                                  ? '1px solid var(--brand-accent)'
-                                  : '1px solid var(--hairline-border-strong)',
-                                color: selected ? 'var(--brand-accent)' : 'var(--ink-secondary)',
-                              }}
-                            >
-                              <span>{partner.name}</span>
-                              {selected && <Check size={12} />}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
 
                   {/* Event-Specific WhatsApp Link */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>

@@ -1010,6 +1010,55 @@ export async function updateEventAction(eventId, updates, token) {
   return savedEvent;
 }
 
+/**
+ * Allows a Leader/Co-Leader of `partnerCommunityId` (or Admin) to link or unlink
+ * their community as a true co-host on another community's event (`cohost_community_ids`),
+ * sharing one RSVP list, one Event Discussion, and joint host branding without duplicating the event.
+ */
+export async function toggleEventCoHostAction(eventId, partnerCommunityId, shouldCoHost = true, token) {
+  if (!eventId || !partnerCommunityId) {
+    throw new Error('Missing event or partner community ID.');
+  }
+  await verifyCommunityManager(token, partnerCommunityId);
+
+  const writer = hasValidServiceKey ? supabaseAdmin : getSupabaseClient(token);
+  const { data: existingEvent, error: fetchErr } = await writer
+    .from('events')
+    .select('id, community_id, cohost_community_ids')
+    .eq('id', eventId)
+    .maybeSingle();
+
+  if (fetchErr || !existingEvent) {
+    throw new Error('Event not found.');
+  }
+  if (existingEvent.community_id === partnerCommunityId) {
+    throw new Error('Your community is already the primary host of this event.');
+  }
+
+  const current = Array.isArray(existingEvent.cohost_community_ids)
+    ? existingEvent.cohost_community_ids.filter(Boolean)
+    : [];
+  const next = shouldCoHost
+    ? Array.from(new Set([...current, partnerCommunityId]))
+    : current.filter((id) => id !== partnerCommunityId);
+
+  const { data: updated, error: updateErr } = await writer
+    .from('events')
+    .update({ cohost_community_ids: next })
+    .eq('id', eventId)
+    .select('id, cohost_community_ids')
+    .maybeSingle();
+
+  if (updateErr) {
+    throw new Error(updateErr.message || 'Could not update co-host communities.');
+  }
+
+  return {
+    id: eventId,
+    cohost_community_ids: Array.isArray(updated?.cohost_community_ids) ? updated.cohost_community_ids : next,
+  };
+}
+
 const ADMIN_ONLY_COMMUNITY_FIELDS = ['verified', 'is_banned', 'is_flagged', 'flag_reason'];
 const MEMBER_EDITABLE_COMMUNITY_FIELDS = ['gallery_photos'];
 

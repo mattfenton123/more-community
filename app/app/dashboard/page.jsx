@@ -352,7 +352,7 @@ function CommunitySwitcher({ currentCommunity, communities, activeId, onSelect, 
 }
 
 export default function LeaderDashboard({ initialCommunityId }) {
-  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, users, communityMemberships, createEvent, createEventsBatch, updateEvent, cancelEvent, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus } = useAppContext();
+  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, users, communityMemberships, createEvent, createEventsBatch, updateEvent, toggleEventCoHost, cancelEvent, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus } = useAppContext();
     const { messages } = useChat();
   const { toast } = useToast();
   const router = useRouter();
@@ -556,35 +556,28 @@ export default function LeaderDashboard({ initialCommunityId }) {
 
   const pendingCollaborationsCount = pendingPitchesCount + pendingProposedEvents.length;
   const [isCoHostingNetworkEvent, setIsCoHostingNetworkEvent] = useState(false);
+  const [eventModalFocusSection, setEventModalFocusSection] = useState(null);
   const [selectedProfileImage, setSelectedProfileImage] = useState(null);
 
   const handleCoHostNetworkEvent = async (eventToCoHost) => {
     const targetCommunityId = activeCommunityId || communityIdLed;
     if (!eventToCoHost || !targetCommunityId) {
-      toast.error('Selection Error', 'Please select a community to add this event to.');
+      toast.error('Selection Error', 'Please select a community to co-host with.');
       return;
     }
+    const alreadyCoHosting = Array.isArray(eventToCoHost.collabCommunityIds) && eventToCoHost.collabCommunityIds.includes(targetCommunityId);
     try {
       setIsCoHostingNetworkEvent(true);
-      const sourceCommunity = communities.find(c => c.id === eventToCoHost.communityId);
-      const newEvent = {
-        title: `Co-Hosted: ${eventToCoHost.title}`,
-        description: (eventToCoHost.description || '') + `\n\n🤝 Co-hosted with ${sourceCommunity?.name || 'our partner community'}.`,
-        date: eventToCoHost.date,
-        time: eventToCoHost.time,
-        location: eventToCoHost.location,
-        image: eventToCoHost.image,
-        communityId: targetCommunityId,
-        status: 'published',
-        maxCapacity: eventToCoHost.maxCapacity || 50,
-        ticketPrice: eventToCoHost.ticketPrice || eventToCoHost.ticket_price || 0
-      };
-      await createEvent(targetCommunityId, newEvent);
-      toast.success('Event Co-Hosted! 🎉', `"${eventToCoHost.title}" is now added to your community calendar.`);
+      await toggleEventCoHost(eventToCoHost.id, targetCommunityId, !alreadyCoHosting);
+      if (alreadyCoHosting) {
+        toast.info('Co-Host Removed', `"${eventToCoHost.title}" was removed from your community calendar.`);
+      } else {
+        toast.success('Now Co-Hosting! 🤝', `"${eventToCoHost.title}" is now linked on both calendars with one shared RSVP list & discussion.`);
+      }
       setSelectedNetworkEvent(null);
     } catch (err) {
       console.error('Failed to co-host event:', err);
-      toast.error('Co-Host Failed', 'Could not add this event to your calendar. Please try again.');
+      toast.error('Co-Host Failed', err?.message || 'Could not update co-hosting for this event. Please try again.');
     } finally {
       setIsCoHostingNetworkEvent(false);
     }
@@ -1624,8 +1617,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
     }
   };
 
-  const handleEditEvent = (event) => {
+  const handleEditEvent = (event, focusSection = null) => {
     setEditingEventId(event.id);
+    setEventModalFocusSection(focusSection);
     const parsedCoords = parseLocationCoords(event.location);
     setEventForm({
       title: event.title || '', description: stripInternalEventTags(event.description),
@@ -4252,6 +4246,38 @@ export default function LeaderDashboard({ initialCommunityId }) {
                                   <span style={{ display: 'flex', alignItems: 'center', gap: '3px' }}><MapPin size={11} /> {cleanLocationName(event.location)}</span>
                                 </div>
 
+                                {/* Co-Host Visibility Badge */}
+                                {(() => {
+                                  const isPrimaryHost = event.communityId === community?.id;
+                                  const coHostPartners = (event.collabCommunityIds || [])
+                                    .map(cid => communities.find(c => c.id === cid))
+                                    .filter(Boolean);
+                                  const primaryHostComm = !isPrimaryHost
+                                    ? communities.find(c => c.id === event.communityId)
+                                    : null;
+                                  if (isPrimaryHost && coHostPartners.length === 0) return null;
+                                  return (
+                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '7px' }}>
+                                      <span style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '5px',
+                                        padding: '3px 9px',
+                                        borderRadius: '99px',
+                                        fontSize: '0.7rem',
+                                        fontWeight: 700,
+                                        background: 'var(--brand-accent-soft)',
+                                        border: '1px solid rgba(235, 87, 56, 0.3)',
+                                        color: 'var(--brand-accent)',
+                                      }}>
+                                        🤝 {isPrimaryHost
+                                          ? `Co-hosted with ${coHostPartners.map(c => c.name).join(' & ')}`
+                                          : `Co-hosting with ${primaryHostComm?.name || 'Partner Community'}`}
+                                      </span>
+                                    </div>
+                                  );
+                                })()}
+
                                 {/* Pending Join Requests (Lu.ma Host Approval) */}
                                 {pendingRequests.length > 0 && (
                                   <div style={{ marginTop: '8px', marginBottom: '8px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)', borderRadius: '10px', padding: '10px 12px' }}>
@@ -4342,6 +4368,22 @@ export default function LeaderDashboard({ initialCommunityId }) {
                                     <button onClick={() => handleEditEvent(event)} className="btn btn-outline interactive-press" style={{ padding: '6px 12px', fontSize: '0.76rem' }}>
                                       <Edit3 size={12} style={{ marginRight: '4px' }} /> Edit
                                     </button>
+                                    {event.communityId === community?.id && (
+                                      <button
+                                        onClick={() => handleEditEvent(event, 'cohost')}
+                                        className="btn btn-outline interactive-press"
+                                        style={{
+                                          padding: '6px 12px',
+                                          fontSize: '0.76rem',
+                                          color: (event.collabCommunityIds?.length || 0) > 0 ? 'var(--brand-accent)' : 'var(--ink-primary)',
+                                          borderColor: (event.collabCommunityIds?.length || 0) > 0 ? 'rgba(235,87,56,0.4)' : 'var(--hairline-border-strong)',
+                                          fontWeight: 600,
+                                        }}
+                                        title="Add or manage co-hosting partner communities"
+                                      >
+                                        🤝 {(event.collabCommunityIds?.length || 0) > 0 ? `Co-Hosts (${event.collabCommunityIds.length})` : 'Co-Host'}
+                                      </button>
+                                    )}
                                     {cancelConfirmId === event.id ? (
                                       <div style={{ display: 'flex', gap: '5px', alignItems: 'center', padding: '3px 8px', borderRadius: '8px', background: 'rgba(220,38,38,0.1)', border: '1px solid rgba(220,38,38,0.3)' }}>
                                         <span style={{ fontSize: '0.72rem', color: '#dc2626', fontWeight: 600 }}>Cancel event?</span>
@@ -4567,11 +4609,14 @@ export default function LeaderDashboard({ initialCommunityId }) {
             <div style={{ marginBottom: '24px' }}>
               <div style={{ marginBottom: '20px' }}>
                 <h2 style={{ margin: '0 0 8px 0', fontFamily: 'var(--font-heading)', fontSize: '1.2rem', color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Map size={20} color="var(--teal-400)" /> Network Events
+                  <Map size={20} color="var(--teal-400)" /> Co-Host Network Events
                 </h2>
-                <p style={{ color: 'var(--ink-secondary)', fontSize: '0.9rem', lineHeight: 1.5, margin: 0 }}>
-                  Discover and co-host events from other communities in the network. Co-hosting helps you provide more value to your members instantly.
+                <p style={{ color: 'var(--ink-secondary)', fontSize: '0.9rem', lineHeight: 1.5, margin: '0 0 10px 0' }}>
+                  Link any upcoming partner event onto your community calendar — both communities share <strong>one RSVP list, one Event Discussion, and joint host branding</strong>.
                 </p>
+                <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '10px', padding: '9px 12px' }}>
+                  💡 <strong>Co-hosting your own event?</strong> Click <strong>🤝 Co-Host</strong> on any event in <strong>My Events</strong> (or pick partner clubs directly in the <strong>Co-Host with Another Community</strong> card when creating an event).
+                </div>
               </div>
 
               {/* Network Events Search Bar */}
@@ -4757,26 +4802,42 @@ export default function LeaderDashboard({ initialCommunityId }) {
                               <Eye size={14} color="var(--teal-400)" /> View Full Details
                             </button>
 
-                            <button 
-                              type="button"
-                              onClick={() => handleCoHostNetworkEvent(event)}
-                              disabled={isCoHostingNetworkEvent}
-                              className="btn interactive-press" 
-                              style={{ 
-                                display: 'inline-flex', 
-                                alignItems: 'center', 
-                                gap: '6px', 
-                                fontSize: '0.8rem', 
-                                padding: '7px 16px', 
-                                borderRadius: '8px', 
-                                color: 'var(--ink-primary)', 
-                                background: 'linear-gradient(135deg, #D94628 0%, #B83D22 100%)',
-                                border: '1px solid #EB5738',
-                                fontWeight: 500
-                              }}
-                            >
-                              <Plus size={14} /> Promote to My Community
-                            </button>
+                            {(() => {
+                              const targetCommunityId = activeCommunityId || communityIdLed;
+                              const isAlreadyCoHosting = Boolean(
+                                targetCommunityId &&
+                                Array.isArray(event.collabCommunityIds) &&
+                                event.collabCommunityIds.includes(targetCommunityId)
+                              );
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => handleCoHostNetworkEvent(event)}
+                                  disabled={isCoHostingNetworkEvent}
+                                  className="btn interactive-press"
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '6px',
+                                    fontSize: '0.8rem',
+                                    padding: '7px 16px',
+                                    borderRadius: '8px',
+                                    color: isAlreadyCoHosting ? 'var(--brand-accent)' : '#FFFFFF',
+                                    background: isAlreadyCoHosting
+                                      ? 'var(--brand-accent-soft)'
+                                      : 'linear-gradient(135deg, #D94628 0%, #B83D22 100%)',
+                                    border: '1px solid #EB5738',
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {isAlreadyCoHosting ? (
+                                    <>✓ Co-Hosting (Remove)</>
+                                  ) : (
+                                    <>🤝 Co-Host on My Calendar</>
+                                  )}
+                                </button>
+                              );
+                            })()}
                           </div>
                         </div>
                       </div>
@@ -6375,6 +6436,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
           isOpen={true}
           isEditing={Boolean(editingEventId)}
           editingEventId={editingEventId}
+          focusSection={eventModalFocusSection}
           community={community}
           communities={communities}
           eventForm={eventForm}
