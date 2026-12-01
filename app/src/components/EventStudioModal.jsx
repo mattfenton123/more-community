@@ -1859,7 +1859,7 @@ export default function EventStudioModal({
                   </div>
 
                   <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                    Tap any partner club to share this event on <strong>both calendars</strong> with one combined RSVP list, shared Event Discussion, and joint host branding.
+                    Tap any partner club to share this event on <strong>both calendars</strong> with one combined RSVP list, shared Event Discussion, and joint host branding. Clubs you also lead link immediately; other clubs receive a quick <strong>Accept / Decline sign-off</strong> first.
                   </div>
 
                   {partnerClubs.length > 6 && (

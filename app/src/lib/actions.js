@@ -373,6 +373,77 @@ export async function ensureLeadersNetworkAction() {
   }], { onConflict: 'community_id,user_id' });
 }
 
+// Helper: notify all Leaders & Co-Leaders of a community
+async function notifyCommunityManagers(communityId, { type, title, message, link }) {
+  if (!communityId) return;
+  try {
+    const [{ data: comm }, { data: managers }] = await Promise.all([
+      supabaseAdmin.from('communities').select('leader_id').eq('id', communityId).maybeSingle(),
+      supabaseAdmin
+        .from('community_memberships')
+        .select('user_id')
+        .eq('community_id', communityId)
+        .in('role', ['Leader', 'Co-Leader']),
+    ]);
+    const recipients = new Set();
+    if (comm?.leader_id) recipients.add(comm.leader_id);
+    (managers || []).forEach((m) => { if (m.user_id) recipients.add(m.user_id); });
+    if (recipients.size === 0) return;
+
+    await supabaseAdmin.from('notifications').insert(
+      Array.from(recipients).map((uid) => ({
+        user_id: uid,
+        type,
+        title,
+        message,
+        link,
+        is_read: false,
+      }))
+    );
+  } catch (err) {
+    console.warn('[CoHostNotify] Could not notify community managers:', err?.message || err);
+  }
+}
+
+// Helper: split selected partner community IDs into auto-approved vs pending sign-off
+async function partitionCoHostSelection(user, isAdmin, hostCommunityId, requestedIds = [], existingApproved = [], existingPending = []) {
+  const cleanRequested = Array.from(new Set((Array.isArray(requestedIds) ? requestedIds : []).filter((cid) => cid && cid !== hostCommunityId)));
+  const existingApprovedSet = new Set(Array.isArray(existingApproved) ? existingApproved : []);
+  const existingPendingList = Array.isArray(existingPending) ? existingPending : [];
+  // Preserve incoming partner requests (`req:...`) that are unrelated to host's invite selection
+  const preservedPartnerRequests = existingPendingList.filter((entry) => typeof entry === 'string' && entry.startsWith('req:'));
+
+  const approved = [];
+  const pendingInvites = [];
+  const newlyInvited = [];
+
+  for (const cid of cleanRequested) {
+    if (existingApprovedSet.has(cid)) {
+      approved.push(cid);
+      continue;
+    }
+    let canAutoApprove = Boolean(isAdmin);
+    if (!canAutoApprove && user?.id) {
+      const role = await getCommunityRole(user.id, cid);
+      canAutoApprove = role === 'Leader' || role === 'Co-Leader';
+    }
+    if (canAutoApprove) {
+      approved.push(cid);
+    } else {
+      pendingInvites.push(cid);
+      if (!existingPendingList.includes(cid)) {
+        newlyInvited.push(cid);
+      }
+    }
+  }
+
+  return {
+    approved,
+    pending: Array.from(new Set([...preservedPartnerRequests, ...pendingInvites])),
+    newlyInvited,
+  };
+}
+
 export async function createEventAction(eventData, token) {
   const { user, isAdmin } = await verifyCommunityManager(token, eventData.communityId);
   const db = getSupabaseClient(token);
@@ -416,6 +487,16 @@ export async function createEventAction(eventData, token) {
     }
   }
 
+  const rawRequestedCohosts = Array.isArray(eventData.collabCommunityIds)
+    ? eventData.collabCommunityIds
+    : (Array.isArray(eventData.cohost_community_ids) ? eventData.cohost_community_ids : []);
+  const { approved: approvedCohosts, pending: pendingCohosts, newlyInvited } = await partitionCoHostSelection(
+    user,
+    isAdmin,
+    eventData.communityId,
+    rawRequestedCohosts
+  );
+
   const payload = {
     id: eventData.id || crypto.randomUUID(),
     community_id: eventData.communityId,
@@ -429,7 +510,8 @@ export async function createEventAction(eventData, token) {
     status: eventData.status || 'published',
     max_capacity: eventData.maxCapacity ? parseInt(eventData.maxCapacity, 10) : null,
     ticket_price: eventData.ticketPrice != null ? Math.max(0, Number(eventData.ticketPrice)) : (eventData.ticket_price != null ? Math.max(0, Number(eventData.ticket_price)) : 0),
-    cohost_community_ids: Array.isArray(eventData.collabCommunityIds) ? eventData.collabCommunityIds : (Array.isArray(eventData.cohost_community_ids) ? eventData.cohost_community_ids : [])
+    cohost_community_ids: approvedCohosts,
+    pending_cohost_community_ids: pendingCohosts,
   };
 
   const { data, error } = await db.from('events').insert(payload).select().single();
@@ -438,6 +520,22 @@ export async function createEventAction(eventData, token) {
     console.error('Event creation failed:', error);
     throw new Error(error.message);
   }
+
+  if (newlyInvited.length > 0) {
+    const { data: hostComm } = await supabaseAdmin.from('communities').select('name').eq('id', eventData.communityId).maybeSingle();
+    const hostName = hostComm?.name || 'A partner community';
+    await Promise.all(
+      newlyInvited.map((partnerId) =>
+        notifyCommunityManagers(partnerId, {
+          type: 'cohost_invite',
+          title: `🤝 Co-Host Invite: ${cleanTitle}`,
+          message: `${hostName} invited your community to co-host "${cleanTitle}" on ${eventData.date}. Accept or decline in your Leader Dashboard.`,
+          link: `/dashboard?tab=events&community=${partnerId}`,
+        })
+      )
+    );
+  }
+
   return data;
 }
 
@@ -934,7 +1032,11 @@ export async function uploadVideoAction(formData, token) {
 
 export async function updateEventAction(eventId, updates, token) {
   const db = getSupabaseClient(token);
-  const { data: existingEvent } = await db.from('events').select('community_id, status, title, description').eq('id', eventId).maybeSingle();
+  const { data: existingEvent } = await db
+    .from('events')
+    .select('community_id, status, title, date, description, cohost_community_ids, pending_cohost_community_ids')
+    .eq('id', eventId)
+    .maybeSingle();
   if (!existingEvent) throw new Error("Event not found");
   const { user, isAdmin } = await verifyCommunityManager(token, existingEvent.community_id);
   await ensureRlsManagerMembership(db, user?.id, existingEvent.community_id, isAdmin);
@@ -951,8 +1053,22 @@ export async function updateEventAction(eventId, updates, token) {
   if (updates.max_capacity !== undefined) dbUpdates.max_capacity = updates.max_capacity;
   if (updates.ticketPrice !== undefined) dbUpdates.ticket_price = Number(updates.ticketPrice);
   if (updates.ticket_price !== undefined) dbUpdates.ticket_price = Number(updates.ticket_price);
-  if (updates.collabCommunityIds !== undefined) dbUpdates.cohost_community_ids = updates.collabCommunityIds;
-  if (updates.cohost_community_ids !== undefined) dbUpdates.cohost_community_ids = updates.cohost_community_ids;
+
+  let newlyInvitedCohosts = [];
+  if (updates.collabCommunityIds !== undefined || updates.cohost_community_ids !== undefined) {
+    const requestedCohosts = updates.collabCommunityIds !== undefined ? updates.collabCommunityIds : updates.cohost_community_ids;
+    const { approved, pending, newlyInvited } = await partitionCoHostSelection(
+      user,
+      isAdmin,
+      existingEvent.community_id,
+      requestedCohosts,
+      existingEvent.cohost_community_ids || [],
+      existingEvent.pending_cohost_community_ids || []
+    );
+    dbUpdates.cohost_community_ids = approved;
+    dbUpdates.pending_cohost_community_ids = pending;
+    newlyInvitedCohosts = newlyInvited;
+  }
   if (updates.galleryImages !== undefined) dbUpdates.gallery_images = updates.galleryImages;
   if (updates.gallery_images !== undefined) dbUpdates.gallery_images = updates.gallery_images;
 
@@ -1007,24 +1123,41 @@ export async function updateEventAction(eventId, updates, token) {
     }
   }
 
+  if (newlyInvitedCohosts.length > 0) {
+    const { data: hostComm } = await supabaseAdmin.from('communities').select('name').eq('id', existingEvent.community_id).maybeSingle();
+    const hostName = hostComm?.name || 'A partner community';
+    const eventTitle = dbUpdates.title || existingEvent.title || 'an event';
+    const eventDate = dbUpdates.date || existingEvent.date || '';
+    await Promise.all(
+      newlyInvitedCohosts.map((partnerId) =>
+        notifyCommunityManagers(partnerId, {
+          type: 'cohost_invite',
+          title: `🤝 Co-Host Invite: ${eventTitle}`,
+          message: `${hostName} invited your community to co-host "${eventTitle}"${eventDate ? ` on ${eventDate}` : ''}. Accept or decline in your Leader Dashboard.`,
+          link: `/dashboard?tab=events&community=${partnerId}`,
+        })
+      )
+    );
+  }
+
   return savedEvent;
 }
 
 /**
- * Allows a Leader/Co-Leader of `partnerCommunityId` (or Admin) to link or unlink
- * their community as a true co-host on another community's event (`cohost_community_ids`),
- * sharing one RSVP list, one Event Discussion, and joint host branding without duplicating the event.
+ * Allows a Leader/Co-Leader of `partnerCommunityId` (or Admin) to request co-hosting
+ * on another community's event (requiring primary host sign-off unless caller also leads
+ * the primary host community or is an Admin), or to remove/cancel their co-hosting.
  */
 export async function toggleEventCoHostAction(eventId, partnerCommunityId, shouldCoHost = true, token) {
   if (!eventId || !partnerCommunityId) {
     throw new Error('Missing event or partner community ID.');
   }
-  await verifyCommunityManager(token, partnerCommunityId);
+  const { user, isAdmin } = await verifyCommunityManager(token, partnerCommunityId);
 
   const writer = hasValidServiceKey ? supabaseAdmin : getSupabaseClient(token);
   const { data: existingEvent, error: fetchErr } = await writer
     .from('events')
-    .select('id, community_id, cohost_community_ids')
+    .select('id, title, date, community_id, cohost_community_ids, pending_cohost_community_ids')
     .eq('id', eventId)
     .maybeSingle();
 
@@ -1035,27 +1168,143 @@ export async function toggleEventCoHostAction(eventId, partnerCommunityId, shoul
     throw new Error('Your community is already the primary host of this event.');
   }
 
-  const current = Array.isArray(existingEvent.cohost_community_ids)
+  const currentApproved = Array.isArray(existingEvent.cohost_community_ids)
     ? existingEvent.cohost_community_ids.filter(Boolean)
     : [];
-  const next = shouldCoHost
-    ? Array.from(new Set([...current, partnerCommunityId]))
-    : current.filter((id) => id !== partnerCommunityId);
+  const currentPending = Array.isArray(existingEvent.pending_cohost_community_ids)
+    ? existingEvent.pending_cohost_community_ids.filter(Boolean)
+    : [];
+
+  const reqToken = `req:${partnerCommunityId}`;
+  let nextApproved = currentApproved;
+  let nextPending = currentPending;
+  let status = 'removed';
+
+  if (!shouldCoHost) {
+    nextApproved = currentApproved.filter((id) => id !== partnerCommunityId);
+    nextPending = currentPending.filter((entry) => entry !== partnerCommunityId && entry !== reqToken);
+    status = 'removed';
+  } else {
+    let canAutoApprove = Boolean(isAdmin);
+    if (!canAutoApprove && user?.id) {
+      const hostRole = await getCommunityRole(user.id, existingEvent.community_id);
+      canAutoApprove = hostRole === 'Leader' || hostRole === 'Co-Leader';
+    }
+    // Also auto-approve if the primary host already invited this partner community!
+    if (currentPending.includes(partnerCommunityId)) {
+      canAutoApprove = true;
+    }
+
+    if (canAutoApprove) {
+      nextApproved = Array.from(new Set([...currentApproved, partnerCommunityId]));
+      nextPending = currentPending.filter((entry) => entry !== partnerCommunityId && entry !== reqToken);
+      status = 'approved';
+    } else {
+      nextPending = Array.from(new Set([...currentPending, reqToken]));
+      status = 'pending';
+    }
+  }
 
   const { data: updated, error: updateErr } = await writer
     .from('events')
-    .update({ cohost_community_ids: next })
+    .update({
+      cohost_community_ids: nextApproved,
+      pending_cohost_community_ids: nextPending,
+    })
     .eq('id', eventId)
-    .select('id, cohost_community_ids')
+    .select('id, cohost_community_ids, pending_cohost_community_ids')
     .maybeSingle();
 
   if (updateErr) {
-    throw new Error(updateErr.message || 'Could not update co-host communities.');
+    throw new Error(updateErr.message || 'Could not update co-host status.');
+  }
+
+  if (status === 'pending') {
+    const { data: partnerComm } = await supabaseAdmin.from('communities').select('name').eq('id', partnerCommunityId).maybeSingle();
+    const partnerName = partnerComm?.name || 'A partner community';
+    await notifyCommunityManagers(existingEvent.community_id, {
+      type: 'cohost_request',
+      title: `🤝 Co-Host Request: ${existingEvent.title}`,
+      message: `${partnerName} requested to co-host "${existingEvent.title}" on ${existingEvent.date}. Accept or decline in your Leader Dashboard.`,
+      link: `/dashboard?tab=events&community=${existingEvent.community_id}`,
+    });
   }
 
   return {
     id: eventId,
-    cohost_community_ids: Array.isArray(updated?.cohost_community_ids) ? updated.cohost_community_ids : next,
+    status,
+    cohost_community_ids: Array.isArray(updated?.cohost_community_ids) ? updated.cohost_community_ids : nextApproved,
+    pending_cohost_community_ids: Array.isArray(updated?.pending_cohost_community_ids) ? updated.pending_cohost_community_ids : nextPending,
+  };
+}
+
+/**
+ * Accept or decline a pending co-host sign-off (handles both host-invited partner sign-off
+ * and partner-requested primary-host sign-off).
+ */
+export async function respondCoHostInviteAction(eventId, partnerCommunityId, accept, token) {
+  if (!eventId || !partnerCommunityId) {
+    throw new Error('Missing event or partner community ID.');
+  }
+  const writer = hasValidServiceKey ? supabaseAdmin : getSupabaseClient(token);
+  const { data: existingEvent, error: fetchErr } = await writer
+    .from('events')
+    .select('id, title, date, community_id, cohost_community_ids, pending_cohost_community_ids')
+    .eq('id', eventId)
+    .maybeSingle();
+
+  if (fetchErr || !existingEvent) {
+    throw new Error('Event not found.');
+  }
+
+  const currentApproved = Array.isArray(existingEvent.cohost_community_ids) ? existingEvent.cohost_community_ids.filter(Boolean) : [];
+  const currentPending = Array.isArray(existingEvent.pending_cohost_community_ids) ? existingEvent.pending_cohost_community_ids.filter(Boolean) : [];
+  const reqToken = `req:${partnerCommunityId}`;
+  const isPartnerRequest = currentPending.includes(reqToken);
+  const isHostInvite = currentPending.includes(partnerCommunityId);
+
+  // Verify the caller manages the community that needs to sign off
+  const approverCommunityId = isPartnerRequest ? existingEvent.community_id : partnerCommunityId;
+  await verifyCommunityManager(token, approverCommunityId);
+
+  const nextPending = currentPending.filter((entry) => entry !== partnerCommunityId && entry !== reqToken);
+  const nextApproved = accept
+    ? Array.from(new Set([...currentApproved, partnerCommunityId]))
+    : currentApproved.filter((id) => id !== partnerCommunityId);
+
+  const { data: updated, error: updateErr } = await writer
+    .from('events')
+    .update({
+      cohost_community_ids: nextApproved,
+      pending_cohost_community_ids: nextPending,
+    })
+    .eq('id', eventId)
+    .select('id, cohost_community_ids, pending_cohost_community_ids')
+    .maybeSingle();
+
+  if (updateErr) {
+    throw new Error(updateErr.message || 'Could not save co-host decision.');
+  }
+
+  // Notify the requesting community of the outcome
+  const notifyTargetCommId = isPartnerRequest ? partnerCommunityId : existingEvent.community_id;
+  if (isPartnerRequest || isHostInvite) {
+    const { data: approverComm } = await supabaseAdmin.from('communities').select('name').eq('id', approverCommunityId).maybeSingle();
+    const approverName = approverComm?.name || 'The partner community';
+    await notifyCommunityManagers(notifyTargetCommId, {
+      type: accept ? 'cohost_accepted' : 'cohost_declined',
+      title: accept ? `🤝 Co-Host Accepted: ${existingEvent.title}` : `Co-Host Declined: ${existingEvent.title}`,
+      message: accept
+        ? `${approverName} approved co-hosting "${existingEvent.title}" (${existingEvent.date}). It is now live on both calendars!`
+        : `${approverName} declined the co-host request for "${existingEvent.title}".`,
+      link: `/dashboard?tab=events&community=${notifyTargetCommId}`,
+    });
+  }
+
+  return {
+    id: eventId,
+    cohost_community_ids: Array.isArray(updated?.cohost_community_ids) ? updated.cohost_community_ids : nextApproved,
+    pending_cohost_community_ids: Array.isArray(updated?.pending_cohost_community_ids) ? updated.pending_cohost_community_ids : nextPending,
   };
 }
 

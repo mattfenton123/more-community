@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useAuth } from './AuthContext';
 import { initialExperiences } from '../lib/constants';
 import imageCompression from 'browser-image-compression';
-import { createEventAction, proposeEventAction, createEventsBatchAction, joinCommunityAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction } from '../lib/actions';
+import { createEventAction, proposeEventAction, createEventsBatchAction, joinCommunityAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction } from '../lib/actions';
 import { Capacitor } from '@capacitor/core';
 import { cleanLocationName } from '../lib/location';
 import { resolveUserAvatar, getDefaultAvatar, isPlaceholderAvatar } from '../lib/avatar';
@@ -706,6 +706,7 @@ export function AppProvider({ children }) {
           id: e.id,
           communityId: e.community_id,
           collabCommunityIds: e.cohost_community_ids || [],
+          pendingCollabCommunityIds: e.pending_cohost_community_ids || [],
           title: e.title,
           description: e.description || '',
           date: e.date,
@@ -2037,7 +2038,8 @@ export function AppProvider({ children }) {
         setEvents(prev => [...prev, {
           id: e.id,
           communityId: e.community_id,
-          collabCommunityIds: e.cohost_community_ids || newEvent.collabCommunityIds || [],
+          collabCommunityIds: e.cohost_community_ids || [],
+          pendingCollabCommunityIds: e.pending_cohost_community_ids || [],
           title: e.title,
           description: e.description || '',
           date: e.date,
@@ -2187,8 +2189,18 @@ export function AppProvider({ children }) {
     const token = await getActiveToken();
     const res = await toggleEventCoHostAction(eventId, partnerCommunityId, shouldCoHost, token);
     const nextIds = Array.isArray(res?.cohost_community_ids) ? res.cohost_community_ids : [];
-    setEvents(prev => prev.map(e => e.id === eventId ? { ...e, collabCommunityIds: nextIds } : e));
-    return nextIds;
+    const nextPending = Array.isArray(res?.pending_cohost_community_ids) ? res.pending_cohost_community_ids : [];
+    setEvents(prev => prev.map(e => e.id === eventId ? { ...e, collabCommunityIds: nextIds, pendingCollabCommunityIds: nextPending } : e));
+    return res;
+  };
+
+  const respondCoHostInvite = async (eventId, partnerCommunityId, accept) => {
+    const token = await getActiveToken();
+    const res = await respondCoHostInviteAction(eventId, partnerCommunityId, accept, token);
+    const nextIds = Array.isArray(res?.cohost_community_ids) ? res.cohost_community_ids : [];
+    const nextPending = Array.isArray(res?.pending_cohost_community_ids) ? res.pending_cohost_community_ids : [];
+    setEvents(prev => prev.map(e => e.id === eventId ? { ...e, collabCommunityIds: nextIds, pendingCollabCommunityIds: nextPending } : e));
+    return res;
   };
 
   const updateEvent = async (eventId, updates, { throwOnError = false } = {}) => {
@@ -2258,7 +2270,14 @@ export function AppProvider({ children }) {
         token = sessionData?.session?.access_token || null;
       } catch (e) {}
       if (!token) token = session?.access_token;
-      await updateEventAction(eventId, finalUpdates, token);
+      const saved = await updateEventAction(eventId, finalUpdates, token);
+      if (saved && (Array.isArray(saved.cohost_community_ids) || Array.isArray(saved.pending_cohost_community_ids))) {
+        setEvents(prev => prev.map(e => e.id === eventId ? {
+          ...e,
+          ...(Array.isArray(saved.cohost_community_ids) ? { collabCommunityIds: saved.cohost_community_ids } : {}),
+          ...(Array.isArray(saved.pending_cohost_community_ids) ? { pendingCollabCommunityIds: saved.pending_cohost_community_ids } : {}),
+        } : e));
+      }
       return true;
     } catch (err) {
       console.error('updateEvent error:', err);
@@ -3005,6 +3024,7 @@ export function AppProvider({ children }) {
       createEventsBatch,
       updateEvent,
       toggleEventCoHost,
+      respondCoHostInvite,
       cancelEvent,
       rsvpToEvent,
       updateAttendeeStatus,

@@ -352,7 +352,7 @@ function CommunitySwitcher({ currentCommunity, communities, activeId, onSelect, 
 }
 
 export default function LeaderDashboard({ initialCommunityId }) {
-  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, users, communityMemberships, createEvent, createEventsBatch, updateEvent, toggleEventCoHost, cancelEvent, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus } = useAppContext();
+  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, users, communityMemberships, createEvent, createEventsBatch, updateEvent, toggleEventCoHost, respondCoHostInvite, cancelEvent, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus } = useAppContext();
     const { messages } = useChat();
   const { toast } = useToast();
   const router = useRouter();
@@ -554,7 +554,48 @@ export default function LeaderDashboard({ initialCommunityId }) {
     return (events || []).filter(e => e.communityId === community?.id && e.status === 'proposed');
   }, [events, community]);
 
-  const pendingCollaborationsCount = pendingPitchesCount + pendingProposedEvents.length;
+  // Co-host sign-offs requiring THIS community leader's approval (both incoming invites from other hosts & incoming requests on our own events)
+  const pendingCoHostSignoffs = useMemo(() => {
+    if (!community?.id) return [];
+    const items = [];
+    (events || []).forEach((ev) => {
+      if (ev.status === 'cancelled') return;
+      const pending = Array.isArray(ev.pendingCollabCommunityIds) ? ev.pendingCollabCommunityIds : [];
+      if (pending.length === 0) return;
+
+      // 1. Another host community invited THIS community to co-host
+      if (ev.communityId !== community.id && pending.includes(community.id)) {
+        const hostComm = (communities || []).find(c => c.id === ev.communityId);
+        items.push({
+          key: `invite-${ev.id}-${community.id}`,
+          direction: 'host_invite',
+          event: ev,
+          partnerCommunityId: community.id,
+          otherCommunity: hostComm,
+        });
+      }
+
+      // 2. Another partner community requested to co-host THIS community's event
+      if (ev.communityId === community.id) {
+        pending.forEach((entry) => {
+          if (typeof entry === 'string' && entry.startsWith('req:')) {
+            const partnerId = entry.slice(4);
+            const partnerComm = (communities || []).find(c => c.id === partnerId);
+            items.push({
+              key: `req-${ev.id}-${partnerId}`,
+              direction: 'partner_request',
+              event: ev,
+              partnerCommunityId: partnerId,
+              otherCommunity: partnerComm,
+            });
+          }
+        });
+      }
+    });
+    return items;
+  }, [events, community?.id, communities]);
+
+  const pendingCollaborationsCount = pendingPitchesCount + pendingProposedEvents.length + pendingCoHostSignoffs.length;
   const [isCoHostingNetworkEvent, setIsCoHostingNetworkEvent] = useState(false);
   const [eventModalFocusSection, setEventModalFocusSection] = useState(null);
   const [selectedProfileImage, setSelectedProfileImage] = useState(null);
@@ -566,11 +607,20 @@ export default function LeaderDashboard({ initialCommunityId }) {
       return;
     }
     const alreadyCoHosting = Array.isArray(eventToCoHost.collabCommunityIds) && eventToCoHost.collabCommunityIds.includes(targetCommunityId);
+    const alreadyRequested = Array.isArray(eventToCoHost.pendingCollabCommunityIds) && eventToCoHost.pendingCollabCommunityIds.includes(`req:${targetCommunityId}`);
+    const shouldAdd = !(alreadyCoHosting || alreadyRequested);
     try {
       setIsCoHostingNetworkEvent(true);
-      await toggleEventCoHost(eventToCoHost.id, targetCommunityId, !alreadyCoHosting);
-      if (alreadyCoHosting) {
-        toast.info('Co-Host Removed', `"${eventToCoHost.title}" was removed from your community calendar.`);
+      const res = await toggleEventCoHost(eventToCoHost.id, targetCommunityId, shouldAdd);
+      if (!shouldAdd) {
+        toast.info(
+          alreadyRequested ? 'Co-Host Request Cancelled' : 'Co-Host Removed',
+          alreadyRequested
+            ? `Cancelled your co-host request for "${eventToCoHost.title}".`
+            : `"${eventToCoHost.title}" was removed from your community calendar.`
+        );
+      } else if (res?.status === 'pending') {
+        toast.success('Co-Host Request Sent! ⏳', `Waiting for the host community leader to sign off on "${eventToCoHost.title}".`);
       } else {
         toast.success('Now Co-Hosting! 🤝', `"${eventToCoHost.title}" is now linked on both calendars with one shared RSVP list & discussion.`);
       }
@@ -2867,7 +2917,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
           <div style={{ flex: 1 }}>
             {[
               { id: 'overview', icon: Activity, label: 'Overview' },
-              { id: 'events', icon: Calendar, label: 'Events', badge: pendingProposedEvents.length + (stats.pendingJoinRequestsCount || 0) },
+              { id: 'events', icon: Calendar, label: 'Events', badge: pendingProposedEvents.length + pendingCoHostSignoffs.length + (stats.pendingJoinRequestsCount || 0) },
               { id: 'people', icon: Users, label: 'People' },
               { id: 'social hub', icon: Megaphone, label: 'Broadcast' },
               { id: 'monetisation', icon: DollarSign, label: 'Finance' },
@@ -2991,7 +3041,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
             }}>
               {[
                 { id: 'overview', icon: Activity, label: 'Overview' },
-                { id: 'events', icon: Calendar, label: 'Events', badge: pendingProposedEvents.length + (stats.pendingJoinRequestsCount || 0) },
+                { id: 'events', icon: Calendar, label: 'Events', badge: pendingProposedEvents.length + pendingCoHostSignoffs.length + (stats.pendingJoinRequestsCount || 0) },
                 { id: 'people', icon: Users, label: 'People' },
                 { id: 'social hub', icon: Megaphone, label: 'Broadcast' },
                 { id: 'monetisation', icon: DollarSign, label: 'Finance' },
@@ -4041,6 +4091,69 @@ export default function LeaderDashboard({ initialCommunityId }) {
 
               {eventsSubTab === 'my-events' && (<>
 
+              {/* Pending Co-Host Sign-Off Requests (both incoming invites & partner requests) */}
+              {pendingCoHostSignoffs.length > 0 && (
+                <div style={{ marginBottom: '20px', padding: '16px', borderRadius: '16px', background: 'var(--surface-card)', border: '1.5px solid rgba(235, 87, 56, 0.42)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '0.98rem', color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                      <span>🤝</span> Co-Host Sign-Off Needed ({pendingCoHostSignoffs.length})
+                    </div>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', fontWeight: 600 }}>Not shown on both calendars until approved</span>
+                  </div>
+                  {pendingCoHostSignoffs.map((item) => {
+                    const ev = item.event;
+                    const otherName = item.otherCommunity?.name || 'Partner Community';
+                    return (
+                      <div key={item.key} style={{ padding: '14px', background: 'var(--surface-elevated)', borderRadius: '12px', border: '1px solid var(--hairline-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                        <div style={{ minWidth: 0, flex: '1 1 220px' }}>
+                          <div style={{ fontWeight: 700, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>{ev.title}</div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '3px' }}>
+                            {item.direction === 'host_invite'
+                              ? <><strong>{otherName}</strong> invited <strong>{community?.name}</strong> to co-host</>
+                              : <><strong>{otherName}</strong> requested to co-host your event</>}
+                          </div>
+                          <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', marginTop: '3px' }}>
+                            📅 {ev.date}{ev.time ? ` at ${ev.time}` : ''}{ev.location ? ` • 📍 ${cleanLocationName(ev.location)}` : ''}
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await respondCoHostInvite(ev.id, item.partnerCommunityId, true);
+                                toast.success('Co-Host Approved! 🤝', `"${ev.title}" is now live on both calendars.`);
+                              } catch (err) {
+                                toast.error('Error', err?.message || 'Could not approve co-host.');
+                              }
+                            }}
+                            className="btn btn-primary interactive-press"
+                            style={{ padding: '7px 14px', borderRadius: '99px', fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF' }}
+                          >
+                            ✓ Accept &amp; Co-Host
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await respondCoHostInvite(ev.id, item.partnerCommunityId, false);
+                                toast.info('Declined', `Declined co-hosting for "${ev.title}".`);
+                              } catch (err) {
+                                toast.error('Error', err?.message || 'Could not decline co-host.');
+                              }
+                            }}
+                            className="btn btn-outline interactive-press"
+                            style={{ padding: '7px 12px', borderRadius: '99px', fontSize: '0.78rem', fontWeight: 600 }}
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               {/* Member Event Proposals Queue (hidden from public until leader approves) */}
               {pendingProposedEvents.length > 0 && (
                 <div style={{ marginBottom: '20px', padding: '16px', borderRadius: '16px', background: 'var(--surface-card)', border: '1.5px solid rgba(235, 87, 56, 0.35)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -4252,28 +4365,52 @@ export default function LeaderDashboard({ initialCommunityId }) {
                                   const coHostPartners = (event.collabCommunityIds || [])
                                     .map(cid => communities.find(c => c.id === cid))
                                     .filter(Boolean);
+                                  const pendingOutgoing = isPrimaryHost
+                                    ? (event.pendingCollabCommunityIds || [])
+                                        .filter(entry => typeof entry === 'string' && !entry.startsWith('req:'))
+                                        .map(cid => communities.find(c => c.id === cid))
+                                        .filter(Boolean)
+                                    : [];
                                   const primaryHostComm = !isPrimaryHost
                                     ? communities.find(c => c.id === event.communityId)
                                     : null;
-                                  if (isPrimaryHost && coHostPartners.length === 0) return null;
+                                  if (isPrimaryHost && coHostPartners.length === 0 && pendingOutgoing.length === 0) return null;
                                   return (
                                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '7px' }}>
-                                      <span style={{
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '5px',
-                                        padding: '3px 9px',
-                                        borderRadius: '99px',
-                                        fontSize: '0.7rem',
-                                        fontWeight: 700,
-                                        background: 'var(--brand-accent-soft)',
-                                        border: '1px solid rgba(235, 87, 56, 0.3)',
-                                        color: 'var(--brand-accent)',
-                                      }}>
-                                        🤝 {isPrimaryHost
-                                          ? `Co-hosted with ${coHostPartners.map(c => c.name).join(' & ')}`
-                                          : `Co-hosting with ${primaryHostComm?.name || 'Partner Community'}`}
-                                      </span>
+                                      {(coHostPartners.length > 0 || !isPrimaryHost) && (
+                                        <span style={{
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '5px',
+                                          padding: '3px 9px',
+                                          borderRadius: '99px',
+                                          fontSize: '0.7rem',
+                                          fontWeight: 700,
+                                          background: 'var(--brand-accent-soft)',
+                                          border: '1px solid rgba(235, 87, 56, 0.3)',
+                                          color: 'var(--brand-accent)',
+                                        }}>
+                                          🤝 {isPrimaryHost
+                                            ? `Co-hosted with ${coHostPartners.map(c => c.name).join(' & ')}`
+                                            : `Co-hosting with ${primaryHostComm?.name || 'Partner Community'}`}
+                                        </span>
+                                      )}
+                                      {pendingOutgoing.length > 0 && (
+                                        <span style={{
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          gap: '5px',
+                                          padding: '3px 9px',
+                                          borderRadius: '99px',
+                                          fontSize: '0.7rem',
+                                          fontWeight: 700,
+                                          background: 'rgba(245, 158, 11, 0.12)',
+                                          border: '1px solid rgba(245, 158, 11, 0.35)',
+                                          color: '#d97706',
+                                        }}>
+                                          ⏳ Pending sign-off: {pendingOutgoing.map(c => c.name).join(' & ')}
+                                        </span>
+                                      )}
                                     </div>
                                   );
                                 })()}
@@ -4809,6 +4946,11 @@ export default function LeaderDashboard({ initialCommunityId }) {
                                 Array.isArray(event.collabCommunityIds) &&
                                 event.collabCommunityIds.includes(targetCommunityId)
                               );
+                              const isRequestPending = Boolean(
+                                targetCommunityId &&
+                                Array.isArray(event.pendingCollabCommunityIds) &&
+                                event.pendingCollabCommunityIds.includes(`req:${targetCommunityId}`)
+                              );
                               return (
                                 <button
                                   type="button"
@@ -4822,18 +4964,22 @@ export default function LeaderDashboard({ initialCommunityId }) {
                                     fontSize: '0.8rem',
                                     padding: '7px 16px',
                                     borderRadius: '8px',
-                                    color: isAlreadyCoHosting ? 'var(--brand-accent)' : '#FFFFFF',
+                                    color: isAlreadyCoHosting ? 'var(--brand-accent)' : isRequestPending ? '#d97706' : '#FFFFFF',
                                     background: isAlreadyCoHosting
                                       ? 'var(--brand-accent-soft)'
-                                      : 'linear-gradient(135deg, #D94628 0%, #B83D22 100%)',
-                                    border: '1px solid #EB5738',
+                                      : isRequestPending
+                                        ? 'rgba(245, 158, 11, 0.14)'
+                                        : 'linear-gradient(135deg, #D94628 0%, #B83D22 100%)',
+                                    border: isRequestPending ? '1px solid rgba(245, 158, 11, 0.45)' : '1px solid #EB5738',
                                     fontWeight: 700,
                                   }}
                                 >
                                   {isAlreadyCoHosting ? (
                                     <>✓ Co-Hosting (Remove)</>
+                                  ) : isRequestPending ? (
+                                    <>⏳ Request Sent (Cancel)</>
                                   ) : (
-                                    <>🤝 Co-Host on My Calendar</>
+                                    <>🤝 Request to Co-Host</>
                                   )}
                                 </button>
                               );
