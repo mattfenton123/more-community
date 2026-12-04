@@ -139,6 +139,7 @@ export default function EventStudioModal({
   const [showIdeaChips, setShowIdeaChips] = useState(false);
   const [showRecurring, setShowRecurring] = useState(false);
   const [showMoreOptions, setShowMoreOptions] = useState(false);
+  const [showCoHostPicker, setShowCoHostPicker] = useState(false);
   const [coHostSearch, setCoHostSearch] = useState('');
   const [confirmCancelStep, setConfirmCancelStep] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
@@ -193,6 +194,9 @@ export default function EventStudioModal({
         eventForm?.whatsappGroup?.trim()
     );
     setShowMoreOptions(Boolean(isEditing && hasAdvanced));
+    setShowCoHostPicker(
+      Boolean((eventForm?.collabCommunityIds?.length || 0) > 0 || focusSection === 'cohost')
+    );
     setCoHostSearch('');
 
     if (focusSection === 'cohost') {
@@ -968,173 +972,7 @@ export default function EventStudioModal({
               </div>
             )}
 
-            {/* 2. COVER PHOTO BANNER */}
-            {/* Hidden file input kept OUTSIDE the clickable banner div to prevent click-bubble recursion */}
-            <input
-              id="event-studio-cover-file-input"
-              type="file"
-              accept="image/*,.heic,.heif"
-              ref={fileInputRef}
-              onClick={(e) => e.stopPropagation()}
-              onChange={async (e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                e.target.value = '';
-                let processedFile = f;
-                if (
-                  f.type === 'image/heic' ||
-                  f.type === 'image/heif' ||
-                  f.name.toLowerCase().endsWith('.heic') ||
-                  f.name.toLowerCase().endsWith('.heif')
-                ) {
-                  try {
-                    const heic2any = (await import('heic2any')).default;
-                    const blob = await heic2any({ blob: f, toType: 'image/jpeg', quality: 0.9 });
-                    const jpegBlob = Array.isArray(blob) ? blob[0] : blob;
-                    processedFile = new File(
-                      [jpegBlob],
-                      f.name.replace(/\.[^/.]+$/, '') + '.jpg',
-                      { type: 'image/jpeg' }
-                    );
-                  } catch (err) {
-                    console.warn('HEIC conversion fallback:', err);
-                  }
-                }
-                const objUrl = URL.createObjectURL(processedFile);
-                setCropDraft({ src: objUrl, fileName: processedFile.name, revokeOnClose: true });
-              }}
-              style={{ display: 'none' }}
-            />
-            <div
-              onClick={() => fileInputRef.current?.click()}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
-              style={{
-                position: 'relative',
-                height: '138px',
-                borderRadius: '16px',
-                overflow: 'hidden',
-                cursor: 'pointer',
-                border: '1px solid var(--hairline-border-strong)',
-                background: coverPreviewUrl
-                  ? `url("${coverPreviewUrl}") center/cover no-repeat`
-                  : 'linear-gradient(135deg, rgba(235, 87, 56, 0.16), rgba(59, 130, 246, 0.14))',
-                flexShrink: 0,
-              }}
-            >
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  background: coverPreviewUrl
-                    ? 'linear-gradient(180deg, rgba(0,0,0,0.05) 30%, rgba(0,0,0,0.62) 100%)'
-                    : 'none',
-                  display: 'flex',
-                  alignItems: coverPreviewUrl ? 'flex-end' : 'center',
-                  justifyContent: coverPreviewUrl ? 'space-between' : 'center',
-                  padding: '12px 14px',
-                  gap: '10px',
-                }}
-              >
-                {coverPreviewUrl ? (
-                  <>
-                    <span style={{ fontSize: '0.73rem', fontWeight: 700, color: 'rgba(255,255,255,0.9)' }}>
-                      {imageFile
-                        ? `New cover: ${imageFile.name}`
-                        : isUsingDefaultClubCover
-                        ? 'Using club cover photo'
-                        : 'Current event cover'}
-                    </span>
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                      {imageFile && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setImageFile(null);
-                          }}
-                          style={{
-                            padding: '5px 10px',
-                            borderRadius: '99px',
-                            background: 'rgba(15, 23, 42, 0.78)',
-                            border: '1px solid rgba(255,255,255,0.22)',
-                            color: '#ffffff',
-                            fontSize: '0.72rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Reset
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setCropDraft({
-                            src: coverPreviewUrl,
-                            fileName: imageFile?.name || 'event-cover.jpg',
-                            revokeOnClose: false,
-                          });
-                        }}
-                        style={{
-                          padding: '5px 10px',
-                          borderRadius: '99px',
-                          background: 'rgba(15, 23, 42, 0.82)',
-                          border: '1px solid rgba(255,255,255,0.24)',
-                          color: '#ffffff',
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <Crop size={12} /> Crop / Move
-                      </button>
-                      <label
-                        htmlFor="event-studio-cover-file-input"
-                        onClick={(e) => e.stopPropagation()}
-                        style={{
-                          padding: '5px 11px',
-                          borderRadius: '99px',
-                          background: 'rgba(15, 23, 42, 0.82)',
-                          border: '1px solid rgba(255,255,255,0.24)',
-                          color: '#ffffff',
-                          fontSize: '0.73rem',
-                          fontWeight: 700,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '5px',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <ImageIcon size={13} /> Change Cover
-                      </label>
-                    </div>
-                  </>
-                ) : (
-                  <div style={{ textAlign: 'center', color: 'var(--ink-secondary)' }}>
-                    <ImageIcon size={24} style={{ marginBottom: '4px', opacity: 0.8 }} />
-                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                      Add Event Cover Photo (Optional)
-                    </div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
-                      Tap to upload a crisp photo from your device
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* 3. CORE ESSENTIALS: TITLE, WHEN, WHERE, DESCRIPTION */}
+            {/* 2. CORE ESSENTIALS: TITLE, WHEN, WHERE, DESCRIPTION */}
             <div style={sectionCardStyle}>
               {/* Event Title */}
               <div>
@@ -1523,6 +1361,172 @@ export default function EventStudioModal({
               </div>
             </div>
 
+            {/* 3. COVER PHOTO BANNER (Optional — defaults to club cover) */}
+            {/* Hidden file input kept OUTSIDE the clickable banner div to prevent click-bubble recursion */}
+            <input
+              id="event-studio-cover-file-input"
+              type="file"
+              accept="image/*,.heic,.heif"
+              ref={fileInputRef}
+              onClick={(e) => e.stopPropagation()}
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                e.target.value = '';
+                let processedFile = f;
+                if (
+                  f.type === 'image/heic' ||
+                  f.type === 'image/heif' ||
+                  f.name.toLowerCase().endsWith('.heic') ||
+                  f.name.toLowerCase().endsWith('.heif')
+                ) {
+                  try {
+                    const heic2any = (await import('heic2any')).default;
+                    const blob = await heic2any({ blob: f, toType: 'image/jpeg', quality: 0.9 });
+                    const jpegBlob = Array.isArray(blob) ? blob[0] : blob;
+                    processedFile = new File(
+                      [jpegBlob],
+                      f.name.replace(/\.[^/.]+$/, '') + '.jpg',
+                      { type: 'image/jpeg' }
+                    );
+                  } catch (err) {
+                    console.warn('HEIC conversion fallback:', err);
+                  }
+                }
+                const objUrl = URL.createObjectURL(processedFile);
+                setCropDraft({ src: objUrl, fileName: processedFile.name, revokeOnClose: true });
+              }}
+              style={{ display: 'none' }}
+            />
+            <div
+              onClick={() => fileInputRef.current?.click()}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              style={{
+                position: 'relative',
+                height: '132px',
+                borderRadius: '16px',
+                overflow: 'hidden',
+                cursor: 'pointer',
+                border: '1px solid var(--hairline-border-strong)',
+                background: coverPreviewUrl
+                  ? `url("${coverPreviewUrl}") center/cover no-repeat`
+                  : 'linear-gradient(135deg, rgba(235, 87, 56, 0.16), rgba(59, 130, 246, 0.14))',
+                flexShrink: 0,
+              }}
+            >
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  background: coverPreviewUrl
+                    ? 'linear-gradient(180deg, rgba(0,0,0,0.05) 30%, rgba(0,0,0,0.62) 100%)'
+                    : 'none',
+                  display: 'flex',
+                  alignItems: coverPreviewUrl ? 'flex-end' : 'center',
+                  justifyContent: coverPreviewUrl ? 'space-between' : 'center',
+                  padding: '12px 14px',
+                  gap: '10px',
+                }}
+              >
+                {coverPreviewUrl ? (
+                  <>
+                    <span style={{ fontSize: '0.73rem', fontWeight: 700, color: 'rgba(255,255,255,0.9)' }}>
+                      {imageFile
+                        ? `New cover: ${imageFile.name}`
+                        : isUsingDefaultClubCover
+                        ? 'Using club cover photo'
+                        : 'Current event cover'}
+                    </span>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                      {imageFile && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setImageFile(null);
+                          }}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: '99px',
+                            background: 'rgba(15, 23, 42, 0.78)',
+                            border: '1px solid rgba(255,255,255,0.22)',
+                            color: '#ffffff',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Reset
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCropDraft({
+                            src: coverPreviewUrl,
+                            fileName: imageFile?.name || 'event-cover.jpg',
+                            revokeOnClose: false,
+                          });
+                        }}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: '99px',
+                          background: 'rgba(15, 23, 42, 0.82)',
+                          border: '1px solid rgba(255,255,255,0.24)',
+                          color: '#ffffff',
+                          fontSize: '0.72rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                        }}
+                      >
+                        <Crop size={12} /> Crop / Move
+                      </button>
+                      <label
+                        htmlFor="event-studio-cover-file-input"
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                          padding: '5px 11px',
+                          borderRadius: '99px',
+                          background: 'rgba(15, 23, 42, 0.82)',
+                          border: '1px solid rgba(255,255,255,0.24)',
+                          color: '#ffffff',
+                          fontSize: '0.73rem',
+                          fontWeight: 700,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <ImageIcon size={13} /> Change Cover
+                      </label>
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ textAlign: 'center', color: 'var(--ink-secondary)' }}>
+                    <ImageIcon size={24} style={{ marginBottom: '4px', opacity: 0.8 }} />
+                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                      Add Event Cover Photo (Optional)
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
+                      Tap to upload a crisp photo from your device
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
             {/* 4. PRICING, SPOTS & COMMUNITY PERKS (ALWAYS VISIBLE FOR FREE & PAID) */}
             <div style={sectionCardStyle}>
               <div className="event-studio-two-col">
@@ -1698,6 +1702,23 @@ export default function EventStudioModal({
                           <span>Est. payout to your bank</span>
                           <span>£{netPayout.toFixed(2)}</span>
                         </div>
+                        {p < 2 && (
+                          <div
+                            style={{
+                              marginTop: '3px',
+                              padding: '6px 9px',
+                              borderRadius: '8px',
+                              background: 'rgba(245, 158, 11, 0.1)',
+                              border: '1px solid rgba(245, 158, 11, 0.28)',
+                              color: '#b45309',
+                              fontSize: '0.72rem',
+                              lineHeight: 1.35,
+                              fontWeight: 600,
+                            }}
+                          >
+                            Tip: Stripe’s 20p fixed fee takes a larger share on tickets under £2 — Cash on Arrival has £0 fees.
+                          </div>
+                        )}
                         <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', marginTop: '1px' }}>
                           Cash at venue has £0 fees. Refunds &amp; disputes are managed in your Stripe account.
                         </div>
@@ -1783,81 +1804,79 @@ export default function EventStudioModal({
                 </div>
               )}
 
-              {/* Community Perks: ALWAYS visible for both Free & Paid events */}
-              <div className="event-studio-two-col" style={{ paddingTop: '2px' }}>
-                <label
+              {/* Community Perks: Compact 2-pill inline toggle row */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', paddingTop: '2px' }}>
+                <button
+                  type="button"
+                  aria-pressed={eventForm?.allowCarpool !== false}
+                  onClick={() =>
+                    setEventForm((prev) => ({ ...prev, allowCarpool: prev?.allowCarpool === false }))
+                  }
+                  className="interactive-press"
                   style={{
-                    display: 'flex',
+                    flex: '1 1 140px',
+                    display: 'inline-flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '10px',
-                    padding: '11px 12px',
-                    borderRadius: '12px',
-                    background: 'var(--surface-card)',
+                    justifyContent: 'center',
+                    gap: '7px',
+                    padding: '9px 12px',
+                    borderRadius: '99px',
+                    fontSize: '0.79rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background:
+                      eventForm?.allowCarpool !== false
+                        ? 'rgba(16, 185, 129, 0.1)'
+                        : 'var(--surface-card)',
                     border:
                       eventForm?.allowCarpool !== false
-                        ? '1px solid rgba(16, 185, 129, 0.38)'
+                        ? '1px solid rgba(16, 185, 129, 0.42)'
                         : '1px solid var(--hairline-border)',
-                    cursor: 'pointer',
+                    color:
+                      eventForm?.allowCarpool !== false ? '#059669' : 'var(--ink-muted)',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
-                    <Car size={17} color={eventForm?.allowCarpool !== false ? '#10b981' : 'var(--ink-muted)'} />
-                    <div>
-                      <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                        Carpool Hub
-                      </div>
-                      <div style={{ fontSize: '0.71rem', color: 'var(--ink-muted)' }}>
-                        Members share lifts
-                      </div>
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={eventForm?.allowCarpool !== false}
-                    onChange={(e) => setEventForm((prev) => ({ ...prev, allowCarpool: e.target.checked }))}
-                    style={{ width: '17px', height: '17px', accentColor: '#10b981' }}
-                  />
-                </label>
+                  <Car size={15} />
+                  <span>{eventForm?.allowCarpool !== false ? '✓ Carpool On' : 'Carpool Off'}</span>
+                </button>
 
-                <label
+                <button
+                  type="button"
+                  aria-pressed={eventForm?.allowGuests !== false}
+                  onClick={() =>
+                    setEventForm((prev) => ({ ...prev, allowGuests: prev?.allowGuests === false }))
+                  }
+                  className="interactive-press"
                   style={{
-                    display: 'flex',
+                    flex: '1 1 140px',
+                    display: 'inline-flex',
                     alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '10px',
-                    padding: '11px 12px',
-                    borderRadius: '12px',
-                    background: 'var(--surface-card)',
+                    justifyContent: 'center',
+                    gap: '7px',
+                    padding: '9px 12px',
+                    borderRadius: '99px',
+                    fontSize: '0.79rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background:
+                      eventForm?.allowGuests !== false
+                        ? 'rgba(59, 130, 246, 0.1)'
+                        : 'var(--surface-card)',
                     border:
                       eventForm?.allowGuests !== false
-                        ? '1px solid rgba(59, 130, 246, 0.38)'
+                        ? '1px solid rgba(59, 130, 246, 0.42)'
                         : '1px solid var(--hairline-border)',
-                    cursor: 'pointer',
+                    color:
+                      eventForm?.allowGuests !== false ? '#2563eb' : 'var(--ink-muted)',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
-                    <UserPlus size={17} color={eventForm?.allowGuests !== false ? '#3b82f6' : 'var(--ink-muted)'} />
-                    <div>
-                      <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                        Allow +1 Guests
-                      </div>
-                      <div style={{ fontSize: '0.71rem', color: 'var(--ink-muted)' }}>
-                        Bring a friend
-                      </div>
-                    </div>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={eventForm?.allowGuests !== false}
-                    onChange={(e) => setEventForm((prev) => ({ ...prev, allowGuests: e.target.checked }))}
-                    style={{ width: '17px', height: '17px', accentColor: '#3b82f6' }}
-                  />
-                </label>
+                  <UserPlus size={15} />
+                  <span>{eventForm?.allowGuests !== false ? '✓ +1 Guests On' : '+1 Guests Off'}</span>
+                </button>
               </div>
             </div>
 
-            {/* 5. CO-HOST WITH ANOTHER COMMUNITY (Always visible on Create & Edit) */}
+            {/* 5. CO-HOST WITH ANOTHER COMMUNITY (Collapsible by default on solo events) */}
             {partnerClubs.length > 0 && (() => {
               const selectedIds = Array.isArray(eventForm?.collabCommunityIds) ? eventForm.collabCommunityIds : [];
               const selectedClubs = partnerClubs.filter((p) => selectedIds.includes(p.id));
@@ -1875,113 +1894,145 @@ export default function EventStudioModal({
                         ? '1.5px solid var(--brand-accent)'
                         : '1px solid var(--hairline-border)',
                     borderRadius: '16px',
-                    padding: '15px 16px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px',
+                    overflow: 'hidden',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
-                      <span style={{ fontSize: '1rem', lineHeight: 1 }}>🤝</span>
-                      <span style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
-                        Co-Host with Another Community
+                  <button
+                    type="button"
+                    onClick={() => setShowCoHostPicker((v) => !v)}
+                    style={{
+                      width: '100%',
+                      padding: '13px 16px',
+                      background: 'transparent',
+                      border: 'none',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                      <span style={{ fontSize: '0.95rem', lineHeight: 1, flexShrink: 0 }}>🤝</span>
+                      <span style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
+                        {selectedIds.length > 0
+                          ? `Co-Hosting with ${selectedClubs.map((c) => c.name).join(' & ')}`
+                          : '+ Co-Host with another community'}
                       </span>
                     </div>
-                    <span
-                      style={{
-                        fontSize: '0.7rem',
-                        fontWeight: 700,
-                        padding: '3px 9px',
-                        borderRadius: '99px',
-                        background: selectedIds.length > 0 ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
-                        color: selectedIds.length > 0 ? 'var(--brand-accent)' : 'var(--ink-muted)',
-                        border: selectedIds.length > 0
-                          ? '1px solid rgba(235, 87, 56, 0.35)'
-                          : '1px solid var(--hairline-border)',
-                      }}
-                    >
-                      {selectedIds.length > 0 ? `${selectedIds.length} Co-Host${selectedIds.length === 1 ? '' : 's'} Selected` : 'Optional'}
-                    </span>
-                  </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                      <span
+                        style={{
+                          fontSize: '0.7rem',
+                          fontWeight: 700,
+                          padding: '3px 9px',
+                          borderRadius: '99px',
+                          background: selectedIds.length > 0 ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
+                          color: selectedIds.length > 0 ? 'var(--brand-accent)' : 'var(--ink-muted)',
+                          border: selectedIds.length > 0
+                            ? '1px solid rgba(235, 87, 56, 0.35)'
+                            : '1px solid var(--hairline-border)',
+                        }}
+                      >
+                        {selectedIds.length > 0 ? `${selectedIds.length} Selected` : 'Optional'}
+                      </span>
+                      {showCoHostPicker ? (
+                        <ChevronUp size={16} color="var(--ink-muted)" />
+                      ) : (
+                        <ChevronDown size={16} color="var(--ink-muted)" />
+                      )}
+                    </div>
+                  </button>
 
-                  <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                    Tap any partner club to share this event on <strong>both calendars</strong> with one combined RSVP list, shared Event Discussion, and joint host branding. Clubs you also lead link immediately; other clubs receive a quick <strong>Accept / Decline sign-off</strong> first.
-                  </div>
-
-                  {partnerClubs.length > 6 && (
-                    <input
-                      type="text"
-                      value={coHostSearch}
-                      onChange={(e) => setCoHostSearch(e.target.value)}
-                      placeholder="Filter partner communities..."
-                      style={{ ...fieldStyle, padding: '8px 12px', fontSize: '0.82rem' }}
-                    />
-                  )}
-
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
-                    {filteredClubs.map((partner) => {
-                      const selected = selectedIds.includes(partner.id);
-                      return (
-                        <button
-                          key={partner.id}
-                          type="button"
-                          onClick={() => {
-                            const updated = selected
-                              ? selectedIds.filter((id) => id !== partner.id)
-                              : [...selectedIds, partner.id];
-                            setEventForm((prev) => ({ ...prev, collabCommunityIds: updated }));
-                          }}
-                          className="interactive-press"
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '7px',
-                            padding: '6px 12px 6px 7px',
-                            borderRadius: '99px',
-                            fontSize: '0.78rem',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            background: selected ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
-                            border: selected
-                              ? '1.5px solid var(--brand-accent)'
-                              : '1px solid var(--hairline-border-strong)',
-                            color: selected ? 'var(--brand-accent)' : 'var(--ink-primary)',
-                          }}
-                        >
-                          {partner.image ? (
-                            <img
-                              src={partner.image}
-                              alt=""
-                              style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
-                            />
-                          ) : (
-                            <Users size={13} />
-                          )}
-                          <span>{partner.name}</span>
-                          {selected && <Check size={13} strokeWidth={2.75} />}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {selectedClubs.length > 0 && (
+                  {showCoHostPicker && (
                     <div
                       style={{
-                        padding: '9px 12px',
-                        borderRadius: '10px',
-                        background: 'var(--surface-card)',
-                        border: '1px solid rgba(235, 87, 56, 0.25)',
-                        fontSize: '0.76rem',
-                        color: 'var(--ink-secondary)',
-                        lineHeight: 1.4,
+                        padding: '0 16px 15px 16px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '10px',
                       }}
                     >
-                      <strong style={{ color: 'var(--ink-primary)' }}>How it will appear:</strong>{' '}
-                      Hosted by <strong>{community?.name}</strong> 🤝 Co-hosted with{' '}
-                      <strong style={{ color: 'var(--brand-accent)' }}>
-                        {selectedClubs.map((c) => c.name).join(' & ')}
-                      </strong>
+                      <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                        Tap any partner club to share this event on <strong>both calendars</strong> with one combined RSVP list, shared Event Discussion, and joint host branding. Clubs you also lead link immediately; other clubs receive a quick <strong>Accept / Decline sign-off</strong> first.
+                      </div>
+
+                      {partnerClubs.length > 6 && (
+                        <input
+                          type="text"
+                          value={coHostSearch}
+                          onChange={(e) => setCoHostSearch(e.target.value)}
+                          placeholder="Filter partner communities..."
+                          style={{ ...fieldStyle, padding: '8px 12px', fontSize: '0.82rem' }}
+                        />
+                      )}
+
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
+                        {filteredClubs.map((partner) => {
+                          const selected = selectedIds.includes(partner.id);
+                          return (
+                            <button
+                              key={partner.id}
+                              type="button"
+                              onClick={() => {
+                                const updated = selected
+                                  ? selectedIds.filter((id) => id !== partner.id)
+                                  : [...selectedIds, partner.id];
+                                setEventForm((prev) => ({ ...prev, collabCommunityIds: updated }));
+                              }}
+                              className="interactive-press"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '7px',
+                                padding: '6px 12px 6px 7px',
+                                borderRadius: '99px',
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                background: selected ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
+                                border: selected
+                                  ? '1.5px solid var(--brand-accent)'
+                                  : '1px solid var(--hairline-border-strong)',
+                                color: selected ? 'var(--brand-accent)' : 'var(--ink-primary)',
+                              }}
+                            >
+                              {partner.image ? (
+                                <img
+                                  src={partner.image}
+                                  alt=""
+                                  style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                                />
+                              ) : (
+                                <Users size={13} />
+                              )}
+                              <span>{partner.name}</span>
+                              {selected && <Check size={13} strokeWidth={2.75} />}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {selectedClubs.length > 0 && (
+                        <div
+                          style={{
+                            padding: '9px 12px',
+                            borderRadius: '10px',
+                            background: 'var(--surface-card)',
+                            border: '1px solid rgba(235, 87, 56, 0.25)',
+                            fontSize: '0.76rem',
+                            color: 'var(--ink-secondary)',
+                            lineHeight: 1.4,
+                          }}
+                        >
+                          <strong style={{ color: 'var(--ink-primary)' }}>How it will appear:</strong>{' '}
+                          Hosted by <strong>{community?.name}</strong> 🤝 Co-hosted with{' '}
+                          <strong style={{ color: 'var(--brand-accent)' }}>
+                            {selectedClubs.map((c) => c.name).join(' & ')}
+                          </strong>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
