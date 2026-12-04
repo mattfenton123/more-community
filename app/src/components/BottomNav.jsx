@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Compass, MessageCircle, User, Activity, Calendar, Shield, Crown } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { useChat } from '../context/ChatContext';
-import { getProfilePath } from '../lib/userLinks';
+import { getProfilePath } from '../lib/profileLinks';
 
 export default function BottomNav() {
   const currentPath = usePathname();

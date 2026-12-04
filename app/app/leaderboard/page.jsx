@@ -6,7 +6,7 @@ import { useAppContext } from '../../src/context/AppContext';
 import { useChat } from '../../src/context/ChatContext';
 import { useGamification, calculateUserGamification, BadgeRow } from '../../src/components/Gamification';
 import { resolveUserAvatar } from '../../src/lib/avatar';
-import { getProfilePath } from '../../src/lib/userLinks';
+import { getProfilePath } from '../../src/lib/profileLinks';
 import AppHeader from '../../src/components/AppHeader';
 
 function UserLeaderboardRow({ userId, rank }) {
