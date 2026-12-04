@@ -107,7 +107,7 @@ export async function POST(req) {
     if (event.type === 'account.updated') {
       const account = event.data.object;
       const communityId = account.metadata?.communityId;
-      if (communityId && account.details_submitted) {
+      if (communityId && account.details_submitted && account.charges_enabled) {
         await supabaseAdmin.from('communities').update({
           stripe_account_id: account.id
         }).eq('id', communityId);

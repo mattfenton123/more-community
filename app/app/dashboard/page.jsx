@@ -2572,7 +2572,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      onClick={() => setShowPayoutBankModal(true)}
+                      onClick={handleConnectStripe}
                       className="btn btn-primary interactive-press"
                       style={{ padding: '8px 14px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 700 }}
                     >
