@@ -1337,6 +1337,78 @@ export default function EventClient({ id }) {
           })()}
         </div>
 
+        {/* Live "We're Here" Arrival Beacon (pinned near top on meetup day; shielded on secret-location events until approved) */}
+        {(() => {
+          if (!canSeeSecretLocation) return null;
+          const beacon = getLatestArrivalBeacon(eventComments?.[event.id] || []);
+          if (!beacon?.message) return null;
+          return (
+            <div
+              style={{
+                marginTop: '16px',
+                marginBottom: '12px',
+                padding: '14px 16px',
+                borderRadius: '16px',
+                background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.14) 0%, rgba(235, 87, 56, 0.06) 100%)',
+                border: '1.5px solid rgba(235, 87, 56, 0.42)',
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '12px',
+              }}
+            >
+              <div
+                style={{
+                  width: '34px',
+                  height: '34px',
+                  borderRadius: '10px',
+                  background: 'var(--brand-accent)',
+                  color: '#FFFFFF',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <Radio size={17} />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--brand-accent)', marginBottom: '2px' }}>
+                  Live Arrival Beacon · Host Is Here
+                </div>
+                <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--ink-primary)', lineHeight: 1.4 }}>
+                  {beacon.message}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Meetup-Day Check-In + Show My Ticket Card (pinned near top so arriving members never hunt for it) */}
+        <div style={{ marginTop: '12px' }}>
+          <ProximityCheckInCard
+            event={event}
+            user={user}
+            userRsvp={(eventRsvps?.[event.id] || []).find((r) => (r.userId || r.user_id) === user?.id) || null}
+            isCheckedIn={isUserCheckedIn}
+            arrivalBeacon={getLatestArrivalBeacon(eventComments?.[event.id] || [])}
+            allowLateGraceCode={Boolean(isEventPast(event) && isWithinCheckInGraceWindow)}
+            onVerifiedCheckIn={async (note) => {
+              if (!user?.id || !event?.id) return;
+              setHasCheckedInLocally(true);
+              if (!isMember && event?.communityId) {
+                try {
+                  await joinCommunity(event.communityId);
+                } catch {}
+              }
+              if (typeof checkInMember === 'function') {
+                await checkInMember(event.id, user.id, true);
+              }
+              toast.success('Checked In! ✓', note || `Welcome to ${event.title}.`);
+            }}
+            onOpenPass={() => setShowTicket(event)}
+          />
+        </div>
+
         {/* Lu.ma Style: Who's Going Attendee Facepile */}
         {confirmedAttendees.length > 0 && (
           <div 
@@ -1549,27 +1621,37 @@ export default function EventClient({ id }) {
           </div>
         )}
 
-        {/* Description */}
-        <div style={{ marginBottom: '28px' }}>
-          <h3 style={{ fontSize: '1.2rem', margin: '0 0 12px 0', color: 'var(--white)', fontFamily: 'var(--font-heading)' }}>About this event</h3>
-          <p style={{ color: 'var(--slate-300)', lineHeight: 1.6, fontSize: '0.95rem', margin: 0, whiteSpace: 'pre-wrap' }}>
-            {cleanDescription}
-          </p>
-        </div>
+        {/* Unified About Card (Description + Who Is This For + Instructions) */}
+        <div style={{ marginBottom: '28px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div>
+            <h3 style={{ fontSize: '1.15rem', margin: '0 0 10px 0', color: 'var(--white)', fontFamily: 'var(--font-heading)' }}>About this event</h3>
+            <p style={{ color: 'var(--slate-300)', lineHeight: 1.65, fontSize: '0.94rem', margin: 0, whiteSpace: 'pre-wrap' }}>
+              {cleanDescription}
+            </p>
+          </div>
 
-        {/* Share Event Options in Main Body */}
-        <div id="event-share-section" style={{ marginBottom: '32px' }}>
-          <ShareOptions
-            layout="inline"
-            title={event.title || 'Community Event'}
-            text={eventShareText}
-            url={eventShareUrl}
-          />
+          {event.suitableFor && (
+            <div style={{ borderTop: '1px solid var(--hairline-border)', paddingTop: '14px' }}>
+              <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--teal-400)', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+                <Users size={14} /> Who is this for?
+              </div>
+              <p style={{ color: 'var(--slate-200)', fontSize: '0.9rem', lineHeight: 1.55, margin: 0 }}>{event.suitableFor}</p>
+            </div>
+          )}
+
+          {event.instructions && (
+            <div style={{ borderTop: '1px solid var(--hairline-border)', paddingTop: '14px' }}>
+              <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--amber-400)', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+                <Info size={14} /> Host Instructions
+              </div>
+              <p style={{ color: 'var(--slate-200)', fontSize: '0.9rem', lineHeight: 1.55, margin: 0, whiteSpace: 'pre-wrap' }}>{event.instructions}</p>
+            </div>
+          )}
         </div>
 
         {/* Video Embed */}
         {event.videoUrl && (
-          <div style={{ marginBottom: '32px' }}>
+          <div style={{ marginBottom: '28px' }}>
             <h3 style={{ fontSize: '1.2rem', margin: '0 0 12px 0', color: 'var(--white)', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Video size={20} color="var(--teal-400)" /> Watch
             </h3>
@@ -1591,30 +1673,6 @@ export default function EventClient({ id }) {
               ) : (
                 <video src={event.videoUrl} controls style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
               )}
-            </div>
-          </div>
-        )}
-
-        {/* Who Is This For */}
-        {event.suitableFor && (
-          <div style={{ marginBottom: '32px' }}>
-            <h3 style={{ fontSize: '1.2rem', margin: '0 0 12px 0', color: 'var(--white)', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Users size={20} color="var(--teal-400)" /> Who is this for?
-            </h3>
-            <div style={{ background: 'rgba(235, 87, 56,0.06)', border: '1px solid rgba(235, 87, 56,0.15)', borderRadius: '14px', padding: '16px' }}>
-              <p style={{ color: 'var(--slate-200)', fontSize: '0.95rem', lineHeight: 1.6, margin: 0 }}>{event.suitableFor}</p>
-            </div>
-          </div>
-        )}
-
-        {/* Instructions */}
-        {event.instructions && (
-          <div style={{ marginBottom: '32px' }}>
-            <h3 style={{ fontSize: '1.2rem', margin: '0 0 12px 0', color: 'var(--white)', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Info size={20} color="var(--amber-400)" /> Instructions
-            </h3>
-            <div style={{ background: 'rgba(245,158,11,0.06)', border: '1px solid rgba(245,158,11,0.15)', borderRadius: '14px', padding: '16px' }}>
-              <p style={{ color: 'var(--slate-200)', fontSize: '0.95rem', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>{event.instructions}</p>
             </div>
           </div>
         )}
@@ -1847,75 +1905,6 @@ export default function EventClient({ id }) {
             </div>
           </div>
         )}
-
-        {/* Live "We're Here" Arrival Beacon (when dropped by host; shielded on secret-location events until approved) */}
-        {(() => {
-          if (!canSeeSecretLocation) return null;
-          const beacon = getLatestArrivalBeacon(eventComments?.[event.id] || []);
-          if (!beacon?.message) return null;
-          return (
-            <div
-              style={{
-                marginBottom: '20px',
-                padding: '14px 16px',
-                borderRadius: '16px',
-                background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.14) 0%, rgba(235, 87, 56, 0.06) 100%)',
-                border: '1.5px solid rgba(235, 87, 56, 0.42)',
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '12px',
-              }}
-            >
-              <div
-                style={{
-                  width: '34px',
-                  height: '34px',
-                  borderRadius: '10px',
-                  background: 'var(--brand-accent)',
-                  color: '#FFFFFF',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <Radio size={17} />
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--brand-accent)', marginBottom: '2px' }}>
-                  Live Arrival Beacon · Host Is Here
-                </div>
-                <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--ink-primary)', lineHeight: 1.4 }}>
-                  {beacon.message}
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* GPS Proximity Check-In + 4-Digit Host Code Card */}
-        <ProximityCheckInCard
-          event={event}
-          user={user}
-          userRsvp={(eventRsvps?.[event.id] || []).find((r) => (r.userId || r.user_id) === user?.id) || null}
-          isCheckedIn={isUserCheckedIn}
-          arrivalBeacon={getLatestArrivalBeacon(eventComments?.[event.id] || [])}
-          allowLateGraceCode={Boolean(isEventPast(event) && isWithinCheckInGraceWindow)}
-          onVerifiedCheckIn={async (note) => {
-            if (!user?.id || !event?.id) return;
-            setHasCheckedInLocally(true);
-            if (!isMember && event?.communityId) {
-              try {
-                await joinCommunity(event.communityId);
-              } catch {}
-            }
-            if (typeof checkInMember === 'function') {
-              await checkInMember(event.id, user.id, true);
-            }
-            toast.success('Checked In! ✓', note || `Welcome to ${event.title}.`);
-          }}
-          onOpenPass={() => setShowTicket(event)}
-        />
 
         {/* Local Venue Perk Banner (unlocks on Check-In) */}
         {(() => {
@@ -2459,38 +2448,23 @@ export default function EventClient({ id }) {
             </div>
           </div>
 
-          {/* Row 2: Compact Host Check-In & Scan Bar (Leaders only — always fits cleanly!) */}
+          {/* Row 2: Unified Host Check-In & QR Bar (Leaders only) */}
           {isLeader && (
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', width: '100%' }}>
-              <button 
-                onClick={() => setShowRollCallModal(true)}
-                className="interactive-press"
-                style={{ 
-                  background: 'rgba(16,185,129,0.14)', 
-                  color: '#15803D', 
-                  border: '1px solid rgba(16,185,129,0.35)',
-                  padding: '8px 12px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700, 
-                  cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
-                }}
-              >
-                <UserCheck size={15} /> Check-In
-              </button>
-              <button 
-                onClick={() => setShowScanner(true)}
-                className="interactive-press"
-                style={{ 
-                  background: 'var(--surface-elevated)', 
-                  color: 'var(--ink-primary)', 
-                  border: '1px solid var(--hairline-border-strong)',
-                  padding: '8px 12px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700, 
-                  cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px',
-                }}
-              >
-                <ScanLine size={15} /> Scan QR
-              </button>
-            </div>
+            <button 
+              onClick={() => setShowRollCallModal(true)}
+              className="interactive-press"
+              style={{ 
+                width: '100%',
+                background: 'rgba(16,185,129,0.14)', 
+                color: '#15803D', 
+                border: '1px solid rgba(16,185,129,0.35)',
+                padding: '9px 14px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 800, 
+                cursor: 'pointer',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px',
+              }}
+            >
+              <UserCheck size={15} /> Check-In &amp; Scan QR
+            </button>
           )}
         </div>
       </div>
