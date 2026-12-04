@@ -4174,20 +4174,32 @@ export default function LeaderDashboard({ initialCommunityId }) {
       {showScanner && (
         <QRScanner 
           onScan={(data) => {
-            if (data.eventId && data.userId) {
-              const existing = (eventRsvps?.[data.eventId] || []).find(
-                (r) => (r.userId || r.user_id) === data.userId
-              );
-              const alreadyIn = Boolean(
-                existing && (existing.checkedIn || existing.checked_in || existing.status === 'checked_in')
-              );
-              if (alreadyIn) {
-                toast.info('Already Checked In ✓', `${data.userName || 'Member'} is already verified — no duplicate check-in needed.`);
-              } else {
-                checkInMember(data.eventId, data.userId, true);
-                toast.success('Checked in!', `${data.userName || 'Member'} has been checked in.`);
-              }
+            if (!data || !data.eventId || !data.userId) {
+              toast.error('Invalid QR Code', 'This QR code is not a valid More Community ticket.');
+              return { status: 'error', title: 'Invalid Ticket', subtitle: 'Not a valid More Community QR ticket' };
             }
+            const matchedUser = (users || []).find((u) => u.id === data.userId);
+            const displayName = data.userName || matchedUser?.name || 'Member';
+            const existing = (eventRsvps?.[data.eventId] || []).find(
+              (r) => (r.userId || r.user_id) === data.userId
+            );
+            const alreadyIn = Boolean(
+              existing && (existing.checkedIn || existing.checked_in || existing.status === 'checked_in')
+            );
+            if (alreadyIn) {
+              toast.info('Already Checked In ✓', `${displayName} is already verified.`);
+              return { status: 'duplicate', title: displayName, subtitle: 'Already checked in' };
+            }
+            checkInMember(data.eventId, data.userId, true);
+            const isPaid = Boolean(
+              existing && (existing.paymentStatus === 'paid' || existing.payment_status === 'paid' || existing.ticketType === 'paid' || existing.ticket_type === 'paid')
+            );
+            toast.success('Checked in!', `${displayName} has been checked in.`);
+            return {
+              status: 'success',
+              title: displayName,
+              subtitle: isPaid ? 'Paid Ticket Verified ✓' : 'Checked In ✓',
+            };
           }} 
           onClose={() => setShowScanner(false)} 
         />

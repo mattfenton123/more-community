@@ -1,5 +1,6 @@
 "use client";
 import { useState, useMemo, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import QRCode from 'qrcode';
 import {
   UserCheck,
@@ -29,6 +30,8 @@ import {
   getEventCheckInCode,
 } from '../lib/inPersonGraph';
 
+const QRScanner = dynamic(() => import('./QRScanner'), { ssr: false });
+
 export default function RollCallModal({ event, onClose }) {
   const {
     user,
@@ -51,6 +54,7 @@ export default function RollCallModal({ event, onClose }) {
   const [attachBeaconGps, setAttachBeaconGps] = useState(true);
   const [isSendingBeacon, setIsSendingBeacon] = useState(false);
   const [showWalkInQR, setShowWalkInQR] = useState(false);
+  const [showScanner, setShowScanner] = useState(false);
   const [walkInQrUrl, setWalkInQrUrl] = useState('');
   const [guestWalkInName, setGuestWalkInName] = useState('');
   const [guestWalkInEmail, setGuestWalkInEmail] = useState('');
@@ -426,7 +430,29 @@ export default function RollCallModal({ event, onClose }) {
               {event.title}
             </h2>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              onClick={() => setShowScanner(true)}
+              className="interactive-press"
+              title="Open camera to scan member QR tickets"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '6px 11px',
+                borderRadius: '999px',
+                border: '1px solid rgba(16, 185, 129, 0.4)',
+                background: 'rgba(16, 185, 129, 0.14)',
+                color: '#10b981',
+                fontSize: '0.74rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <QrCode size={13} /> Scan QR
+            </button>
             <button
               type="button"
               onClick={() => setShowBeaconComposer((v) => !v)}
@@ -948,6 +974,46 @@ export default function RollCallModal({ event, onClose }) {
                               ✦ First-Timer
                             </span>
                           )}
+                          {(() => {
+                            const price = Number(event?.ticketPrice ?? event?.ticket_price ?? 0);
+                            if (price <= 0) return null;
+                            const isPaid =
+                              att.paymentStatus === 'paid' ||
+                              att.payment_status === 'paid' ||
+                              att.ticketType === 'paid' ||
+                              att.ticket_type === 'paid';
+                            return isPaid ? (
+                              <span
+                                style={{
+                                  fontSize: '0.66rem',
+                                  padding: '1px 7px',
+                                  borderRadius: '999px',
+                                  background: 'rgba(16, 185, 129, 0.16)',
+                                  border: '1px solid rgba(16, 185, 129, 0.34)',
+                                  color: '#10b981',
+                                  fontWeight: 800,
+                                  flexShrink: 0,
+                                }}
+                              >
+                                ✓ Paid
+                              </span>
+                            ) : (
+                              <span
+                                style={{
+                                  fontSize: '0.66rem',
+                                  padding: '1px 7px',
+                                  borderRadius: '999px',
+                                  background: 'rgba(245, 158, 11, 0.16)',
+                                  border: '1px solid rgba(245, 158, 11, 0.34)',
+                                  color: '#f59e0b',
+                                  fontWeight: 800,
+                                  flexShrink: 0,
+                                }}
+                              >
+                                Cash £{price}
+                              </span>
+                            );
+                          })()}
                           {att.guestName && (
                             <span
                               style={{
@@ -1551,6 +1617,51 @@ export default function RollCallModal({ event, onClose }) {
           </button>
         </div>
       </div>
+
+      {showScanner && (
+        <QRScanner
+          eventTitle={event.title}
+          onScan={(data) => {
+            if (!data || !data.eventId || !data.userId) {
+              toast.error('Invalid QR Code', 'Not a valid More Community ticket.');
+              return { status: 'error', title: 'Invalid Ticket', subtitle: 'Not a More Community QR ticket' };
+            }
+            if (data.eventId !== event.id) {
+              toast.error('Wrong Event', 'This ticket belongs to a different event.');
+              return { status: 'error', title: 'Wrong Event', subtitle: 'Ticket is for a different event' };
+            }
+            const matchedUser = (users || []).find((u) => u.id === data.userId);
+            const displayName = data.userName || matchedUser?.name || 'Member';
+            const existing = (eventRsvps?.[event.id] || []).find(
+              (r) => (r.userId || r.user_id) === data.userId
+            );
+            const alreadyIn = Boolean(
+              existing && (existing.checkedIn || existing.checked_in || existing.status === 'checked_in')
+            );
+            if (alreadyIn) {
+              toast.info('Already Checked In ✓', `${displayName} is already marked present.`);
+              return { status: 'duplicate', title: displayName, subtitle: 'Already checked in' };
+            }
+            checkInMember(event.id, data.userId, true);
+            refreshQueueCount();
+            const price = Number(event?.ticketPrice ?? event?.ticket_price ?? 0);
+            const isPaid = Boolean(
+              existing &&
+                (existing.paymentStatus === 'paid' ||
+                  existing.payment_status === 'paid' ||
+                  existing.ticketType === 'paid' ||
+                  existing.ticket_type === 'paid')
+            );
+            toast.success('Checked In! ✓', `${displayName} verified via QR ticket.`);
+            return {
+              status: 'success',
+              title: displayName,
+              subtitle: price > 0 ? (isPaid ? 'Paid Ticket ✓' : `Cash on Arrival (£${price})`) : 'Checked In ✓',
+            };
+          }}
+          onClose={() => setShowScanner(false)}
+        />
+      )}
     </div>
   );
 }

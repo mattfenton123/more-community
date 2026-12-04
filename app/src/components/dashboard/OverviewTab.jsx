@@ -328,73 +328,51 @@ export default function OverviewTab({
                     {/* 1-tap Meetup Day actions */}
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px', borderTop: '1px solid var(--hairline-border)', paddingTop: '12px' }}
+                      style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px', borderTop: '1px solid var(--hairline-border)', paddingTop: '12px' }}
                     >
                       <button
                         type="button"
                         onClick={() => setRollCallEvent(stats.nextEvent)}
                         className="interactive-press"
                         style={{
-                          padding: '9px 8px',
+                          padding: '10px 12px',
                           borderRadius: '10px',
                           background: 'rgba(22, 163, 74, 0.14)',
                           border: '1px solid rgba(22, 163, 74, 0.35)',
                           color: '#16a34a',
-                          fontSize: '0.78rem',
+                          fontSize: '0.8rem',
                           fontWeight: 800,
                           cursor: 'pointer',
                           display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          gap: '5px',
+                          gap: '6px',
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        <UserCheck size={14} /> Check-In
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowScanner(true)}
-                        className="interactive-press"
-                        style={{
-                          padding: '9px 8px',
-                          borderRadius: '10px',
-                          background: 'var(--surface-elevated)',
-                          border: '1px solid var(--hairline-border-strong)',
-                          color: 'var(--ink-primary)',
-                          fontSize: '0.78rem',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '5px',
-                          whiteSpace: 'nowrap',
-                        }}
-                      >
-                        <QrCode size={14} color="var(--brand-accent)" /> Scan QR
+                        <UserCheck size={15} /> Check-In &amp; QR
                       </button>
                       <button
                         type="button"
                         onClick={() => router.push(`/chat/event/${encodeURIComponent(stats.nextEvent.id)}`)}
                         className="interactive-press"
                         style={{
-                          padding: '9px 8px',
+                          padding: '10px 12px',
                           borderRadius: '10px',
                           background: 'var(--surface-elevated)',
                           border: '1px solid var(--hairline-border-strong)',
                           color: 'var(--ink-primary)',
-                          fontSize: '0.78rem',
+                          fontSize: '0.8rem',
                           fontWeight: 700,
                           cursor: 'pointer',
                           display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          gap: '5px',
+                          gap: '6px',
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        <MessageCircle size={14} color="var(--teal-300)" /> Event Chat
+                        <MessageCircle size={15} color="var(--teal-300)" /> Event Chat
                       </button>
                     </div>
                   </div>
