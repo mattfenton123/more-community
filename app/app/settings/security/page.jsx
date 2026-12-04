@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect } from 'react';
-import { Shield, Eye, MessageCircle, Download, Trash2, Check } from 'lucide-react';
+import { Shield, Eye, MessageCircle, Download, Trash2, Check, KeyRound } from 'lucide-react';
 import { useRouter as useNavigate } from 'next/navigation';
 import { useAppContext } from '../../../src/context/AppContext';
 import { useAuth } from '../../../src/context/AuthContext';
@@ -20,6 +20,9 @@ export default function SecuritySettings() {
   const [showActivity, setShowActivity] = useState(user?.privacy_activity !== false);
   const [isExporting, setIsExporting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [isSendingReset, setIsSendingReset] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -67,12 +70,27 @@ export default function SecuritySettings() {
     }, 500);
   };
 
+  const handleSendPasswordReset = async () => {
+    if (!user?.email || isSendingReset) return;
+    setIsSendingReset(true);
+    try {
+      const redirectTo = `${window.location.origin}/update-password`;
+      const { error } = await supabase.auth.resetPasswordForEmail(user.email, { redirectTo });
+      if (error) throw error;
+      toast.success('Reset email sent', `Check ${user.email} for your password reset link.`);
+    } catch (err) {
+      toast.error('Could not send reset email', err.message || 'Please try again.');
+    } finally {
+      setIsSendingReset(false);
+    }
+  };
+
   const handleDeleteAccount = async () => {
     if (!user?.id || isDeleting) return;
-    const confirmed = window.confirm(
-      'Are you sure you want to permanently delete your account? All your posts, memberships, and profile data will be permanently erased. This cannot be undone.'
-    );
-    if (!confirmed) return;
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
+      toast.error('Confirmation required', 'Please type DELETE to confirm permanent account removal.');
+      return;
+    }
     setIsDeleting(true);
     try {
       toast.info('Deleting account...', 'Removing your data');
@@ -359,6 +377,36 @@ export default function SecuritySettings() {
                 </h2>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {user?.email && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleSendPasswordReset}
+                      disabled={isSendingReset}
+                      className="interactive-press"
+                      style={{
+                        padding: '14px 16px',
+                        borderRadius: '14px',
+                        background: 'var(--surface-card)',
+                        border: '1px solid var(--hairline-border-strong)',
+                        color: 'var(--ink-primary)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '12px',
+                        cursor: isSendingReset ? 'wait' : 'pointer',
+                        fontWeight: 600,
+                        fontSize: '0.9rem',
+                      }}
+                    >
+                      <KeyRound size={18} color="var(--brand-accent)" />
+                      <span>{isSendingReset ? 'Sending Reset Link...' : 'Change Password (Email Reset Link)'}</span>
+                    </button>
+                    <p style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', margin: '0 0 8px 4px' }}>
+                      We’ll email a secure password reset link to {user.email}.
+                    </p>
+                  </>
+                )}
+
                 <button
                   onClick={handleExportData}
                   disabled={isExporting}
@@ -384,28 +432,105 @@ export default function SecuritySettings() {
                   Download a copy of your personal profile data and preferences.
                 </p>
 
-                <button
-                  onClick={handleDeleteAccount}
-                  disabled={isDeleting}
-                  className="interactive-press"
-                  style={{
-                    padding: '14px 16px',
-                    background: 'rgba(220, 38, 38, 0.1)',
-                    border: '1px solid rgba(220, 38, 38, 0.28)',
-                    borderRadius: '14px',
-                    color: '#DC2626',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '12px',
-                    cursor: isDeleting ? 'wait' : 'pointer',
-                    fontWeight: 700,
-                    fontSize: '0.9rem',
-                    opacity: isDeleting ? 0.65 : 1,
-                  }}
-                >
-                  <Trash2 size={18} />
-                  <span>{isDeleting ? 'Deleting Account...' : 'Delete Account Permanently'}</span>
-                </button>
+                {!showDeleteConfirm ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteConfirm(true)}
+                    className="interactive-press"
+                    style={{
+                      padding: '14px 16px',
+                      background: 'rgba(220, 38, 38, 0.1)',
+                      border: '1px solid rgba(220, 38, 38, 0.28)',
+                      borderRadius: '14px',
+                      color: '#DC2626',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '12px',
+                      cursor: 'pointer',
+                      fontWeight: 700,
+                      fontSize: '0.9rem',
+                    }}
+                  >
+                    <Trash2 size={18} />
+                    <span>Delete Account Permanently</span>
+                  </button>
+                ) : (
+                  <div
+                    style={{
+                      padding: '16px',
+                      background: 'rgba(220, 38, 38, 0.08)',
+                      border: '1px solid rgba(220, 38, 38, 0.35)',
+                      borderRadius: '14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#DC2626' }}>
+                      Confirm Permanent Account Deletion
+                    </div>
+                    <p style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', margin: 0, lineHeight: 1.45 }}>
+                      All your posts, memberships, and profile data will be permanently erased. Type <strong>DELETE</strong> below to confirm.
+                    </p>
+                    <input
+                      type="text"
+                      value={deleteConfirmText}
+                      onChange={(e) => setDeleteConfirmText(e.target.value)}
+                      placeholder="Type DELETE to confirm"
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        border: '1px solid rgba(220, 38, 38, 0.35)',
+                        background: 'var(--surface-card)',
+                        color: 'var(--ink-primary)',
+                        fontSize: '0.88rem',
+                      }}
+                    />
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowDeleteConfirm(false);
+                          setDeleteConfirmText('');
+                        }}
+                        className="interactive-press"
+                        style={{
+                          flex: 1,
+                          padding: '10px',
+                          borderRadius: '10px',
+                          background: 'var(--surface-card)',
+                          border: '1px solid var(--hairline-border-strong)',
+                          color: 'var(--ink-primary)',
+                          fontWeight: 600,
+                          fontSize: '0.84rem',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDeleteAccount}
+                        disabled={isDeleting || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+                        className="interactive-press"
+                        style={{
+                          flex: 1,
+                          padding: '10px',
+                          borderRadius: '10px',
+                          background: '#DC2626',
+                          border: 'none',
+                          color: '#FFFFFF',
+                          fontWeight: 700,
+                          fontSize: '0.84rem',
+                          cursor: isDeleting || deleteConfirmText.trim().toUpperCase() !== 'DELETE' ? 'not-allowed' : 'pointer',
+                          opacity: isDeleting || deleteConfirmText.trim().toUpperCase() !== 'DELETE' ? 0.5 : 1,
+                        }}
+                      >
+                        {isDeleting ? 'Deleting...' : 'Permanently Delete'}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </section>
           </>

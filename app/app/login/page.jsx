@@ -1,6 +1,6 @@
 "use client";
 import { useState, Suspense } from 'react';
-import { Mail, ArrowRight, Users, Calendar, MessageCircle, KeyRound, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Mail, ArrowRight, Users, Calendar, MessageCircle, KeyRound, CheckCircle2, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '../../src/context/AuthContext';
 import { FALLBACK_IMAGES, LAUNCH_CITY } from '../../src/lib/constants';
@@ -8,7 +8,8 @@ import { FALLBACK_IMAGES, LAUNCH_CITY } from '../../src/lib/constants';
 function LoginScreenContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectTarget = searchParams?.get('redirect') || '/app';
+  const rawRedirect = searchParams?.get('redirect') || '/app';
+  const redirectTarget = /^\/(?!\/)/.test(rawRedirect) ? rawRedirect : '/app';
   const isJoinInvite = Boolean(
     redirectTarget.includes('/community/') || 
     redirectTarget.includes('/events/') || 
@@ -18,6 +19,7 @@ function LoginScreenContent() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [isSignUp, setIsSignUp] = useState(() => isJoinInvite);
   const [isForgotPassword, setIsForgotPassword] = useState(false);
@@ -360,8 +362,16 @@ function LoginScreenContent() {
                 <div style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', backdropFilter: 'blur(8px)' }}>
                   <input type="email" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--white)', fontSize: '1rem', outline: 'none' }} />
                 </div>
-                <div style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', backdropFilter: 'blur(8px)' }}>
-                  <input type="password" placeholder="Password (min 6 chars)" value={password} onChange={e => setPassword(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--white)', fontSize: '1rem', outline: 'none' }} />
+                <div style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '8px', backdropFilter: 'blur(8px)' }}>
+                  <input type={showPassword ? 'text' : 'password'} autoComplete={isSignUp ? 'new-password' : 'current-password'} placeholder="Password (min 6 chars)" value={password} onChange={e => setPassword(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--white)', fontSize: '1rem', outline: 'none' }} />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    style={{ background: 'none', border: 'none', color: 'var(--slate-400)', cursor: 'pointer', padding: '2px', display: 'flex', alignItems: 'center' }}
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
                 </div>
               </div>
 
@@ -387,7 +397,7 @@ function LoginScreenContent() {
                   padding: '16px',
                   fontSize: '1.05rem',
                   fontWeight: 600,
-                  opacity: (!email.trim() || !password.trim() || isLoading) ? 0.4 : 1,
+                  opacity: (!email.trim() || !password.trim() || (isSignUp && !name.trim()) || isLoading) ? 0.4 : 1,
                   display: 'flex',
                   justifyContent: 'center',
                   alignItems: 'center',
@@ -521,7 +531,7 @@ function LoginScreenContent() {
                 </div>
               ))}
             </div>
-            <span style={{ color: 'var(--slate-400)', fontSize: '0.8rem' }}>Join 120+ members in {LAUNCH_CITY}</span>
+            <span style={{ color: 'var(--slate-400)', fontSize: '0.8rem' }}>Discover local clubs &amp; meetups in {LAUNCH_CITY}</span>
           </div>
 
           <p style={{ textAlign: 'center', color: 'var(--slate-600)', fontSize: '0.7rem', marginTop: '12px', lineHeight: 1.5 }}>

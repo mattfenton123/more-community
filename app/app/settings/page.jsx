@@ -58,6 +58,8 @@ export default function SettingsScreen() {
     setHighContrast,
     largeText,
     setLargeText,
+    reduceMotion,
+    setReduceMotion,
   } = useAppContext();
   const { toast } = useToast();
 
@@ -352,7 +354,7 @@ export default function SettingsScreen() {
                 label="Edit Profile"
                 subtext="Photo, bio, and display name"
                 color="#2563EB"
-                onClick={() => navigate.push(`/profile/${user.id}`)}
+                onClick={() => navigate.push(`/profile/${user.id}?edit=1`)}
               />
               <MenuItem
                 icon={<Heart size={18} />}
@@ -384,7 +386,7 @@ export default function SettingsScreen() {
                     Tap to toggle your interests
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                    {INTEREST_OPTIONS.map((pill) => {
+                    {[...INTEREST_OPTIONS, ...selectedInterests.filter((i) => !INTEREST_OPTIONS.includes(i))].map((pill) => {
                       const isSelected = selectedInterests.includes(pill);
                       return (
                         <button
@@ -580,6 +582,23 @@ export default function SettingsScreen() {
                 />
               }
             />
+
+            {typeof setReduceMotion === 'function' && (
+              <MenuItem
+                icon={<Contrast size={18} />}
+                label="Reduce Motion"
+                subtext="Minimise animations and transitions"
+                color="#7C3AED"
+                onClick={() => setReduceMotion((prev) => !prev)}
+                rightElement={
+                  <ToggleSwitch
+                    checked={Boolean(reduceMotion)}
+                    onChange={() => setReduceMotion((prev) => !prev)}
+                    label="Toggle reduce motion"
+                  />
+                }
+              />
+            )}
           </div>
         </section>
 

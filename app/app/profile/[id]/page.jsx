@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, useMemo } from 'react';
+import { useState, useRef, useMemo, useEffect } from 'react';
 import { useRouter as useNavigate, useParams } from 'next/navigation';
 import { useAppContext } from '../../../src/context/AppContext';
 import { useAuth } from '../../../src/context/AuthContext';
@@ -246,6 +246,15 @@ export default function UserProfile() {
     setCustomInterestInput('');
     setIsEditing(true);
   };
+
+  const didAutoOpenEditRef = useRef(false);
+  useEffect(() => {
+    if (didAutoOpenEditRef.current || !isOwnProfile || !profileUser || typeof window === 'undefined') return;
+    if (new URLSearchParams(window.location.search).get('edit') === '1') {
+      didAutoOpenEditRef.current = true;
+      openEditMode();
+    }
+  }, [isOwnProfile, profileUser]);
 
   if (isLoading && !profileUser) {
     return (
@@ -1432,111 +1441,7 @@ export default function UserProfile() {
           </div>
         )}
 
-        {/* Quick Actions (own profile only) */}
-        {isOwnProfile && !isEditing && (
-          <div style={{ marginBottom: '22px' }}>
-            <h2
-              style={{
-                fontSize: '0.74rem',
-                color: 'var(--ink-muted)',
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.07em',
-                margin: '0 0 10px 0',
-              }}
-            >
-              Quick Actions
-            </h2>
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                background: 'var(--surface-card)',
-                borderRadius: '16px',
-                border: '1px solid var(--hairline-border)',
-                overflow: 'hidden',
-              }}
-            >
-              {quickActions.map((action, i) => (
-                <button
-                  key={action.label}
-                  onClick={() => navigate.push(action.href)}
-                  className="interactive-press"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '14px',
-                    padding: '13px 16px',
-                    background: 'transparent',
-                    border: 'none',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    borderBottom: '1px solid var(--hairline-border)',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: '38px',
-                      height: '38px',
-                      borderRadius: '10px',
-                      background: 'var(--surface-elevated)',
-                      border: '1px solid var(--hairline-border)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <action.icon size={17} color={action.color} />
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontWeight: 600, color: 'var(--ink-primary)', fontSize: '0.9rem' }}>
-                      {action.label}
-                    </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>{action.desc}</div>
-                  </div>
-                  <ChevronRight size={16} color="var(--ink-muted)" />
-                </button>
-              ))}
-
-              <button
-                onClick={handleSignOut}
-                className="interactive-press"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '14px',
-                  padding: '13px 16px',
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                }}
-              >
-                <div
-                  style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '10px',
-                    background: 'rgba(220, 38, 38, 0.1)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                  }}
-                >
-                  <LogOut size={17} color="#DC2626" />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 600, color: '#DC2626', fontSize: '0.9rem' }}>Sign Out</div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
-                    Log out of your account
-                  </div>
-                </div>
-              </button>
-            </div>
-          </div>
-        )}
+        {/* Quick Actions removed above tabs — Settings/QR/Edit already live in AppHeader, keeping Badges/Communities/Saved above the fold on mobile */}
 
         {/* Standard Segmented Control */}
         <div style={{ marginBottom: '20px' }}>

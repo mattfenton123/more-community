@@ -1,18 +1,46 @@
 "use client";
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Lock, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Lock, ArrowRight, CheckCircle2, Eye, EyeOff, AlertTriangle, ArrowLeft } from 'lucide-react';
 import { supabase } from '../../src/lib/supabaseClient';
 import { useToast } from '../../src/components/Toast';
 
 export default function UpdatePasswordPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [hasSession, setHasSession] = useState(false);
   const [error, setError] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
   const router = useRouter();
   const { toast } = useToast();
+
+  useEffect(() => {
+    let active = true;
+    const verifySession = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (active) setHasSession(Boolean(data?.session));
+      } catch {
+        if (active) setHasSession(false);
+      } finally {
+        if (active) setCheckingSession(false);
+      }
+    };
+    verifySession();
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (active && (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') && session) {
+        setHasSession(true);
+        setCheckingSession(false);
+      }
+    });
+    return () => {
+      active = false;
+      listener?.subscription?.unsubscribe();
+    };
+  }, []);
 
   const handleUpdate = async (e) => {
     e.preventDefault();
@@ -57,60 +85,90 @@ export default function UpdatePasswordPage() {
       flexDirection: 'column',
       justifyContent: 'center',
       alignItems: 'center',
-      background: 'var(--slate-950)',
+      background: 'var(--surface-canvas)',
+      color: 'var(--ink-primary)',
       padding: '24px',
     }}>
       <div style={{
         width: '100%',
-        maxWidth: '400px',
-        background: 'rgba(255,255,255,0.03)',
-        border: '1px solid rgba(255,255,255,0.1)',
-        backdropFilter: 'blur(16px)',
+        maxWidth: '410px',
+        background: 'var(--surface-card)',
+        border: '1px solid var(--hairline-border)',
         borderRadius: '24px',
         padding: '32px 24px',
         textAlign: 'center',
-        boxShadow: '0 20px 40px rgba(0,0,0,0.5)',
+        boxShadow: '0 20px 40px rgba(0,0,0,0.16)',
       }}>
         <div style={{
           width: '56px',
           height: '56px',
           borderRadius: '16px',
-          background: 'rgba(235, 87, 56,0.1)',
-          border: '1px solid rgba(235, 87, 56,0.2)',
+          background: !checkingSession && !hasSession && !isSuccess ? 'rgba(245, 158, 11, 0.12)' : 'var(--brand-accent-soft)',
+          border: '1px solid var(--hairline-border)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           margin: '0 auto 20px',
-          color: 'var(--teal-400)',
+          color: 'var(--brand-accent)',
         }}>
-          {isSuccess ? <CheckCircle2 size={28} color="#22c55e" /> : <Lock size={28} />}
+          {isSuccess ? (
+            <CheckCircle2 size={28} color="#22c55e" />
+          ) : !checkingSession && !hasSession ? (
+            <AlertTriangle size={26} color="#f59e0b" />
+          ) : (
+            <Lock size={26} />
+          )}
         </div>
 
         <h1 style={{
           fontFamily: 'var(--font-heading)',
-          fontSize: '1.6rem',
-          color: 'var(--white)',
+          fontSize: '1.55rem',
+          color: 'var(--ink-primary)',
           margin: '0 0 8px 0',
-          fontWeight: 700,
+          fontWeight: 800,
         }}>
-          {isSuccess ? 'Password Updated!' : 'Set New Password'}
+          {isSuccess
+            ? 'Password Updated!'
+            : !checkingSession && !hasSession
+            ? 'Reset Link Expired'
+            : 'Set New Password'}
         </h1>
-        <p style={{ color: 'var(--slate-400)', fontSize: '0.9rem', margin: '0 0 24px 0', lineHeight: 1.5 }}>
-          {isSuccess ? 'Redirecting you to the app...' : 'Enter your new password below.'}
+
+        <p style={{ color: 'var(--ink-secondary)', fontSize: '0.9rem', margin: '0 0 24px 0', lineHeight: 1.5 }}>
+          {checkingSession
+            ? 'Verifying your reset link...'
+            : isSuccess
+            ? 'Redirecting you to the app...'
+            : !hasSession
+            ? 'This password reset link is invalid or has already been used. Request a fresh reset link from the sign-in screen.'
+            : 'Enter your new password below.'}
         </p>
 
-        {!isSuccess && (
-          <form onSubmit={handleUpdate} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        {!checkingSession && !hasSession && !isSuccess && (
+          <button
+            type="button"
+            onClick={() => router.push('/login')}
+            className="btn btn-primary interactive-press"
+            style={{ width: '100%', borderRadius: '14px', padding: '14px', fontSize: '0.96rem', fontWeight: 700, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px' }}
+          >
+            Request New Reset Link <ArrowRight size={17} />
+          </button>
+        )}
+
+        {!checkingSession && hasSession && !isSuccess && (
+          <form onSubmit={handleUpdate} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div style={{
-              background: 'rgba(255,255,255,0.06)',
-              border: '1px solid rgba(255,255,255,0.1)',
+              background: 'var(--surface-elevated)',
+              border: '1px solid var(--hairline-border-strong)',
               borderRadius: '14px',
-              padding: '14px 16px',
+              padding: '13px 15px',
               display: 'flex',
               alignItems: 'center',
+              gap: '8px',
             }}>
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 placeholder="New password (min 6 chars)"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
@@ -118,23 +176,32 @@ export default function UpdatePasswordPage() {
                   flex: 1,
                   background: 'transparent',
                   border: 'none',
-                  color: 'var(--white)',
+                  color: 'var(--ink-primary)',
                   fontSize: '0.95rem',
                   outline: 'none',
                 }}
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                style={{ background: 'none', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer', padding: '2px', display: 'flex' }}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
             </div>
 
             <div style={{
-              background: 'rgba(255,255,255,0.06)',
-              border: '1px solid rgba(255,255,255,0.1)',
+              background: 'var(--surface-elevated)',
+              border: '1px solid var(--hairline-border-strong)',
               borderRadius: '14px',
-              padding: '14px 16px',
+              padding: '13px 15px',
               display: 'flex',
               alignItems: 'center',
             }}>
               <input
-                type="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
                 placeholder="Confirm new password"
                 value={confirmPassword}
                 onChange={e => setConfirmPassword(e.target.value)}
@@ -142,7 +209,7 @@ export default function UpdatePasswordPage() {
                   flex: 1,
                   background: 'transparent',
                   border: 'none',
-                  color: 'var(--white)',
+                  color: 'var(--ink-primary)',
                   fontSize: '0.95rem',
                   outline: 'none',
                 }}
@@ -150,7 +217,7 @@ export default function UpdatePasswordPage() {
             </div>
 
             {error && (
-              <p style={{ color: 'var(--red-400)', fontSize: '0.85rem', margin: '4px 0 0' }}>
+              <p style={{ color: '#DC2626', fontSize: '0.84rem', margin: '4px 0 0', fontWeight: 600 }}>
                 {error}
               </p>
             )}
@@ -162,10 +229,10 @@ export default function UpdatePasswordPage() {
               style={{
                 width: '100%',
                 borderRadius: '14px',
-                padding: '16px',
-                fontSize: '1rem',
-                fontWeight: 600,
-                marginTop: '8px',
+                padding: '15px',
+                fontSize: '0.98rem',
+                fontWeight: 700,
+                marginTop: '6px',
                 opacity: (!password.trim() || !confirmPassword.trim() || isLoading) ? 0.5 : 1,
                 display: 'flex',
                 justifyContent: 'center',
@@ -177,6 +244,27 @@ export default function UpdatePasswordPage() {
               {isLoading ? 'Updating...' : 'Save Password'} <ArrowRight size={18} />
             </button>
           </form>
+        )}
+
+        {!isSuccess && (
+          <button
+            type="button"
+            onClick={() => router.push('/login')}
+            style={{
+              marginTop: '18px',
+              background: 'none',
+              border: 'none',
+              color: 'var(--ink-muted)',
+              fontSize: '0.84rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+            }}
+          >
+            <ArrowLeft size={14} /> Back to Sign In
+          </button>
         )}
       </div>
     </div>

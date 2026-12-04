@@ -340,6 +340,7 @@ export default function OnboardingFlow({ onComplete }) {
   const handleSignOut = async () => {
     try {
       await signOut();
+      if (typeof window !== 'undefined') window.location.href = '/login';
     } catch (e) {
       console.error('Sign out failed:', e);
     }
@@ -419,7 +420,7 @@ export default function OnboardingFlow({ onComplete }) {
     <div key="swipe" className="page-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       <div style={{ textAlign: 'center' }}>
         <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.6rem', margin: '0 0 6px 0' }}>Communities for you</h2>
-        <p style={{ color: 'var(--slate-400)', fontSize: '0.9rem', margin: '0 0 4px 0' }}>Swipe right to save to your short list, swipe left to pass.</p>
+        <p style={{ color: 'var(--slate-400)', fontSize: '0.9rem', margin: '0 0 4px 0' }}>Swipe right to join communities you like, swipe left to pass.</p>
         <p style={{ color: 'var(--slate-500)', fontSize: '0.8rem', margin: 0, fontStyle: 'italic' }}>Like Tinder, but for community! 💚</p>
       </div>
 
@@ -918,7 +919,7 @@ export default function OnboardingFlow({ onComplete }) {
     </div>,
   ];
 
-  const canProceed = step === 0 ? (interests.length > 0 && gender !== '') : step === 1 ? true : step === 2 ? name.trim().length > 0 : true;
+  const canProceed = step === 0 ? interests.length > 0 : step === 1 ? true : step === 2 ? name.trim().length > 0 : true;
 
   return (
     <div style={{
