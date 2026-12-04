@@ -594,7 +594,7 @@ export const KENT_AND_SUSSEX_TERMS = [
   'kent & sussex', 'kent and sussex', 'high weald', 'weald', 'south east',
   // East Sussex towns & villages
   'heathfield', 'etchingham', 'st leonards', 'st leonards-on-sea', 'st leonards on sea',
-  'hastings', 'eastbourne', 'brighton', 'hove', 'brighton & hove', 'lewes', 'rye', 'battle',
+  'hastings', 'eastbourne', 'beachy head', 'brighton', 'hove', 'brighton & hove', 'lewes', 'rye', 'battle',
   'crowborough', 'uckfield', 'bexhill', 'bexhill-on-sea', 'wadhurst', 'mayfield', 'burwash',
   'robertsbridge', 'ticehurst', 'hurst green', 'flimwell', 'forest row', 'hartfield', 'buxted',
   'hailsham', 'polegate', 'seaford', 'newhaven', 'peacehaven', 'herstmonceux', 'ninfield',

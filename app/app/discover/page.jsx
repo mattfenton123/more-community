@@ -354,13 +354,19 @@ export default function Discover() {
       });
     }
 
-    // Town filter
+    // Town / Region pill filter
     if (selectedTown !== 'All') {
       const targetTown = selectedTown.toLowerCase();
+      const isBroadRegionPill = /^(kent|sussex|east sussex|west sussex|kent\s*(?:&|and)\s*(?:east\s*)?sussex|high weald|south east)$/.test(targetTown);
       list = list.filter((c) => {
         const commLoc = getCommunityLocation(c).toLowerCase();
         const commTown = (c.extractedTown || '').toLowerCase();
-        return commTown === targetTown || commLoc.includes(targetTown);
+        if (commTown === targetTown || commLoc.includes(targetTown)) return true;
+        if (isBroadRegionPill) {
+          const corpus = `${getCommunityLocation(c)} ${getCommunitySearchText(c)}`;
+          return getLocationSearchRank(corpus, targetTown) > 0;
+        }
+        return false;
       });
     }
 
