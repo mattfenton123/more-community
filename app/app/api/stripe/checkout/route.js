@@ -234,7 +234,6 @@ export async function POST(req) {
     };
 
     const sessionConfig = {
-      payment_method_types: ['card'],
       line_items: [
         {
           price_data: {
