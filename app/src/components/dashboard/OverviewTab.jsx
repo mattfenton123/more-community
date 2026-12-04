@@ -890,7 +890,7 @@ export default function OverviewTab({
                         <button onClick={() => setShowShieldModal(true)} className="btn btn-outline interactive-press" style={{ padding: '8px 12px', fontSize: '0.76rem' }}>
                           Manage
                         </button>
-                        <button onClick={async () => { const { generatePliCertificatePdf } = await import('../../src/lib/insurance'); generatePliCertificatePdf({ community, leaderName: user?.name, policyNumber: refCode }); }} className="btn btn-primary interactive-press" style={{ padding: '8px 12px', fontSize: '0.76rem', color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <button onClick={async () => { const { generatePliCertificatePdf } = await import('../../lib/insurance'); generatePliCertificatePdf({ community, leaderName: user?.name, policyNumber: refCode }); }} className="btn btn-primary interactive-press" style={{ padding: '8px 12px', fontSize: '0.76rem', color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                           <Download size={13} /> Safety Pack
                         </button>
                       </div>
