@@ -33,6 +33,7 @@ import {
   stripUkPostcode,
 } from '../../src/lib/location';
 import { getCommunitySlug } from '../../src/lib/communityLinks';
+import { scoreCommunitySearch } from '../../src/lib/smartSearch';
 import { isCommunityPubliclyListed } from '../../src/lib/communityVisibility';
 import { getEventPath } from '../../src/lib/eventLinks';
 
@@ -370,25 +371,18 @@ export default function Discover() {
       });
     }
 
-    // Search query (supports direct text match + surrounding area expansion, e.g. Kent & Sussex)
+    // Semantic smart search (exact, multi-word, stems, synonyms like dog/puppy/golden, upcoming events + regional expansion)
     const searchRankById = new Map();
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
+      const q = searchQuery.trim();
       list = list.filter((c) => {
-        const directMatch =
-          c.name?.toLowerCase().includes(q) ||
-          c.description?.toLowerCase().includes(q) ||
-          c.tags?.some((t) => stripEmojiAndNormalize(t).includes(q)) ||
-          getCommunityLocation(c).toLowerCase().includes(q) ||
-          (c.location_name && c.location_name.toLowerCase().includes(q));
-
-        if (directMatch) {
-          searchRankById.set(c.id, 2);
-          return true;
-        }
-
-        const locationCorpus = `${getCommunityLocation(c)} ${getCommunitySearchText(c)}`;
-        const rank = getLocationSearchRank(locationCorpus, q);
+        const commEventTitles = (events || [])
+          .filter((e) => e.communityId === c.id && e.status !== 'cancelled')
+          .map((e) => `${e.title || ''} ${e.location || ''}`);
+        const rank = scoreCommunitySearch(c, q, {
+          locationText: `${getCommunityLocation(c)} ${getCommunitySearchText(c)}`,
+          eventTexts: commEventTitles,
+        });
         if (rank > 0) {
           searchRankById.set(c.id, rank);
           return true;
