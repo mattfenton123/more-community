@@ -24,7 +24,10 @@ export async function POST(req) {
       if (endpointSecret && sig) {
         event = stripe.webhooks.constructEvent(body, sig, endpointSecret);
       } else if (process.env.NODE_ENV === 'production') {
-        return NextResponse.json({ error: 'Missing STRIPE_WEBHOOK_SECRET in production' }, { status: 400 });
+        if (!endpointSecret) {
+          return NextResponse.json({ error: 'Missing STRIPE_WEBHOOK_SECRET in production' }, { status: 400 });
+        }
+        return NextResponse.json({ error: 'Missing stripe-signature header' }, { status: 400 });
       } else {
         event = JSON.parse(body);
       }

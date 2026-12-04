@@ -225,8 +225,10 @@ export async function POST(req) {
         },
       ],
       mode: isSubscription ? 'subscription' : 'payment',
-      automatic_tax: { enabled: true },
-      tax_id_collection: { enabled: true },
+      ...(process.env.STRIPE_AUTOMATIC_TAX === 'true' ? {
+        automatic_tax: { enabled: true },
+        tax_id_collection: { enabled: true },
+      } : {}),
       ...(!isSubscription ? { invoice_creation: { enabled: true } } : {}),
       success_url: getSuccessUrl(),
       cancel_url: getCancelUrl(),
