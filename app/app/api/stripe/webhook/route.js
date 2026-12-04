@@ -16,15 +16,28 @@ export async function POST(req) {
   try {
     const body = await req.text();
     const sig = req.headers.get('stripe-signature');
-    const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    const secrets = [
+      process.env.STRIPE_WEBHOOK_SECRET,
+      process.env.STRIPE_CONNECT_WEBHOOK_SECRET,
+    ].filter(Boolean);
 
     let event;
 
     try {
-      if (endpointSecret && sig) {
-        event = stripe.webhooks.constructEvent(body, sig, endpointSecret);
+      if (secrets.length > 0 && sig) {
+        let lastErr = null;
+        for (const secret of secrets) {
+          try {
+            event = stripe.webhooks.constructEvent(body, sig, secret);
+            lastErr = null;
+            break;
+          } catch (e) {
+            lastErr = e;
+          }
+        }
+        if (lastErr) throw lastErr;
       } else if (process.env.NODE_ENV === 'production') {
-        if (!endpointSecret) {
+        if (secrets.length === 0) {
           return NextResponse.json({ error: 'Missing STRIPE_WEBHOOK_SECRET in production' }, { status: 400 });
         }
         return NextResponse.json({ error: 'Missing stripe-signature header' }, { status: 400 });

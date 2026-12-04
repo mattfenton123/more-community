@@ -1658,6 +1658,53 @@ export default function EventStudioModal({
               {/* Paid-event Cash & Payout Controls */}
               {isPaidMode && parseFloat(eventForm?.ticketPrice) > 0 && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '2px' }}>
+                  {/* Transparent Leader Fee & Payout Breakdown */}
+                  {(() => {
+                    const p = parseFloat(eventForm.ticketPrice) || 0;
+                    const isPro = Boolean(community?.is_insured || community?.insurance_tier === 'pro');
+                    const platformPct = isPro ? 0.02 : 0.05;
+                    const platformFee = p * platformPct;
+                    const stripeFee = p * 0.015 + 0.2;
+                    const netPayout = Math.max(0, p - platformFee - stripeFee);
+                    return (
+                      <div
+                        style={{
+                          padding: '11px 13px',
+                          borderRadius: '11px',
+                          background: 'var(--surface-card)',
+                          border: '1px solid var(--hairline-border)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '5px',
+                          fontSize: '0.76rem',
+                        }}
+                      >
+                        <div style={{ fontWeight: 800, fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--ink-muted)', marginBottom: '2px' }}>
+                          Online Card Payout Breakdown (per ticket)
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ink-secondary)' }}>
+                          <span>Attendee pays (no extra booking fee added)</span>
+                          <span style={{ fontWeight: 700, color: 'var(--ink-primary)' }}>£{p.toFixed(2)}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ink-secondary)' }}>
+                          <span>More platform fee ({isPro ? '2% Pro' : '5% standard'})</span>
+                          <span>-£{platformFee.toFixed(2)}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ink-secondary)' }}>
+                          <span>Stripe card fee (est. 1.5% + 20p UK card)</span>
+                          <span>-£{stripeFee.toFixed(2)}</span>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--hairline-border)', paddingTop: '6px', marginTop: '2px', fontWeight: 800, color: '#16a34a', fontSize: '0.82rem' }}>
+                          <span>Est. payout to your bank</span>
+                          <span>£{netPayout.toFixed(2)}</span>
+                        </div>
+                        <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', marginTop: '1px' }}>
+                          Cash at venue has £0 fees. Refunds &amp; disputes are managed in your Stripe account.
+                        </div>
+                      </div>
+                    );
+                  })()}
+
                   <label
                     style={{
                       display: 'flex',

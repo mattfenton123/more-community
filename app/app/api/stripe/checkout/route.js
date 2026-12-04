@@ -176,7 +176,34 @@ export async function POST(req) {
     }
 
     const unitAmountPence = Math.round(verifiedPrice * 100);
-    const hasConnectedLeader = Boolean(leaderStripeAccountId);
+    let hasConnectedLeader = false;
+
+    // For Direct Charges, verify the leader's connected account has charges_enabled before creating Checkout
+    if (leaderStripeAccountId && (type === 'event' || type === 'subscription')) {
+      try {
+        const acct = await stripe.accounts.retrieve(leaderStripeAccountId);
+        if (acct && !acct.deleted && acct.charges_enabled) {
+          hasConnectedLeader = true;
+        } else {
+          return NextResponse.json(
+            {
+              error:
+                'This community’s bank payout account is still completing Stripe verification. The leader must finish onboarding in Dashboard → Finance before accepting online card payments.',
+            },
+            { status: 400 }
+          );
+        }
+      } catch (acctErr) {
+        console.error('Connected account lookup failed:', acctErr);
+        return NextResponse.json(
+          {
+            error:
+              'Could not verify this community’s payout account. Please reconnect in Dashboard → Finance.',
+          },
+          { status: 400 }
+        );
+      }
+    }
 
     const getSuccessUrl = () => {
       if (type === 'leader_pro') {
@@ -239,21 +266,19 @@ export async function POST(req) {
     if (isSubscription) {
       sessionConfig.subscription_data = {
         metadata: sessionMetadata,
-        ...(hasConnectedLeader ? {
+        ...(hasConnectedLeader && feePercent > 0 ? {
           application_fee_percent: feePercent,
-          transfer_data: { destination: leaderStripeAccountId },
-          on_behalf_of: leaderStripeAccountId,
         } : {})
       };
-    } else if (hasConnectedLeader) {
+    } else if (hasConnectedLeader && feePercent > 0) {
       sessionConfig.payment_intent_data = {
-        application_fee_amount: feePercent > 0 ? Math.round(unitAmountPence * (feePercent / 100)) : 0,
-        transfer_data: { destination: leaderStripeAccountId },
-        on_behalf_of: leaderStripeAccountId,
+        application_fee_amount: Math.round(unitAmountPence * (feePercent / 100)),
       };
     }
 
-    const session = await stripe.checkout.sessions.create(sessionConfig);
+    const session = hasConnectedLeader
+      ? await stripe.checkout.sessions.create(sessionConfig, { stripeAccount: leaderStripeAccountId })
+      : await stripe.checkout.sessions.create(sessionConfig);
     return NextResponse.json({ sessionId: session.id, url: session.url, simulated: false });
   } catch (error) {
     console.error('Stripe checkout error:', error);

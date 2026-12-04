@@ -2559,7 +2559,7 @@ export default function EventClient({ id }) {
                     <span style={{ fontWeight: 800, color: 'var(--teal-300)', fontSize: '0.95rem' }}>£{event.ticketPrice.toFixed(2)}</span>
                   </div>
                   <p style={{ margin: '4px 0 0 0', fontSize: '0.8rem', color: 'var(--slate-300)', lineHeight: 1.35 }}>
-                    Instant confirmation pass. Fast check-in and digital receipt.
+                    No extra booking fees. Paid securely to {community?.name || 'the organiser'} via Stripe with instant QR pass.
                   </p>
                 </div>
               </button>
@@ -3137,6 +3137,20 @@ export default function EventClient({ id }) {
                 <X size={18} />
               </button>
             </div>
+
+            {/* Transparent Price Summary for Paid Events */}
+            {Number(event.ticketPrice) > 0 && (
+              <div style={{ marginBottom: '16px', padding: '12px 14px', borderRadius: '12px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--white)' }}>
+                    Total: £{Number(event.ticketPrice).toFixed(2)} · No extra booking fees
+                  </div>
+                  <div style={{ fontSize: '0.73rem', color: 'var(--slate-300)', marginTop: '2px' }}>
+                    Paid directly to {community?.name || 'the organiser'} via Stripe
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Host Micro-Question */}
             {event.rsvpQuestion && (
