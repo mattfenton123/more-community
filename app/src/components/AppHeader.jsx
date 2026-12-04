@@ -129,27 +129,30 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
           <Shield size={15} />
         </button>
       )}
-      <div 
+      <button
+        type="button"
         className="interactive-press"
         onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-        style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--slate-300)', padding: '4px', flexShrink: 0 }}
+        style={{ background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-secondary)', minWidth: '34px', minHeight: '34px', padding: '5px', borderRadius: '10px', flexShrink: 0 }}
         title="Toggle Theme"
+        aria-label="Toggle Theme"
       >
         {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
-      </div>
-      <div 
-        className="interactive-press" 
+      </button>
+      <button
+        type="button"
+        className="interactive-press"
         onClick={handleBellClick}
-        style={{ position: 'relative', cursor: 'pointer', padding: '4px', flexShrink: 0 }}
+        style={{ position: 'relative', background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '34px', minHeight: '34px', padding: '5px', borderRadius: '10px', flexShrink: 0 }}
         title="Notifications"
         aria-label="Notifications"
       >
         <Bell size={20} color={theme === 'light' ? '#4A433B' : 'var(--slate-300)'} />
         {unreadCount > 0 && (
-          <div 
+          <div
             className="notification-badge"
             style={{
-              position: 'absolute', top: '1px', right: '1px',
+              position: 'absolute', top: '2px', right: '2px',
               background: '#ef4444', color: '#ffffff',
               fontSize: '0.55rem', fontWeight: 800,
               minWidth: '15px', height: '15px', borderRadius: '999px',
@@ -162,27 +165,30 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
             {unreadCount > 9 ? '9+' : unreadCount}
           </div>
         )}
-      </div>
-      {user?.id && isDesktop && (
-        <div
+      </button>
+      {user?.id && (
+        <button
+          type="button"
           className="interactive-press"
           onClick={() => setShowConnectQR(true)}
-          style={{ position: 'relative', cursor: 'pointer', padding: '4px', flexShrink: 0 }}
+          style={{ position: 'relative', background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '34px', minHeight: '34px', padding: '5px', borderRadius: '10px', flexShrink: 0 }}
           title="Meetup Connect QR"
           aria-label="Meetup Connect QR"
         >
           <QrCode size={19} color={theme === 'light' ? '#4A433B' : 'var(--slate-300)'} />
-        </div>
+        </button>
       )}
       {user?.id ? (
-        <div 
-          className="interactive-press" 
+        <button
+          type="button"
+          className="interactive-press"
           onClick={() => navigate.push(getProfilePath(user, users))}
-          style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+          style={{ background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2px', flexShrink: 0 }}
           title="Profile"
+          aria-label="Profile"
         >
-          <img src={resolveUserAvatar(user)} alt={user.name || 'User'} style={{ width: '28px', height: '28px', borderRadius: '50%', border: '2px solid var(--slate-800)', objectFit: 'cover' }} />
-        </div>
+          <img src={resolveUserAvatar(user)} alt={user.name || 'User'} style={{ width: '30px', height: '30px', borderRadius: '50%', border: '2px solid var(--hairline-border-strong)', objectFit: 'cover' }} />
+        </button>
       ) : (
         <button
           onClick={() => navigate.push('/login')}

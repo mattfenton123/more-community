@@ -2,19 +2,32 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAppContext } from '../../src/context/AppContext';
-import { Users, Search, Plus, Crown, ArrowRight } from 'lucide-react';
+import { Users, Search, Plus, Crown, ArrowRight, MessageCircle, Calendar } from 'lucide-react';
 import AppHeader from '../../src/components/AppHeader';
 import { FALLBACK_IMAGES } from '../../src/lib/constants';
 import { SkeletonList, SkeletonCommunityCard } from '../../src/components/SkeletonCard';
 import CommunityOnboardingFlow from '../../src/views/CommunityOnboardingFlow';
 import { getCommunitySlug } from '../../src/lib/communityLinks';
+import { isEventUpcoming } from '../../src/lib/calendar';
 
 export default function MyCommunities() {
-  const { user, communities, communityMemberships, isLoading } = useAppContext();
+  const { user, communities, events, communityMemberships, isLoading } = useAppContext();
   const router = useRouter();
   const [showCreateModal, setShowCreateModal] = useState(false);
 
-  const joined = (communities || []).filter(c => Boolean(user?.joinedCommunities?.includes(c.id)));
+  const joined = (communities || []).filter(c => {
+    if (!user?.id) return false;
+    const isJoined = Boolean(user.joinedCommunities?.includes(c.id));
+    const isLeader = Boolean(
+      user.ledCommunities?.includes(c.id) ||
+      c.leader_id === user.id ||
+      c.creator_id === user.id
+    );
+    const hasMembership = (communityMemberships?.[c.id] || []).some(
+      m => (m.userId || m.user_id) === user.id
+    );
+    return isJoined || isLeader || hasMembership;
+  });
 
   const getMemberCount = (comm) => {
     const fromMap = (communityMemberships?.[comm.id] || []).length;
@@ -116,36 +129,92 @@ export default function MyCommunities() {
                     <p style={{ margin: '0 0 14px 0', fontSize: '0.85rem', color: 'var(--ink-secondary)', lineHeight: 1.45, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                       {comm.description}
                     </p>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
                         <Users size={14} color="var(--ink-muted)" />
                         <span style={{ fontWeight: 700, color: 'var(--ink-primary)' }}>{memberCount}</span> {memberCount === 1 ? 'Member' : 'Members'}
                       </div>
-                      {isCommLeader && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            router.push(`/dashboard?community=${comm.id}`);
+                            router.push(`/chat?communityId=${comm.id}`);
                           }}
                           className="interactive-press"
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '5px',
-                            padding: '6px 12px',
+                            padding: '6px 11px',
                             borderRadius: '999px',
-                            background: 'var(--brand-accent-soft)',
-                            border: '1px solid rgba(235, 87, 56, 0.35)',
-                            color: 'var(--brand-accent)',
-                            fontSize: '0.76rem',
+                            background: 'var(--surface-elevated)',
+                            border: '1px solid var(--hairline-border-strong)',
+                            color: 'var(--ink-primary)',
+                            fontSize: '0.75rem',
                             fontWeight: 700,
                             cursor: 'pointer',
                           }}
                         >
-                          Manage in Dashboard <ArrowRight size={13} />
+                          <MessageCircle size={13} /> Chat
                         </button>
-                      )}
+                        {(() => {
+                          const nextEv = (events || []).find(
+                            ev => ev.communityId === comm.id && ev.status !== 'cancelled' && isEventUpcoming(ev)
+                          );
+                          if (!nextEv) return null;
+                          return (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                router.push(`/events/${nextEv.id}`);
+                              }}
+                              className="interactive-press"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                                padding: '6px 11px',
+                                borderRadius: '999px',
+                                background: 'var(--surface-elevated)',
+                                border: '1px solid var(--hairline-border-strong)',
+                                color: 'var(--ink-primary)',
+                                fontSize: '0.75rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <Calendar size={13} /> Next Event
+                            </button>
+                          );
+                        })()}
+                        {isCommLeader && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              router.push(`/dashboard?community=${comm.id}`);
+                            }}
+                            className="interactive-press"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              padding: '6px 12px',
+                              borderRadius: '999px',
+                              background: 'var(--brand-accent-soft)',
+                              border: '1px solid rgba(235, 87, 56, 0.35)',
+                              color: 'var(--brand-accent)',
+                              fontSize: '0.75rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Manage <ArrowRight size={13} />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>

@@ -1082,8 +1082,8 @@ export default function Chat() {
                       <Smile size={20} />
                     </button>
                     {showEmojiPicker && (
-                      <div style={{ position: 'absolute', bottom: '50px', left: 0, zIndex: 100 }}>
-                        <EmojiPicker onEmojiClick={onEmojiClick} theme={pickerTheme} />
+                      <div style={{ position: 'absolute', bottom: '50px', left: 0, zIndex: 100, maxWidth: 'calc(100vw - 24px)' }}>
+                        <EmojiPicker onEmojiClick={onEmojiClick} theme={pickerTheme} width="min(320px, calc(100vw - 24px))" height={360} />
                       </div>
                     )}
                   </div>
@@ -1296,6 +1296,11 @@ export default function Chat() {
                   background: 'var(--surface-card)',
                 }}
               >
+                {isReadOnly ? (
+                  <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', textAlign: 'center', padding: '6px 0' }}>
+                    Only community leaders can reply in announcement channels.
+                  </div>
+                ) : (
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <input
                     type="text"
@@ -1349,6 +1354,7 @@ export default function Chat() {
                     <Send size={15} />
                   </button>
                 </div>
+                )}
               </div>
             </div>
           )}

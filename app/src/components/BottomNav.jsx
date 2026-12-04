@@ -6,10 +6,11 @@ import { usePathname } from 'next/navigation';
 import { Compass, MessageCircle, User, Activity, Calendar, Shield, Crown } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { useChat } from '../context/ChatContext';
+import { getProfilePath } from '../lib/userLinks';
 
 export default function BottomNav() {
   const currentPath = usePathname();
-  const { user } = useAppContext();
+  const { user, users } = useAppContext();
   const { directMessages, chatReadReceipts } = useChat();
   const isLeader = user?.ledCommunities?.length > 0;
 
@@ -32,7 +33,7 @@ export default function BottomNav() {
     };
     checkModal();
     const observer = new MutationObserver(checkModal);
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+    observer.observe(document.body, { childList: true });
     return () => observer.disconnect();
   }, []);
 
@@ -41,6 +42,9 @@ export default function BottomNav() {
                      currentPath.match(/^\/community\/[^/]+$/) || 
                      currentPath.match(/^\/chat\/[^/]+\/[^/]+$/) || 
                      currentPath.match(/^\/chat\/dm\/[^/]+$/) ||
+                     currentPath.match(/^\/chat\/event\/[^/]+$/) ||
+                     currentPath.match(/^\/experiences\/[^/]+$/) ||
+                     currentPath.match(/^\/checkout\/experience\/[^/]+$/) ||
                      currentPath === '/settings';
   
   const isDashboardPage = currentPath?.startsWith('/dashboard') || 
@@ -84,7 +88,7 @@ export default function BottomNav() {
       : isAdmin
         ? [{ id: 'admin', label: 'Admin', icon: Shield, href: '/admin' }]
         : []),
-    { id: 'profile', label: 'Profile', icon: User, href: user?.id ? `/profile/${user.id}` : '/login' },
+    { id: 'profile', label: 'Profile', icon: User, href: user?.id ? getProfilePath(user, users) : '/login' },
   ];
 
   return (
@@ -93,6 +97,7 @@ export default function BottomNav() {
         const isActive = currentPath === item.href || 
           (item.id === 'home' && (currentPath === '/app' || currentPath === '/')) || 
           (item.id === 'chat' && currentPath?.startsWith('/chat')) || 
+          (item.id === 'profile' && currentPath?.startsWith('/profile')) ||
           (item.id === 'admin' && currentPath?.startsWith('/admin')) ||
           (item.id === 'leader' && (currentPath?.startsWith('/dashboard') || (currentPath?.startsWith('/community/') && currentPath?.includes('/admin'))));
         const Icon = item.icon;

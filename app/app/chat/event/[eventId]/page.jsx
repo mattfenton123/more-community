@@ -209,7 +209,7 @@ export default function EventChatPage() {
           flexShrink: 0,
           background: 'var(--surface-card)',
           borderBottom: '1px solid var(--hairline-border)',
-          padding: '12px 16px',
+          padding: '12px 16px calc(12px + env(safe-area-inset-bottom, 0px))',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -331,47 +331,7 @@ export default function EventChatPage() {
         </Link>
       </header>
 
-      {/* Pinned Compact Event Context Strip */}
-      <Link
-        href={eventPath}
-        style={{
-          flexShrink: 0,
-          padding: '8px 16px',
-          background: 'var(--surface-elevated)',
-          borderBottom: '1px solid var(--hairline-border)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          fontSize: '0.76rem',
-          color: 'var(--ink-secondary)',
-          textDecoration: 'none',
-          cursor: 'pointer',
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <span style={{ fontWeight: 800, color: 'var(--ink-primary)' }}>{event.title}</span>
-          {community?.name && (
-            <span style={{ color: 'var(--ink-muted)', fontWeight: 600 }}>· {community.name}</span>
-          )}
-          {event.date && (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <Calendar size={12} color="var(--brand-accent)" /> {event.date}
-              {event.time ? ` ${event.time}` : ''}
-            </span>
-          )}
-          {locationLabel && (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <MapPin size={12} color="var(--brand-accent)" /> {locationLabel}
-            </span>
-          )}
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-            <Users size={12} color="var(--brand-accent)" /> {goingUserIds.length} going
-          </span>
-        </div>
-        <span style={{ color: 'var(--brand-accent)', fontWeight: 600 }}>Event details →</span>
-      </Link>
+      {/* Compact Event Context Strip omitted — header already shows title, date/time & Event link */}
 
       {/* Live "We're Here" Arrival Beacon Strip (hidden from non-approved users on secret-location events) */}
       {(() => {
@@ -557,7 +517,9 @@ export default function EventChatPage() {
                     {canDelete && (
                       <button
                         type="button"
-                        onClick={() => handleDelete(comment.id)}
+                        onClick={() => {
+                          if (window.confirm('Delete this message?')) handleDelete(comment.id);
+                        }}
                         disabled={deletingId === comment.id}
                         title="Delete message"
                         style={{
@@ -586,7 +548,7 @@ export default function EventChatPage() {
                       wordBreak: 'break-word',
                     }}
                   >
-                    <SafeChatText text={comment.text || comment.content || ''} />
+                    <SafeChatText text={comment.text || comment.content || ''} isOwn={isMe} />
                   </div>
                 </div>
               </div>
@@ -603,7 +565,7 @@ export default function EventChatPage() {
           flexShrink: 0,
           background: 'var(--surface-card)',
           borderTop: '1px solid var(--hairline-border)',
-          padding: '12px 16px',
+          padding: '12px 16px calc(12px + env(safe-area-inset-bottom, 0px))',
         }}
       >
         <div

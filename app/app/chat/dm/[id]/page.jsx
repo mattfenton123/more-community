@@ -53,6 +53,7 @@ export default function DirectMessage() {
   const {
     user,
     users,
+    isLoading,
     uploadImage,
     communityMemberships = {},
     events = [],
@@ -162,6 +163,23 @@ export default function DirectMessage() {
     setThreadInputText((prev) => prev + emojiObject.emoji);
   };
 
+  if (isLoading && !targetUser) {
+    return (
+      <div
+        style={{
+          minHeight: '100dvh',
+          background: 'var(--surface-canvas)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: 'var(--ink-muted)',
+        }}
+      >
+        Loading conversation...
+      </div>
+    );
+  }
+
   if (!targetUser) {
     return (
       <div
@@ -185,7 +203,7 @@ export default function DirectMessage() {
     );
   }
 
-  const canSend = Boolean(!isUploading && (inputText.trim() || imageFile));
+  const canSend = Boolean(canDirectMessage && !isUploading && (inputText.trim() || imageFile));
 
   return (
     <div
@@ -1172,16 +1190,17 @@ export default function DirectMessage() {
                   </button>
                   <input
                     type="text"
+                    disabled={!canDirectMessage}
                     value={threadInputText}
                     onChange={(e) => setThreadInputText(e.target.value)}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && threadInputText.trim()) {
+                      if (e.key === 'Enter' && canDirectMessage && threadInputText.trim()) {
                         sendDirectMessage(targetUserId, threadInputText, '', activeThreadId);
                         setThreadInputText('');
                         setShowThreadEmojiPicker(false);
                       }
                     }}
-                    placeholder="Reply in thread..."
+                    placeholder={canDirectMessage ? 'Reply in thread...' : 'Direct messages restricted'}
                     style={{
                       flex: 1,
                       background: 'var(--surface-elevated)',
@@ -1195,9 +1214,9 @@ export default function DirectMessage() {
                     }}
                   />
                   <button
-                    disabled={!threadInputText.trim()}
+                    disabled={!canDirectMessage || !threadInputText.trim()}
                     onClick={() => {
-                      if (threadInputText.trim()) {
+                      if (canDirectMessage && threadInputText.trim()) {
                         sendDirectMessage(targetUserId, threadInputText, '', activeThreadId);
                         setThreadInputText('');
                         setShowThreadEmojiPicker(false);

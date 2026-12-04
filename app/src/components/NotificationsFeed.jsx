@@ -359,7 +359,7 @@ function SwipeableNotificationItem({ n, config, isAlertItem, isLight, onClick, o
 }
 
 export default function NotificationsFeed({ onClose, isModal = false }) {
-  const { notifications, markNotificationRead, markAllNotificationsRead, theme } = useAppContext();
+  const { user, isLoading, notifications, markNotificationRead, markAllNotificationsRead, theme } = useAppContext();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('inbox'); // 'inbox' | 'alerts' | 'history'
   const [selectedNotification, setSelectedNotification] = useState(null);
@@ -368,13 +368,16 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && onClose) {
+      if (e.key !== 'Escape') return;
+      if (selectedNotification) {
+        setSelectedNotification(null);
+      } else if (isModal && onClose) {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [onClose, isModal, selectedNotification]);
 
   const THIRTY_DAYS = 30 * 24 * 60 * 60 * 1000;
 
@@ -411,6 +414,12 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
 
   const handleNotificationClick = (n) => {
     if (!n.is_read) markNotificationRead(n.id);
+    const resolved = n.link ? normalizeNotificationLink(n.link, n) : null;
+    if (resolved) {
+      if (isModal && onClose) onClose();
+      navigate.push(resolved);
+      return;
+    }
     setSelectedNotification(n);
   };
 
@@ -547,9 +556,10 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
         boxShadow: isLight ? '0 10px 30px rgba(28, 25, 21, 0.08)' : '0 20px 40px rgba(0,0,0,0.6)'
       }}
     >
-      {/* Header */}
+      {/* Header (shown in modal, or compact action bar on standalone page to avoid double header) */}
+      {(isModal || unreadCount > 0) && (
       <div style={{
-        padding: '14px 16px',
+        padding: isModal ? '14px 16px' : '10px 16px',
         borderBottom: isLight ? '1px solid rgba(28, 25, 21, 0.10)' : '1px solid #252525',
         display: 'flex',
         alignItems: 'center',
@@ -557,10 +567,16 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
         background: isLight ? '#F7F3EC' : '#252525'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <h3 style={{ margin: 0, color: isLight ? '#1C1915' : '#F4F1EA', fontSize: '0.98rem', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Bell size={18} color={isLight ? '#C85A32' : '#EB5738'} /> Notifications
-          </h3>
-          {unreadCount > 0 && (
+          {isModal ? (
+            <h3 style={{ margin: 0, color: isLight ? '#1C1915' : '#F4F1EA', fontSize: '0.98rem', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Bell size={18} color={isLight ? '#C85A32' : '#EB5738'} /> Notifications
+            </h3>
+          ) : (
+            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: isLight ? '#6E655A' : '#9E9B95' }}>
+              {unreadCount} unread
+            </span>
+          )}
+          {isModal && unreadCount > 0 && (
             <span
               className="notification-badge"
               style={{
@@ -620,6 +636,7 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
           )}
         </div>
       </div>
+      )}
 
       {/* 3 Tabs: Inbox, Alerts, History */}
       <div style={{
@@ -688,8 +705,25 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
       </div>
 
       {/* List */}
-      <div style={{ maxHeight: isModal ? 'min(430px, calc(100dvh - 230px))' : '560px', overflowY: 'auto', background: isLight ? '#FFFFFF' : '#1B1B1B' }}>
-        {sorted.length === 0 ? (
+      <div style={{ maxHeight: isModal ? 'min(430px, calc(100dvh - 230px))' : 'none', overflowY: isModal ? 'auto' : 'visible', background: isLight ? '#FFFFFF' : '#1B1B1B' }}>
+        {isLoading ? (
+          <div style={{ padding: '38px 16px', textAlign: 'center', color: isLight ? '#6E655A' : '#9E9B95', fontSize: '0.88rem' }}>
+            Loading notifications...
+          </div>
+        ) : !user?.id ? (
+          <div style={{ padding: '38px 16px', textAlign: 'center', color: isLight ? '#6E655A' : '#9E9B95' }}>
+            <Bell size={32} style={{ opacity: 0.25, marginBottom: '10px' }} />
+            <p style={{ margin: '0 0 8px', fontSize: '0.92rem', fontWeight: 700, color: isLight ? '#1C1915' : '#F4F1EA' }}>Sign in to view notifications</p>
+            <button
+              type="button"
+              onClick={() => navigate.push('/login?redirect=%2Fnotifications')}
+              className="btn btn-primary interactive-press"
+              style={{ padding: '9px 18px', borderRadius: '99px', fontSize: '0.82rem', fontWeight: 700 }}
+            >
+              Sign In
+            </button>
+          </div>
+        ) : sorted.length === 0 ? (
           <div style={{ padding: '38px 16px', textAlign: 'center', color: isLight ? '#6E655A' : '#9E9B95' }}>
             {activeTab === 'alerts' ? (
               <>

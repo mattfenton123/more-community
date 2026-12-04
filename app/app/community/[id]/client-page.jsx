@@ -1738,7 +1738,11 @@ export default function CommunityProfile() {
               </div>
               <div className="community-fact-cell">
                 <div className="community-fact-label">Cost</div>
-                <div className="community-fact-value">{community.cost || community.metrics?.cost || 'Free to join'}</div>
+                <div className="community-fact-value">
+                  {Number(community.subscription_price || 0) > 0
+                    ? `£${Number(community.subscription_price).toFixed(2).replace(/\.00$/, '')}/month`
+                    : (community.cost || community.metrics?.cost || 'Free to join')}
+                </div>
               </div>
               <div className="community-fact-cell">
                 <div className="community-fact-label">Cadence</div>
@@ -2075,34 +2079,7 @@ export default function CommunityProfile() {
               return null;
             })()}
 
-            {/* Promoted Experiences (Marketplace) */}
-            {experiences && experiences.filter(exp => exp.promotedBy === community.id).length > 0 && (
-              <div style={{ marginBottom: '32px' }}>
-                <h3 style={{ fontSize: '1.15rem', fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)', margin: '0 0 12px 0' }}>
-                  Trips &amp; Retreats
-                </h3>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {experiences.filter(exp => exp.promotedBy === community.id).map(exp => {
-                    const finalPrice = exp.basePrice + Math.round(exp.basePrice * ((exp.leaderMarkup || 0) / 100));
-                    return (
-                      <div key={exp.id} onClick={() => navigate.push(`/checkout/experience/${exp.id}`)} className="interactive-press" style={{ display: 'flex', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', overflow: 'hidden', cursor: 'pointer' }}>
-                        <div style={{ width: '96px', flexShrink: 0 }}>
-                          <img src={exp.image} alt={exp.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                        </div>
-                        <div style={{ padding: '12px', flex: 1 }}>
-                          <div style={{ fontSize: '0.68rem', color: 'var(--teal-300)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '3px' }}>{exp.category}</div>
-                          <div style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.94rem', marginBottom: '4px' }}>{exp.title}</div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: '6px' }}>
-                            <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}><Clock size={12} style={{ display: 'inline', verticalAlign: '-2px' }} /> {exp.duration}</div>
-                            <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--ink-primary)' }}>£{finalPrice}</div>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+            {/* Promoted Experiences hidden while multi-supplier catalog is paused */}
 
             {/* 9. Quiet Ecosystem Footer (Partner, Sister Groups & Chapters tucked below hairline divider) */}
             <div className="community-ecosystem-section">
@@ -2789,7 +2766,9 @@ export default function CommunityProfile() {
                     className="btn btn-primary interactive-press"
                     style={{ width: '100%', padding: '14px', borderRadius: '12px', fontSize: '1rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', boxShadow: '0 6px 20px rgba(235, 87, 56,0.3)' }}
                   >
-                    {!user?.id ? 'Sign In to Join (Free)' : 'Join Community  -  it\'s free'}
+                    {Number(community.subscription_price || 0) > 0
+                      ? (!user?.id ? `Sign In to Join (£${community.subscription_price}/mo)` : `Join Community — £${community.subscription_price}/mo`)
+                      : (!user?.id ? 'Sign In to Join (Free)' : "Join Community — it's free")}
                   </button>
                 </div>
               )}
@@ -3101,37 +3080,43 @@ export default function CommunityProfile() {
       
       {/* Mobile Floating Bottom Action Dock */}
       <div className="community-mobile-dock">
-        <div>
-          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--teal-400)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--brand-accent)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
             {Number(community.subscription_price || 0) > 0 ? `£${community.subscription_price}/mo` : 'Free to Join'}
           </div>
-          <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--white)', maxWidth: '170px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--ink-primary)', maxWidth: '160px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {nextEvent ? `Next: ${nextEvent.date}` : community.name}
           </div>
         </div>
 
-        <div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
           {isMember ? (
-            community.whatsapp_group ? (
-              <a
-                href={community.whatsapp_group.startsWith('http') ? community.whatsapp_group : `https://${community.whatsapp_group}`}
-                target="_blank"
-                rel="noopener noreferrer"
+            <>
+              <button
+                type="button"
+                onClick={() => navigate.push(`/chat?communityId=${community.id}`)}
                 className="interactive-press"
                 style={{
-                  padding: '10px 18px', borderRadius: '12px',
-                  background: '#25D366', color: '#ffffff', fontWeight: 700, fontSize: '0.88rem',
-                  display: 'inline-flex', alignItems: 'center', gap: '6px', textDecoration: 'none',
-                  boxShadow: '0 4px 14px rgba(37,211,102,0.3)'
+                  padding: '9px 14px', borderRadius: '12px',
+                  background: 'var(--brand-accent)', color: '#ffffff', fontWeight: 700, fontSize: '0.84rem',
+                  display: 'inline-flex', alignItems: 'center', gap: '6px', border: 'none', cursor: 'pointer',
                 }}
               >
-                <MessageCircle size={16} /> WhatsApp Chat
-              </a>
-            ) : (
-              <span className="community-member-status-badge" style={{ padding: '8px 14px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 700, background: 'rgba(235, 87, 56,0.15)', color: '#F27257', border: '1px solid rgba(242, 114, 87,0.3)' }}>
-                ✓ Joined
-              </span>
-            )
+                <MessageCircle size={15} /> Club Chat
+              </button>
+              <button
+                type="button"
+                onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleJoinLeave(); }}
+                className="interactive-press"
+                style={{
+                  padding: '9px 11px', borderRadius: '12px',
+                  background: 'var(--surface-elevated)', color: 'var(--ink-secondary)',
+                  border: '1px solid var(--hairline-border-strong)', fontWeight: 700, fontSize: '0.78rem', cursor: 'pointer',
+                }}
+              >
+                Leave
+              </button>
+            </>
           ) : (
             <button
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleJoinLeave(); }}
@@ -3141,7 +3126,7 @@ export default function CommunityProfile() {
                 boxShadow: '0 4px 16px rgba(235, 87, 56,0.3)'
               }}
             >
-              Join Community
+              {Number(community.subscription_price || 0) > 0 ? `Join — £${community.subscription_price}/mo` : 'Join Community'}
             </button>
           )}
         </div>

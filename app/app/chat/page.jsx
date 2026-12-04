@@ -182,7 +182,7 @@ export default function ChatIndex() {
     myCommunities.forEach((c) => {
       const commChannels = parsedChannels.filter((ch) => ch.communityId === c.id);
       const openClubChannels = commChannels.filter(
-        (ch) => !ch.isPrivateGroup && ch.channelType !== 'announcement'
+        (ch) => !ch.isPrivateGroup
       );
 
       if (openClubChannels.length === 0) {
@@ -510,6 +510,9 @@ export default function ChatIndex() {
     (user?.joinedCommunities || []).forEach((communityId) => {
       const members = communityMemberships?.[communityId] || [];
       members.forEach((m) => allowedIds.add(m.userId || m.user_id));
+      const comm = (communities || []).find((c) => c.id === communityId);
+      if (comm?.leader_id) allowedIds.add(comm.leader_id);
+      if (comm?.creator_id) allowedIds.add(comm.creator_id);
     });
     metInPersonMap.forEach((_count, uid) => allowedIds.add(uid));
 
@@ -1044,12 +1047,6 @@ export default function ChatIndex() {
                       }}
                     >
                       <div
-                        onClick={(e) => {
-                          if (item.type !== 'dm' && !item.isPrivateGroup && item.comm?.id) {
-                            e.stopPropagation();
-                            router.push(`/chat?communityId=${item.comm.id}`);
-                          }
-                        }}
                         style={{
                           width: '44px',
                           height: '44px',
