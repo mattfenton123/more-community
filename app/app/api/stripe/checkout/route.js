@@ -70,17 +70,25 @@ export async function POST(req) {
     if (type === 'leader_pro') {
       const { data: commData, error: commErr } = await supabase
         .from('communities')
-        .select('id, name, created_by, leader_id')
+        .select('id, name, leader_id')
         .eq('id', communityId)
         .maybeSingle();
 
       if (commErr || !commData) {
+        if (commErr) console.error('Stripe checkout community lookup error:', commErr);
         return NextResponse.json({ error: 'Community not found' }, { status: 404 });
       }
 
-      // Verify leader authorization if session is authenticated
-      if (authUser && commData.created_by && authUser.id !== commData.created_by && authUser.id !== commData.leader_id) {
-        return NextResponse.json({ error: 'Only community leaders can activate Leader Pro' }, { status: 403 });
+      // Verify leader or admin authorization if session is authenticated
+      if (authUser && commData.leader_id && authUser.id !== commData.leader_id) {
+        const { data: userRow } = await supabase
+          .from('users')
+          .select('role')
+          .eq('id', authUser.id)
+          .maybeSingle();
+        if (userRow?.role !== 'Admin') {
+          return NextResponse.json({ error: 'Only community leaders can activate Leader Pro' }, { status: 403 });
+        }
       }
 
       const isAnnual = interval === 'annual';

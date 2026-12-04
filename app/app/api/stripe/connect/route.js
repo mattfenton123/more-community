@@ -44,11 +44,12 @@ export async function POST(req) {
     // 1. Verify community exists
     const { data: comm, error: commErr } = await supabase
       .from('communities')
-      .select('id, name, leader_id, created_by, stripe_account_id')
+      .select('id, name, leader_id, stripe_account_id')
       .eq('id', communityId)
       .maybeSingle();
 
     if (commErr || !comm) {
+      if (commErr) console.error('Stripe Connect community lookup error:', commErr);
       return NextResponse.json({ error: 'Community not found' }, { status: 404 });
     }
 
@@ -134,7 +135,7 @@ export async function POST(req) {
         email: authUser?.email || undefined,
         metadata: {
           communityId: comm.id,
-          leaderId: authUser?.id || comm.created_by || 'leader',
+          leaderId: authUser?.id || comm.leader_id || 'leader',
           communityName: comm.name || 'Community',
           platform: 'morecommunity.app'
         },
@@ -161,7 +162,12 @@ export async function POST(req) {
     });
   } catch (error) {
     console.error('Stripe Connect error:', error);
-    // Graceful fallback to sandbox rather than an unrecoverable crash
+    if (isLiveKey) {
+      return NextResponse.json({
+        error: error.message || 'Stripe Connect onboarding failed'
+      }, { status: 500 });
+    }
+    // Graceful fallback to sandbox in non-live test mode only
     const simulatedAccountId = `acct_express_demo_fallback`;
     const fallbackUrl = `https://www.morecommunity.app/dashboard?tab=monetisation&stripe_connect=success&account_id=${simulatedAccountId}`;
     return NextResponse.json({
