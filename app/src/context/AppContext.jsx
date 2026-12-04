@@ -862,20 +862,8 @@ export function AppProvider({ children }) {
           .catch((err) => console.warn('Background auth batch error:', err));
       }
 
-      // Fetch live Viator experiences in the background (never block chat/dashboard/event page loads!)
-      fetch('/api/experiences/discover?q=Tunbridge%20Wells')
-        .then((expRes) => expRes.json())
-        .then((expJson) => {
-          if (expJson.status === 'success' && expJson.data && expJson.data.length > 0) {
-            setExperiences(expJson.data);
-          } else {
-            setExperiences(initialExperiences);
-          }
-        })
-        .catch((err) => {
-          console.warn('Viator fetch fallback:', err);
-          setExperiences(initialExperiences);
-        });
+      // Experiences marketplace is paused while multi-supplier catalog is prepared
+      setExperiences(initialExperiences);
     };
 
     fetchAllDataRef.current = fetchAllData;

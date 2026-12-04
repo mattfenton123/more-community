@@ -2,12 +2,14 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useAppContext } from '../../src/context/AppContext';
-import { MapPin, Users, HeartPulse, ArrowRight } from 'lucide-react';
+import { MapPin, Users, HeartPulse, ArrowRight, Compass } from 'lucide-react';
 import { FALLBACK_IMAGES } from '../../src/lib/constants';
+import { getCommunityLocation } from '../../src/lib/location';
+import { useToast } from '../../src/components/Toast';
 
 export default function InvitePageWrapper() {
   return (
-    <Suspense fallback={<div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--slate-950)', color: 'var(--teal-400)' }}>Loading...</div>}>
+    <Suspense fallback={<div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--surface-canvas)', color: 'var(--brand-accent)' }}>Loading...</div>}>
       <InvitePage />
     </Suspense>
   );
@@ -17,9 +19,11 @@ function InvitePage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const code = searchParams.get('code');
-  
-  const { prescribingLinks, communities } = useAppContext();
+  const { toast } = useToast();
+
+  const { user, prescribingLinks, communities, joinCommunity } = useAppContext();
   const [loading, setLoading] = useState(true);
+  const [joining, setJoining] = useState(false);
   const [prescription, setPrescription] = useState(null);
   const [community, setCommunity] = useState(null);
 
@@ -29,84 +33,132 @@ function InvitePage() {
       return;
     }
 
-    const link = prescribingLinks.find(l => l.id === code);
+    const link = (prescribingLinks || []).find(l => l.id === code);
     if (link) {
       setPrescription(link);
-      // Determine target community. For demo, default to a specific one if not specified
-      const targetCommunityId = link.communityId || 'tw-tech-meetup';
-      const foundCommunity = communities.find(c => c.id === targetCommunityId);
+      const targetCommunityId = link.communityId;
+      const foundCommunity = targetCommunityId
+        ? (communities || []).find(c => c.id === targetCommunityId)
+        : (communities || [])[0] || null;
       setCommunity(foundCommunity);
     }
     setLoading(false);
   }, [code, prescribingLinks, communities]);
 
+  const handleClaimAndJoin = async () => {
+    if (!community) {
+      router.push('/discover');
+      return;
+    }
+    const destination = `/community/${community.id}`;
+    if (!user?.id) {
+      router.push(`/login?mode=signup&redirect=${encodeURIComponent(destination)}`);
+      return;
+    }
+    setJoining(true);
+    try {
+      if (typeof joinCommunity === 'function') {
+        await joinCommunity(community.id);
+      }
+      toast.success(`Welcome to ${community.name}!`, 'You have joined this community.');
+      router.push(destination);
+    } catch (err) {
+      console.error('Invite join error:', err);
+      router.push(destination);
+    } finally {
+      setJoining(false);
+    }
+  };
+
   if (loading) {
     return (
-      <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--slate-950)' }}>
-        <div style={{ color: 'var(--teal-400)' }}>Loading prescription details...</div>
+      <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--surface-canvas)' }}>
+        <div style={{ color: 'var(--brand-accent)', fontWeight: 600 }}>Loading invite details...</div>
+      </div>
+    );
+  }
+
+  if (!code) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--surface-canvas)', color: 'var(--ink-primary)', padding: '24px', textAlign: 'center' }}>
+        <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: 'var(--brand-accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '20px' }}>
+          <Compass size={30} color="var(--brand-accent)" />
+        </div>
+        <h1 style={{ fontSize: '1.65rem', fontFamily: 'var(--font-heading)', fontWeight: 800, marginBottom: '10px' }}>Find Your Local Community</h1>
+        <p style={{ color: 'var(--ink-secondary)', maxWidth: '400px', lineHeight: 1.6 }}>
+          Explore local walking groups, clubs, and real-life meetups happening near you on More Community.
+        </p>
+        <button onClick={() => router.push('/discover')} className="btn btn-primary interactive-press" style={{ marginTop: '24px', padding: '12px 24px', borderRadius: '12px', fontWeight: 700 }}>
+          Explore Communities
+        </button>
       </div>
     );
   }
 
   if (!prescription || !community) {
     return (
-      <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--slate-950)', color: 'var(--white)', padding: '24px', textAlign: 'center' }}>
-        <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: 'rgba(244,63,94,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '24px' }}>
-          <HeartPulse size={32} color="#f43f5e" />
+      <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--surface-canvas)', color: 'var(--ink-primary)', padding: '24px', textAlign: 'center' }}>
+        <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: 'rgba(244,63,94,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '20px' }}>
+          <HeartPulse size={30} color="#f43f5e" />
         </div>
-        <h1 style={{ fontSize: '1.8rem', fontFamily: 'var(--font-heading)', marginBottom: '16px' }}>Invalid or Expired Link</h1>
-        <p style={{ color: 'var(--slate-400)', maxWidth: '400px', lineHeight: 1.6 }}>We couldn't find a social prescription matching this link. Please check with your healthcare provider or link worker.</p>
-        <button onClick={() => router.push('/app')} className="btn btn-primary" style={{ marginTop: '32px', padding: '12px 24px' }}>
-          Return to App
+        <h1 style={{ fontSize: '1.65rem', fontFamily: 'var(--font-heading)', fontWeight: 800, marginBottom: '12px' }}>Invite Link Not Found</h1>
+        <p style={{ color: 'var(--ink-secondary)', maxWidth: '400px', lineHeight: 1.6 }}>
+          We couldn’t find an active referral matching this link. You can still browse all local communities directly.
+        </p>
+        <button onClick={() => router.push('/discover')} className="btn btn-primary interactive-press" style={{ marginTop: '24px', padding: '12px 24px', borderRadius: '12px', fontWeight: 700 }}>
+          Explore Communities
         </button>
       </div>
     );
   }
 
+  const locationLabel = getCommunityLocation(community) || 'Local Community';
+
   return (
-    <div style={{ minHeight: '100dvh', background: 'var(--slate-950)', position: 'relative', overflow: 'hidden' }}>
+    <div style={{ minHeight: '100dvh', background: 'var(--surface-canvas)', color: 'var(--ink-primary)', position: 'relative', overflow: 'hidden' }}>
       <div style={{
-        position: 'absolute', top: 0, left: 0, right: 0, height: '60%',
+        position: 'absolute', top: 0, left: 0, right: 0, height: '48%',
         background: `url(${community.image || FALLBACK_IMAGES.walking})`,
-        backgroundSize: 'cover', backgroundPosition: 'center', opacity: 0.4
+        backgroundSize: 'cover', backgroundPosition: 'center', opacity: 0.25
       }}>
-        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(18, 18, 18,0.3) 0%, rgba(18, 18, 18,0.8) 50%, rgba(18, 18, 18,1) 100%)' }} />
+        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, transparent 0%, var(--surface-canvas) 100%)' }} />
       </div>
 
-      <div style={{ position: 'relative', zIndex: 1, maxWidth: '600px', margin: '0 auto', padding: '60px 24px', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
-        
-        <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '24px', padding: '40px 32px', backdropFilter: 'blur(12px)', width: '100%', marginTop: '40px' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'rgba(235, 87, 56,0.15)', border: '1px solid rgba(235, 87, 56,0.3)', padding: '6px 16px', borderRadius: '20px', color: 'var(--teal-300)', fontSize: '0.85rem', fontWeight: 600, marginBottom: '24px' }}>
-            <HeartPulse size={16} /> NHS Social Prescription
+      <div style={{ position: 'relative', zIndex: 1, maxWidth: '580px', margin: '0 auto', padding: '56px 20px', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center' }}>
+        <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '24px', padding: '36px 28px', width: '100%', marginTop: '24px', boxShadow: '0 16px 40px rgba(0,0,0,0.12)' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'var(--brand-accent-soft)', border: '1px solid rgba(235, 87, 56, 0.3)', padding: '6px 14px', borderRadius: '20px', color: 'var(--brand-accent)', fontSize: '0.82rem', fontWeight: 700, marginBottom: '20px' }}>
+            <HeartPulse size={15} /> Community Wellbeing Referral
           </div>
-          
-          <h1 style={{ fontSize: '2.2rem', fontFamily: 'var(--font-heading)', color: 'var(--white)', margin: '0 0 16px 0', lineHeight: 1.2 }}>
-            You've been invited to join <span style={{ color: 'var(--teal-400)' }}>{community.name}</span>
+
+          <h1 style={{ fontSize: '1.9rem', fontFamily: 'var(--font-heading)', fontWeight: 800, color: 'var(--ink-primary)', margin: '0 0 14px 0', lineHeight: 1.2 }}>
+            You’ve been invited to join <span style={{ color: 'var(--brand-accent)' }}>{community.name}</span>
           </h1>
-          
-          <p style={{ color: 'var(--slate-300)', fontSize: '1.05rem', lineHeight: 1.6, marginBottom: '32px' }}>
-            Your healthcare provider recommends this community group as part of your wellbeing plan: <strong>{prescription.name}</strong>.
+
+          <p style={{ color: 'var(--ink-secondary)', fontSize: '0.98rem', lineHeight: 1.6, marginBottom: '26px' }}>
+            Recommended as part of your wellbeing plan: <strong>{prescription.name}</strong>.
           </p>
 
-          <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', marginBottom: '40px', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--slate-400)', fontSize: '0.9rem' }}>
-              <MapPin size={16} color="var(--teal-400)" /> Tunbridge Wells
+          <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', marginBottom: '30px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--ink-muted)', fontSize: '0.88rem', fontWeight: 600 }}>
+              <MapPin size={15} color="var(--brand-accent)" /> {locationLabel}
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--slate-400)', fontSize: '0.9rem' }}>
-              <Users size={16} color="var(--teal-400)" /> {community.members || 1} members
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--ink-muted)', fontSize: '0.88rem', fontWeight: 600 }}>
+              <Users size={15} color="var(--brand-accent)" /> {community.members || 1} members
             </div>
           </div>
 
-          <button 
-            onClick={() => router.push('/login')}
-            className="btn btn-primary" 
-            style={{ width: '100%', padding: '16px', fontSize: '1.1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px' }}
+          <button
+            type="button"
+            disabled={joining}
+            onClick={handleClaimAndJoin}
+            className="btn btn-primary interactive-press"
+            style={{ width: '100%', padding: '15px', fontSize: '1rem', fontWeight: 800, borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px' }}
           >
-            Claim Prescription & Join <ArrowRight size={20} />
+            {joining ? 'Joining...' : user?.id ? 'Accept & Join Community' : 'Claim Invite & Sign Up'} <ArrowRight size={18} />
           </button>
-          
-          <p style={{ color: 'var(--slate-500)', fontSize: '0.8rem', marginTop: '16px' }}>
-            By joining, you agree to our terms. It's completely free and you can leave at any time.
+
+          <p style={{ color: 'var(--ink-muted)', fontSize: '0.78rem', marginTop: '14px' }}>
+            Free to join — you can leave at any time.
           </p>
         </div>
       </div>

@@ -1,7 +1,7 @@
 "use client";
 import { supabase } from '../lib/supabaseClient';
 import React, { useState, useRef, useEffect } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { ArrowRight, Camera, Check, Link as LinkIcon, Calendar, Image as ImageIcon, MessageCircle, ChevronLeft, Plus, X, Search, CheckCircle2 } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from '../components/Toast';
@@ -54,41 +54,41 @@ function StepBasics({ name, setName, description, setDescription, parentCommunit
               <div style={{ fontSize: '0.72rem', color: 'var(--teal-300)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                 Official Chapter Application
               </div>
-              <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--white)' }}>
+              <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
                 Affiliated Chapter of {parentCommunity.name}
               </div>
             </div>
           </div>
 
-          <div style={{ fontSize: '0.82rem', color: 'var(--slate-300)', lineHeight: 1.5 }}>
+          <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
             You are applying to launch an official local chapter. As a chapter leader, you run your own local meetups while upholding the proven ethos and verified route standards of the founding community.
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px' }}>
             <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '10px', padding: '10px 12px' }}>
-              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--teal-300)', marginBottom: '3px' }}>
+              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--brand-accent)', marginBottom: '3px' }}>
                 ⚖️ 1. Approval Gate
               </div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--slate-400)', lineHeight: 1.4 }}>
+              <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
                 Your application goes directly to the Founding Leader of {parentCommunity.name}. Your chapter appears across the public network once approved.
               </div>
             </div>
 
             <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '10px', padding: '10px 12px' }}>
-              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--teal-300)', marginBottom: '3px' }}>
+              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--brand-accent)', marginBottom: '3px' }}>
                 💰 2. Payment & Revenue Split
               </div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--slate-400)', lineHeight: 1.4 }}>
-                <strong>You keep 90%</strong> of local ticket revenue via Stripe Faster Payments. 5% supports the founding network, and 5% platform fee covers processing.
+              <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
+                <strong>You keep 90%</strong> of local ticket revenue (before standard Stripe card fees of 1.5% + 20p): 5% supports the founding network and 5% is the More platform fee (2% on Leader Pro).
               </div>
             </div>
 
             <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '10px', padding: '10px 12px' }}>
-              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--teal-300)', marginBottom: '3px' }}>
+              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--brand-accent)', marginBottom: '3px' }}>
                 📍 3. Local Autonomy
               </div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--slate-400)', lineHeight: 1.4 }}>
-                Pick your town, set your own meetup dates, and grow your local member base with full organizer authority.
+              <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
+                Pick your town, set your own meetup dates, and grow your local member base with full organiser authority.
               </div>
             </div>
           </div>
@@ -878,6 +878,7 @@ export default function CommunityOnboardingFlow({ onComplete }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   
   const { createCommunity, createEvent, uploadImage, communities } = useAppContext();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const chapterOf = searchParams?.get('chapterOf');
   const directParent = chapterOf ? (communities || []).find(c => c.id === chapterOf) : null;
@@ -1089,7 +1090,7 @@ export default function CommunityOnboardingFlow({ onComplete }) {
         }
       }
 
-      window.location.href = `/community/${newCommunityId}`;
+      router.push(`/community/${newCommunityId}`);
     } catch (err) {
       console.error(err);
       toast.error('Could not create community', err.message || 'Please try again.');
@@ -1146,7 +1147,8 @@ export default function CommunityOnboardingFlow({ onComplete }) {
     <StepTags key="tags" tags={tags} toggleTag={toggleTag} addCustomTag={addCustomTag} removeTag={removeTag} />,
     <StepCoverPhoto key="cover" coverImagePreview={coverImagePreview} handleImageSelect={handleImageSelect} fileInputRef={fileInputRef} parentCommunity={parentCommunity} />,
     <StepEvent key="event" eventTitle={eventTitle} setEventTitle={setEventTitle} eventDate={eventDate} setEventDate={setEventDate} eventTime={eventTime} setEventTime={setEventTime} eventLocation={eventLocation} setEventLocation={setEventLocation} />,
-    <StepVerification key="verify" instagram={instagram} setInstagram={setInstagram} whatsapp={whatsapp} setWhatsapp={setWhatsapp} />
+    <StepVerification key="verify" instagram={instagram} setInstagram={setInstagram} whatsapp={whatsapp} setWhatsapp={setWhatsapp} />,
+    <StepPlan key="plan" selectedTier={selectedTier} setSelectedTier={setSelectedTier} billingInterval={billingInterval} setBillingInterval={setBillingInterval} />
   ];
 
   return (

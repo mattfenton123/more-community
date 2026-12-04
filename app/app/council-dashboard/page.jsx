@@ -16,9 +16,18 @@ import { isCommunityPubliclyListed } from '../../src/lib/communityVisibility';
 export default function CouncilDashboard() {
   const router = useRouter();
   const { toast } = useToast();
-  const { communities = [], events = [], communityMemberships = {}, eventRsvps = {}, prescribingLinks = [], setPrescribingLinks } = useAppContext();
+  const { user, isLoading, communities = [], events = [], communityMemberships = {}, eventRsvps = {}, prescribingLinks = [], setPrescribingLinks } = useAppContext();
   const [activeTab, setActiveTab] = useState('overview');
   const [newLinkName, setNewLinkName] = useState('');
+
+  const isAuthorizedCouncil = Boolean(
+    user?.id && (
+      user?.isAdmin ||
+      user?.is_admin ||
+      user?.role === 'admin' ||
+      user?.role === 'council'
+    )
+  );
 
   // Publicly listed communities only
   const publicCommunities = useMemo(
@@ -185,6 +194,38 @@ export default function CouncilDashboard() {
       toast.info('Copy Link', url);
     }
   };
+
+  if (isLoading) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--surface-canvas)', color: 'var(--ink-muted)' }}>
+        Checking access...
+      </div>
+    );
+  }
+
+  if (!isAuthorizedCouncil) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--surface-canvas)', color: 'var(--ink-primary)', padding: '24px', textAlign: 'center' }}>
+        <div style={{ width: '56px', height: '56px', borderRadius: '16px', background: 'var(--brand-accent-soft)', color: 'var(--brand-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '16px' }}>
+          <ShieldCheck size={28} />
+        </div>
+        <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.5rem', fontWeight: 800, margin: '0 0 10px' }}>Council Partner Access Required</h1>
+        <p style={{ color: 'var(--ink-secondary)', maxWidth: '400px', lineHeight: 1.6, margin: '0 0 24px' }}>
+          This impact dashboard is restricted to authorised council and social-prescribing partners.
+        </p>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center' }}>
+          {!user?.id && (
+            <button type="button" onClick={() => router.push('/login?redirect=%2Fcouncil-dashboard')} className="btn btn-primary interactive-press" style={{ padding: '11px 20px', borderRadius: '12px', fontWeight: 700 }}>
+              Sign In
+            </button>
+          )}
+          <button type="button" onClick={() => router.push('/app')} className="btn btn-secondary interactive-press" style={{ padding: '11px 20px', borderRadius: '12px', fontWeight: 700 }}>
+            Return to App
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="dashboard-layout" style={{ minHeight: '100dvh', background: 'var(--surface-canvas)', color: 'var(--ink-primary)' }}>

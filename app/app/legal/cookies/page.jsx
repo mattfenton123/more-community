@@ -4,27 +4,29 @@ import AppHeader from '../../../src/components/AppHeader';
 
 export default function CookiesPolicy() {
   return (
-    <div className="view-legal" style={{ minHeight: '100dvh', paddingBottom: '100px', background: 'var(--slate-950)' }}>
+    <div className="view-legal" style={{ minHeight: '100dvh', paddingBottom: '100px', background: 'var(--surface-canvas)', color: 'var(--ink-secondary)' }}>
       <AppHeader title="Cookies Policy" showBack={true} />
-      <div style={{ padding: '20px', color: 'var(--slate-300)', lineHeight: '1.6' }}>
-        <h1 style={{ color: 'var(--white)', fontSize: '1.5rem', marginBottom: '16px' }}>Cookies Policy</h1>
-        <p>Last updated: {new Date().toLocaleDateString()}</p>
-        
-        <h2 style={{ color: 'var(--teal-400)', fontSize: '1.2rem', marginTop: '24px' }}>1. What are cookies?</h2>
-        <p>Cookies are small text files that are placed on your device when you visit a website. They are widely used to make websites work, or work more efficiently, as well as to provide information to the owners of the site.</p>
-        
-        <h2 style={{ color: 'var(--teal-400)', fontSize: '1.2rem', marginTop: '24px' }}>2. How we use cookies</h2>
-        <p>We use cookies to enhance your experience on More Community by remembering your preferences (like your dark/light mode theme), keeping you logged in, and understanding how you use our platform so we can improve it.</p>
-        
-        <h2 style={{ color: 'var(--teal-400)', fontSize: '1.2rem', marginTop: '24px' }}>3. Types of cookies we use</h2>
-        <ul style={{ paddingLeft: '20px' }}>
-          <li><strong>Essential cookies:</strong> Required for the operation of our platform.</li>
-          <li><strong>Functionality cookies:</strong> Used to recognise you and remember your preferences.</li>
-          <li><strong>Analytical cookies:</strong> Help us understand how visitors interact with the app.</li>
+      <div style={{ padding: '24px 20px', maxWidth: '800px', margin: '0 auto', lineHeight: '1.7', fontSize: '0.92rem' }}>
+        <h1 style={{ color: 'var(--ink-primary)', fontSize: '1.75rem', fontFamily: 'var(--font-heading)', fontWeight: 800, marginBottom: '6px' }}>Cookies Policy</h1>
+        <p style={{ color: 'var(--ink-muted)', fontSize: '0.82rem', marginBottom: '24px' }}>
+          Last updated: April 2026 · <strong>More Community Ltd</strong> (Company No. 17609084)
+        </p>
+
+        <h2 style={{ color: 'var(--brand-accent)', fontSize: '1.12rem', marginTop: '24px', marginBottom: '8px', fontWeight: 700 }}>1. What Are Cookies &amp; Local Storage?</h2>
+        <p>Cookies and browser local storage are small files stored on your device to keep you signed in, remember your display preferences, and protect payment sessions. We do <strong>not</strong> run third-party advertising trackers or sell your browsing history.</p>
+
+        <h2 style={{ color: 'var(--brand-accent)', fontSize: '1.12rem', marginTop: '24px', marginBottom: '8px', fontWeight: 700 }}>2. What We Use</h2>
+        <ul style={{ paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <li><strong>Strictly Necessary Authentication (Supabase):</strong> Keeps your session securely authenticated across page loads.</li>
+          <li><strong>Payment Security (Stripe):</strong> Used by Stripe during ticket checkout and leader onboarding to prevent card fraud and verify sessions.</li>
+          <li><strong>Display Preferences (Local Storage):</strong> Remembers your chosen Dark/Light theme, text size, and reduced-motion accessibility preferences.</li>
         </ul>
-        
-        <h2 style={{ color: 'var(--teal-400)', fontSize: '1.2rem', marginTop: '24px' }}>4. Managing cookies</h2>
-        <p>You can set your browser to refuse all or some browser cookies, or to alert you when websites set or access cookies. If you disable or refuse cookies, please note that some parts of this platform may become inaccessible or not function properly.</p>
+
+        <h2 style={{ color: 'var(--brand-accent)', fontSize: '1.12rem', marginTop: '24px', marginBottom: '8px', fontWeight: 700 }}>3. Managing Cookies</h2>
+        <p>You can clear or block cookies at any time in your browser settings. Please note that disabling strictly necessary cookies will prevent you from staying signed in or completing Stripe ticket checkouts.</p>
+
+        <h2 style={{ color: 'var(--brand-accent)', fontSize: '1.12rem', marginTop: '24px', marginBottom: '8px', fontWeight: 700 }}>4. Contact</h2>
+        <p>Questions about how we use cookies? Email <strong>hello@morecommunity.co.uk</strong>.</p>
       </div>
     </div>
   );
