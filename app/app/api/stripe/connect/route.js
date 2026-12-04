@@ -3,9 +3,9 @@ import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { checkRateLimit } from '../../../../src/lib/rateLimit';
 
-const stripeKey = process.env.STRIPE_SECRET_KEY;
-const isLiveKey = stripeKey && stripeKey.startsWith('sk_live_');
-const isTestKey = stripeKey && stripeKey.startsWith('sk_test_');
+const stripeKey = (process.env.STRIPE_SECRET_KEY || '').trim();
+const isLiveKey = Boolean(stripeKey && (stripeKey.startsWith('sk_live_') || stripeKey.startsWith('rk_live_')));
+const isTestKey = Boolean(stripeKey && (stripeKey.startsWith('sk_test_') || stripeKey.startsWith('rk_test_')));
 const hasStripeConfigured = isLiveKey || isTestKey;
 
 const stripe = hasStripeConfigured ? new Stripe(stripeKey, { apiVersion: '2023-10-16' }) : null;
