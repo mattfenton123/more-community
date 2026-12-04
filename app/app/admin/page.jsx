@@ -197,6 +197,39 @@ export default function AdminDashboard() {
     return () => { cancelled = true; };
   }, [user?.isAdmin, realUser?.isAdmin, isLoading]);
 
+  const [isBackfillingSearch, setIsBackfillingSearch] = useState(false);
+  const [backfillResult, setBackfillResult] = useState(null);
+
+  const handleBackfillSearch = async (force = false) => {
+    if (isBackfillingSearch) return;
+    setIsBackfillingSearch(true);
+    setBackfillResult(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      if (!token) throw new Error('Admin session token missing');
+      const res = await fetch('/api/search/semantic', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ force }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'Backfill failed');
+      setBackfillResult(data);
+      toast.success(
+        'AI Search Index Updated',
+        `Embedded ${data.embeddedCommunities || 0} communities & ${data.embeddedEvents || 0} events.`
+      );
+    } catch (err) {
+      toast.error('Backfill failed', err.message || 'Please check GEMINI_API_KEY in Vercel.');
+    } finally {
+      setIsBackfillingSearch(false);
+    }
+  };
+
   
 function extractUserEmail(u) {
   if (!u) return '';
@@ -2232,6 +2265,45 @@ const ADMIN_EMAILS = [
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* AI Semantic Search Index Backfill */}
+            <div style={{ padding: '18px', background: 'rgba(255,255,255,0.02)', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.06)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+                <div>
+                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--teal-400)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Sparkles size={13} /> Tier-2 AI Semantic Search (pgvector)
+                  </div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--slate-400)', marginTop: '4px' }}>
+                    Generate Gemini 768-dim vector embeddings for existing communities &amp; events. New or edited items auto-embed automatically.
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    disabled={isBackfillingSearch}
+                    onClick={() => handleBackfillSearch(false)}
+                    className="btn btn-primary interactive-press"
+                    style={{ padding: '9px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  >
+                    <Sparkles size={14} /> {isBackfillingSearch ? 'Indexing...' : 'Backfill Missing'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBackfillingSearch}
+                    onClick={() => handleBackfillSearch(true)}
+                    className="interactive-press"
+                    style={{ padding: '9px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)', color: 'var(--white)', cursor: 'pointer' }}
+                  >
+                    Re-Index All
+                  </button>
+                </div>
+              </div>
+              {backfillResult && (
+                <div style={{ marginTop: '10px', fontSize: '0.78rem', color: '#34d399', fontWeight: 600 }}>
+                  ✓ Embedded {backfillResult.embeddedCommunities || 0} communities and {backfillResult.embeddedEvents || 0} events.
+                </div>
+              )}
             </div>
 
             {/* Platform Infrastructure Details */}

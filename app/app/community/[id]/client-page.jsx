@@ -775,7 +775,18 @@ export default function CommunityProfile() {
         }}>
           <button
             className="interactive-press community-nav-btn"
-            onClick={() => navigate.back()}
+            onClick={() => {
+              if (typeof window !== 'undefined') {
+                const ref = document.referrer || '';
+                const sameHost = ref.includes(window.location.host);
+                const isTrap = ref.includes('/login') || ref.includes('/create-community') || ref.includes('/onboarding');
+                if (window.history.length <= 1 || !sameHost || isTrap) {
+                  navigate.push('/discover');
+                  return;
+                }
+              }
+              navigate.back();
+            }}
             title="Go Back"
             aria-label="Go Back"
           >

@@ -790,18 +790,24 @@ export default function EventClient({ id }) {
 
   const handleBack = () => {
     if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const returnedFromCheckout = Boolean(params.get('payment') || params.get('session_id'));
       const hasHistory = window.history.length > 1;
-      const isFromSameHost = document.referrer && document.referrer.includes(window.location.host);
+      const referrer = document.referrer || '';
+      const isFromSameHost = referrer.includes(window.location.host);
+      const isTrapReferrer =
+        referrer.includes('/login') ||
+        referrer.includes('/onboarding') ||
+        referrer.includes('/events/') ||
+        referrer.includes('stripe.com');
 
-      if (!hasHistory || !isFromSameHost) {
-        if (event?.communityId) {
-          router.push(`/community/${event.communityId}`);
-        } else {
-          router.push('/events');
-        }
+      if (returnedFromCheckout || !hasHistory || !isFromSameHost || isTrapReferrer) {
+        router.push('/events');
         return;
       }
       router.back();
+    } else {
+      router.push('/events');
     }
   };
 
@@ -905,6 +911,26 @@ export default function EventClient({ id }) {
           <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2, padding: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'linear-gradient(to bottom, rgba(0,0,0,0.55) 0%, transparent 100%)' }}>
             <button onClick={handleBack} aria-label="Go Back" className="interactive-press" style={{ width: '40px', height: '40px', borderRadius: '50%', background: 'rgba(18,18,18,0.55)', backdropFilter: 'blur(10px)', border: '1px solid rgba(255,255,255,0.18)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#FFFFFF', cursor: 'pointer' }}>
               <ChevronLeft size={24} />
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push('/app')}
+              aria-label="Go to More Community Home"
+              className="interactive-press"
+              style={{
+                height: '38px',
+                padding: '0 14px',
+                borderRadius: '99px',
+                background: 'rgba(18, 18, 18, 0.62)',
+                backdropFilter: 'blur(10px)',
+                border: '1px solid rgba(255,255,255,0.18)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <img src="/logo.png" alt="More Community" style={{ height: '18px', display: 'block', pointerEvents: 'none', filter: 'brightness(0) invert(1)' }} />
             </button>
             <button
               onClick={() => setShowShareModal(true)}
