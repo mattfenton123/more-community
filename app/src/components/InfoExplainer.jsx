@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { Info, X, CheckCircle2, Sparkles } from 'lucide-react';
 
 const STORAGE_KEY = 'more_seen_explainers_v1';
@@ -165,12 +166,20 @@ export const EXPLAINER_CONTENT = {
 };
 
 export function ExplainerModal({ isOpen, onClose, badge, title, summary, steps = [], tip, onAction, actionLabel }) {
-  if (!isOpen) return null;
+  if (!isOpen || typeof document === 'undefined') return null;
 
-  return (
+  const handleClose = (e) => {
+    if (e) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+    onClose?.();
+  };
+
+  return createPortal(
     <div
       className="modal-overlay"
-      onClick={onClose}
+      onClick={handleClose}
       style={{
         position: 'fixed',
         inset: 0,
@@ -200,7 +209,7 @@ export function ExplainerModal({ isOpen, onClose, badge, title, summary, steps =
       >
         <button
           type="button"
-          onClick={onClose}
+          onClick={handleClose}
           aria-label="Close explainer"
           style={{
             position: 'absolute',
@@ -306,7 +315,7 @@ export function ExplainerModal({ isOpen, onClose, badge, title, summary, steps =
           )}
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             style={{
               padding: '10px 18px',
               borderRadius: '10px',
@@ -322,7 +331,8 @@ export function ExplainerModal({ isOpen, onClose, badge, title, summary, steps =
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -339,12 +349,20 @@ export default function InfoExplainer({ explainerKey, badge, title, summary, ste
 
   return (
     <>
-      <button
-        type="button"
+      <span
+        role="button"
+        tabIndex={0}
         onClick={(e) => {
           e.stopPropagation();
           e.preventDefault();
           setOpen(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.stopPropagation();
+            e.preventDefault();
+            setOpen(true);
+          }
         }}
         title={`Learn about ${resolved.title}`}
         aria-label={`Explain ${resolved.title}`}
@@ -370,7 +388,7 @@ export default function InfoExplainer({ explainerKey, badge, title, summary, ste
       >
         <Info size={size} />
         {label && <span>{label}</span>}
-      </button>
+      </span>
 
       <ExplainerModal
         isOpen={open}

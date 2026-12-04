@@ -1008,15 +1008,18 @@ export default function OverviewTab({
                         <Globe size={15} color="var(--brand-accent)" />
                         Public Page
                       </button>
-                      <button
-                        onClick={() => setActiveTab('people')}
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => { setActiveTab('people'); setPeopleSubTab('crm'); }}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveTab('people'); setPeopleSubTab('crm'); } }}
                         className="interactive-press"
                         style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '11px 12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', borderRadius: '11px', color: 'var(--ink-primary)', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600 }}
                       >
                         <BarChart3 size={15} color="#7c3aed" />
-                        Member CRM
+                        Member Insights
                         <InfoExplainer explainerKey="leader_crm_card" size={12} style={{ marginLeft: 'auto' }} />
-                      </button>
+                      </div>
                     </div>
                   </div>
                 </div>
