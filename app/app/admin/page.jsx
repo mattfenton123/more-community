@@ -2,7 +2,7 @@
 import React, { useState, useMemo } from 'react';
 import { 
   ChevronLeft, Shield, Activity, Users, Map, CheckCircle, XCircle, Search, BadgeCheck, Check, X,
-  TrendingUp, DollarSign, Calendar, Eye, Ban, Crown, ChevronDown, ChevronUp, 
+  TrendingUp, PoundSterling, Calendar, Eye, Ban, Crown, ChevronDown, ChevronUp, 
   MessageCircle, Bell, Download, Settings, Database, Megaphone, Flag,
   BarChart3, UserCheck, Zap, Star, Globe, Lock, Mail, Clock, AlertTriangle,
   ChevronRight, ScanLine, Ticket, Copy, Store, Sparkles, Coffee, Compass, ExternalLink, RefreshCw, Radio, Trash2
@@ -214,8 +214,6 @@ const ADMIN_EMAILS = [
     'msf199@hotmail.com',
     'mattfenton123@gmail.com',
     'matthewfenton123@gmail.com',
-    'matt@inspiredventures.co.uk',
-    'alex@maorecommunity.co.uk',
     'alex@morecommunity.co.uk',
     'matt@morecommunity.app',
     'alex@morecommunity.app'
@@ -527,7 +525,7 @@ const ADMIN_EMAILS = [
       items: [
         { key: 'analytics', label: 'Investor Analytics', icon: TrendingUp, subtitle: 'Live signups, DAU/MAU stickiness, and retention cohorts' },
         { key: 'crm', label: 'Leader CRM', icon: UserCheck, subtitle: 'Track and onboard prospective local community organisers' },
-        { key: 'revenue', label: 'Commercials', icon: DollarSign, subtitle: 'Ticket volume, 5%/2% take-rate, sponsors, and remittances' },
+        { key: 'revenue', label: 'Commercials', icon: PoundSterling, subtitle: 'Ticket volume, 5%/2% take-rate, sponsors, and remittances' },
         { key: 'map', label: 'Ops Map', icon: Map, subtitle: 'Regional footprint across active communities and hubs' },
       ],
     },
@@ -1070,9 +1068,9 @@ const ADMIN_EMAILS = [
                   <div style={{ fontSize: '0.7rem', color: 'var(--slate-400)', marginTop: '4px' }}>£36.00 raised for club fund</div>
                 </div>
                 <div style={{ background: 'rgba(255,255,255,0.04)', padding: '14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', textTransform: 'uppercase' }}>Escrow Status</div>
-                  <div style={{ fontSize: '0.98rem', fontWeight: 800, color: '#38bdf8', marginTop: '4px' }}>Held in Escrow</div>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--slate-400)', marginTop: '4px' }}>Releases 24h after session completes</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', textTransform: 'uppercase' }}>Payout Model</div>
+                  <div style={{ fontSize: '0.98rem', fontWeight: 800, color: '#38bdf8', marginTop: '4px' }}>Stripe Direct Charges</div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--slate-400)', marginTop: '4px' }}>Paid directly to leader UK bank account</div>
                 </div>
               </div>
             </div>
@@ -1133,7 +1131,7 @@ const ADMIN_EMAILS = [
                 <StatCard 
                   value={`£${platformStats.totalRevenue}`} 
                   label="Gross Revenue" 
-                  icon={DollarSign} 
+                  icon={PoundSterling} 
                   color="#f59e0b" 
                   accent="#f59e0b" 
                   onClick={() => setActiveTab('revenue')}
@@ -1937,45 +1935,51 @@ const ADMIN_EMAILS = [
 
                           <div style={{ maxHeight: '200px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px', paddingRight: '4px' }}>
                             {rsvps.map((r, rIdx) => {
-                              const attendeeUser = users.find(u => u.id === r.userId);
+                              const attendeeUser = users.find(u => u.id === (r.userId || r.user_id));
+                              const attendeeName = attendeeUser?.name || r.guestName || r.guest_name || 'Guest';
+                              const attendeeEmail = attendeeUser?.email || r.guestEmail || r.guest_email || '';
+                              const isCheckedIn = Boolean(r.checkedIn || r.checked_in || r.status === 'checked_in');
+                              const uid = r.userId || r.user_id;
                               return (
                                 <div key={rIdx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: 'rgba(255,255,255,0.02)', borderRadius: '8px' }}>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                     <img src={resolveUserAvatar(attendeeUser)} alt="" style={{ width: '26px', height: '26px', borderRadius: '50%' }} />
                                     <div>
-                                      <div style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--white)' }}>{attendeeUser?.name || 'Guest'}</div>
-                                      <div style={{ fontSize: '0.65rem', color: 'var(--slate-500)' }}>{attendeeUser?.email || ''}</div>
+                                      <div style={{ fontSize: '0.8rem', fontWeight: 500, color: 'var(--white)' }}>{attendeeName}</div>
+                                      <div style={{ fontSize: '0.65rem', color: 'var(--slate-500)' }}>{attendeeEmail}</div>
                                     </div>
                                   </div>
 
-                                  <button 
-                                    onClick={async (event) => {
-                                      event.stopPropagation();
-                                      try {
-                                        await checkInMember(e.id, r.userId);
-                                        toast.success('Check-in Updated', `Updated check-in for ${attendeeUser?.name || 'Attendee'}`);
-                                      } catch (err) {
-                                        toast.error('Check-in failed', err.message);
-                                      }
-                                    }}
-                                    className="interactive-press"
-                                    style={{
-                                      padding: '4px 10px',
-                                      borderRadius: '6px',
-                                      border: 'none',
-                                      fontSize: '0.68rem',
-                                      fontWeight: 600,
-                                      cursor: 'pointer',
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      gap: '4px',
-                                      background: r.checkedIn ? 'rgba(34,197,94,0.15)' : 'rgba(255,255,255,0.05)',
-                                      color: r.checkedIn ? '#22c55e' : 'var(--slate-400)'
-                                    }}
-                                  >
-                                    {r.checkedIn ? <CheckCircle size={12} /> : <ScanLine size={12} />}
-                                    {r.checkedIn ? 'Checked In' : 'Check In'}
-                                  </button>
+                                  {uid && (
+                                    <button 
+                                      onClick={async (event) => {
+                                        event.stopPropagation();
+                                        try {
+                                          await checkInMember(e.id, uid);
+                                          toast.success('Check-in Updated', `Updated check-in for ${attendeeName}`);
+                                        } catch (err) {
+                                          toast.error('Check-in failed', err.message);
+                                        }
+                                      }}
+                                      className="interactive-press"
+                                      style={{
+                                        padding: '4px 10px',
+                                        borderRadius: '6px',
+                                        border: 'none',
+                                        fontSize: '0.68rem',
+                                        fontWeight: 600,
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '4px',
+                                        background: isCheckedIn ? 'rgba(34,197,94,0.15)' : 'rgba(255,255,255,0.05)',
+                                        color: isCheckedIn ? '#22c55e' : 'var(--slate-400)'
+                                      }}
+                                    >
+                                      {isCheckedIn ? <CheckCircle size={12} /> : <ScanLine size={12} />}
+                                      {isCheckedIn ? 'Checked In' : 'Check In'}
+                                    </button>
+                                  )}
                                 </div>
                               );
                             })}
@@ -2016,7 +2020,11 @@ const ADMIN_EMAILS = [
                             onClick={async () => {
                               const newStatus = e.status === 'cancelled' ? 'published' : 'cancelled';
                               try {
-                                await updateEvent(e.id, { status: newStatus });
+                                if (newStatus === 'cancelled' && typeof cancelEvent === 'function') {
+                                  await cancelEvent(e.id);
+                                } else {
+                                  await updateEvent(e.id, { status: newStatus });
+                                }
                                 toast.success(newStatus === 'cancelled' ? 'Event Cancelled' : 'Event Reinstated', `${e.title} is now marked ${newStatus}.`);
                               } catch (err) {
                                 toast.error('Action Failed', err.message);

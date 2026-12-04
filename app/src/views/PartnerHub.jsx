@@ -429,7 +429,7 @@ export default function PartnerHub() {
                   Sign in with your account to track your workshop proposals and active local sponsorships.
                 </p>
                 <Link
-                  href="/login?redirect=/partner?mode=tracking"
+                  href="/login?redirect=%2Fpartner%3Fmode%3Dtracking"
                   className="btn btn-primary"
                   style={{ padding: '10px 20px', borderRadius: '10px', textDecoration: 'none', fontWeight: 700 }}
                 >

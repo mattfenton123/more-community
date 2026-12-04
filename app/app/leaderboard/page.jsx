@@ -6,6 +6,7 @@ import { useAppContext } from '../../src/context/AppContext';
 import { useChat } from '../../src/context/ChatContext';
 import { useGamification, calculateUserGamification, BadgeRow } from '../../src/components/Gamification';
 import { resolveUserAvatar } from '../../src/lib/avatar';
+import { getProfilePath } from '../../src/lib/userLinks';
 import AppHeader from '../../src/components/AppHeader';
 
 function UserLeaderboardRow({ userId, rank }) {
@@ -24,7 +25,7 @@ function UserLeaderboardRow({ userId, rank }) {
 
   return (
     <div
-      onClick={() => navigate.push(`/profile/${user.id}`)}
+      onClick={() => navigate.push(getProfilePath(user, users))}
       className="interactive-press"
       style={{
         display: 'flex',
@@ -126,7 +127,7 @@ function UserLeaderboardRow({ userId, rank }) {
 }
 
 export default function Leaderboard() {
-  const { users, communityMemberships, events, eventRsvps, communities } = useAppContext();
+  const { user: currentUser, users, communityMemberships, events, eventRsvps, communities, isLoading } = useAppContext();
   const { messages } = useChat();
   const navigate = useNavigate();
 
@@ -144,6 +145,9 @@ export default function Leaderboard() {
       })
       .sort((a, b) => b.meetups - a.meetups || b.xp - a.xp);
   }, [users, communityMemberships, events, eventRsvps, communities, messages]);
+
+  const myRankIndex = currentUser?.id ? rankedUsers.findIndex((r) => r.userId === currentUser.id) : -1;
+  const myEntry = myRankIndex >= 0 ? rankedUsers[myRankIndex] : null;
 
   return (
     <div style={{ paddingBottom: '96px', minHeight: '100dvh', background: 'var(--surface-canvas)' }}>
@@ -209,7 +213,7 @@ export default function Leaderboard() {
               return (
                 <div
                   key={idx}
-                  onClick={() => navigate.push(`/profile/${u.id}`)}
+                  onClick={() => navigate.push(getProfilePath(u, users))}
                   className="interactive-press"
                   style={{
                     display: 'flex',
@@ -271,6 +275,38 @@ export default function Leaderboard() {
           </div>
         )}
 
+        {/* Your Standing Highlight */}
+        {myEntry && (
+          <div
+            onClick={() => navigate.push(getProfilePath(currentUser, users))}
+            className="interactive-press"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              padding: '12px 16px',
+              borderRadius: '14px',
+              background: 'var(--brand-accent-soft)',
+              border: '1px solid rgba(235, 87, 56, 0.32)',
+              marginBottom: '18px',
+              cursor: 'pointer',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <span style={{ fontWeight: 800, color: 'var(--brand-accent)', fontSize: '0.95rem' }}>
+                #{myRankIndex + 1}
+              </span>
+              <span style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.88rem' }}>
+                Your Standing · {myEntry.standing?.label || 'Member'}
+              </span>
+            </div>
+            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>
+              {myEntry.meetups} {myEntry.meetups === 1 ? 'meetup' : 'meetups'}
+            </span>
+          </div>
+        )}
+
         {/* Full List */}
         <div>
           <div
@@ -285,9 +321,19 @@ export default function Leaderboard() {
           >
             All Members ({rankedUsers.length})
           </div>
-          {rankedUsers.map((ru, i) => (
-            <UserLeaderboardRow key={ru.userId} userId={ru.userId} rank={i + 1} />
-          ))}
+          {isLoading && rankedUsers.length === 0 ? (
+            <div style={{ padding: '40px 16px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '0.88rem' }}>
+              Loading community standing...
+            </div>
+          ) : rankedUsers.length === 0 ? (
+            <div style={{ padding: '40px 16px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '0.88rem', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px' }}>
+              No members ranked yet. Check in to your first meetup to appear here!
+            </div>
+          ) : (
+            rankedUsers.map((ru, i) => (
+              <UserLeaderboardRow key={ru.userId} userId={ru.userId} rank={i + 1} />
+            ))
+          )}
         </div>
       </div>
     </div>
