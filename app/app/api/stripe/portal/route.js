@@ -39,9 +39,25 @@ export async function POST(req) {
       }
     }
 
+    if (!authUser) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+
     const { customerId: incomingCustomerId, returnUrl: clientReturnUrl } = await req.json();
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app';
-    const returnUrl = clientReturnUrl || `${baseUrl}/dashboard?tab=monetisation`;
+    const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
+    const defaultReturnUrl = `${baseUrl}/dashboard?tab=monetisation`;
+    let returnUrl = defaultReturnUrl;
+    if (clientReturnUrl && typeof clientReturnUrl === 'string') {
+      try {
+        const parsed = new URL(clientReturnUrl);
+        const allowedOrigins = [new URL(baseUrl).origin, 'https://www.morecommunity.app', 'https://morecommunity.app'];
+        if (allowedOrigins.includes(parsed.origin) || parsed.hostname === 'localhost') {
+          returnUrl = parsed.toString();
+        }
+      } catch {
+        // Ignore malformed URL and keep default
+      }
+    }
 
     if (!isLiveStripe) {
       return NextResponse.json({

@@ -32,7 +32,13 @@ export async function POST(req) {
         if (!error && data?.user) {
           authUser = data.user;
         }
-      } catch (e) {}
+      } catch {
+        // Invalid or expired token
+      }
+    }
+
+    if (!authUser) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
     const { communityId, returnUrl: clientReturnUrl } = await req.json();
@@ -53,8 +59,53 @@ export async function POST(req) {
       return NextResponse.json({ error: 'Community not found' }, { status: 404 });
     }
 
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app';
-    const returnUrl = clientReturnUrl || `${baseUrl}/dashboard?tab=monetisation&stripe_connect=success`;
+    // 1b. Verify caller is the community leader, co-leader, or a platform Admin
+    let isAuthorized = Boolean(comm.leader_id && comm.leader_id === authUser.id);
+    if (!isAuthorized) {
+      const [{ data: membership }, { data: userRow }] = await Promise.all([
+        supabase
+          .from('community_memberships')
+          .select('role')
+          .eq('community_id', comm.id)
+          .eq('user_id', authUser.id)
+          .maybeSingle(),
+        supabase
+          .from('users')
+          .select('role')
+          .eq('id', authUser.id)
+          .maybeSingle(),
+      ]);
+
+      const leaderRoles = ['Leader', 'Co-Leader', 'Admin'];
+      if (
+        (membership?.role && leaderRoles.includes(membership.role)) ||
+        userRow?.role === 'Admin'
+      ) {
+        isAuthorized = true;
+      }
+    }
+
+    if (!isAuthorized) {
+      return NextResponse.json(
+        { error: 'Only community leaders or platform admins can connect a payout account.' },
+        { status: 403 }
+      );
+    }
+
+    const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
+    const defaultReturnUrl = `${baseUrl}/dashboard?tab=monetisation&stripe_connect=success`;
+    let returnUrl = defaultReturnUrl;
+    if (clientReturnUrl && typeof clientReturnUrl === 'string') {
+      try {
+        const parsed = new URL(clientReturnUrl);
+        const allowedOrigins = [new URL(baseUrl).origin, 'https://www.morecommunity.app', 'https://morecommunity.app'];
+        if (allowedOrigins.includes(parsed.origin) || parsed.hostname === 'localhost') {
+          returnUrl = parsed.toString();
+        }
+      } catch {
+        // Ignore malformed URL and keep default
+      }
+    }
     const refreshUrl = `${baseUrl}/dashboard?tab=monetisation&stripe_connect=refresh`;
 
     // 2. If running without a live Stripe key, or in sandbox test mode with unconfigured Connect
