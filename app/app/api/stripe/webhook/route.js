@@ -59,7 +59,7 @@ export async function POST(req) {
         return NextResponse.json({ received: true });
       }
 
-      const { type, eventId, userId, communityId, referredBy } = session.metadata || {};
+      const { type, eventId, userId, communityId, referredBy, guestName } = session.metadata || {};
 
       if (type === 'leader_pro' && communityId) {
         const policyNo = `MC-SAFE-2026-${communityId.slice(0, 6).toUpperCase()}`;
@@ -91,6 +91,7 @@ export async function POST(req) {
           stripe_session_id: session.id
         };
         if (referredBy) rsvpPayload.referred_by = referredBy;
+        if (guestName) rsvpPayload.guest_name = guestName;
 
         const { error } = await supabaseAdmin.from('event_rsvps').upsert([rsvpPayload], { onConflict: 'event_id,user_id' });
         if (error) console.error('Failed to update event_rsvps:', error);

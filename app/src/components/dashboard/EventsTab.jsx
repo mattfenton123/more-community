@@ -551,60 +551,52 @@ export default function EventsTab({
                                         🤝 {(event.collabCommunityIds?.length || 0) > 0 ? `Co-Hosts (${event.collabCommunityIds.length})` : 'Co-Host'}
                                       </button>
                                     )}
-                                    {cancelConfirmId === event.id ? (
-                                      <div style={{ display: 'flex', gap: '5px', alignItems: 'center', padding: '3px 8px', borderRadius: '8px', background: 'rgba(220,38,38,0.1)', border: '1px solid rgba(220,38,38,0.3)' }}>
-                                        <span style={{ fontSize: '0.72rem', color: '#dc2626', fontWeight: 600 }}>Cancel event?</span>
-                                        <button onClick={() => handleCancelEvent(event.id)} className="btn btn-danger interactive-press" style={{ padding: '3px 9px', fontSize: '0.7rem' }}>Yes</button>
-                                        <button onClick={() => setCancelConfirmId(null)} className="btn btn-outline interactive-press" style={{ padding: '3px 9px', fontSize: '0.7rem' }}>No</button>
-                                      </div>
-                                    ) : (
-                                      <div style={{ position: 'relative' }}>
-                                        <button
-                                          type="button"
-                                          onClick={() => setOpenEventMenuId(openEventMenuId === event.id ? null : event.id)}
-                                          className="btn btn-outline interactive-press"
-                                          style={{ padding: '6px 11px', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                                        >
-                                          More <ChevronDown size={12} />
-                                        </button>
-                                        {openEventMenuId === event.id && (
-                                          <div style={{
-                                            position: 'absolute', left: 0, top: 'calc(100% + 6px)', zIndex: 40,
-                                            minWidth: '205px', background: 'var(--surface-card)',
-                                            border: '1px solid var(--hairline-border-strong)', borderRadius: '12px',
-                                            padding: '6px', boxShadow: '0 12px 28px rgba(0,0,0,0.28)',
-                                            display: 'flex', flexDirection: 'column', gap: '2px'
-                                          }}>
-                                            {[
-                                              { label: 'Open Event Chat', icon: MessageCircle, onClick: () => { setOpenEventMenuId(null); router.push(`/chat/event/${encodeURIComponent(event.id)}`); } },
-                                              { label: 'Scan QR Ticket', icon: QrCode, onClick: () => { setOpenEventMenuId(null); setShowScanner(true); } },
-                                              { label: 'Send Reminder', icon: Bell, onClick: () => { setOpenEventMenuId(null); handleOpenReminderModal(event); } },
-                                              { label: 'Flyer & Poster', icon: Printer, onClick: () => { setOpenEventMenuId(null); setFlyerEvent(event); } },
-                                              { label: uploadingPhotoEventId === event.id ? 'Uploading...' : `Add Photo${event.galleryImages?.length ? ` (${event.galleryImages.length})` : ''}`, icon: Camera, onClick: () => { setOpenEventMenuId(null); if (uploadingPhotoEventId) return; setPhotoTargetEventId(event.id); setTimeout(() => eventPhotoInputRef.current?.click(), 0); } },
-                                              { label: 'Risk Assessment (PDF)', icon: Shield, onClick: async () => { setOpenEventMenuId(null); const { generateRamsPdf } = await import('../../lib/insurance'); generateRamsPdf({ community, event, leaderName: user?.name, policyNumber: community.insurance_policy_number }); } },
-                                              { label: 'Duplicate Event', icon: Copy, onClick: () => { setOpenEventMenuId(null); handleDuplicateEvent(event); } },
-                                              { label: 'Cancel Event', icon: Ban, danger: true, onClick: () => { setOpenEventMenuId(null); setCancelConfirmId(event.id); } },
-                                            ].map(act => (
-                                              <button
-                                                key={act.label}
-                                                type="button"
-                                                onClick={act.onClick}
-                                                style={{
-                                                  width: '100%', textAlign: 'left', padding: '8px 10px', borderRadius: '8px',
-                                                  border: 'none', background: 'transparent', cursor: 'pointer',
-                                                  color: act.danger ? '#dc2626' : 'var(--ink-primary)',
-                                                  fontSize: '0.8rem', fontWeight: act.danger ? 700 : 500,
-                                                  display: 'flex', alignItems: 'center', gap: '8px'
-                                                }}
-                                              >
-                                                <act.icon size={13} color={act.danger ? '#dc2626' : 'var(--brand-accent)'} />
-                                                <span>{act.label}</span>
-                                              </button>
-                                            ))}
-                                          </div>
-                                        )}
-                                      </div>
-                                    )}
+                                    <div style={{ position: 'relative' }}>
+                                      <button
+                                        type="button"
+                                        onClick={() => setOpenEventMenuId(openEventMenuId === event.id ? null : event.id)}
+                                        className="btn btn-outline interactive-press"
+                                        style={{ padding: '6px 11px', fontSize: '0.76rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                      >
+                                        More <ChevronDown size={12} />
+                                      </button>
+                                      {openEventMenuId === event.id && (
+                                        <div style={{
+                                          position: 'absolute', left: 0, top: 'calc(100% + 6px)', zIndex: 40,
+                                          minWidth: '205px', background: 'var(--surface-card)',
+                                          border: '1px solid var(--hairline-border-strong)', borderRadius: '12px',
+                                          padding: '6px', boxShadow: '0 12px 28px rgba(0,0,0,0.28)',
+                                          display: 'flex', flexDirection: 'column', gap: '2px'
+                                        }}>
+                                          {[
+                                            { label: 'Open Event Chat', icon: MessageCircle, onClick: () => { setOpenEventMenuId(null); router.push(`/chat/event/${encodeURIComponent(event.id)}`); } },
+                                            { label: 'Scan QR Ticket', icon: QrCode, onClick: () => { setOpenEventMenuId(null); setShowScanner(true); } },
+                                            { label: 'Send Reminder', icon: Bell, onClick: () => { setOpenEventMenuId(null); handleOpenReminderModal(event); } },
+                                            { label: 'Flyer & Poster', icon: Printer, onClick: () => { setOpenEventMenuId(null); setFlyerEvent(event); } },
+                                            { label: uploadingPhotoEventId === event.id ? 'Uploading...' : `Add Photo${event.galleryImages?.length ? ` (${event.galleryImages.length})` : ''}`, icon: Camera, onClick: () => { setOpenEventMenuId(null); if (uploadingPhotoEventId) return; setPhotoTargetEventId(event.id); setTimeout(() => eventPhotoInputRef.current?.click(), 0); } },
+                                            { label: 'Risk Assessment (PDF)', icon: Shield, onClick: async () => { setOpenEventMenuId(null); const { generateRamsPdf } = await import('../../lib/insurance'); generateRamsPdf({ community, event, leaderName: user?.name, policyNumber: community.insurance_policy_number }); } },
+                                            { label: 'Duplicate Event', icon: Copy, onClick: () => { setOpenEventMenuId(null); handleDuplicateEvent(event); } },
+                                            { label: 'Cancel Event', icon: Ban, danger: true, onClick: () => { setOpenEventMenuId(null); setCancelConfirmId(event.id); } },
+                                          ].map(act => (
+                                            <button
+                                              key={act.label}
+                                              type="button"
+                                              onClick={act.onClick}
+                                              style={{
+                                                width: '100%', textAlign: 'left', padding: '8px 10px', borderRadius: '8px',
+                                                border: 'none', background: 'transparent', cursor: 'pointer',
+                                                color: act.danger ? '#dc2626' : 'var(--ink-primary)',
+                                                fontSize: '0.8rem', fontWeight: act.danger ? 700 : 500,
+                                                display: 'flex', alignItems: 'center', gap: '8px'
+                                              }}
+                                            >
+                                              <act.icon size={13} color={act.danger ? '#dc2626' : 'var(--brand-accent)'} />
+                                              <span>{act.label}</span>
+                                            </button>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
                                   </>
                                 ) : (
                                   <>

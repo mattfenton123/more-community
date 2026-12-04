@@ -44,8 +44,13 @@ export async function POST(req) {
       userId: incomingUserId,
       communityId: incomingCommunityId,
       interval = 'annual',
-      referredBy
+      referredBy,
+      quantity: incomingQuantity = 1,
+      guestName = '',
+      guestEmail = '',
     } = await req.json();
+
+    const ticketQuantity = type === 'event' ? Math.min(2, Math.max(1, parseInt(incomingQuantity, 10) || 1)) : 1;
 
     // Authenticated user ID takes precedence over body
     const userId = authUser?.id || incomingUserId;
@@ -230,7 +235,10 @@ export async function POST(req) {
       eventId: eventId || '',
       userId,
       communityId: communityId || '',
-      referredBy: referredBy || ''
+      referredBy: referredBy || '',
+      quantity: String(ticketQuantity),
+      guestName: String(guestName || '').slice(0, 100),
+      guestEmail: String(guestEmail || '').slice(0, 120),
     };
 
     const sessionConfig = {
@@ -242,12 +250,12 @@ export async function POST(req) {
               name: isSubscription ? verifiedTitle : `Ticket: ${verifiedTitle}`,
               description: type === 'leader_pro'
                 ? '£5M Organiser Legal Protection, Council Safety Packs, Digital Waivers, Verified Trust Shield & 2% Reduced Ticket Fees'
-                : (isSubscription ? 'Monthly community membership' : 'Community event ticket'),
+                : (isSubscription ? 'Monthly community membership' : (ticketQuantity === 2 ? 'Community event ticket (You + 1 Guest)' : 'Community event ticket')),
             },
             unit_amount: unitAmountPence,
             ...(isSubscription ? { recurring: { interval: recurringInterval } } : {}),
           },
-          quantity: 1,
+          quantity: ticketQuantity,
         },
       ],
       mode: isSubscription ? 'subscription' : 'payment',
@@ -271,7 +279,7 @@ export async function POST(req) {
       };
     } else if (hasConnectedLeader && feePercent > 0) {
       sessionConfig.payment_intent_data = {
-        application_fee_amount: Math.round(unitAmountPence * (feePercent / 100)),
+        application_fee_amount: Math.round(unitAmountPence * ticketQuantity * (feePercent / 100)),
       };
     }
 

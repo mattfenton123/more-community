@@ -1518,7 +1518,50 @@ export default function LeaderDashboard({ initialCommunityId }) {
     }
   };
 
-  const handleCancelEvent = async (eventId) => {
+  const [isRefundingEvent, setIsRefundingEvent] = useState(false);
+
+  const handleCancelEvent = async (eventId, { refundPaid = false } = {}) => {
+    if (refundPaid) {
+      setIsRefundingEvent(true);
+      try {
+        let authHeader = {};
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session?.access_token) authHeader = { Authorization: `Bearer ${session.access_token}` };
+        } catch {}
+
+        const res = await fetch('/api/stripe/refund-event', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeader },
+          body: JSON.stringify({ eventId }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error || 'Could not process refunds');
+        }
+        await cancelEvent(eventId);
+        setCancelConfirmId(null);
+        const refundedGbp = ((data.totalRefundedPence || 0) / 100).toFixed(2);
+        if (data.failedCount > 0) {
+          toast.info(
+            'Event Cancelled (Partial Refunds)',
+            `Refunded ${data.refundedCount} ticket(s) (£${refundedGbp}). ${data.failedCount} ticket(s) need manual review in Stripe.`
+          );
+        } else {
+          toast.success(
+            'Event Cancelled & Refunded ✓',
+            data.refundedCount > 0
+              ? `Issued ${data.refundedCount} full refund(s) totalling £${refundedGbp}.`
+              : 'Event cancelled (no online Stripe payments to refund).'
+          );
+        }
+      } catch (err) {
+        toast.error('Refund Failed', err?.message || 'Could not refund paid tickets.');
+      } finally {
+        setIsRefundingEvent(false);
+      }
+      return;
+    }
     await cancelEvent(eventId);
     setCancelConfirmId(null);
     toast.info('Event cancelled', 'This event has been marked as cancelled');
@@ -4140,6 +4183,120 @@ export default function LeaderDashboard({ initialCommunityId }) {
           </div>
         </div>
       )}
+
+      {/* Cancel Event "Are You Sure?" Confirmation Modal (with 1-Tap Refund All for Paid Events) */}
+      {cancelConfirmId && (() => {
+        const targetEv = (events || []).find((e) => e.id === cancelConfirmId);
+        if (!targetEv) return null;
+        const evRsvps = eventRsvps?.[targetEv.id] || [];
+        const paidStripeRsvps = evRsvps.filter(
+          (r) =>
+            (r.paymentStatus === 'paid' || r.payment_status === 'paid') &&
+            typeof (r.stripeSessionId || r.stripe_session_id) === 'string' &&
+            String(r.stripeSessionId || r.stripe_session_id).startsWith('cs_')
+        );
+        const ticketPriceNum = Number(targetEv.ticketPrice ?? targetEv.ticket_price ?? 0);
+        const estRefundTotal = paidStripeRsvps.length * ticketPriceNum;
+        return (
+          <div
+            onClick={() => !isRefundingEvent && setCancelConfirmId(null)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 100001,
+              background: 'rgba(18, 18, 18, 0.82)',
+              backdropFilter: 'blur(10px)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '16px',
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: '100%',
+                maxWidth: '460px',
+                background: 'var(--surface-card)',
+                border: '1.5px solid rgba(239, 68, 68, 0.4)',
+                borderRadius: '20px',
+                padding: '22px',
+                boxShadow: '0 24px 60px rgba(0,0,0,0.6)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '14px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                <h3 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                  Are you sure you want to cancel?
+                </h3>
+                <button
+                  type="button"
+                  disabled={isRefundingEvent}
+                  onClick={() => setCancelConfirmId(null)}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer', padding: '4px' }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)' }}>
+                <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--ink-primary)' }}>{targetEv.title}</div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '3px' }}>
+                  {targetEv.date}{targetEv.time ? ` at ${targetEv.time}` : ''} · {evRsvps.filter((r) => r.status === 'going' || r.status === 'checked_in').length} going
+                </div>
+              </div>
+
+              {paidStripeRsvps.length > 0 ? (
+                <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.35)', fontSize: '0.82rem', color: 'var(--ink-primary)', lineHeight: 1.45 }}>
+                  <strong>{paidStripeRsvps.length} online paid ticket{paidStripeRsvps.length === 1 ? '' : 's'}</strong> (est. <strong>£{estRefundTotal.toFixed(2)}</strong>) found on Stripe. Choose <strong>Cancel &amp; Refund All</strong> to automatically issue full refunds back to attendees&apos; cards (including platform fee).
+                </div>
+              ) : (
+                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+                  This will mark the event as cancelled and remove it from upcoming schedules. This action cannot be undone.
+                </p>
+              )}
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
+                {paidStripeRsvps.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={isRefundingEvent}
+                    onClick={() => handleCancelEvent(targetEv.id, { refundPaid: true })}
+                    className="btn btn-danger interactive-press"
+                    style={{ width: '100%', padding: '11px 16px', borderRadius: '11px', fontSize: '0.88rem', fontWeight: 800, cursor: isRefundingEvent ? 'not-allowed' : 'pointer' }}
+                  >
+                    {isRefundingEvent
+                      ? 'Processing Stripe Refunds...'
+                      : `Yes, Cancel & Refund All (${paidStripeRsvps.length} ticket${paidStripeRsvps.length === 1 ? '' : 's'})`}
+                  </button>
+                )}
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="button"
+                    disabled={isRefundingEvent}
+                    onClick={() => handleCancelEvent(targetEv.id, { refundPaid: false })}
+                    className={paidStripeRsvps.length > 0 ? 'btn btn-outline interactive-press' : 'btn btn-danger interactive-press'}
+                    style={{ flex: 1, padding: '10px 14px', borderRadius: '11px', fontSize: '0.82rem', fontWeight: 700 }}
+                  >
+                    {paidStripeRsvps.length > 0 ? 'Cancel Without Refunding' : 'Yes, Cancel Event'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isRefundingEvent}
+                    onClick={() => setCancelConfirmId(null)}
+                    className="btn btn-outline interactive-press"
+                    style={{ flex: 1, padding: '10px 14px', borderRadius: '11px', fontSize: '0.82rem', fontWeight: 600 }}
+                  >
+                    Keep Event
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Attendee Check-In & Walk-Ins Modal */}
       {rollCallEvent && (

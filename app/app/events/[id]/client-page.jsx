@@ -335,6 +335,7 @@ export default function EventClient({ id }) {
   const [showGuestRsvpModal, setShowGuestRsvpModal] = useState(false);
   const [rsvpGuestEmail, setRsvpGuestEmail] = useState('');
   const [rsvpGuestName, setRsvpGuestName] = useState('');
+  const [showCancelPaidConfirm, setShowCancelPaidConfirm] = useState(false);
   const [rsvpHasGuest, setRsvpHasGuest] = useState(false);
   const [rsvpAnswer, setRsvpAnswer] = useState('');
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
@@ -614,9 +615,13 @@ export default function EventClient({ id }) {
     handleRSVP();
   };
 
-  const executeStripeCheckout = async () => {
+  const executeStripeCheckout = async (checkoutOpts = {}) => {
     setCheckoutState('processing');
     const referredBy = searchParams?.get('ref') || null;
+    const bringingGuest = Boolean(checkoutOpts.hasGuest ?? rsvpHasGuest);
+    const guestNameVal = String(checkoutOpts.guestName ?? (bringingGuest ? rsvpGuestName : '') ?? '').trim();
+    const guestEmailVal = String(checkoutOpts.guestEmail ?? (bringingGuest ? rsvpGuestEmail : '') ?? '').trim();
+    const qty = bringingGuest ? 2 : 1;
     try {
       let authHeader = {};
       try {
@@ -637,7 +642,10 @@ export default function EventClient({ id }) {
           price: event.ticketPrice,
           title: event.title,
           communityId: event.communityId,
-          referredBy
+          referredBy,
+          quantity: qty,
+          guestName: guestNameVal,
+          guestEmail: guestEmailVal,
         })
       });
       const data = await res.json();
@@ -695,11 +703,20 @@ export default function EventClient({ id }) {
     }
     if (event.ticketPrice > 0 && !isGoing) {
       if (event.allowCash || event.allow_cash) {
+        setShowRsvpPromptModal(false);
         setShowPaymentChoiceModal(true);
         return;
       }
-      executeStripeCheckout();
+      executeStripeCheckout({
+        hasGuest: Boolean(rsvpOptions.guestName || rsvpHasGuest),
+        guestName: rsvpOptions.guestName,
+        guestEmail: rsvpOptions.guestEmail,
+      });
     } else {
+      if (isGoing && Number(event.ticketPrice) > 0 && !rsvpOptions.confirmedPaidCancel) {
+        setShowCancelPaidConfirm(true);
+        return;
+      }
       if (requiresHostApproval && !isGoing) {
         await rsvpToEvent(event.id, 'pending_approval', 'free', null, rsvpOptions);
         setShowRsvpPromptModal(false);
@@ -2518,7 +2535,7 @@ export default function EventClient({ id }) {
                 Select Payment Option
               </h3>
               <p style={{ color: 'var(--slate-300)', fontSize: '0.88rem', margin: 0 }}>
-                Ticket price: <strong style={{ color: 'var(--white)' }}>£{event.ticketPrice.toFixed(2)}</strong> for {event.title}
+                Total: <strong style={{ color: 'var(--white)' }}>£{(event.ticketPrice * (rsvpHasGuest ? 2 : 1)).toFixed(2)}</strong> {rsvpHasGuest ? '(2 tickets — You + 1 Guest)' : ''} for {event.title}
               </p>
             </div>
 
@@ -2556,7 +2573,7 @@ export default function EventClient({ id }) {
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <span style={{ fontWeight: 700, color: 'var(--white)', fontSize: '0.98rem' }}>Pay Online via Card</span>
-                    <span style={{ fontWeight: 800, color: 'var(--teal-300)', fontSize: '0.95rem' }}>£{event.ticketPrice.toFixed(2)}</span>
+                    <span style={{ fontWeight: 800, color: 'var(--teal-300)', fontSize: '0.95rem' }}>£{(event.ticketPrice * (rsvpHasGuest ? 2 : 1)).toFixed(2)}</span>
                   </div>
                   <p style={{ margin: '4px 0 0 0', fontSize: '0.8rem', color: 'var(--slate-300)', lineHeight: 1.35 }}>
                     No extra booking fees. Paid securely to {community?.name || 'the organiser'} via Stripe with instant QR pass.
@@ -2594,7 +2611,7 @@ export default function EventClient({ id }) {
                 <div style={{ flex: 1 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <span style={{ fontWeight: 700, color: 'var(--white)', fontSize: '0.98rem' }}>Pay in Cash at Venue</span>
-                    <span style={{ fontWeight: 800, color: '#fbbf24', fontSize: '0.95rem' }}>£{event.ticketPrice.toFixed(2)}</span>
+                    <span style={{ fontWeight: 800, color: '#fbbf24', fontSize: '0.95rem' }}>£{(event.ticketPrice * (rsvpHasGuest ? 2 : 1)).toFixed(2)}</span>
                   </div>
                   <p style={{ margin: '4px 0 0 0', fontSize: '0.8rem', color: 'var(--slate-300)', lineHeight: 1.35 }}>
                     Reserve your spot right now. Please bring exact cash to the organiser upon arrival.
@@ -3139,18 +3156,22 @@ export default function EventClient({ id }) {
             </div>
 
             {/* Transparent Price Summary for Paid Events */}
-            {Number(event.ticketPrice) > 0 && (
-              <div style={{ marginBottom: '16px', padding: '12px 14px', borderRadius: '12px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                <div>
-                  <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--white)' }}>
-                    Total: £{Number(event.ticketPrice).toFixed(2)} · No extra booking fees
-                  </div>
-                  <div style={{ fontSize: '0.73rem', color: 'var(--slate-300)', marginTop: '2px' }}>
-                    Paid directly to {community?.name || 'the organiser'} via Stripe
+            {Number(event.ticketPrice) > 0 && (() => {
+              const qty = rsvpHasGuest ? 2 : 1;
+              const total = Number(event.ticketPrice) * qty;
+              return (
+                <div style={{ marginBottom: '16px', padding: '12px 14px', borderRadius: '12px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <div>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--white)' }}>
+                      Total: £{total.toFixed(2)} {qty === 2 ? '(2 tickets — You + 1 Guest)' : ''} · No extra booking fees
+                    </div>
+                    <div style={{ fontSize: '0.73rem', color: 'var(--slate-300)', marginTop: '2px' }}>
+                      Paid directly to {community?.name || 'the organiser'} via Stripe
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Host Micro-Question */}
             {event.rsvpQuestion && (
@@ -3238,8 +3259,57 @@ export default function EventClient({ id }) {
                 cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
               }}
             >
-              <CheckCircle2 size={18} /> {requiresHostApproval ? 'Send Join Request ⏳' : 'Confirm RSVP ✓'}
+              <CheckCircle2 size={18} /> {requiresHostApproval ? 'Send Join Request ⏳' : Number(event.ticketPrice) > 0 ? `Continue to Payment (£${(Number(event.ticketPrice) * (rsvpHasGuest ? 2 : 1)).toFixed(2)})` : 'Confirm RSVP ✓'}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Paid RSVP Cancel "Are You Sure?" Confirmation Modal */}
+      {showCancelPaidConfirm && (
+        <div
+          onClick={() => setShowCancelPaidConfirm(false)}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 100001,
+            background: 'rgba(18, 18, 18, 0.82)', backdropFilter: 'blur(10px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%', maxWidth: '420px',
+              background: 'var(--surface-card)', border: '1px solid rgba(239, 68, 68, 0.35)',
+              borderRadius: '20px', padding: '22px', boxShadow: '0 24px 60px rgba(0,0,0,0.6)'
+            }}
+          >
+            <h3 style={{ margin: '0 0 8px', fontSize: '1.12rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+              Cancel your spot?
+            </h3>
+            <p style={{ margin: '0 0 16px', fontSize: '0.85rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+              Cancelling releases your spot on the attendee list. Refunds for paid tickets are handled directly by <strong style={{ color: 'var(--ink-primary)' }}>{community?.name || 'the organiser'}</strong> — message the host if you need a refund.
+            </p>
+            <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => setShowCancelPaidConfirm(false)}
+                className="btn btn-outline interactive-press"
+                style={{ padding: '9px 14px', borderRadius: '10px', fontSize: '0.84rem', fontWeight: 600 }}
+              >
+                Keep My Spot
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  setShowCancelPaidConfirm(false);
+                  await handleRSVP({ confirmedPaidCancel: true });
+                }}
+                className="btn btn-danger interactive-press"
+                style={{ padding: '9px 16px', borderRadius: '10px', fontSize: '0.84rem', fontWeight: 700 }}
+              >
+                Yes, Cancel Spot
+              </button>
+            </div>
           </div>
         </div>
       )}
