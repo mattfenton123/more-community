@@ -1,7 +1,7 @@
 "use client";
 import { supabase } from '../../src/lib/supabaseClient';
 import { useState, useRef, useMemo, useEffect } from 'react';
-import { AlertCircle, Banknote, Copy, Crop, Printer, ExternalLink, HelpCircle, Users, Calendar, Camera, MessageCircle, MessageSquare, TrendingUp, Search, Plus, MapPin, Image as ImageIcon, CreditCard, ChevronRight, ChevronLeft, Download, Activity, Globe, Heart, Crown, Info, X, Map, Zap, Mail, Trash2, UserCheck, Ban, ChevronDown, ChevronUp, Settings, Megaphone, QrCode, BarChart3, Ticket, ScanLine, UserPlus, DollarSign, Clock, Edit3, Check, CheckCircle2, Eye, EyeOff, Shield, Star, Sparkles, BookOpen, ListChecks, Bell, Archive, Mic, MicOff, Wand2, Lightbulb, Car, Share2 } from 'lucide-react';
+import { AlertCircle, Banknote, Copy, Crop, Printer, ExternalLink, HelpCircle, Users, Calendar, Camera, MessageCircle, MessageSquare, TrendingUp, Search, Plus, MapPin, Image as ImageIcon, CreditCard, ChevronRight, ChevronLeft, Download, Activity, Globe, Heart, Crown, Info, X, Map, Zap, Mail, Trash2, UserCheck, Ban, ChevronDown, ChevronUp, Settings, Megaphone, QrCode, BarChart3, Ticket, ScanLine, UserPlus, DollarSign, PoundSterling, MoreVertical, Clock, Edit3, Check, CheckCircle2, Eye, EyeOff, Shield, Star, Sparkles, BookOpen, ListChecks, Bell, Archive, Mic, MicOff, Wand2, Lightbulb, Car, Share2 } from 'lucide-react';
 import AppHeader from '../../src/components/AppHeader';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { isEventUpcoming, isEventPast, parseEventDateTime } from '../../src/lib/calendar';
@@ -390,6 +390,8 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const [eventsSubTab, setEventsSubTab] = useState(() => (searchParams?.get('tab') === 'network' ? 'network' : searchParams?.get('tab') === 'experiences' ? 'trips' : 'my-events')); // 'my-events' | 'calendar' | 'network' | 'trips'
   const [memberSearch, setMemberSearch] = useState('');
   const [openEventMenuId, setOpenEventMenuId] = useState(null);
+  const [openMemberMenuId, setOpenMemberMenuId] = useState(null);
+  const [financeEventFilter, setFinanceEventFilter] = useState('paid'); // 'paid' | 'all'
   const [showAICoPilot, setShowAICoPilot] = useState(false);
   const [activeCommunityId, setActiveCommunityId] = useState(
     initialCommunityId || searchParams?.get('community') || user?.ledCommunities?.[0] || null
@@ -920,7 +922,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
   // ─── Community Guidelines State & Effects ─────────────────
   const [guidelinesDraft, setGuidelinesDraft] = useState([]);
   const [newGuidelineInput, setNewGuidelineInput] = useState('');
-  const [isGuidelinesExpanded, setIsGuidelinesExpanded] = useState(false);
+  const [isGuidelinesExpanded, setIsGuidelinesExpanded] = useState(true);
   const [isSavingGuidelines, setIsSavingGuidelines] = useState(false);
   const [selectedPackId, setSelectedPackId] = useState(null);
 
@@ -2920,7 +2922,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               { id: 'events', icon: Calendar, label: 'Events', badge: pendingProposedEvents.length + pendingCoHostSignoffs.length + (stats.pendingJoinRequestsCount || 0) },
               { id: 'people', icon: Users, label: 'People' },
               { id: 'social hub', icon: Megaphone, label: 'Broadcast' },
-              { id: 'monetisation', icon: DollarSign, label: 'Finance' },
+              { id: 'monetisation', icon: PoundSterling, label: 'Finance' },
               { id: 'settings', icon: Settings, label: 'Settings', badge: pendingChapterApplications.length }
             ].map(tab => (
               <button 
@@ -3044,7 +3046,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 { id: 'events', icon: Calendar, label: 'Events', badge: pendingProposedEvents.length + pendingCoHostSignoffs.length + (stats.pendingJoinRequestsCount || 0) },
                 { id: 'people', icon: Users, label: 'People' },
                 { id: 'social hub', icon: Megaphone, label: 'Broadcast' },
-                { id: 'monetisation', icon: DollarSign, label: 'Finance' },
+                { id: 'monetisation', icon: PoundSterling, label: 'Finance' },
                 { id: 'settings', icon: Settings, label: 'Settings', badge: pendingChapterApplications.length }
               ].map(tab => {
                 const isActive = activeTab === tab.id;
@@ -3215,14 +3217,14 @@ export default function LeaderDashboard({ initialCommunityId }) {
                         flexShrink: 0,
                       }}
                     >
-                      <Edit3 size={14} /> Edit Club
+                      <Edit3 size={14} /> Edit Community
                     </button>
                   </div>
                 </div>
               </div>
 
-              {/* Unified "Needs Attention" Queue (combines Join Approvals, Event Proposals, Partner Pitches & Chapter Applications) */}
-              {((stats.pendingJoinRequestsCount || 0) > 0 || pendingProposedEvents.length > 0 || pendingPitchesCount > 0 || pendingChapterApplications.length > 0) && (
+              {/* Unified "Needs Attention" Queue (combines Join Approvals, Co-Host Sign-Offs, Event Proposals, Partner Pitches & Chapter Applications) */}
+              {((stats.pendingJoinRequestsCount || 0) > 0 || pendingCoHostSignoffs.length > 0 || pendingProposedEvents.length > 0 || pendingPitchesCount > 0 || pendingChapterApplications.length > 0) && (
                 <div style={{ padding: '0 20px', marginBottom: '16px' }}>
                   <div style={{
                     background: 'var(--surface-card)',
@@ -3238,11 +3240,24 @@ export default function LeaderDashboard({ initialCommunityId }) {
                         <Bell size={13} /> Needs Your Attention
                       </span>
                       <span style={{ fontSize: '0.7rem', fontWeight: 700, background: 'var(--brand-accent)', color: '#FFFFFF', padding: '2px 8px', borderRadius: '99px' }}>
-                        {(stats.pendingJoinRequestsCount || 0) + pendingProposedEvents.length + pendingPitchesCount + pendingChapterApplications.length} pending
+                        {(stats.pendingJoinRequestsCount || 0) + pendingCoHostSignoffs.length + pendingProposedEvents.length + pendingPitchesCount + pendingChapterApplications.length} pending
                       </span>
                     </div>
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {pendingCoHostSignoffs.length > 0 && (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', padding: '10px 12px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)' }}>
+                          <div style={{ minWidth: 0, flex: '1 1 180px' }}>
+                            <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--ink-primary)' }}>
+                              {pendingCoHostSignoffs.length} Co-Host Sign-Off{pendingCoHostSignoffs.length > 1 ? 's' : ''}
+                            </div>
+                            <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>Partner events waiting for your 1-tap approval to appear on both calendars</div>
+                          </div>
+                          <button type="button" onClick={() => { setActiveTab('events'); setEventsSubTab('my-events'); }} className="btn btn-primary interactive-press" style={{ padding: '7px 12px', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 700, color: '#FFFFFF' }}>
+                            Review →
+                          </button>
+                        </div>
+                      )}
                       {(stats.pendingJoinRequestsCount || 0) > 0 && (
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap', padding: '10px 12px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)' }}>
                           <div style={{ minWidth: 0, flex: '1 1 180px' }}>
@@ -3448,7 +3463,20 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px' }}>
                   {[
                     { label: 'New Event', icon: Plus, color: '#EB5738', action: () => openEventWizard() },
-                    { label: 'Scan QR', icon: ScanLine, color: '#16a34a', action: () => setShowScanner(true) },
+                    {
+                      label: 'Share Link',
+                      icon: Share2,
+                      color: '#16a34a',
+                      action: () => {
+                        const url = `${SITE_ORIGIN}/community/${getCommunitySlug(community, communities)}`;
+                        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                          navigator.clipboard.writeText(url);
+                          toast.success('Community Link Copied!', 'Ready to paste into WhatsApp, Instagram, or email.');
+                        } else {
+                          setShowClubQRModal(true);
+                        }
+                      }
+                    },
                     { label: 'Broadcast', icon: Megaphone, color: '#2563eb', action: () => setActiveTab('social hub') },
                     { label: 'Club QR', icon: QrCode, color: '#7c3aed', action: () => setShowClubQRModal(true) },
                   ].map(a => (
@@ -3471,7 +3499,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 {[
                   { key: 'members',   value: stats.totalMembers || 0,          label: 'Total Members',     icon: Users,     color: 'var(--ink-primary)' },
                   { key: 'active',    value: stats.activeMembers || 0,         label: 'Active Members',    icon: Activity,  color: '#22c55e', accent: '#22c55e' },
-                  { key: 'revenue',   value: `£${stats.totalRevenue || 0}`,    label: 'Total Revenue',     icon: DollarSign,color: '#f59e0b', accent: '#f59e0b' },
+                  { key: 'revenue',   value: `£${stats.totalRevenue || 0}`,    label: 'Total Revenue',     icon: PoundSterling, color: '#f59e0b', accent: '#f59e0b' },
                   { key: 'events',    value: stats.eventsThisMonth || 0,       label: 'Events This Month', icon: Calendar,  color: 'var(--teal-400)' },
                   { key: 'checkin',   value: `${stats.checkinRate || 0}%`,     label: 'Check-in Rate',     icon: ScanLine,  color: '#3b82f6', accent: '#3b82f6' },
                   { key: 'repeat',    value: stats.repeatAttendeesCount || 0,  label: 'Repeat Regulars',   icon: Heart,     color: '#a78bfa', accent: '#a78bfa' },
@@ -3495,8 +3523,12 @@ export default function LeaderDashboard({ initialCommunityId }) {
                         <s.icon size={18} color={s.color || 'var(--ink-muted)'} />
                       </div>
                       <div style={{ fontSize: '0.7rem', color: 'var(--ink-secondary)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.03em' }}>{s.label}</div>
-                      <div style={{ fontSize: '0.6rem', color: leaderDrillDown === s.key ? (s.accent || s.color || 'white') : 'var(--slate-600)', marginTop: '4px', fontWeight: 600 }}>
-                        {leaderDrillDown === s.key ? '\u25b2 Hide details' : '\u25bc Tap for details'}
+                      <div style={{ fontSize: '0.68rem', color: leaderDrillDown === s.key ? (s.accent || s.color || 'var(--ink-primary)') : 'var(--ink-muted)', marginTop: '6px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                        {leaderDrillDown === s.key ? (
+                          <>Hide details <ChevronUp size={12} /></>
+                        ) : (
+                          <>View breakdown <ChevronRight size={12} /></>
+                        )}
                       </div>
                     </div>
                   </button>
@@ -4049,10 +4081,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', gap: '10px', flexWrap: 'wrap' }}>
                 <div style={{ display: 'inline-flex', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '12px', padding: '4px', gap: '3px', flexWrap: 'wrap' }}>
                   {[
-                    { id: 'my-events', label: 'My Events', icon: ListChecks },
+                    { id: 'my-events', label: 'My Events', icon: ListChecks, badge: pendingProposedEvents.length + pendingCoHostSignoffs.length },
                     { id: 'calendar', label: 'Calendar', icon: Calendar },
-                    { id: 'network', label: 'Co-Host', icon: Map },
-                    { id: 'trips', label: 'Trips', icon: Globe }
+                    { id: 'network', label: 'Co-Host', icon: Map }
                   ].map(t => (
                     <button
                       key={t.id}
@@ -4066,6 +4097,15 @@ export default function LeaderDashboard({ initialCommunityId }) {
                       }}
                     >
                       <t.icon size={14} /> {t.label}
+                      {t.badge > 0 && (
+                        <span style={{
+                          fontSize: '0.66rem', fontWeight: 800, padding: '1px 6px', borderRadius: '99px',
+                          background: eventsSubTab === t.id ? 'rgba(255,255,255,0.22)' : 'var(--brand-accent)',
+                          color: '#FFFFFF'
+                        }}>
+                          {t.badge}
+                        </span>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -5102,9 +5142,94 @@ export default function LeaderDashboard({ initialCommunityId }) {
           {/* ══════════════════════════════════════════════════════ */}
           {activeTab === 'monetisation' && (
             <div style={{ padding: '0 20px', paddingBottom: '40px' }}>
+              {/* Bank Payouts — Pinned at Top (Action Card when Setup Required, Compact Bar when Connected) */}
+              <div className="glass-panel" style={{ padding: stripeConnected ? '16px 20px' : '22px', marginBottom: '18px', border: stripeConnected ? '1px solid rgba(16,185,129,0.28)' : '1.5px solid rgba(235, 87, 56, 0.38)', borderRadius: '18px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: stripeConnected ? '14px' : '16px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: stripeConnected ? 'rgba(16,185,129,0.14)' : 'rgba(235, 87, 56,0.12)', border: stripeConnected ? '1px solid rgba(16,185,129,0.3)' : '1px solid rgba(235, 87, 56,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <PoundSterling size={19} color={stripeConnected ? '#34d399' : 'var(--teal-400)'} />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--ink-primary)' }}>Bank Payouts</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>Automated UK Faster Payments directly to your bank via Stripe</div>
+                    </div>
+                  </div>
+                  {stripeConnected ? (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 11px', borderRadius: '99px', background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.3)', color: '#34d399', fontSize: '0.78rem', fontWeight: 700 }}>
+                        <CheckCircle2 size={14} /> Bank Connected
+                      </div>
+                      <button
+                        onClick={() => handleConnectStripe()}
+                        disabled={isConnectingStripe}
+                        className="interactive-press"
+                        style={{
+                          padding: '7px 12px', borderRadius: '8px',
+                          background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)',
+                          color: 'var(--ink-primary)', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer'
+                        }}
+                      >
+                        {isConnectingStripe ? 'Opening Stripe...' : 'Manage in Stripe'}
+                      </button>
+                    </div>
+                  ) : (
+                    <div style={{ padding: '5px 11px', borderRadius: '99px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.3)', color: '#fbbf24', fontSize: '0.78rem', fontWeight: 700 }}>
+                      Setup Required
+                    </div>
+                  )}
+                </div>
+
+                {stripeConnected ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
+                    <div style={{ background: 'var(--surface-elevated)', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--hairline-border)' }}>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '3px' }}>This Month (Est. Net)</div>
+                      <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--brand-accent)' }}>£{((stats.monthRevenue || 0) * (isShieldActive ? 0.98 : 0.95)).toFixed(2)}</div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>After platform fee</div>
+                    </div>
+                    <div style={{ background: 'var(--surface-elevated)', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--hairline-border)' }}>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '3px' }}>All-Time (Est. Net)</div>
+                      <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--ink-primary)' }}>£{((stats.totalRevenue || 0) * (isShieldActive ? 0.98 : 0.95)).toFixed(2)}</div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>{isShieldActive ? '98% Leader share (Pro)' : '95% Leader share'}</div>
+                    </div>
+                    <div style={{ background: 'var(--surface-elevated)', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--hairline-border)' }}>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '3px' }}>Platform Split</div>
+                      <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#2563eb' }}>{isShieldActive ? '98% / 2%' : '95% / 5%'}</div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>{isShieldActive ? '2% reduced fee (Pro)' : '5% standard fee'}</div>
+                    </div>
+                  </div>
+                ) : (
+                  <div style={{
+                    padding: '16px', borderRadius: '14px',
+                    background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.08) 0%, rgba(235, 87, 56, 0.03) 100%)',
+                    border: '1px solid rgba(235, 87, 56,0.2)',
+                    display: 'flex', flexDirection: 'column', gap: '14px'
+                  }}>
+                    <p style={{ color: 'var(--ink-secondary)', margin: 0, fontSize: '0.86rem', lineHeight: 1.5 }}>
+                      Connect your UK bank account in under 2 minutes to sell paid tickets or memberships. You keep <strong style={{ color: 'var(--ink-primary)' }}>95%</strong> of every sale (or <strong style={{ color: 'var(--ink-primary)' }}>98%</strong> with Leader Pro); standard Stripe card fees (~1.5% + 20p UK) are deducted directly by Stripe.
+                    </p>
+                    <div>
+                      <button
+                        onClick={handleConnectStripe}
+                        disabled={isConnectingStripe}
+                        className="btn btn-primary interactive-press"
+                        style={{
+                          padding: '11px 22px', borderRadius: '12px',
+                          display: 'inline-flex', alignItems: 'center', gap: '8px',
+                          fontSize: '0.92rem', fontWeight: 700, color: '#FFFFFF',
+                          cursor: isConnectingStripe ? 'not-allowed' : 'pointer'
+                        }}
+                      >
+                        <PoundSterling size={17} />
+                        {isConnectingStripe ? 'Opening Stripe...' : 'Register Payout Account'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Revenue Cards */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
-                <StatCard value={`£${stats.totalRevenue || 0}`} label="All-Time Revenue" icon={DollarSign} color="#f59e0b" accent="#f59e0b" />
+                <StatCard value={`£${stats.totalRevenue || 0}`} label="All-Time Revenue" icon={PoundSterling} color="#f59e0b" accent="#f59e0b" />
                 <StatCard value={`£${stats.monthRevenue || 0}`} label="This Month" icon={TrendingUp} color="#22c55e" accent="#22c55e" />
               </div>
 
@@ -5258,7 +5383,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                         className="btn btn-primary interactive-press"
                         style={{ padding: '8px 16px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 700, color: '#FFFFFF', alignSelf: 'flex-start' }}
                       >
-                        {isConnectingStripe ? 'Opening Stripe Express...' : 'Connect Stripe Payouts'}
+                        {isConnectingStripe ? 'Opening Stripe...' : 'Connect Bank Payouts'}
                       </button>
                     </div>
                   ) : (
@@ -5274,7 +5399,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                     }}>
                       <CheckCircle2 size={16} color="var(--teal-400)" style={{ flexShrink: 0 }} />
                       <div style={{ fontSize: '0.78rem', color: 'var(--teal-200)', lineHeight: 1.4 }}>
-                        <strong>✓ Payout Account Active (Faster Payments):</strong> Monthly subscription revenue transfers automatically to your registered UK bank account on the 1st of each month.
+                        <strong>✓ Bank Payouts Active (Faster Payments):</strong> Monthly subscription revenue transfers automatically to your registered UK bank account.
                       </div>
                     </div>
                   )
@@ -5364,7 +5489,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                           </div>
                         </div>
                         <p style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', margin: 0, lineHeight: 1.45 }}>
-                          Credited directly to your community treasury. Transfers automatically to your UK bank account on the 1st of each month via Faster Payments. Use it to buy group equipment, subsidise member tickets, or cover venue hire.
+                          Credited directly to your community treasury. Transfers automatically to your UK bank account via Faster Payments. Use it to buy group equipment, subsidise member tickets, or cover venue hire.
                         </p>
                       </div>
 
@@ -5394,138 +5519,66 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 </div>
               )}
 
-              {/* Revenue Per Event */}
-              <div style={{ marginBottom: '20px' }}>
-                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '10px', paddingLeft: '4px' }}>Revenue by Event</div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {publishedEvents.length > 0 ? publishedEvents.map(event => {
-                    const ev = getEventRevenue(event);
-                    return (
-                      <div key={event.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '14px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '12px' }}>
-                        <div style={{ flex: 1 }}>
-                          <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--ink-primary)', marginBottom: '2px' }}>{event.title}</div>
-                          <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>{ev.rsvpCount} tickets × £{ev.price}</div>
-                        </div>
-                        <div style={{ textAlign: 'right' }}>
-                          <div style={{ fontWeight: 700, color: ev.revenue > 0 ? '#f59e0b' : 'var(--ink-muted)', fontSize: '1rem' }}>£{ev.revenue}</div>
-                          <div style={{ fontSize: '0.65rem', color: 'var(--ink-muted)' }}>{ev.price > 0 ? 'Paid' : 'Free'}</div>
-
-                        </div>
+              {/* Revenue Per Event — Paid Only default with All toggle */}
+              {(() => {
+                const eventRows = publishedEvents.map(event => ({ event, ev: getEventRevenue(event) }));
+                const paidRows = eventRows.filter(({ ev }) => ev.price > 0 || ev.revenue > 0);
+                const visibleRows = financeEventFilter === 'paid' ? paidRows : eventRows;
+                return (
+                  <div style={{ marginBottom: '20px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '10px', paddingLeft: '4px', flexWrap: 'wrap' }}>
+                      <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        Revenue by Event
                       </div>
-                    );
-                  }) : (
-                    <div style={{ padding: '40px 24px', textAlign: 'center', background: 'var(--surface-elevated)', borderRadius: '16px', border: '1px dashed var(--hairline-border-strong)', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                      <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: 'rgba(59,130,246,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3b82f6', marginBottom: '12px' }}>
-                        <Calendar size={24} />
+                      <div style={{ display: 'inline-flex', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '9px', padding: '2px', gap: '2px' }}>
+                        {[
+                          { id: 'paid', label: `Paid Only (${paidRows.length})` },
+                          { id: 'all', label: `All (${eventRows.length})` },
+                        ].map(opt => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setFinanceEventFilter(opt.id)}
+                            style={{
+                              padding: '4px 10px', borderRadius: '7px', border: 'none', cursor: 'pointer',
+                              fontSize: '0.72rem', fontWeight: 700,
+                              background: financeEventFilter === opt.id ? 'var(--brand-accent)' : 'transparent',
+                              color: financeEventFilter === opt.id ? '#FFFFFF' : 'var(--ink-secondary)',
+                            }}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
                       </div>
-                      <h4 style={{ margin: '0 0 8px 0', fontSize: '1rem', color: 'var(--ink-primary)' }}>No upcoming events</h4>
-                      <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--ink-secondary)', maxWidth: '250px' }}>Create your first event to start engaging with your community.</p>
-                      <button className="btn btn-outline" style={{ marginTop: '16px', borderRadius: '20px', padding: '8px 20px' }} onClick={() => openEventWizard()}>Create Event</button>
                     </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Stripe Connect Express Leader Payouts */}
-              <div className="glass-panel" style={{ padding: '24px', border: '1px solid var(--hairline-border)', borderRadius: '20px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'rgba(235, 87, 56,0.12)', border: '1px solid rgba(235, 87, 56,0.25)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <DollarSign size={20} color="var(--teal-400)" />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--ink-primary)' }}>Stripe Connect Express Payouts</div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>Automated UK Faster Payments to your bank</div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {visibleRows.length > 0 ? visibleRows.map(({ event, ev }) => (
+                        <div key={event.id} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '14px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '12px' }}>
+                          <div style={{ flex: 1 }}>
+                            <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--ink-primary)', marginBottom: '2px' }}>{event.title}</div>
+                            <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>{ev.rsvpCount} tickets × £{ev.price}</div>
+                          </div>
+                          <div style={{ textAlign: 'right' }}>
+                            <div style={{ fontWeight: 700, color: ev.revenue > 0 ? '#f59e0b' : 'var(--ink-muted)', fontSize: '1rem' }}>£{ev.revenue}</div>
+                            <div style={{ fontSize: '0.65rem', color: 'var(--ink-muted)' }}>{ev.price > 0 ? 'Paid' : 'Free'}</div>
+                          </div>
+                        </div>
+                      )) : (
+                        <div style={{ padding: '28px 20px', textAlign: 'center', background: 'var(--surface-elevated)', borderRadius: '14px', border: '1px dashed var(--hairline-border-strong)' }}>
+                          <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--ink-primary)', marginBottom: '4px' }}>
+                            {eventRows.length > 0 ? 'No paid events yet' : 'No events yet'}
+                          </div>
+                          <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                            {eventRows.length > 0
+                              ? 'All your events so far are free. Switch to "All" above to view them, or add a ticket price when creating your next event.'
+                              : 'Create your first event to start engaging with your community.'}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </div>
-                  {stripeConnected ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px', borderRadius: '99px', background: 'rgba(16,185,129,0.15)', border: '1px solid rgba(16,185,129,0.3)', color: '#34d399', fontSize: '0.8rem', fontWeight: 700 }}>
-                      <CheckCircle2 size={14} /> Bank Connected
-                    </div>
-                  ) : (
-                    <div style={{ padding: '6px 12px', borderRadius: '99px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.3)', color: '#fbbf24', fontSize: '0.8rem', fontWeight: 600 }}>
-                      Setup Required
-                    </div>
-                  )}
-                </div>
-
-                {stripeConnected ? (
-                  <>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '16px', marginBottom: '20px' }}>
-                      <div style={{ background: 'var(--surface-elevated)', padding: '14px', borderRadius: '12px', border: '1px solid var(--hairline-border)' }}>
-                        <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: '4px' }}>This Month (Est. Net)</div>
-                        <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--brand-accent)' }}>£{((stats.monthRevenue || 0) * (isShieldActive ? 0.98 : 0.95)).toFixed(2)}</div>
-                        <div style={{ fontSize: '0.74rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>After platform fee</div>
-                      </div>
-                      <div style={{ background: 'var(--surface-elevated)', padding: '14px', borderRadius: '12px', border: '1px solid var(--hairline-border)' }}>
-                        <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: '4px' }}>All-Time (Est. Net)</div>
-                        <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--ink-primary)' }}>£{((stats.totalRevenue || 0) * (isShieldActive ? 0.98 : 0.95)).toFixed(2)}</div>
-                        <div style={{ fontSize: '0.74rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>{isShieldActive ? '98% Leader share (Pro)' : '95% Leader share'}</div>
-                      </div>
-                      <div style={{ background: 'var(--surface-elevated)', padding: '14px', borderRadius: '12px', border: '1px solid var(--hairline-border)' }}>
-                        <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.6px', marginBottom: '4px' }}>Platform Split</div>
-                        <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#2563eb' }}>{isShieldActive ? '98% / 2%' : '95% / 5%'}</div>
-                        <div style={{ fontSize: '0.74rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>{isShieldActive ? '2% reduced fee (Pro)' : '5% standard platform fee'}</div>
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', padding: '12px 16px', background: 'var(--surface-elevated)', borderRadius: '12px', border: '1px solid var(--hairline-border)' }}>
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#16a34a' }}></div>
-                          <span style={{ fontSize: '0.85rem', color: 'var(--ink-primary)', fontWeight: 600 }}>
-                            Stripe Express Account Linked
-                          </span>
-                        </div>
-                        <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '4px' }}>
-                          Payouts route automatically via Stripe Express &amp; UK Faster Payments directly to your bank.
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => handleConnectStripe()}
-                        disabled={isConnectingStripe}
-                        className="interactive-press"
-                        style={{
-                          padding: '8px 14px', borderRadius: '8px',
-                          background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)',
-                          color: 'var(--ink-primary)', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer'
-                        }}
-                      >
-                        {isConnectingStripe ? 'Opening Stripe...' : 'Manage in Stripe'}
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <div style={{
-                    padding: '20px', borderRadius: '16px',
-                    background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.08) 0%, rgba(235, 87, 56, 0.03) 100%)',
-                    border: '1px solid rgba(235, 87, 56,0.2)',
-                  }}>
-                    <div style={{ marginBottom: '16px' }}>
-                      <h4 style={{ color: 'var(--ink-primary)', margin: '0 0 6px 0', fontSize: '1.05rem', fontWeight: 700 }}>
-                        Register Your Payout Account
-                      </h4>
-                      <p style={{ color: 'var(--ink-secondary)', margin: 0, fontSize: '0.88rem', lineHeight: 1.5 }}>
-                        Connect your bank account via Stripe Express in under 2 minutes. Receive 95% of every event ticket and subscription directly into your account with automatic daily payouts. Standard Stripe card processing (~1.5% + 20p UK) is deducted by Stripe directly from payouts. Upgrade to Leader Pro to reduce platform ticket fees to just 2% (saving 60%).
-                      </p>
-                    </div>
-                    <button
-                      onClick={handleConnectStripe}
-                      disabled={isConnectingStripe}
-                      className="btn btn-primary interactive-press"
-                      style={{
-                        padding: '12px 24px', borderRadius: '12px',
-                        display: 'inline-flex', alignItems: 'center', gap: '8px',
-                        fontSize: '0.95rem', fontWeight: 700,
-                        cursor: isConnectingStripe ? 'not-allowed' : 'pointer'
-                      }}
-                    >
-                      <DollarSign size={18} />
-                      {isConnectingStripe ? 'Opening Stripe Express...' : 'Register Payout Account'}
-                    </button>
-                  </div>
-                )}
-              </div>
+                );
+              })()}
             </div>
           )}
 
@@ -5546,7 +5599,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               {/* Sub-tab switcher */}
               <div style={{ padding: '0 20px', marginBottom: '20px' }}>
                 <div style={{ display: 'inline-flex', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '12px', padding: '4px', gap: '3px' }}>
-                  {[{ id: 'members', label: 'Members', icon: Users }, { id: 'crm', label: 'Engagement Insights', icon: BarChart3 }].map(t => (
+                  {[{ id: 'members', label: 'Members', icon: Users }, { id: 'crm', label: 'Member Insights', icon: BarChart3 }].map(t => (
                     <button
                       key={t.id}
                       onClick={() => setPeopleSubTab(t.id)}
@@ -5641,26 +5694,136 @@ export default function LeaderDashboard({ initialCommunityId }) {
                             </div>
                           </div>
                         </div>
-                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center', position: 'relative' }}>
                           {memberUser.id !== user?.id && (
                             <button
                               type="button"
                               onClick={() => router.push(`/chat/dm/${memberUser.id}`)}
                               className="btn btn-outline interactive-press"
-                              style={{ padding: '5px 10px', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                              style={{ padding: '6px 11px', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '4px', borderRadius: '8px' }}
                             >
                               <MessageSquare size={12} /> Message
                             </button>
                           )}
                           {membership.role !== 'Leader' && (
-                            <>
-                              {membership.role === 'Co-Leader' ? (
-                                <button onClick={() => handleDemote(memberUser)} className="btn btn-outline interactive-press" style={{ padding: '5px 10px', fontSize: '0.75rem' }}>Demote</button>
-                              ) : (
-                                <button onClick={() => handlePromote(memberUser)} className="btn btn-outline interactive-press" style={{ padding: '5px 10px', fontSize: '0.75rem' }}>Promote</button>
+                            <div style={{ position: 'relative' }}>
+                              <button
+                                type="button"
+                                aria-label={`More actions for ${memberUser.name}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenMemberMenuId(openMemberMenuId === memberUser.id ? null : memberUser.id);
+                                }}
+                                className="btn btn-outline interactive-press"
+                                style={{
+                                  width: '30px',
+                                  height: '30px',
+                                  padding: 0,
+                                  borderRadius: '8px',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                }}
+                              >
+                                <MoreVertical size={14} />
+                              </button>
+                              {openMemberMenuId === memberUser.id && (
+                                <div
+                                  onClick={(e) => e.stopPropagation()}
+                                  style={{
+                                    position: 'absolute',
+                                    top: '36px',
+                                    right: 0,
+                                    zIndex: 30,
+                                    minWidth: '165px',
+                                    background: 'var(--surface-card)',
+                                    border: '1px solid var(--hairline-border-strong)',
+                                    borderRadius: '12px',
+                                    padding: '6px',
+                                    boxShadow: '0 12px 32px rgba(0,0,0,0.45)',
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: '4px',
+                                  }}
+                                >
+                                  {membership.role === 'Co-Leader' ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenMemberMenuId(null);
+                                        handleDemote(memberUser);
+                                      }}
+                                      style={{
+                                        width: '100%',
+                                        textAlign: 'left',
+                                        padding: '8px 10px',
+                                        borderRadius: '8px',
+                                        border: 'none',
+                                        background: 'transparent',
+                                        color: 'var(--ink-primary)',
+                                        fontSize: '0.78rem',
+                                        fontWeight: 600,
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '8px',
+                                      }}
+                                    >
+                                      <Crown size={13} color="var(--ink-secondary)" /> Demote to Member
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenMemberMenuId(null);
+                                        handlePromote(memberUser);
+                                      }}
+                                      style={{
+                                        width: '100%',
+                                        textAlign: 'left',
+                                        padding: '8px 10px',
+                                        borderRadius: '8px',
+                                        border: 'none',
+                                        background: 'transparent',
+                                        color: 'var(--ink-primary)',
+                                        fontSize: '0.78rem',
+                                        fontWeight: 600,
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '8px',
+                                      }}
+                                    >
+                                      <Crown size={13} color="#a78bfa" /> Promote to Co-Leader
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMemberMenuId(null);
+                                      handleRemove(memberUser);
+                                    }}
+                                    style={{
+                                      width: '100%',
+                                      textAlign: 'left',
+                                      padding: '8px 10px',
+                                      borderRadius: '8px',
+                                      border: 'none',
+                                      background: 'rgba(239, 68, 68, 0.08)',
+                                      color: '#f87171',
+                                      fontSize: '0.78rem',
+                                      fontWeight: 700,
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '8px',
+                                    }}
+                                  >
+                                    <Trash2 size={13} /> Remove Member
+                                  </button>
+                                </div>
                               )}
-                              <button onClick={() => handleRemove(memberUser)} className="btn btn-danger interactive-press" style={{ padding: '5px 10px', fontSize: '0.75rem' }}>Remove</button>
-                            </>
+                            </div>
                           )}
                         </div>
                       </div>
@@ -5733,7 +5896,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 600, color: 'var(--ink-primary)', marginBottom: '2px' }}>
-                    Edit Community Page
+                    Edit Community
                   </div>
                   <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     Cover photo, story description, location radius, cadence & links
