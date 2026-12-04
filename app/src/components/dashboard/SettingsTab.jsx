@@ -1,0 +1,926 @@
+"use client";
+import {
+  BookOpen, Car, Check, ChevronDown, ChevronRight, ChevronUp, Download, Edit3,
+  Eye, EyeOff, Globe, Info, MessageCircle, Plus, Shield, Sparkles, Trash2, Users
+} from 'lucide-react';
+import { PREMADE_GUIDELINE_PACKS, QUICK_INSPIRATION_RULES } from '../../lib/guidelinesPacks';
+
+export default function SettingsTab({
+  activeSisterChapters,
+  community,
+  communityVisibility,
+  guidelinesDraft,
+  handleAddCustomGuideline,
+  handleAddInspirationRule,
+  handleApplyPresetPack,
+  handleEditClick,
+  handleExportCSV,
+  handleSaveGuidelines,
+  isGuidelinesExpanded,
+  isSavingGuidelines,
+  newGuidelineInput,
+  openSettingsGroup,
+  pendingChapterApplications,
+  pendingCollaborationsCount,
+  requireApproval,
+  selectedPackId,
+  setCommunityVisibility,
+  setDeleteConfirmChecked,
+  setDeleteConfirmText,
+  setGuidelinesDraft,
+  setIsDeleteModalOpen,
+  setIsGuidelinesExpanded,
+  setModalType,
+  setNewGuidelineInput,
+  setOpenSettingsGroup,
+  setRequireApproval,
+  setWaConfig,
+  toast,
+  updateCommunity,
+  whatsappSettings
+}) {
+  return (
+            <div style={{ padding: '0 20px', display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '50px' }}>
+              {/* Header Title */}
+              <div style={{ marginBottom: '2px', paddingTop: '4px' }}>
+                <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.35rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                  Settings &amp; Controls
+                </h2>
+                <p style={{ margin: '4px 0 0', fontFamily: 'var(--font-body)', fontSize: '0.85rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                  Manage community identity, guidelines, messaging channels, and privacy.
+                </p>
+              </div>
+
+              {/* ─── GROUP 1: BRANDING & GUIDELINES (Accordion) ─── */}
+              <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', overflow: 'hidden' }}>
+                <button
+                  type="button"
+                  onClick={() => setOpenSettingsGroup(openSettingsGroup === 'branding' ? null : 'branding')}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '14px 16px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--brand-accent)' }}>
+                      Branding &amp; Guidelines
+                    </span>
+                    <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-secondary)' }}>
+                      {(guidelinesDraft?.length || community?.guidelines?.length || 0) > 0 ? `${guidelinesDraft?.length || community?.guidelines?.length} rules set` : 'No rules yet'}
+                    </span>
+                  </div>
+                  {openSettingsGroup === 'branding' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
+                </button>
+                {openSettingsGroup === 'branding' && (
+                  <div style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+
+              {/* Edit Microsite Profile */}
+              <button 
+                type="button"
+                onClick={handleEditClick} 
+                className="interactive-press" 
+                style={{ 
+                  display: 'flex', alignItems: 'center', gap: '16px', padding: '16px 18px', 
+                  background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', 
+                  borderRadius: '14px', color: 'var(--ink-primary)', width: '100%', cursor: 'pointer', textAlign: 'left',
+                  transition: 'border-color 0.2s, background 0.2s'
+                }}
+              >
+                <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(236,72,153,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ec4899', flexShrink: 0 }}>
+                  <Edit3 size={20} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 600, color: 'var(--ink-primary)', marginBottom: '2px' }}>
+                    Edit Community
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    Cover photo, story description, location radius, cadence & links
+                  </div>
+                </div>
+                <ChevronRight size={18} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+              </button>
+
+              {/* Community Guidelines & Norms Accordion */}
+              <div style={{ background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px', overflow: 'hidden' }}>
+                <button
+                  type="button"
+                  onClick={() => setIsGuidelinesExpanded(!isGuidelinesExpanded)}
+                  className="interactive-press"
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: '16px', padding: '16px 18px',
+                    width: '100%', background: 'transparent', border: 'none',
+                    color: 'var(--ink-primary)', cursor: 'pointer', textAlign: 'left'
+                  }}
+                >
+                  <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(235, 87, 56,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--teal-400)', flexShrink: 0 }}>
+                    <BookOpen size={20} />
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '2px' }}>
+                      <span style={{ fontFamily: 'var(--font-heading)', fontWeight: 600, color: 'var(--ink-primary)', fontSize: '0.98rem' }}>
+                        Community Guidelines & Norms
+                      </span>
+                      {guidelinesDraft.length > 0 ? (
+                        <span style={{ fontFamily: 'var(--font-body)', fontSize: '0.72rem', padding: '2px 8px', borderRadius: '999px', background: 'rgba(235, 87, 56,0.2)', color: 'var(--teal-300)', fontWeight: 600 }}>
+                          {guidelinesDraft.length} {guidelinesDraft.length === 1 ? 'Rule' : 'Rules'} Active
+                        </span>
+                      ) : (
+                        <span style={{ fontFamily: 'var(--font-body)', fontSize: '0.72rem', padding: '2px 8px', borderRadius: '999px', background: 'rgba(245,158,11,0.2)', color: '#fbbf24', fontWeight: 600 }}>
+                          Not Set
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+                      Set safety expectations, pet etiquette, and welcoming norms
+                    </div>
+                  </div>
+                  {isGuidelinesExpanded ? <ChevronUp size={18} color="var(--ink-secondary)" style={{ flexShrink: 0 }} /> : <ChevronDown size={18} color="var(--ink-secondary)" style={{ flexShrink: 0 }} />}
+                </button>
+
+                {isGuidelinesExpanded && (
+                  <div style={{ padding: '0 18px 20px 18px', borderTop: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '16px', paddingTop: '16px' }}>
+                    {/* Pre-made template pack selector */}
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'wrap', gap: '4px' }}>
+                        <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.8rem', fontWeight: 700, color: 'var(--teal-300)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <Sparkles size={14} /> Starter Rule Packs
+                        </span>
+                        <span style={{ fontFamily: 'var(--font-body)', fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>Pick a pack to load pre-written rules, then customize them below</span>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '8px' }}>
+                        {PREMADE_GUIDELINE_PACKS.map(pack => {
+                          const isRecommended = (pack.id === 'dogs' && (
+                            (community?.name || '').toLowerCase().includes('dog') || 
+                            (community?.name || '').toLowerCase().includes('golden') ||
+                            (community?.tags || []).some(t => t.toLowerCase().includes('dog') || t.toLowerCase().includes('pet'))
+                          ));
+                          const isSelected = selectedPackId === pack.id;
+                          return (
+                            <div
+                              key={pack.id}
+                              style={{
+                                padding: '12px',
+                                background: isSelected ? 'rgba(235, 87, 56,0.12)' : isRecommended ? 'rgba(245,158,11,0.08)' : 'rgba(255,255,255,0.02)',
+                                border: isSelected ? '1px solid var(--teal-500)' : isRecommended ? '1px solid rgba(245,158,11,0.4)' : '1px solid rgba(255,255,255,0.05)',
+                                borderRadius: '10px',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                justifyContent: 'space-between',
+                                gap: '8px'
+                              }}
+                            >
+                              <div>
+                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                                  <span style={{ fontFamily: 'var(--font-heading)', fontWeight: 600, fontSize: '0.85rem', color: 'var(--ink-primary)' }}>{pack.name}</span>
+                                  {isRecommended && (
+                                    <span style={{ fontFamily: 'var(--font-body)', fontSize: '0.68rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(245,158,11,0.25)', color: '#fbbf24', fontWeight: 700 }}>
+                                      Best Fit
+                                    </span>
+                                  )}
+                                </div>
+                                <p style={{ fontFamily: 'var(--font-body)', fontSize: '0.75rem', color: 'var(--ink-secondary)', margin: '0 0 6px 0', lineHeight: 1.4 }}>{pack.desc}</p>
+                                <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
+                                  • {pack.rules.length} pre-written rules
+                                </div>
+                              </div>
+                              <div style={{ marginTop: '8px' }}>
+                                {guidelinesDraft.length === 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleApplyPresetPack(pack, true)}
+                                    className="interactive-press"
+                                    style={{
+                                      width: '100%', padding: '8px 12px', borderRadius: '8px', border: 'none',
+                                      background: isSelected ? 'var(--teal-500)' : 'rgba(235, 87, 56,0.2)',
+                                      color: isSelected ? '#000' : 'var(--teal-300)',
+                                      fontFamily: 'var(--font-body)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
+                                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
+                                    }}
+                                  >
+                                    <Check size={13} /> Load Starter Rules ({pack.rules.length})
+                                  </button>
+                                ) : (
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleApplyPresetPack(pack, false)}
+                                      className="interactive-press"
+                                      style={{
+                                        width: '100%', padding: '7px 10px', borderRadius: '6px',
+                                        border: '1px solid rgba(235, 87, 56,0.3)',
+                                        background: 'rgba(235, 87, 56,0.15)',
+                                        color: 'var(--teal-300)',
+                                        fontFamily: 'var(--font-body)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer',
+                                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px'
+                                      }}
+                                    >
+                                      <Plus size={13} /> + Add to My Rules
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (confirm(`Replace your current ${guidelinesDraft.length} rules with the ${pack.rules.length} rules from "${pack.name}"?`)) {
+                                          handleApplyPresetPack(pack, true);
+                                        }
+                                      }}
+                                      className="interactive-press"
+                                      style={{
+                                        width: '100%', padding: '5px 8px', borderRadius: '6px',
+                                        border: '1px solid var(--hairline-border)',
+                                        background: 'var(--surface-elevated)',
+                                        color: 'var(--ink-secondary)',
+                                        fontFamily: 'var(--font-body)', fontSize: '0.72rem', fontWeight: 500, cursor: 'pointer',
+                                        textAlign: 'center'
+                                      }}
+                                    >
+                                      Replace all with this template
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Quick Inspiration Chips */}
+                    <div>
+                      <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.78rem', fontWeight: 600, color: 'var(--ink-secondary)', marginBottom: '8px' }}>
+                        💡 Tap any rule to add instantly:
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                        {QUICK_INSPIRATION_RULES.map((rule, idx) => {
+                          const isAlreadyAdded = guidelinesDraft.some(r => r.toLowerCase().trim() === rule.toLowerCase().trim());
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => handleAddInspirationRule(rule)}
+                              disabled={isAlreadyAdded}
+                              className="interactive-press"
+                              style={{
+                                padding: '6px 12px',
+                                borderRadius: '999px',
+                                border: isAlreadyAdded ? '1px solid rgba(255,255,255,0.04)' : '1px solid rgba(235, 87, 56,0.3)',
+                                background: isAlreadyAdded ? 'rgba(255,255,255,0.02)' : 'rgba(235, 87, 56,0.08)',
+                                color: isAlreadyAdded ? 'var(--ink-muted)' : 'var(--teal-300)',
+                                fontFamily: 'var(--font-body)', fontSize: '0.75rem',
+                                cursor: isAlreadyAdded ? 'default' : 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '4px'
+                              }}
+                            >
+                              {isAlreadyAdded ? <Check size={12} /> : <Plus size={12} />}
+                              <span>{rule}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Active Guidelines Draft List */}
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                        <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.85rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                          Your Group Guidelines ({guidelinesDraft.length})
+                        </span>
+                        {guidelinesDraft.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (confirm('Clear all draft guidelines?')) setGuidelinesDraft([]);
+                            }}
+                            style={{ background: 'none', border: 'none', color: 'var(--rose-400)', fontFamily: 'var(--font-body)', fontSize: '0.75rem', cursor: 'pointer', padding: 0 }}
+                          >
+                            Clear all
+                          </button>
+                        )}
+                      </div>
+
+                      {guidelinesDraft.length === 0 ? (
+                        <div style={{ padding: '20px', borderRadius: '10px', background: 'var(--surface-elevated)', border: '1px dashed var(--hairline-border-strong)', textAlign: 'center', color: 'var(--ink-secondary)', fontFamily: 'var(--font-body)', fontSize: '0.82rem' }}>
+                          No guidelines set yet. Choose a starter pack above or type a custom rule below.
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          {guidelinesDraft.map((rule, idx) => (
+                            <div
+                              key={idx}
+                              style={{
+                                display: 'flex', alignItems: 'center', gap: '10px',
+                                padding: '10px 14px', background: 'var(--surface-elevated)',
+                                border: '1px solid var(--hairline-border)', borderRadius: '10px'
+                              }}
+                            >
+                              <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.78rem', fontWeight: 700, color: 'var(--teal-400)', minWidth: '22px' }}>
+                                #{idx + 1}
+                              </span>
+                              <input
+                                type="text"
+                                value={rule}
+                                onChange={e => {
+                                  const newVal = e.target.value;
+                                  setGuidelinesDraft(prev => prev.map((r, i) => i === idx ? newVal : r));
+                                }}
+                                style={{
+                                  flex: 1, background: 'transparent', border: 'none',
+                                  color: 'var(--ink-primary)', fontFamily: 'var(--font-body)', fontSize: '0.85rem', outline: 'none'
+                                }}
+                              />
+                              <button
+                                type="button"
+                                onClick={() => setGuidelinesDraft(prev => prev.filter((_, i) => i !== idx))}
+                                style={{ background: 'none', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' }}
+                                title="Remove rule"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Add Custom Rule Input */}
+                    <form onSubmit={handleAddCustomGuideline} style={{ display: 'flex', gap: '8px' }}>
+                      <input
+                        type="text"
+                        value={newGuidelineInput}
+                        onChange={e => setNewGuidelineInput(e.target.value)}
+                        placeholder="Type a custom guideline (e.g. Bring dog waste bags & water)..."
+                        style={{
+                          flex: 1, padding: '10px 14px', background: 'var(--surface-elevated)',
+                          border: '1px solid var(--hairline-border-strong)', borderRadius: '8px',
+                          color: 'var(--ink-primary)', fontFamily: 'var(--font-body)', fontSize: '0.85rem', outline: 'none'
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        disabled={!newGuidelineInput.trim()}
+                        className="interactive-press"
+                        style={{
+                          padding: '0 16px', background: newGuidelineInput.trim() ? 'rgba(235, 87, 56,0.2)' : 'rgba(255,255,255,0.05)',
+                          border: newGuidelineInput.trim() ? '1px solid rgba(235, 87, 56,0.4)' : '1px solid rgba(255,255,255,0.08)',
+                          borderRadius: '8px', color: newGuidelineInput.trim() ? 'var(--teal-300)' : 'var(--ink-muted)',
+                          fontFamily: 'var(--font-body)', fontSize: '0.82rem', fontWeight: 700, cursor: newGuidelineInput.trim() ? 'pointer' : 'default',
+                          display: 'flex', alignItems: 'center', gap: '4px'
+                        }}
+                      >
+                        <Plus size={14} /> Add
+                      </button>
+                    </form>
+
+                    {/* Save Guidelines Action Bar */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '8px', borderTop: '1px solid var(--hairline-border)' }}>
+                      <span style={{ fontFamily: 'var(--font-body)', fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>
+                        Changes are published to your public community page immediately.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleSaveGuidelines}
+                        disabled={isSavingGuidelines}
+                        className="btn btn-primary interactive-press"
+                        style={{
+                          padding: '8px 18px', fontSize: '0.85rem', borderRadius: '8px',
+                          display: 'flex', alignItems: 'center', gap: '6px'
+                        }}
+                      >
+                        <Check size={14} /> {isSavingGuidelines ? 'Saving...' : 'Save Guidelines'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+                  </div>
+                )}
+              </div>
+
+              {/* ─── GROUP 2: CHAT & MESSAGING (Accordion) ─── */}
+              <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', overflow: 'hidden' }}>
+                <button
+                  type="button"
+                  onClick={() => setOpenSettingsGroup(openSettingsGroup === 'messaging' ? null : 'messaging')}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '14px 16px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--teal-300)' }}>
+                      Communication &amp; Messaging
+                    </span>
+                    <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: (community?.whatsapp_group || whatsappSettings?.[community?.id]?.groupLink) ? 'rgba(37,211,102,0.16)' : 'var(--surface-elevated)', color: (community?.whatsapp_group || whatsappSettings?.[community?.id]?.groupLink) ? '#16a34a' : 'var(--ink-secondary)', border: '1px solid var(--hairline-border)' }}>
+                      {(community?.whatsapp_group || whatsappSettings?.[community?.id]?.groupLink) ? 'WhatsApp Linked' : 'WhatsApp Not Set'}
+                    </span>
+                  </div>
+                  {openSettingsGroup === 'messaging' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
+                </button>
+                {openSettingsGroup === 'messaging' && (
+                  <div style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+
+              {/* WhatsApp Integration Button */}
+              <button 
+                type="button"
+                onClick={() => { 
+                  const existingWa = (whatsappSettings && community?.id && whatsappSettings[community.id]) || {};
+                  setWaConfig({ 
+                    businessConnected: Boolean(existingWa.businessConnected), 
+                    groupLink: existingWa.groupLink || community?.whatsapp_group || '' 
+                  }); 
+                  setModalType('whatsapp'); 
+                }} 
+                className="interactive-press" 
+                style={{ 
+                  display: 'flex', alignItems: 'center', gap: '16px', padding: '16px 18px', 
+                  background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', 
+                  borderRadius: '14px', color: 'var(--ink-primary)', width: '100%', cursor: 'pointer', textAlign: 'left',
+                  transition: 'border-color 0.2s, background 0.2s'
+                }}
+              >
+                <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(37,211,102,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#25D366', flexShrink: 0 }}>
+                  <MessageCircle size={22} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '2px' }}>
+                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 600, color: 'var(--ink-primary)' }}>
+                      WhatsApp Integration
+                    </span>
+                    {community?.whatsapp_group || (whatsappSettings && community?.id && whatsappSettings[community.id]?.groupLink) ? (
+                      <span style={{ fontFamily: 'var(--font-body)', fontSize: '0.72rem', padding: '2px 8px', borderRadius: '999px', background: 'rgba(37,211,102,0.2)', color: '#25D366', fontWeight: 600 }}>
+                        Active Link
+                      </span>
+                    ) : (
+                      <span style={{ fontFamily: 'var(--font-body)', fontSize: '0.72rem', padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-elevated)', color: 'var(--ink-secondary)', fontWeight: 600 }}>
+                        Not Set
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    Connect official group chat link & toggle WhatsApp meetup alerts
+                  </div>
+                </div>
+                <ChevronRight size={18} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+              </button>
+                  </div>
+                )}
+              </div>
+
+              {/* ─── GROUP 3: ACCESS & SAFETY (Accordion) ─── */}
+              <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', overflow: 'hidden' }}>
+                <button
+                  type="button"
+                  onClick={() => setOpenSettingsGroup(openSettingsGroup === 'access' ? null : 'access')}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '14px 16px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--teal-300)' }}>
+                      Access &amp; Collaboration
+                    </span>
+                    <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-secondary)' }}>
+                      Side-Groups: {(community.allow_member_groups ?? community.allowMemberGroups ?? true) ? 'On' : 'Off'} · {communityVisibility}
+                    </span>
+                  </div>
+                  {openSettingsGroup === 'access' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
+                </button>
+                {openSettingsGroup === 'access' && (
+                  <div style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+
+              {/* Community Visibility */}
+              <div style={{ padding: '16px 18px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '12px' }}>
+                  <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(59,130,246,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3b82f6', flexShrink: 0 }}>
+                    {communityVisibility === 'public' ? <Eye size={20} /> : <EyeOff size={20} />}
+                  </div>
+                  <div>
+                    <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 600, color: 'var(--ink-primary)', marginBottom: '2px' }}>
+                      Community Visibility
+                    </div>
+                    <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+                      Control who can discover and preview your group
+                    </div>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  {['public', 'private', 'invite-only'].map(v => (
+                    <button key={v} onClick={() => { 
+                      setCommunityVisibility(v);
+                      updateCommunity(community.id, { visibility: v });
+                      toast.info('Visibility updated', `Community is now ${v}`);
+                    }} className="interactive-press" style={{
+                      flex: 1, padding: '10px 12px', borderRadius: '8px',
+                      background: communityVisibility === v ? 'rgba(235, 87, 56,0.2)' : 'rgba(255,255,255,0.03)',
+                      border: communityVisibility === v ? '1px solid var(--teal-500)' : '1px solid rgba(255,255,255,0.05)',
+                      color: communityVisibility === v ? 'var(--teal-300)' : 'var(--ink-secondary)',
+                      fontFamily: 'var(--font-body)', fontSize: '0.78rem', fontWeight: 600, textTransform: 'capitalize', cursor: 'pointer'
+                    }}>
+                      {v}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Member Approval */}
+              <div style={{ padding: '16px 18px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+                <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(139,92,246,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#a78bfa', flexShrink: 0 }}>
+                  <Shield size={20} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 600, color: 'var(--ink-primary)', marginBottom: '2px' }}>
+                    Require Member Approval
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+                    New members must be vetted and approved before accessing chat
+                  </div>
+                </div>
+                <button 
+                  type="button"
+                  onClick={() => { 
+                    const newVal = !requireApproval;
+                    setRequireApproval(newVal); 
+                    updateCommunity(community.id, { require_approval: newVal });
+                    toast.info(newVal ? 'Approval required' : 'Auto-approve enabled', newVal ? 'You\'ll review join requests' : 'Members join instantly'); 
+                  }} 
+                  style={{
+                    width: '46px', height: '26px', borderRadius: '99px', border: requireApproval ? 'none' : '1px solid var(--hairline-border-strong)',
+                    background: requireApproval ? 'var(--brand-accent)' : 'var(--surface-elevated)',
+                    position: 'relative', cursor: 'pointer', transition: 'background 0.2s', flexShrink: 0
+                  }}
+                >
+                  <div style={{ width: '22px', height: '22px', borderRadius: '50%', background: 'white', position: 'absolute', top: '2px', left: requireApproval ? '22px' : '2px', transition: 'left 0.2s' }}></div>
+                </button>
+              </div>
+
+              {/* Accept Guest Sessions & Sponsor Pitches Toggle */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', padding: '16px 18px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px' }}>
+                <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(235, 87, 56,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--teal-400)', flexShrink: 0 }}>
+                  <Sparkles size={20} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 600, color: 'var(--ink-primary)' }}>
+                      Accept Guest Sessions & Sponsor Pitches
+                    </div>
+                    {pendingCollaborationsCount > 0 && (
+                      <span style={{
+                        background: '#ef4444',
+                        color: 'var(--ink-primary)',
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                        padding: '2px 7px',
+                        borderRadius: '99px'
+                      }}>
+                        {pendingCollaborationsCount} Pending
+                      </span>
+                    )}
+                    <button 
+                      type="button"
+                      onClick={() => setModalType('pitches-review')}
+                      title="Review guest session pitches and sponsor perks"
+                      className="interactive-press"
+                      style={{
+                        background: 'none', border: 'none', padding: '2px',
+                        color: 'var(--teal-400)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center'
+                      }}
+                    >
+                      <Info size={16} />
+                    </button>
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
+                    Allow local guides, instructors & businesses to pitch sessions or member perks
+                  </div>
+                </div>
+                <button 
+                  type="button"
+                  onClick={() => { 
+                    const newVal = !(community.accepts_pitches ?? true);
+                    updateCommunity(community.id, { accepts_pitches: newVal });
+                    toast.info(newVal ? 'Collaborations Enabled' : 'Collaborations Disabled', newVal ? 'Instructors & sponsors can propose sessions' : 'Incoming pitches hidden from your page'); 
+                  }} 
+                  style={{
+                    width: '46px', height: '26px', borderRadius: '99px', border: (community.accepts_pitches ?? true) ? 'none' : '1px solid var(--hairline-border-strong)',
+                    background: (community.accepts_pitches ?? true) ? 'var(--brand-accent)' : 'var(--surface-elevated)',
+                    position: 'relative', cursor: 'pointer', transition: 'background 0.2s', flexShrink: 0
+                  }}
+                >
+                  <div style={{ width: '22px', height: '22px', borderRadius: '50%', background: 'white', position: 'absolute', top: '2px', left: (community.accepts_pitches ?? true) ? '22px' : '2px', transition: 'left 0.2s' }}></div>
+                </button>
+              </div>
+
+              {/* Pitches & Collaborations Action Callout */}
+              {(community.accepts_pitches ?? true) && (
+                <div style={{
+                  marginTop: '-4px',
+                  marginBottom: '6px',
+                  padding: '12px 16px',
+                  borderRadius: '12px',
+                  background: pendingCollaborationsCount > 0 ? 'rgba(239, 68, 68, 0.08)' : 'rgba(235, 87, 56, 0.05)',
+                  border: pendingCollaborationsCount > 0 ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid rgba(235, 87, 56, 0.15)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '10px'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ fontSize: '1.05rem' }}>🤝</span>
+                    <div>
+                      <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                        {pendingCollaborationsCount > 0 
+                          ? `${pendingCollaborationsCount} Pitch${pendingCollaborationsCount > 1 ? 'es' : ''} & Session Proposal${pendingCollaborationsCount > 1 ? 's' : ''} Awaiting Review` 
+                          : 'Guest Sessions & Sponsor Partnerships Active'}
+                      </div>
+                      <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
+                        Review guest workshop pitches, sponsor perks, and member proposals
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setModalType('pitches-review')}
+                    className="btn btn-outline interactive-press"
+                    style={{ padding: '6px 12px', fontSize: '0.78rem', borderRadius: '8px', color: 'var(--teal-300)', borderColor: 'rgba(235, 87, 56, 0.4)' }}
+                  >
+                    Review Pitches & Partnerships →
+                  </button>
+                </div>
+              )}
+
+              {/* Multi-Town Chapter Network Toggle */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', padding: '16px 18px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px' }}>
+                <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(56, 189, 248, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#38bdf8', flexShrink: 0 }}>
+                  <Globe size={20} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 600, color: 'var(--ink-primary)' }}>
+                      Multi-Town Chapter Network
+                    </div>
+                    {pendingChapterApplications.length > 0 && (
+                      <span style={{
+                        background: '#ef4444',
+                        color: 'var(--ink-primary)',
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                        padding: '2px 7px',
+                        borderRadius: '99px'
+                      }}>
+                        {pendingChapterApplications.length} Pending
+                      </span>
+                    )}
+                    <button 
+                      type="button"
+                      onClick={() => setModalType('chapter-info')}
+                      title="Learn what is shown, where it appears, and how expansion works"
+                      className="interactive-press"
+                      style={{
+                        background: 'none', border: 'none', padding: '2px',
+                        color: 'var(--teal-400)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center'
+                      }}
+                    >
+                      <Info size={16} />
+                    </button>
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
+                    Allow leaders in other villages or towns to launch official chapters of your community ({activeSisterChapters.length} active)
+                  </div>
+                </div>
+                <button 
+                  type="button"
+                  onClick={() => { 
+                    const currentVal = community.allow_chapters ?? community.allowChapters ?? true;
+                    const newVal = !currentVal;
+                    updateCommunity(community.id, { allow_chapters: newVal, allowChapters: newVal });
+                    toast.info(newVal ? 'Chapters Enabled' : 'Chapters Disabled', newVal ? 'Chapter expansion banner is now visible on your page' : 'Chapter expansion banner hidden from your page'); 
+                  }} 
+                  style={{
+                    width: '46px', height: '26px', borderRadius: '99px',
+                    background: (community.allow_chapters ?? community.allowChapters ?? true) ? 'var(--brand-accent)' : 'var(--surface-elevated)', border: (community.allow_chapters ?? community.allowChapters ?? true) ? 'none' : '1px solid var(--hairline-border-strong)',
+                    position: 'relative', cursor: 'pointer', transition: 'background 0.2s', flexShrink: 0
+                  }}
+                >
+                  <div style={{
+                    width: '22px', height: '22px', borderRadius: '50%', background: 'white', position: 'absolute', top: '2px',
+                    left: (community.allow_chapters ?? community.allowChapters ?? true) ? '22px' : '2px', transition: 'left 0.2s'
+                  }}></div>
+                </button>
+              </div>
+
+              {/* Chapter Management Callout */}
+              {(community.allow_chapters ?? community.allowChapters ?? true) && (
+                <div style={{
+                  marginTop: '-4px',
+                  marginBottom: '6px',
+                  padding: '12px 16px',
+                  borderRadius: '12px',
+                  background: pendingChapterApplications.length > 0 ? 'rgba(239, 68, 68, 0.08)' : 'rgba(56, 189, 248, 0.05)',
+                  border: pendingChapterApplications.length > 0 ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid rgba(56, 189, 248, 0.15)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '10px'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ fontSize: '1.05rem' }}>🏛️</span>
+                    <div>
+                      <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                        {pendingChapterApplications.length > 0 
+                          ? `${pendingChapterApplications.length} Chapter Application${pendingChapterApplications.length > 1 ? 's' : ''} Awaiting Review` 
+                          : `${activeSisterChapters.length} Active Sister Chapter${activeSisterChapters.length === 1 ? '' : 's'}`}
+                      </div>
+                      <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
+                        Review applications, payment splits, and network governance
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setModalType('chapter-info')}
+                    className="btn btn-outline interactive-press"
+                    style={{ padding: '6px 12px', fontSize: '0.78rem', borderRadius: '8px', color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.4)' }}
+                  >
+                    Manage Chapters & Applications →
+                  </button>
+                </div>
+              )}
+
+              {/* Community Carpool & Lift Sharing Toggle */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', padding: '16px 18px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px' }}>
+                <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#10b981', flexShrink: 0 }}>
+                  <Car size={20} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 600, color: 'var(--ink-primary)', marginBottom: '2px' }}>
+                    Community Carpool & Lift Sharing
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+                    Allow attendees to offer spare seats and coordinate lifts on your event pages
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const currentVal = community.allow_carpool ?? community.allowCarpool ?? true;
+                    const newVal = !currentVal;
+                    updateCommunity(community.id, { allow_carpool: newVal, allowCarpool: newVal });
+                    toast.info(newVal ? 'Carpool Enabled' : 'Carpool Disabled', newVal ? 'Share a Lift section is visible on your event pages' : 'Share a Lift section hidden from your event pages');
+                  }}
+                  style={{
+                    width: '46px', height: '26px', borderRadius: '99px', border: (community.allow_carpool ?? community.allowCarpool ?? true) ? 'none' : '1px solid var(--hairline-border-strong)',
+                    background: (community.allow_carpool ?? community.allowCarpool ?? true) ? 'var(--brand-accent)' : 'var(--surface-elevated)',
+                    position: 'relative', cursor: 'pointer', transition: 'background 0.2s', flexShrink: 0
+                  }}
+                >
+                  <div style={{
+                    width: '22px', height: '22px', borderRadius: '50%', background: 'white', position: 'absolute', top: '2px',
+                    left: (community.allow_carpool ?? community.allowCarpool ?? true) ? '22px' : '2px', transition: 'left 0.2s'
+                  }}></div>
+                </button>
+              </div>
+
+              {/* +1 Named Guest Passes Toggle */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', padding: '16px 18px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px' }}>
+                <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#f59e0b', flexShrink: 0 }}>
+                  <Users size={20} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 600, color: 'var(--ink-primary)', marginBottom: '2px' }}>
+                    +1 Named Guest Passes (Bring a Friend)
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+                    Allow members to reserve an extra spot for a friend (+1) on your event pages
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const currentVal = community.allow_guests ?? community.allowGuests ?? true;
+                    const newVal = !currentVal;
+                    updateCommunity(community.id, { allow_guests: newVal, allowGuests: newVal });
+                    toast.info(newVal ? 'Guest Passes Enabled' : 'Guest Passes Disabled', newVal ? 'Members can bring a +1 to your events' : 'Guest pass option hidden from event RSVPs');
+                  }}
+                  style={{
+                    width: '46px', height: '26px', borderRadius: '99px', border: (community.allow_guests ?? community.allowGuests ?? true) ? 'none' : '1px solid var(--hairline-border-strong)',
+                    background: (community.allow_guests ?? community.allowGuests ?? true) ? 'var(--brand-accent)' : 'var(--surface-elevated)',
+                    position: 'relative', cursor: 'pointer', transition: 'background 0.2s', flexShrink: 0
+                  }}
+                >
+                  <div style={{
+                    width: '22px', height: '22px', borderRadius: '50%', background: 'white', position: 'absolute', top: '2px',
+                    left: (community.allow_guests ?? community.allowGuests ?? true) ? '22px' : '2px', transition: 'left 0.2s'
+                  }}></div>
+                </button>
+              </div>
+
+              {/* Member Side-Group Chats Toggle */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', padding: '16px 18px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px' }}>
+                <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(13, 148, 136, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--teal-300)', flexShrink: 0 }}>
+                  <MessageCircle size={20} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 600, color: 'var(--ink-primary)', marginBottom: '2px' }}>
+                    Allow Member Side-Group Chats
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+                    Let members spin up small private group chats (e.g. carpool, coffee crew) with fellow members
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const currentVal = community.allow_member_groups ?? community.allowMemberGroups ?? true;
+                    const newVal = !currentVal;
+                    updateCommunity(community.id, { allow_member_groups: newVal, allowMemberGroups: newVal });
+                    toast.info(
+                      newVal ? 'Member Side-Groups Enabled' : 'Member Side-Groups Disabled',
+                      newVal
+                        ? 'Members can create private side-group chats in this community'
+                        : 'Only leaders and co-leaders can create new group chats in this community'
+                    );
+                  }}
+                  style={{
+                    width: '46px', height: '26px', borderRadius: '99px', border: (community.allow_member_groups ?? community.allowMemberGroups ?? true) ? 'none' : '1px solid var(--hairline-border-strong)',
+                    background: (community.allow_member_groups ?? community.allowMemberGroups ?? true) ? 'var(--brand-accent)' : 'var(--surface-elevated)',
+                    position: 'relative', cursor: 'pointer', transition: 'background 0.2s', flexShrink: 0
+                  }}
+                >
+                  <div style={{
+                    width: '22px', height: '22px', borderRadius: '50%', background: 'white', position: 'absolute', top: '2px',
+                    left: (community.allow_member_groups ?? community.allowMemberGroups ?? true) ? '22px' : '2px', transition: 'left 0.2s'
+                  }}></div>
+                </button>
+              </div>
+                  </div>
+                )}
+              </div>
+
+              {/* ─── GROUP 4: DATA & ADVANCED (Accordion) ─── */}
+              <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', overflow: 'hidden' }}>
+                <button
+                  type="button"
+                  onClick={() => setOpenSettingsGroup(openSettingsGroup === 'advanced' ? null : 'advanced')}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '14px 16px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--ink-secondary)' }}>
+                      Data &amp; Advanced
+                    </span>
+                    <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-muted)' }}>
+                      CSV Export · Danger Zone
+                    </span>
+                  </div>
+                  {openSettingsGroup === 'advanced' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
+                </button>
+                {openSettingsGroup === 'advanced' && (
+                  <div style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+
+              {/* Export Data */}
+              <button 
+                type="button"
+                onClick={handleExportCSV} 
+                className="interactive-press" 
+                style={{ 
+                  display: 'flex', alignItems: 'center', gap: '16px', padding: '16px 18px', 
+                  background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', 
+                  borderRadius: '14px', color: 'var(--ink-primary)', width: '100%', cursor: 'pointer', textAlign: 'left',
+                  transition: 'border-color 0.2s, background 0.2s'
+                }}
+              >
+                <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(235, 87, 56,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--teal-400)', flexShrink: 0 }}>
+                  <Download size={20} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 600, color: 'var(--ink-primary)', marginBottom: '2px' }}>
+                    Export Member Roster (CSV)
+                  </div>
+                  <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
+                    Download member names, join dates, and engagement stats
+                  </div>
+                </div>
+                <ChevronRight size={18} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
+              </button>
+
+              {/* Danger Zone */}
+              <div style={{ marginTop: '8px', padding: '18px 20px', background: 'rgba(239,68,68,0.03)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: '14px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                  <Trash2 size={16} color="#ef4444" />
+                  <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 700, color: '#ef4444', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                    Danger Zone
+                  </div>
+                </div>
+                <p style={{ fontFamily: 'var(--font-body)', color: 'var(--ink-secondary)', fontSize: '0.84rem', margin: '0 0 14px 0', lineHeight: 1.5 }}>
+                  Permanently delete this community, its upcoming events, tickets, discussion channels, and member relationships.
+                </p>
+                <button 
+                  type="button"
+                  onClick={() => { setIsDeleteModalOpen(true); setDeleteConfirmText(''); setDeleteConfirmChecked(false); }} 
+                  className="btn btn-danger interactive-press" 
+                  style={{ width: '100%', padding: '12px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontWeight: 600, fontFamily: 'var(--font-body)', fontSize: '0.88rem' }}
+                >
+                  <Trash2 size={16} /> Delete Community
+                </button>
+              </div>
+                  </div>
+                )}
+              </div>
+            </div>
+  );
+}
