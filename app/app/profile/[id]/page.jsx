@@ -207,8 +207,15 @@ export default function UserProfile() {
     );
   }, [targetId, communities, communityMemberships]);
 
+  const targetDmPrivacy = profileUser?.privacy_dms || 'everyone';
+  const dmBlockedByPrivacy = Boolean(
+    !isOwnProfile &&
+      !currentUser?.isAdmin &&
+      (targetDmPrivacy === 'nobody' || (targetDmPrivacy === 'communities' && !sharesCommunityWithTarget))
+  );
   const canMessageTarget = Boolean(
-    isTargetLeader || currentUser?.isAdmin || (sharesCommunityWithTarget && viewerHasVerifiedMeetup)
+    !dmBlockedByPrivacy &&
+      (isTargetLeader || currentUser?.isAdmin || (sharesCommunityWithTarget && viewerHasVerifiedMeetup))
   );
 
   // Saved items split cleanly across Communities, Events, and Experiences
@@ -296,6 +303,54 @@ export default function UserProfile() {
             style={{ borderRadius: '999px', padding: '10px 22px', color: '#FFFFFF', fontWeight: 700 }}
           >
             {!currentUser?.id && !id ? 'Sign In / Join' : 'Back to Discover'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const profileVisibility = profileUser?.privacy_visibility || 'public';
+  const isProfileHidden = Boolean(
+    !isOwnProfile &&
+      !currentUser?.isAdmin &&
+      (profileVisibility === 'private' ||
+        (profileVisibility === 'members_only' && !sharesCommunityWithTarget))
+  );
+
+  if (isProfileHidden) {
+    return (
+      <div style={{ minHeight: '100dvh', background: 'var(--surface-canvas)', paddingBottom: '100px' }}>
+        <AppHeader title={profileUser.name || 'Member'} showBack={true} />
+        <div
+          style={{
+            maxWidth: '420px',
+            margin: '48px auto',
+            padding: '32px 24px',
+            textAlign: 'center',
+            background: 'var(--surface-card)',
+            border: '1px solid var(--hairline-border-strong)',
+            borderRadius: '20px',
+          }}
+        >
+          <img
+            src={resolveUserAvatar(profileUser)}
+            alt={profileUser.name || 'Member'}
+            style={{ width: '72px', height: '72px', borderRadius: '50%', objectFit: 'cover', marginBottom: '14px', border: '2px solid var(--hairline-border-strong)' }}
+          />
+          <h2 style={{ fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)', margin: '0 0 8px' }}>
+            {profileUser.name || 'Member'}
+          </h2>
+          <p style={{ color: 'var(--ink-secondary)', fontSize: '0.88rem', lineHeight: 1.5, margin: '0 0 20px' }}>
+            {profileVisibility === 'private'
+              ? 'This member has set their profile to private.'
+              : 'This profile is only visible to members who share a community with them.'}
+          </p>
+          <button
+            onClick={() => navigate.push('/discover')}
+            className="btn btn-primary interactive-press"
+            style={{ borderRadius: '999px', padding: '10px 22px', color: '#FFFFFF', fontWeight: 700 }}
+          >
+            Explore Communities
           </button>
         </div>
       </div>

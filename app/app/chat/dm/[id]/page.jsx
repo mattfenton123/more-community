@@ -99,12 +99,18 @@ export default function DirectMessage() {
   const isTargetLeaderOrAdmin = Boolean(
     targetUser?.is_admin || targetUser?.isAdmin || targetUser?.role === 'Leader'
   );
+  const targetDmPrivacy = targetUser?.privacy_dms || 'everyone';
+  const dmBlockedByPrivacy = Boolean(
+    !user?.isAdmin &&
+      (targetDmPrivacy === 'nobody' || (targetDmPrivacy === 'communities' && !sharesCommunity))
+  );
   const canDirectMessage = Boolean(
-    activeMessages.length > 0 ||
-      sharedMeetups.length > 0 ||
-      sharesCommunity ||
-      isViewerLeaderOrAdmin ||
-      isTargetLeaderOrAdmin
+    !dmBlockedByPrivacy &&
+      (activeMessages.length > 0 ||
+        sharedMeetups.length > 0 ||
+        sharesCommunity ||
+        isViewerLeaderOrAdmin ||
+        isTargetLeaderOrAdmin)
   );
 
   useEffect(() => {
@@ -118,8 +124,10 @@ export default function DirectMessage() {
   const handleSend = async () => {
     if (!canDirectMessage) {
       toast.info(
-        'Anti-Spam Protection',
-        'Join a shared community or attend a meetup together to unlock direct messaging.'
+        dmBlockedByPrivacy ? 'Direct Messages Restricted' : 'Anti-Spam Protection',
+        dmBlockedByPrivacy
+          ? 'This member has restricted direct messages in their privacy settings.'
+          : 'Join a shared community or attend a meetup together to unlock direct messaging.'
       );
       return;
     }

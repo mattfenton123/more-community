@@ -2047,11 +2047,35 @@ export function AppProvider({ children }) {
           createdAt: e.created_at
         }]);
       }
+      if (data && data[0]?.id) {
+        triggerSearchEmbed({ eventId: data[0].id });
+      }
       return data;
     } catch (err) {
       console.error(err);
       throw err;
     }
+  };
+
+  const triggerSearchEmbed = (payload) => {
+    (async () => {
+      try {
+        let token = session?.access_token;
+        if (!token) {
+          const { data: sessionData } = await supabase.auth.getSession();
+          token = sessionData?.session?.access_token;
+        }
+        if (!token) return;
+        fetch('/api/search/semantic', {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        }).catch(() => {});
+      } catch {}
+    })();
   };
 
   const proposeEvent = async (communityId, eventData) => {
@@ -2149,6 +2173,7 @@ export function AppProvider({ children }) {
           };
         });
         setEvents(prev => [...prev, ...mapped]);
+        triggerSearchEmbed({ eventIds: mapped.map(m => m.id).filter(Boolean) });
       }
       return data;
     } catch (err) {
@@ -2266,6 +2291,9 @@ export function AppProvider({ children }) {
           ...(Array.isArray(saved.pending_cohost_community_ids) ? { pendingCollabCommunityIds: saved.pending_cohost_community_ids } : {}),
         } : e));
       }
+      if (updates.title || updates.description || updates.location) {
+        triggerSearchEmbed({ eventId });
+      }
       return true;
     } catch (err) {
       console.error('updateEvent error:', err);
@@ -2381,6 +2409,7 @@ export function AppProvider({ children }) {
         }
       }
 
+      triggerSearchEmbed({ communityId: newId });
       return newId;
     } catch (err) {
       console.error(err);
@@ -2828,6 +2857,9 @@ export function AppProvider({ children }) {
           token = sessionData?.session?.access_token;
         }
         await updateCommunityAction(communityId, dbUpdates, token);
+        if (dbUpdates.name || dbUpdates.description || dbUpdates.category || dbUpdates.tags || dbUpdates.location_name) {
+          triggerSearchEmbed({ communityId });
+        }
       }
     } catch (err) {
       console.error(err);

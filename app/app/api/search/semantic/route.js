@@ -160,3 +160,68 @@ export async function PUT(req) {
     return NextResponse.json({ error: err?.message || 'Backfill failed' }, { status: 500 });
   }
 }
+
+// Fast single-record auto-embed endpoint (called fire-and-forget on create/edit of a community or event)
+export async function PATCH(req) {
+  try {
+    const authHeader = req.headers.get('authorization');
+    const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
+    if (!token) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+    const { data: authData } = await supabase.auth.getUser(token);
+    if (!authData?.user?.id) {
+      return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
+    }
+
+    const { communityId, eventId, eventIds } = await req.json().catch(() => ({}));
+    let updated = 0;
+
+    if (communityId) {
+      const { data: c } = await supabase
+        .from('communities')
+        .select('id, name, category, tags, description, location_name')
+        .eq('id', communityId)
+        .maybeSingle();
+      if (c) {
+        const cleanTags = Array.isArray(c.tags)
+          ? c.tags.filter((t) => typeof t === 'string' && !t.startsWith('__cfg:'))
+          : [];
+        const doc = [c.name, c.category, cleanTags.join(', '), c.description, c.location_name]
+          .filter(Boolean)
+          .join(' — ');
+        const vec = await generateEmbedding(doc, 'RETRIEVAL_DOCUMENT');
+        if (vec) {
+          await supabase.from('communities').update({ search_embedding: vec }).eq('id', c.id);
+          updated += 1;
+        }
+      }
+    }
+
+    const idsToEmbed = Array.isArray(eventIds)
+      ? eventIds.slice(0, 20)
+      : eventId
+        ? [eventId]
+        : [];
+    for (const eid of idsToEmbed) {
+      const { data: ev } = await supabase
+        .from('events')
+        .select('id, title, description, location')
+        .eq('id', eid)
+        .maybeSingle();
+      if (ev) {
+        const doc = [ev.title, ev.description, ev.location].filter(Boolean).join(' — ');
+        const vec = await generateEmbedding(doc, 'RETRIEVAL_DOCUMENT');
+        if (vec) {
+          await supabase.from('events').update({ search_embedding: vec }).eq('id', ev.id);
+          updated += 1;
+        }
+      }
+    }
+
+    return NextResponse.json({ success: true, updated });
+  } catch (err) {
+    console.error('Auto-embed error:', err);
+    return NextResponse.json({ error: err?.message || 'Auto-embed failed' }, { status: 500 });
+  }
+}

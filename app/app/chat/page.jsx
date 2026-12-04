@@ -517,7 +517,11 @@ export default function ChatIndex() {
     metInPersonMap.forEach((_count, uid) => allowedIds.add(uid));
 
     return (users || [])
-      .filter((u) => u.id && u.id !== user?.id && allowedIds.has(u.id))
+      .filter((u) => {
+        if (!u.id || u.id === user?.id || !allowedIds.has(u.id)) return false;
+        if (!user?.isAdmin && u.privacy_dms === 'nobody') return false;
+        return true;
+      })
       .sort((a, b) => {
         const metA = metInPersonMap.get(a.id) || 0;
         const metB = metInPersonMap.get(b.id) || 0;
@@ -546,7 +550,11 @@ export default function ChatIndex() {
     metInPersonMap.forEach((_count, uid) => allowedIds.add(uid));
 
     return (users || [])
-      .filter((u) => u.id && u.id !== user?.id && allowedIds.has(u.id))
+      .filter((u) => {
+        if (!u.id || u.id === user?.id || !allowedIds.has(u.id)) return false;
+        if (!user?.isAdmin && u.privacy_dms === 'nobody') return false;
+        return true;
+      })
       .sort((a, b) => {
         const metA = metInPersonMap.get(a.id) || 0;
         const metB = metInPersonMap.get(b.id) || 0;
