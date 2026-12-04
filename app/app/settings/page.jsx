@@ -386,39 +386,51 @@ export default function SettingsScreen() {
                     Tap to toggle your interests
                   </div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                    {[...INTEREST_OPTIONS, ...selectedInterests.filter((i) => !INTEREST_OPTIONS.includes(i))].map((pill) => {
-                      const isSelected = selectedInterests.includes(pill);
-                      return (
-                        <button
-                          key={pill}
-                          type="button"
-                          onClick={() =>
-                            setSelectedInterests((prev) =>
-                              isSelected ? prev.filter((p) => p !== pill) : [...prev, pill]
-                            )
-                          }
-                          className="interactive-press"
-                          style={{
-                            padding: '7px 13px',
-                            borderRadius: '999px',
-                            fontSize: '0.82rem',
-                            fontWeight: isSelected ? 700 : 600,
-                            background: isSelected ? 'var(--brand-accent-soft)' : 'var(--surface-elevated)',
-                            border: isSelected
-                              ? '1px solid var(--brand-accent)'
-                              : '1px solid var(--hairline-border)',
-                            color: isSelected ? 'var(--teal-300)' : 'var(--ink-secondary)',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                          }}
-                        >
-                          {isSelected && <Check size={13} />}
-                          <span>{pill}</span>
-                        </button>
-                      );
-                    })}
+                    {(() => {
+                      const normKey = (v) => String(v || '').replace(/^[^\p{L}\p{N}]+/u, '').trim().toLowerCase();
+                      const seen = new Set();
+                      const mergedPills = [];
+                      [...INTEREST_OPTIONS, ...selectedInterests].forEach((p) => {
+                        const k = normKey(p);
+                        if (!k || seen.has(k)) return;
+                        seen.add(k);
+                        mergedPills.push(p);
+                      });
+                      return mergedPills.map((pill) => {
+                        const pillKey = normKey(pill);
+                        const isSelected = selectedInterests.some((p) => normKey(p) === pillKey);
+                        return (
+                          <button
+                            key={pillKey}
+                            type="button"
+                            onClick={() =>
+                              setSelectedInterests((prev) =>
+                                isSelected ? prev.filter((p) => normKey(p) !== pillKey) : [...prev, pill]
+                              )
+                            }
+                            className="interactive-press"
+                            style={{
+                              padding: '7px 13px',
+                              borderRadius: '999px',
+                              fontSize: '0.82rem',
+                              fontWeight: isSelected ? 700 : 600,
+                              background: isSelected ? 'var(--brand-accent-soft)' : 'var(--surface-elevated)',
+                              border: isSelected
+                                ? '1px solid var(--brand-accent)'
+                                : '1px solid var(--hairline-border)',
+                              color: isSelected ? 'var(--teal-300)' : 'var(--ink-secondary)',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                            }}
+                          >
+                            {isSelected && <Check size={13} />}
+                            <span>{pill}</span>
+                          </button>
+                        );
+                      });
+                    })()}
                   </div>
                   <button
                     type="button"

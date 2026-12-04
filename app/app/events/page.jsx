@@ -2042,7 +2042,7 @@ export default function EventsHub() {
               const userTown = userLoc.split(',')[0]?.trim();
               const userInterests = (user?.interests || []).map((i) => String(i).toLowerCase().trim()).filter(Boolean);
               const joinedSet = new Set(user?.joinedCommunities || []);
-              const unbooked = upcomingAllEvents.filter((ev) => !myRsvpEventIds.has(ev.id));
+              const unbooked = upcomingAllEvents.filter((ev) => !myRsvpEventIds.includes(ev.id));
               const pool = unbooked.length > 0 ? unbooked : upcomingAllEvents;
 
               let best = null;

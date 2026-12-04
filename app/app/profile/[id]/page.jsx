@@ -36,7 +36,7 @@ import { getEventPath } from '../../../src/lib/eventLinks';
 import { getCommunitySlug } from '../../../src/lib/communityLinks';
 import { isCommunityPubliclyListed } from '../../../src/lib/communityVisibility';
 import { getCommunityLocation } from '../../../src/lib/location';
-import { parseEventDateTime } from '../../../src/lib/calendar';
+import { parseEventDateTime, isEventUpcoming } from '../../../src/lib/calendar';
 import { resolveUserAvatar } from '../../../src/lib/avatar';
 import { findUserByParam } from '../../../src/lib/profileLinks';
 import { sanitizeUserBio, sanitizeUserInterests, formatMemberSince } from '../../../src/lib/profileSanitize';
@@ -92,6 +92,13 @@ const CURATED_INTERESTS = [
   'Volunteering',
   'Food & Drink',
 ];
+
+function normalizeInterestKey(value) {
+  return String(value || '')
+    .replace(/^[^\p{L}\p{N}]+/u, '')
+    .trim()
+    .toLowerCase();
+}
 
 function formatReadableDate(dateStr, timeStr) {
   const dt = parseEventDateTime(dateStr, timeStr);
@@ -149,6 +156,7 @@ export default function UserProfile() {
   const [activeTab, setActiveTab] = useState('badges');
   const [selectedImageModal, setSelectedImageModal] = useState(null);
   const [showConnectQR, setShowConnectQR] = useState(false);
+  const tabsSectionRef = useRef(null);
   const fileInputRef = useRef(null);
   const bannerInputRef = useRef(null);
 
@@ -168,16 +176,34 @@ export default function UserProfile() {
     );
   }, [communityMemberships, targetId, communities, isOwnProfile, currentUser?.joinedCommunities]);
 
-  const eventsAttended = useMemo(() => {
-    if (!targetId) return 0;
-    let count = 0;
-    Object.values(eventRsvps || {}).forEach((rsvps) => {
-      if ((rsvps || []).some((r) => (r.userId || r.user_id) === targetId && r.status === 'going')) {
-        count++;
+  const { userEvents, upcomingUserEvents, pastUserEvents } = useMemo(() => {
+    if (!targetId) return { userEvents: [], upcomingUserEvents: [], pastUserEvents: [] };
+    const matched = [];
+    (events || []).forEach((ev) => {
+      if (ev.status === 'cancelled' || ev.status === 'proposed') return;
+      const rsvps = eventRsvps?.[ev.id] || [];
+      const rsvp = rsvps.find(
+        (r) =>
+          (r.userId || r.user_id) === targetId &&
+          (r.status === 'going' || r.status === 'checked_in' || r.checkedIn || r.checked_in)
+      );
+      if (rsvp) {
+        matched.push({
+          ...ev,
+          isCheckedIn: Boolean(rsvp.checkedIn || rsvp.checked_in || rsvp.status === 'checked_in'),
+        });
       }
     });
-    return count;
-  }, [eventRsvps, targetId]);
+    const upcoming = matched
+      .filter((ev) => isEventUpcoming(ev))
+      .sort((a, b) => (parseEventDateTime(a.date, a.time)?.getTime() || 0) - (parseEventDateTime(b.date, b.time)?.getTime() || 0));
+    const past = matched
+      .filter((ev) => !isEventUpcoming(ev))
+      .sort((a, b) => (parseEventDateTime(b.date, b.time)?.getTime() || 0) - (parseEventDateTime(a.date, a.time)?.getTime() || 0));
+    return { userEvents: matched, upcomingUserEvents: upcoming, pastUserEvents: past };
+  }, [events, eventRsvps, targetId]);
+
+  const eventsAttended = userEvents.length;
 
   const sharedMeetups = useMemo(
     () => (isOwnProfile ? [] : getSharedMeetups(currentUser?.id, targetId, events, eventRsvps)),
@@ -974,35 +1000,48 @@ export default function UserProfile() {
                       Tap topics to personalise your event matches and connect with like-minded members:
                     </div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px', marginBottom: '10px' }}>
-                      {Array.from(new Set([...CURATED_INTERESTS, ...(editForm.interests || [])])).map((interest) => {
-                        const active = (editForm.interests || []).includes(interest);
-                        return (
-                          <button
-                            key={interest}
-                            type="button"
-                            onClick={() =>
-                              setEditForm((prev) => ({
-                                ...prev,
-                                interests: active
-                                  ? prev.interests.filter((i) => i !== interest)
-                                  : [...(prev.interests || []), interest],
-                              }))
-                            }
-                            style={{
-                              padding: '6px 12px',
-                              borderRadius: '999px',
-                              fontSize: '0.78rem',
-                              fontWeight: active ? 700 : 500,
-                              background: active ? 'var(--brand-accent)' : 'var(--surface-elevated)',
-                              color: active ? '#FFFFFF' : 'var(--ink-secondary)',
-                              border: active ? '1.5px solid var(--brand-accent)' : '1px solid var(--hairline-border)',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            {active ? '✓ ' : '+ '}{interest}
-                          </button>
-                        );
-                      })}
+                      {(() => {
+                        const seenKeys = new Set();
+                        const merged = [];
+                        [...(editForm.interests || []), ...CURATED_INTERESTS].forEach((item) => {
+                          const key = normalizeInterestKey(item);
+                          if (!key || seenKeys.has(key)) return;
+                          seenKeys.add(key);
+                          merged.push(item);
+                        });
+                        return merged.map((interest) => {
+                          const interestKey = normalizeInterestKey(interest);
+                          const active = (editForm.interests || []).some(
+                            (i) => normalizeInterestKey(i) === interestKey
+                          );
+                          return (
+                            <button
+                              key={interestKey}
+                              type="button"
+                              onClick={() =>
+                                setEditForm((prev) => ({
+                                  ...prev,
+                                  interests: active
+                                    ? (prev.interests || []).filter((i) => normalizeInterestKey(i) !== interestKey)
+                                    : [...(prev.interests || []), interest],
+                                }))
+                              }
+                              style={{
+                                padding: '6px 12px',
+                                borderRadius: '999px',
+                                fontSize: '0.78rem',
+                                fontWeight: active ? 700 : 500,
+                                background: active ? 'var(--brand-accent)' : 'var(--surface-elevated)',
+                                color: active ? '#FFFFFF' : 'var(--ink-secondary)',
+                                border: active ? '1.5px solid var(--brand-accent)' : '1px solid var(--hairline-border)',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {active ? '✓ ' : '+ '}{interest}
+                            </button>
+                          );
+                        });
+                      })()}
                     </div>
                     <div style={{ display: 'flex', gap: '8px' }}>
                       <input
@@ -1404,41 +1443,51 @@ export default function UserProfile() {
           </div>
         </div>
 
-        {/* Single Clean 4-Stat Summary Row */}
+        {/* Single Clean 4-Stat Summary Row (clickable -> jumps to matching tab) */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', marginBottom: '20px' }}>
           {[
-            { label: 'Groups', value: joinedCommunities.length, color: '#2563EB' },
-            { label: 'Events', value: eventsAttended, color: 'var(--brand-accent)' },
-            { label: 'Badges', value: earnedBadges.length, color: '#15803D' },
-            { label: 'Streak', value: `${streak}w`, color: '#DC2626' },
-          ].map((stat) => (
-            <div
-              key={stat.label}
-              style={{
-                textAlign: 'center',
-                padding: '12px 8px',
-                background: 'var(--surface-card)',
-                borderRadius: '14px',
-                border: '1px solid var(--hairline-border)',
-              }}
-            >
-              <div style={{ fontSize: '1.25rem', fontWeight: 800, color: stat.color }}>
-                {stat.value}
-              </div>
-              <div
+            { label: 'Groups', value: joinedCommunities.length, color: '#2563EB', tab: 'communities' },
+            { label: 'Events', value: eventsAttended, color: 'var(--brand-accent)', tab: 'events' },
+            { label: 'Badges', value: earnedBadges.length, color: '#15803D', tab: 'badges' },
+            { label: 'Streak', value: `${streak}w`, color: '#DC2626', tab: 'badges' },
+          ].map((stat) => {
+            const isSelected = activeTab === stat.tab && (stat.label !== 'Streak');
+            return (
+              <button
+                key={stat.label}
+                type="button"
+                onClick={() => {
+                  setActiveTab(stat.tab);
+                  tabsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                }}
+                className="interactive-press"
                 style={{
-                  fontSize: '0.66rem',
-                  color: 'var(--ink-muted)',
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
-                  marginTop: '2px',
+                  textAlign: 'center',
+                  padding: '12px 8px',
+                  background: 'var(--surface-card)',
+                  borderRadius: '14px',
+                  border: isSelected ? `1.5px solid ${stat.color}` : '1px solid var(--hairline-border)',
+                  cursor: 'pointer',
                 }}
               >
-                {stat.label}
-              </div>
-            </div>
-          ))}
+                <div style={{ fontSize: '1.25rem', fontWeight: 800, color: stat.color }}>
+                  {stat.value}
+                </div>
+                <div
+                  style={{
+                    fontSize: '0.66rem',
+                    color: 'var(--ink-muted)',
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                    marginTop: '2px',
+                  }}
+                >
+                  {stat.label}
+                </div>
+              </button>
+            );
+          })}
         </div>
 
         {/* Message Action (other profile only) */}
@@ -1499,11 +1548,12 @@ export default function UserProfile() {
         {/* Quick Actions removed above tabs — Settings/QR/Edit already live in AppHeader, keeping Badges/Communities/Saved above the fold on mobile */}
 
         {/* Standard Segmented Control */}
-        <div style={{ marginBottom: '20px' }}>
+        <div ref={tabsSectionRef} style={{ marginBottom: '20px' }}>
           <div className="segmented-control">
             {[
               { id: 'badges', label: `Badges (${earnedBadges.length})` },
-              { id: 'communities', label: `Communities (${joinedCommunities.length})` },
+              { id: 'events', label: `Events (${userEvents.length})` },
+              { id: 'communities', label: `Groups (${joinedCommunities.length})` },
               ...(isOwnProfile ? [{ id: 'saved', label: `Saved (${totalSavedCount})` }] : []),
             ].map((tab) => (
               <button
@@ -1519,6 +1569,141 @@ export default function UserProfile() {
 
         {/* Badges Tab */}
         {activeTab === 'badges' && <GamificationPanel userId={targetId} hideStats={true} />}
+
+        {/* Events Tab */}
+        {activeTab === 'events' && (
+          <div style={{ marginBottom: '24px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
+            {userEvents.length === 0 ? (
+              <div
+                style={{
+                  textAlign: 'center',
+                  padding: '36px 20px',
+                  background: 'var(--surface-card)',
+                  borderRadius: '16px',
+                  border: '1px dashed var(--hairline-border-strong)',
+                }}
+              >
+                <p style={{ color: 'var(--ink-secondary)', fontSize: '0.9rem', margin: '0 0 16px 0' }}>
+                  {isOwnProfile ? "You haven't RSVP'd to any events yet." : `${firstName} hasn't joined any events yet.`}
+                </p>
+                <button
+                  onClick={() => navigate.push('/events')}
+                  className="btn btn-primary interactive-press"
+                  style={{ borderRadius: '999px', color: '#FFFFFF', fontWeight: 700 }}
+                >
+                  Browse Local Events
+                </button>
+              </div>
+            ) : (
+              <>
+                {upcomingUserEvents.length > 0 && (
+                  <div>
+                    <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
+                      Upcoming ({upcomingUserEvents.length})
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      {upcomingUserEvents.map((ev) => {
+                        const evComm = (communities || []).find((c) => c.id === ev.communityId);
+                        return (
+                          <div
+                            key={ev.id}
+                            onClick={() => navigate.push(getEventPath(ev, events))}
+                            className="interactive-press"
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '12px',
+                              padding: '12px',
+                              background: 'var(--surface-card)',
+                              border: '1px solid var(--hairline-border)',
+                              borderRadius: '14px',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <img
+                              src={ev.image || evComm?.image || FALLBACK_IMAGES.walking}
+                              alt={ev.title}
+                              style={{ width: '56px', height: '56px', borderRadius: '11px', objectFit: 'cover', flexShrink: 0 }}
+                            />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--brand-accent)' }}>
+                                {formatReadableDate(ev.date, ev.time)}{ev.time ? ` · ${ev.time}` : ''}
+                              </div>
+                              <div style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.92rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {ev.title}
+                              </div>
+                              {evComm?.name && (
+                                <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  {evComm.name}
+                                </div>
+                              )}
+                            </div>
+                            <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '4px 9px', borderRadius: '99px', background: ev.isCheckedIn ? 'rgba(22,163,74,0.12)' : 'var(--brand-accent-soft)', color: ev.isCheckedIn ? '#16a34a' : 'var(--brand-accent)', flexShrink: 0 }}>
+                              {ev.isCheckedIn ? '✓ Checked In' : 'Going'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {pastUserEvents.length > 0 && (
+                  <div>
+                    <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '10px' }}>
+                      Past Meetups ({pastUserEvents.length})
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      {pastUserEvents.map((ev) => {
+                        const evComm = (communities || []).find((c) => c.id === ev.communityId);
+                        return (
+                          <div
+                            key={ev.id}
+                            onClick={() => navigate.push(getEventPath(ev, events))}
+                            className="interactive-press"
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '12px',
+                              padding: '12px',
+                              background: 'var(--surface-card)',
+                              border: '1px solid var(--hairline-border)',
+                              borderRadius: '14px',
+                              cursor: 'pointer',
+                              opacity: 0.88,
+                            }}
+                          >
+                            <img
+                              src={ev.image || evComm?.image || FALLBACK_IMAGES.walking}
+                              alt={ev.title}
+                              style={{ width: '50px', height: '50px', borderRadius: '10px', objectFit: 'cover', flexShrink: 0 }}
+                            />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--ink-muted)' }}>
+                                {formatReadableDate(ev.date, ev.time)}
+                              </div>
+                              <div style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.88rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {ev.title}
+                              </div>
+                              {evComm?.name && (
+                                <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>{evComm.name}</div>
+                              )}
+                            </div>
+                            {ev.isCheckedIn && (
+                              <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '3px 8px', borderRadius: '99px', background: 'rgba(22,163,74,0.12)', color: '#16a34a', flexShrink: 0 }}>
+                                ✓ Attended
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
 
         {/* Communities Tab */}
         {activeTab === 'communities' && (

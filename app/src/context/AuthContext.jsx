@@ -64,11 +64,12 @@ export function AuthProvider({ children }) {
     return { data, error };
   };
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = async (redirectPath = '/app') => {
+    const safePath = typeof redirectPath === 'string' && /^\/(?!\/)/.test(redirectPath) ? redirectPath : '/app';
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+        redirectTo: typeof window !== 'undefined' ? `${window.location.origin}${safePath}` : undefined,
       }
     });
     return { error };
