@@ -21,6 +21,7 @@ import {
   Hash,
 } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
+import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
 import { resolveUserAvatar } from '../lib/avatar';
 import { getEventPath, SITE_ORIGIN } from '../lib/eventLinks';
@@ -244,6 +245,29 @@ export default function RollCallModal({ event, onClose }) {
       );
     } catch (err) {
       toast.error('Check-in error', err.message || 'Could not update status');
+    }
+  };
+
+  const handleCollectCashAndCheckIn = async (att, price) => {
+    try {
+      await checkInMember(event.id, att.userId, true);
+      if (!isOffline) {
+        await supabase
+          .from('event_rsvps')
+          .update({ payment_status: 'paid', ticket_type: 'paid' })
+          .eq('event_id', event.id)
+          .eq('user_id', att.userId);
+        if (typeof refreshData === 'function') {
+          await refreshData();
+        }
+      }
+      refreshQueueCount();
+      toast.success(
+        `£${price} Cash Collected & Checked In! ✓`,
+        `${att.name} marked paid and present${isOffline ? ' (saved offline)' : '.'}`
+      );
+    } catch (err) {
+      toast.error('Cash Check-In Error', err?.message || 'Could not log cash payment.');
     }
   };
 
@@ -1047,50 +1071,73 @@ export default function RollCallModal({ event, onClose }) {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleToggleCheckIn(att.userId, att.checkedIn, att.name)
-                      }
-                      className="interactive-press"
-                      style={{
-                        padding: '8px 16px',
-                        borderRadius: '999px',
-                        fontWeight: 800,
-                        fontSize: '0.8rem',
-                        cursor: 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        flexShrink: 0,
-                        border: 'none',
-                        ...(att.checkedIn
-                          ? {
-                            background: '#10b981',
-                            color: '#ffffff',
-                            boxShadow: '0 2px 8px rgba(16,185,129,0.3)',
+                    {(() => {
+                      const price = Number(event?.ticketPrice ?? event?.ticket_price ?? 0);
+                      const isPaid =
+                        att.paymentStatus === 'paid' ||
+                        att.payment_status === 'paid' ||
+                        att.ticketType === 'paid' ||
+                        att.ticket_type === 'paid';
+                      const needsCashCollect = price > 0 && !isPaid && !att.checkedIn;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            needsCashCollect
+                              ? handleCollectCashAndCheckIn(att, price)
+                              : handleToggleCheckIn(att.userId, att.checkedIn, att.name)
                           }
-                          : {
-                            background: isLight
-                              ? '#FBF3EF'
-                              : 'rgba(235, 87, 56,0.15)',
-                            color: isLight ? '#D94628' : 'var(--teal-300)',
-                            border: isLight
-                              ? '1px solid #99f6e4'
-                              : '1px solid rgba(235, 87, 56,0.4)',
-                          }),
-                      }}
-                    >
-                      {att.checkedIn ? (
-                        <>
-                          <Check size={16} strokeWidth={3} /> Present
-                        </>
-                      ) : (
-                        <>
-                          <UserCheck size={15} /> Check In
-                        </>
-                      )}
-                    </button>
+                          className="interactive-press"
+                          style={{
+                            padding: '8px 14px',
+                            borderRadius: '999px',
+                            fontWeight: 800,
+                            fontSize: '0.78rem',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            flexShrink: 0,
+                            border: 'none',
+                            ...(att.checkedIn
+                              ? {
+                                background: '#10b981',
+                                color: '#ffffff',
+                                boxShadow: '0 2px 8px rgba(16,185,129,0.3)',
+                              }
+                              : needsCashCollect
+                              ? {
+                                background: 'rgba(245, 158, 11, 0.18)',
+                                color: '#f59e0b',
+                                border: '1px solid rgba(245, 158, 11, 0.45)',
+                              }
+                              : {
+                                background: isLight
+                                  ? '#FBF3EF'
+                                  : 'rgba(235, 87, 56,0.15)',
+                                color: isLight ? '#D94628' : 'var(--teal-300)',
+                                border: isLight
+                                  ? '1px solid #99f6e4'
+                                  : '1px solid rgba(235, 87, 56,0.4)',
+                              }),
+                          }}
+                        >
+                          {att.checkedIn ? (
+                            <>
+                              <Check size={16} strokeWidth={3} /> Present
+                            </>
+                          ) : needsCashCollect ? (
+                            <>
+                              <Banknote size={15} /> Collect £{price} &amp; Check In
+                            </>
+                          ) : (
+                            <>
+                              <UserCheck size={15} /> Check In
+                            </>
+                          )}
+                        </button>
+                      );
+                    })()}
                   </div>
                 ))
               )}

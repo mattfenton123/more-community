@@ -1880,6 +1880,7 @@ export default function EventClient({ id }) {
         <ProximityCheckInCard
           event={event}
           user={user}
+          userRsvp={(eventRsvps?.[event.id] || []).find((r) => (r.userId || r.user_id) === user?.id) || null}
           isCheckedIn={isUserCheckedIn}
           arrivalBeacon={getLatestArrivalBeacon(eventComments?.[event.id] || [])}
           allowLateGraceCode={Boolean(isEventPast(event) && isWithinCheckInGraceWindow)}

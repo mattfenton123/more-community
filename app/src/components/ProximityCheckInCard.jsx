@@ -18,11 +18,12 @@ import {
   extractVenuePerk,
 } from '../lib/inPersonGraph';
 
-const PROXIMITY_RADIUS_METERS = 250;
+const PROXIMITY_RADIUS_METERS = 400;
 
 export default function ProximityCheckInCard({
   event,
   user,
+  userRsvp = null,
   isCheckedIn,
   arrivalBeacon = null,
   allowLateGraceCode = false,
@@ -121,6 +122,69 @@ export default function ProximityCheckInCard({
             }}
           >
             <Ticket size={14} /> View Verified Pass
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  const ticketPrice = Number(event?.ticketPrice ?? event?.ticket_price ?? 0);
+  const isPaidOnline = Boolean(
+    userRsvp &&
+      (userRsvp.paymentStatus === 'paid' ||
+        userRsvp.payment_status === 'paid' ||
+        userRsvp.ticketType === 'paid' ||
+        userRsvp.ticket_type === 'paid')
+  );
+
+  if (ticketPrice > 0 && !isPaidOnline) {
+    return (
+      <div
+        id="proximity-checkin-card"
+        style={{
+          marginBottom: '18px',
+          padding: '14px 16px',
+          borderRadius: '14px',
+          background: 'rgba(245, 158, 11, 0.1)',
+          border: '1px solid rgba(245, 158, 11, 0.35)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: '1 1 220px' }}>
+          <AlertCircle size={18} color="#f59e0b" style={{ flexShrink: 0 }} />
+          <div>
+            <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--ink-primary)' }}>
+              Cash on Arrival (£{ticketPrice}) — See Host to Check In
+            </div>
+            <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '2px', lineHeight: 1.4 }}>
+              Pay £{ticketPrice} cash to the host when you arrive — they’ll mark you Paid &amp; Checked In.
+            </div>
+          </div>
+        </div>
+        {onOpenPass && (
+          <button
+            type="button"
+            onClick={onOpenPass}
+            className="interactive-press"
+            style={{
+              padding: '8px 12px',
+              borderRadius: '9px',
+              background: 'var(--surface-card)',
+              border: '1px solid var(--hairline-border-strong)',
+              color: 'var(--ink-primary)',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+            }}
+          >
+            <Ticket size={14} /> Show QR Pass
           </button>
         )}
       </div>
