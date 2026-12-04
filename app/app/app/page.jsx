@@ -216,6 +216,37 @@ export default function HomeFeed() {
     });
   }, [events, user?.joinedCommunities]);
 
+  // Member's soonest upcoming RSVP'd meetup (or today's community event)
+  const myNextMeetup = useMemo(() => {
+    if (!user?.id || !events?.length) return null;
+    const myUpcoming = events
+      .filter((e) => {
+        if (!isEventUpcoming(e) || e.status === 'cancelled' || e.status === 'proposed') return false;
+        const rsvps = eventRsvps?.[e.id] || [];
+        return rsvps.some(
+          (r) =>
+            (r.userId || r.user_id) === user.id &&
+            (r.status === 'going' || r.status === 'checked_in' || r.checkedIn || r.checked_in)
+        );
+      })
+      .sort((a, b) => {
+        const dtA = parseEventDateTime(a.date, a.time)?.getTime() || Number.MAX_SAFE_INTEGER;
+        const dtB = parseEventDateTime(b.date, b.time)?.getTime() || Number.MAX_SAFE_INTEGER;
+        return dtA - dtB;
+      });
+    return myUpcoming[0] || todayEvents[0] || null;
+  }, [events, eventRsvps, user?.id, todayEvents]);
+
+  const upcomingCommunityEventsCount = useMemo(() => {
+    if (!events?.length || !user?.joinedCommunities?.length) return 0;
+    return events.filter((e) => {
+      if (!isEventUpcoming(e) || e.status === 'cancelled' || e.status === 'proposed') return false;
+      const inPrimary = user.joinedCommunities.includes(e.communityId);
+      const inCollab = e.collabCommunityIds?.some((id) => user.joinedCommunities.includes(id));
+      return inPrimary || inCollab;
+    }).length;
+  }, [events, user?.joinedCommunities]);
+
   const recentPosts = useMemo(() => {
     const cutoff = Date.now() - 24 * 60 * 60 * 1000;
     return (feedPosts || []).filter((p) => {
@@ -391,83 +422,39 @@ export default function HomeFeed() {
               </p>
             </header>
 
-            {/* Mobile-only Compact Quick Actions Row (desktop uses sidebar) */}
-            <div className="mobile-only" style={{ marginTop: '-4px' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  gap: '8px',
-                  overflowX: 'auto',
-                  WebkitOverflowScrolling: 'touch',
-                  paddingBottom: '2px',
-                }}
-              >
-                {isLeader || isAdmin ? (
-                  <>
-                    {isLeader && (
-                      <>
-                        <button
-                          onClick={() => router.push('/dashboard')}
-                          className="btn btn-primary interactive-press"
-                          style={{
-                            flex: '0 0 auto',
-                            padding: '9px 14px',
-                            borderRadius: '10px',
-                            fontSize: '0.82rem',
-                            fontWeight: 700,
-                            color: '#FFFFFF',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                          }}
-                        >
-                          <LayoutDashboard size={15} /> Dashboard
-                        </button>
-                        <button
-                          onClick={() => router.push('/dashboard?tab=events')}
-                          className="interactive-press"
-                          style={{
-                            flex: '0 0 auto',
-                            background: 'var(--surface-card)',
-                            border: '1px solid var(--hairline-border-strong)',
-                            padding: '9px 14px',
-                            borderRadius: '10px',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            fontSize: '0.82rem',
-                            fontWeight: 600,
-                            color: 'var(--ink-primary)',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <Calendar size={15} color="var(--brand-accent)" /> Host Event
-                        </button>
-                        <button
-                          onClick={() => router.push('/dashboard?tab=broadcast')}
-                          className="interactive-press"
-                          style={{
-                            flex: '0 0 auto',
-                            background: 'var(--surface-card)',
-                            border: '1px solid var(--hairline-border-strong)',
-                            padding: '9px 14px',
-                            borderRadius: '10px',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            fontSize: '0.82rem',
-                            fontWeight: 600,
-                            color: 'var(--ink-primary)',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          <Megaphone size={15} color="var(--brand-accent)" /> Broadcast
-                        </button>
-                      </>
-                    )}
-                    {isAdmin && (
+            {/* Mobile-only Compact Leader / Admin Quick Actions Row (members use bottom nav) */}
+            {(isLeader || isAdmin) && (
+              <div className="mobile-only" style={{ marginTop: '-4px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: '8px',
+                    overflowX: 'auto',
+                    WebkitOverflowScrolling: 'touch',
+                    paddingBottom: '2px',
+                  }}
+                >
+                  {isLeader && (
+                    <>
                       <button
-                        onClick={() => router.push('/admin')}
+                        onClick={() => router.push('/dashboard')}
+                        className="btn btn-primary interactive-press"
+                        style={{
+                          flex: '0 0 auto',
+                          padding: '9px 14px',
+                          borderRadius: '10px',
+                          fontSize: '0.82rem',
+                          fontWeight: 700,
+                          color: '#FFFFFF',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                        }}
+                      >
+                        <LayoutDashboard size={15} /> Dashboard
+                      </button>
+                      <button
+                        onClick={() => router.push('/dashboard?tab=events')}
                         className="interactive-press"
                         style={{
                           flex: '0 0 auto',
@@ -484,58 +471,154 @@ export default function HomeFeed() {
                           cursor: 'pointer',
                         }}
                       >
-                        <Shield size={15} color="var(--brand-accent)" /> Admin
+                        <Calendar size={15} color="var(--brand-accent)" /> Host Event
                       </button>
-                    )}
-                  </>
-                ) : (
-                  <>
+                      <button
+                        onClick={() => router.push('/dashboard?tab=broadcast')}
+                        className="interactive-press"
+                        style={{
+                          flex: '0 0 auto',
+                          background: 'var(--surface-card)',
+                          border: '1px solid var(--hairline-border-strong)',
+                          padding: '9px 14px',
+                          borderRadius: '10px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          fontSize: '0.82rem',
+                          fontWeight: 600,
+                          color: 'var(--ink-primary)',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Megaphone size={15} color="var(--brand-accent)" /> Broadcast
+                      </button>
+                    </>
+                  )}
+                  {isAdmin && (
                     <button
-                      onClick={() => router.push('/discover')}
+                      onClick={() => router.push('/admin')}
                       className="interactive-press"
                       style={{
-                        flex: 1,
+                        flex: '0 0 auto',
                         background: 'var(--surface-card)',
                         border: '1px solid var(--hairline-border-strong)',
-                        padding: '10px 14px',
+                        padding: '9px 14px',
                         borderRadius: '10px',
                         display: 'inline-flex',
                         alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '7px',
-                        fontSize: '0.84rem',
+                        gap: '6px',
+                        fontSize: '0.82rem',
                         fontWeight: 600,
                         color: 'var(--ink-primary)',
                         cursor: 'pointer',
                       }}
                     >
-                      <Compass size={16} color="var(--brand-accent)" /> Explore Groups
+                      <Shield size={15} color="var(--brand-accent)" /> Admin
                     </button>
-                    <button
-                      onClick={() => router.push('/chat')}
-                      className="interactive-press"
-                      style={{
-                        flex: 1,
-                        background: 'var(--surface-card)',
-                        border: '1px solid var(--hairline-border-strong)',
-                        padding: '10px 14px',
-                        borderRadius: '10px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '7px',
-                        fontSize: '0.84rem',
-                        fontWeight: 600,
-                        color: 'var(--ink-primary)',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <MessageCircle size={16} color="var(--brand-accent)" /> Messages
-                    </button>
-                  </>
-                )}
+                  )}
+                </div>
               </div>
-            </div>
+            )}
+
+            {/* Your Next Meetup / Happening Today 1-Tap Hero Card */}
+            {myNextMeetup && (() => {
+              const isTodayMeetup = isEventToday(myNextMeetup);
+              const badge = formatBadgeDate(myNextMeetup.date, myNextMeetup.time);
+              const hostComm = (communities || []).find((c) => c.id === myNextMeetup.communityId);
+              return (
+                <div
+                  onClick={() => router.push(getEventPath(myNextMeetup, events))}
+                  className="interactive-press"
+                  style={{
+                    background: 'var(--surface-card)',
+                    border: isTodayMeetup
+                      ? '1.5px solid rgba(22, 163, 74, 0.5)'
+                      : '1.5px solid rgba(235, 87, 56, 0.35)',
+                    borderRadius: '16px',
+                    padding: '14px 16px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '14px',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '50px',
+                      height: '54px',
+                      borderRadius: '12px',
+                      background: isTodayMeetup ? 'rgba(22, 163, 74, 0.14)' : 'var(--brand-accent-soft)',
+                      border: isTodayMeetup
+                        ? '1px solid rgba(22, 163, 74, 0.35)'
+                        : '1px solid rgba(235, 87, 56, 0.25)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <span style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--ink-primary)', lineHeight: 1 }}>
+                      {badge.day}
+                    </span>
+                    <span style={{ fontSize: '0.62rem', fontWeight: 800, color: isTodayMeetup ? '#16a34a' : 'var(--brand-accent)', marginTop: '2px' }}>
+                      {badge.month}
+                    </span>
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.06em',
+                        color: isTodayMeetup ? '#16a34a' : 'var(--brand-accent)',
+                        marginBottom: '2px',
+                      }}
+                    >
+                      {isTodayMeetup ? '● Happening Today · Check In / Ticket' : 'Your Next Meetup'}
+                    </div>
+                    <div
+                      style={{
+                        fontFamily: 'var(--font-heading)',
+                        fontWeight: 700,
+                        fontSize: '1rem',
+                        color: 'var(--ink-primary)',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {myNextMeetup.title}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: '0.76rem',
+                        color: 'var(--ink-secondary)',
+                        display: 'flex',
+                        gap: '10px',
+                        flexWrap: 'wrap',
+                        marginTop: '3px',
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <Clock size={12} /> {formatReadableEventDate(myNextMeetup.date, myNextMeetup.time)} · {myNextMeetup.time || 'TBC'}
+                      </span>
+                      {myNextMeetup.location && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <MapPin size={12} /> {cleanLocationName(myNextMeetup.location)}
+                        </span>
+                      )}
+                      {hostComm?.name && (
+                        <span style={{ color: 'var(--ink-muted)' }}>{hostComm.name}</span>
+                      )}
+                    </div>
+                  </div>
+                  <ArrowRight size={17} color={isTodayMeetup ? '#16a34a' : 'var(--brand-accent)'} style={{ flexShrink: 0 }} />
+                </div>
+              );
+            })()}
 
             {/* PWA Install Banner */}
             {installPrompt && showInstallBanner && (
@@ -799,13 +882,17 @@ export default function HomeFeed() {
             {/* Segmented Feed Control */}
             <div style={{ borderTop: '1px solid var(--hairline-border)', paddingTop: '16px' }}>
               <div className="segmented-control">
-                {['Feed', 'Events', 'Ideas'].map((tab) => (
+                {[
+                  { id: 'Feed', label: 'Feed' },
+                  { id: 'Events', label: upcomingCommunityEventsCount > 0 ? `Events (${upcomingCommunityEventsCount})` : 'Events' },
+                  { id: 'Ideas', label: 'Ideas' },
+                ].map((tab) => (
                   <button
-                    key={tab}
-                    onClick={() => setActiveFeedTab(tab)}
-                    className={activeFeedTab === tab ? 'active' : ''}
+                    key={tab.id}
+                    onClick={() => setActiveFeedTab(tab.id)}
+                    className={activeFeedTab === tab.id ? 'active' : ''}
                   >
-                    {tab}
+                    {tab.label}
                   </button>
                 ))}
               </div>
