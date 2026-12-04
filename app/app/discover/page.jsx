@@ -185,6 +185,41 @@ export default function Discover() {
   const isLight = theme === 'light';
   const isLeader = (user?.ledCommunities?.length || 0) > 0;
   const isAdmin = Boolean(user?.isAdmin);
+  const [vectorRanks, setVectorRanks] = useState({});
+
+  // Tier 2: debounced AI vector search (pgvector + Gemini embeddings) for natural-language queries
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 4) {
+      setVectorRanks({});
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/search/semantic', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: q, target: 'communities', limit: 12 }),
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled && Array.isArray(data?.matches)) {
+          const map = {};
+          for (const m of data.matches) {
+            if (m?.id) map[m.id] = Math.round((m.similarity || 0) * 60);
+          }
+          setVectorRanks(map);
+        }
+      } catch {
+        // Tier 1 local search still handles everything seamlessly
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery]);
 
   // Publicly listed communities enriched with member, event & activity stats
   const enrichedCommunities = useMemo(() => {
@@ -371,7 +406,7 @@ export default function Discover() {
       });
     }
 
-    // Semantic smart search (exact, multi-word, stems, synonyms like dog/puppy/golden, upcoming events + regional expansion)
+    // Semantic smart search (Tier 1 instant fuzzy/synonym/regional + Tier 2 pgvector AI fallback)
     const searchRankById = new Map();
     if (searchQuery.trim()) {
       const q = searchQuery.trim();
@@ -379,12 +414,14 @@ export default function Discover() {
         const commEventTitles = (events || [])
           .filter((e) => e.communityId === c.id && e.status !== 'cancelled')
           .map((e) => `${e.title || ''} ${e.location || ''}`);
-        const rank = scoreCommunitySearch(c, q, {
+        const localRank = scoreCommunitySearch(c, q, {
           locationText: `${getCommunityLocation(c)} ${getCommunitySearchText(c)}`,
           eventTexts: commEventTitles,
         });
-        if (rank > 0) {
-          searchRankById.set(c.id, rank);
+        const vecRank = vectorRanks[c.id] || 0;
+        const combinedRank = Math.max(localRank, vecRank);
+        if (combinedRank > 0) {
+          searchRankById.set(c.id, combinedRank);
           return true;
         }
         return false;
@@ -431,6 +468,7 @@ export default function Discover() {
     sortBy,
     savedItems,
     events,
+    vectorRanks,
   ]);
 
   // Saved events for the Saved tab

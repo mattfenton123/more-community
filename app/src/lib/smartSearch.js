@@ -6,7 +6,7 @@ const STOP_WORDS = new Set([
   'community', 'communities', 'meetup', 'meetups', 'event', 'events', 'find', 'looking',
 ]);
 
-// Concept synonym clusters for UK local communities
+// Concept synonym clusters for UK local communities (Tier 1 instant 0ms layer)
 const SYNONYM_GROUPS = [
   ['dog', 'dogs', 'puppy', 'puppies', 'pup', 'pet', 'pets', 'canine', 'hound', 'golden', 'retriever', 'labrador', 'spaniel', 'dogwalk', 'dogwalking', 'dog-friendly'],
   ['walk', 'walks', 'walking', 'walker', 'hike', 'hikes', 'hiking', 'hiker', 'trail', 'trails', 'ramble', 'rambling', 'stroll', 'trek', 'footpath', 'outdoors', 'nature'],
@@ -51,6 +51,35 @@ export function stemToken(word = '') {
   return w;
 }
 
+function editDistanceWithin(a, b, maxDist) {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > maxDist) return false;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const curr = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      curr[j] = val;
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return false;
+    prev = curr;
+  }
+  return prev[b.length] <= maxDist;
+}
+
+export function hasFuzzyWordMatch(token, corpusWords) {
+  if (!token || token.length < 4) return false;
+  const maxDist = token.length >= 7 ? 2 : 1;
+  for (const w of corpusWords) {
+    if (w.length < 4) continue;
+    if (editDistanceWithin(token, w, maxDist)) return true;
+  }
+  return false;
+}
+
 export function expandTokenSynonyms(token) {
   const norm = normalizeSearchText(token);
   const stem = stemToken(norm);
@@ -64,33 +93,28 @@ export function expandTokenSynonyms(token) {
   return [...expanded];
 }
 
-/**
- * Computes a semantic relevance rank (0 = no match, higher = better match)
- * across community name, description, category, tags, location, and upcoming event titles.
- */
-export function scoreCommunitySearch(community, rawQuery, { locationText = '', eventTexts = [] } = {}) {
+function scoreTextFields({
+  rawQuery,
+  primaryNorm,
+  tagsNorm,
+  secondaryNorm,
+  locNorm,
+  extraNorm = '',
+  rawLocationCorpus = '',
+}) {
   const qNorm = normalizeSearchText(rawQuery);
   if (!qNorm) return 1;
 
-  const nameNorm = normalizeSearchText(community?.name);
-  const descNorm = normalizeSearchText(community?.description);
-  const catNorm = normalizeSearchText(community?.category);
-  const tagsNorm = normalizeSearchText(
-    Array.isArray(community?.tags) ? community.tags.join(' ') : ''
-  );
-  const locNorm = normalizeSearchText(
-    `${locationText} ${stripUkPostcode(community?.location_name || '')} ${community?.town || ''}`
-  );
-  const eventsNorm = normalizeSearchText((eventTexts || []).join(' '));
-  const fullCorpus = `${nameNorm} ${tagsNorm} ${catNorm} ${descNorm} ${locNorm} ${eventsNorm}`;
+  const fullCorpus = `${primaryNorm} ${tagsNorm} ${secondaryNorm} ${locNorm} ${extraNorm}`.trim();
+  const corpusWords = fullCorpus.split(' ').filter((w) => w.length >= 3);
 
   // 1. Exact full-phrase match
-  if (nameNorm.includes(qNorm)) return 100;
-  if (tagsNorm.includes(qNorm) || catNorm.includes(qNorm)) return 90;
-  if (descNorm.includes(qNorm) || locNorm.includes(qNorm)) return 80;
-  if (eventsNorm.includes(qNorm)) return 70;
+  if (primaryNorm.includes(qNorm)) return 100;
+  if (tagsNorm.includes(qNorm)) return 90;
+  if (secondaryNorm.includes(qNorm) || locNorm.includes(qNorm)) return 80;
+  if (extraNorm && extraNorm.includes(qNorm)) return 70;
 
-  // 2. Multi-word tokenized semantic + synonym matching
+  // 2. Multi-word tokenized semantic + synonym + fuzzy typo matching
   const rawTokens = qNorm.split(' ').filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
   const tokens = rawTokens.length > 0 ? rawTokens : qNorm.split(' ').filter(Boolean);
   if (tokens.length === 0) return 0;
@@ -100,40 +124,41 @@ export function scoreCommunitySearch(community, rawQuery, { locationText = '', e
 
   for (const token of tokens) {
     const stem = stemToken(token);
-    // Direct token or stem match
-    if (nameNorm.includes(token) || nameNorm.includes(stem)) {
+    if (primaryNorm.includes(token) || primaryNorm.includes(stem)) {
       matchedTokens += 1;
       totalScore += 35;
       continue;
     }
-    if (tagsNorm.includes(token) || tagsNorm.includes(stem) || catNorm.includes(token) || catNorm.includes(stem)) {
+    if (tagsNorm.includes(token) || tagsNorm.includes(stem)) {
       matchedTokens += 1;
       totalScore += 30;
       continue;
     }
-    if (descNorm.includes(token) || descNorm.includes(stem) || eventsNorm.includes(token) || eventsNorm.includes(stem)) {
+    if (secondaryNorm.includes(token) || secondaryNorm.includes(stem) || (extraNorm && (extraNorm.includes(token) || extraNorm.includes(stem)))) {
       matchedTokens += 1;
       totalScore += 22;
       continue;
     }
-    // Regional location match for this token (e.g. "sussex" in "dog walks sussex")
-    const tokenLocRank = getLocationSearchRank(`${locationText} ${community?.location_name || ''} ${descNorm}`, token);
+    const tokenLocRank = getLocationSearchRank(rawLocationCorpus, token);
     if (tokenLocRank > 0 || locNorm.includes(token)) {
       matchedTokens += 1;
       totalScore += 20;
       continue;
     }
-    // Synonym / concept expansion match (e.g. "dog" -> "golden retriever", "puppy", "dog walking")
     const synonyms = expandTokenSynonyms(token);
-    const matchedSyn = synonyms.some((syn) => syn.length >= 3 && fullCorpus.includes(syn));
-    if (matchedSyn) {
+    if (synonyms.some((syn) => syn.length >= 3 && fullCorpus.includes(syn))) {
       matchedTokens += 1;
       totalScore += 18;
       continue;
     }
+    // Typo tolerance (e.g. "holden" -> "golden", "heathfeild" -> "heathfield")
+    if (hasFuzzyWordMatch(token, corpusWords)) {
+      matchedTokens += 1;
+      totalScore += 14;
+      continue;
+    }
   }
 
-  // Require all meaningful tokens to match (for 1-2 words), or at least 2/3 for longer natural-language queries
   const requiredMatches = tokens.length <= 2 ? tokens.length : Math.ceil(tokens.length * 0.65);
   if (matchedTokens >= requiredMatches) {
     return totalScore;
@@ -142,9 +167,53 @@ export function scoreCommunitySearch(community, rawQuery, { locationText = '', e
   // 3. Pure regional phrase fallback (e.g. "Kent & East Sussex", "High Weald")
   const hasTopicToken = tokens.some((t) => SYNONYM_MAP.has(t) || SYNONYM_MAP.has(stemToken(t)));
   if (!hasTopicToken) {
-    const fullLocRank = getLocationSearchRank(`${locationText} ${community?.location_name || ''} ${descNorm}`, rawQuery);
+    const fullLocRank = getLocationSearchRank(rawLocationCorpus, rawQuery);
     if (fullLocRank > 0) return 50 + fullLocRank * 10;
   }
 
   return 0;
+}
+
+export function scoreCommunitySearch(community, rawQuery, { locationText = '', eventTexts = [] } = {}) {
+  const primaryNorm = normalizeSearchText(community?.name);
+  const tagsNorm = normalizeSearchText(
+    `${community?.category || ''} ${Array.isArray(community?.tags) ? community.tags.join(' ') : ''}`
+  );
+  const secondaryNorm = normalizeSearchText(community?.description);
+  const locNorm = normalizeSearchText(
+    `${locationText} ${stripUkPostcode(community?.location_name || '')} ${community?.town || ''}`
+  );
+  const extraNorm = normalizeSearchText((eventTexts || []).join(' '));
+  const rawLocationCorpus = `${locationText} ${community?.location_name || ''} ${secondaryNorm}`;
+
+  return scoreTextFields({
+    rawQuery,
+    primaryNorm,
+    tagsNorm,
+    secondaryNorm,
+    locNorm,
+    extraNorm,
+    rawLocationCorpus,
+  });
+}
+
+export function scoreEventSearch(event, community, rawQuery, { locationText = '' } = {}) {
+  const primaryNorm = normalizeSearchText(`${event?.title || ''} ${community?.name || ''}`);
+  const tagsNorm = normalizeSearchText(
+    `${community?.category || ''} ${Array.isArray(community?.tags) ? community.tags.join(' ') : ''}`
+  );
+  const secondaryNorm = normalizeSearchText(`${event?.description || ''} ${community?.description || ''}`);
+  const locNorm = normalizeSearchText(
+    `${locationText} ${stripUkPostcode(event?.location || '')} ${stripUkPostcode(community?.location_name || '')}`
+  );
+  const rawLocationCorpus = `${locationText} ${event?.location || ''} ${community?.location_name || ''} ${secondaryNorm}`;
+
+  return scoreTextFields({
+    rawQuery,
+    primaryNorm,
+    tagsNorm,
+    secondaryNorm,
+    locNorm,
+    rawLocationCorpus,
+  });
 }

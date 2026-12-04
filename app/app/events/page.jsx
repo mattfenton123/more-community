@@ -38,6 +38,7 @@ import {
 } from '../../src/lib/location';
 import { getEventPath } from '../../src/lib/eventLinks';
 import { isCommunityPubliclyListed } from '../../src/lib/communityVisibility';
+import { scoreEventSearch } from '../../src/lib/smartSearch';
 import { getMetInPersonMap, getFamiliarFacesGoing } from '../../src/lib/inPersonGraph';
 
 function stripEmojiAndNormalize(str) {
@@ -346,23 +347,11 @@ export default function EventsHub() {
     let result = list;
 
     if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
+      const q = searchQuery.trim();
       const ranked = [];
       for (const e of result) {
         const community = (communities || []).find((c) => c.id === e.communityId);
-        const directMatch =
-          e.title?.toLowerCase().includes(q) ||
-          cleanLocationName(e.location).toLowerCase().includes(q) ||
-          e.description?.toLowerCase().includes(q) ||
-          community?.name?.toLowerCase().includes(q) ||
-          (community && getCommunityLocation(community).toLowerCase().includes(q));
-
-        if (directMatch) {
-          ranked.push({ item: e, rank: 2 });
-          continue;
-        }
-
-        const locationCorpus = [
+        const locationText = [
           cleanLocationName(e.location),
           e.location,
           community ? getCommunityLocation(community) : '',
@@ -370,7 +359,7 @@ export default function EventsHub() {
         ]
           .filter(Boolean)
           .join(' ');
-        const rank = getLocationSearchRank(locationCorpus, q);
+        const rank = scoreEventSearch(e, community, q, { locationText });
         if (rank > 0) {
           ranked.push({ item: e, rank });
         }
@@ -2046,6 +2035,94 @@ export default function EventsHub() {
             >
               Upcoming Community Meetups • Soonest First
             </div>
+
+            {/* Personalized Featured Event ("Picked for You") when browsing unfiltered */}
+            {!isLoading && !hasActiveFilters && upcomingAllEvents.length > 1 && (() => {
+              const userLoc = (user?.location || '').toLowerCase().trim();
+              const userTown = userLoc.split(',')[0]?.trim();
+              const userInterests = (user?.interests || []).map((i) => String(i).toLowerCase().trim()).filter(Boolean);
+              const joinedSet = new Set(user?.joinedCommunities || []);
+              const unbooked = upcomingAllEvents.filter((ev) => !myRsvpEventIds.has(ev.id));
+              const pool = unbooked.length > 0 ? unbooked : upcomingAllEvents;
+
+              let best = null;
+              let bestScore = -1;
+              let bestReason = null;
+
+              for (const ev of pool) {
+                const comm = (communities || []).find((c) => c.id === ev.communityId);
+                let score = 0;
+                let reason = null;
+                if (joinedSet.has(ev.communityId)) {
+                  score += 30;
+                  reason = comm?.name ? `From ${comm.name}` : 'From your community';
+                }
+                const locStr = `${cleanLocationName(ev.location)} ${comm ? getCommunityLocation(comm) : ''}`.toLowerCase();
+                if (userTown && locStr.includes(userTown)) {
+                  score += 35;
+                  reason = `Near ${userTown.charAt(0).toUpperCase() + userTown.slice(1)}`;
+                }
+                if (userInterests.length > 0) {
+                  const hay = `${ev.title || ''} ${ev.description || ''} ${comm?.category || ''} ${(comm?.tags || []).join(' ')}`.toLowerCase();
+                  const hit = userInterests.find((i) => hay.includes(i));
+                  if (hit) {
+                    score += 25;
+                    if (!reason) reason = `Matches ${hit}`;
+                  }
+                }
+                if (isEventToday(ev)) score += 20;
+                if (score > bestScore) {
+                  bestScore = score;
+                  best = ev;
+                  bestReason = reason;
+                }
+              }
+
+              if (!best) return null;
+              const bestComm = (communities || []).find((c) => c.id === best.communityId);
+              return (
+                <div
+                  onClick={() => router.push(getEventPath(best, events))}
+                  className="interactive-press"
+                  style={{
+                    marginBottom: '20px',
+                    padding: '16px 18px',
+                    borderRadius: '18px',
+                    background: 'var(--surface-card)',
+                    border: '1.5px solid rgba(235, 87, 56, 0.38)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '14px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ flex: '1 1 240px', minWidth: 0 }}>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--brand-accent)', marginBottom: '4px' }}>
+                      <Sparkles size={12} /> {bestReason ? `Picked for You · ${bestReason}` : 'Featured Upcoming Meetup'}
+                    </div>
+                    <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '1.08rem', color: 'var(--ink-primary)', marginBottom: '4px' }}>
+                      {best.title}
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <Clock size={12} /> {best.date}{best.time ? ` · ${best.time}` : ''}
+                      </span>
+                      {best.location && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <MapPin size={12} /> {cleanLocationName(best.location)}
+                        </span>
+                      )}
+                      {bestComm?.name && <span style={{ color: 'var(--ink-muted)' }}>{bestComm.name}</span>}
+                    </div>
+                  </div>
+                  <span className="btn btn-primary" style={{ padding: '8px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700, color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                    View Event <ChevronRight size={14} />
+                  </span>
+                </div>
+              );
+            })()}
 
             {isLoading ? (
               <SkeletonList count={3} Component={SkeletonEvent} />
