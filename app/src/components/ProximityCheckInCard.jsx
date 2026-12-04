@@ -302,15 +302,15 @@ export default function ProximityCheckInCard({
           </div>
           <div>
             <div style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--brand-accent)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <ShieldCheck size={12} /> {isLateCodeOnly ? 'Late Check-In · Host Code Required' : 'Proximity Check-In Active'}
+              <ShieldCheck size={12} /> {isLateCodeOnly ? 'Late Check-In' : 'Meetup Day Check-In'}
             </div>
-            <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-              {isLateCodeOnly ? 'Missed check-in on the trail? Verify with host code' : 'Arrived at the meetup? Check in instantly'}
+            <div style={{ fontSize: '0.94rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+              {isLateCodeOnly ? 'Forgot to check in? Enter the 4-digit code' : 'Arrived? Let the host know you’re here'}
             </div>
-            <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', marginTop: '1px' }}>
+            <div style={{ fontSize: '0.77rem', color: 'var(--ink-muted)', marginTop: '2px' }}>
               {isLateCodeOnly
-                ? 'Ask your host for the 4-digit check-in code to verify your attendance.'
-                : `Verifies you're within ${PROXIMITY_RADIUS_METERS}m of ${arrivalBeacon?.coords ? "the host's live pin" : 'the venue'} — no queue needed.`}
+                ? 'Ask your host for the 4-digit meetup code to record your attendance.'
+                : `Tap below once you’re near the meeting point (within ${PROXIMITY_RADIUS_METERS}m), or use the host’s 4-digit code.`}
             </div>
           </div>
         </div>
@@ -345,6 +345,29 @@ export default function ProximityCheckInCard({
             </button>
           )}
 
+          {onOpenPass && (
+            <button
+              type="button"
+              onClick={onOpenPass}
+              className="interactive-press"
+              style={{
+                padding: '8px 13px',
+                borderRadius: '999px',
+                background: 'var(--surface-elevated)',
+                border: '1px solid var(--hairline-border-strong)',
+                color: 'var(--ink-primary)',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+              }}
+            >
+              <Ticket size={14} color="var(--brand-accent)" /> Show My Ticket
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setShowCodeInput((v) => !v)}
@@ -363,7 +386,7 @@ export default function ProximityCheckInCard({
               gap: '4px',
             }}
           >
-            <Hash size={13} /> Host Code
+            <Hash size={13} /> 4-Digit Code
           </button>
         </div>
       </div>
