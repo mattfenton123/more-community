@@ -445,11 +445,59 @@ export default function Discover() {
     [publicEvents, savedItems]
   );
 
-  // Featured community: top-ranked active public community
+  // Featured community: personalized to user's unjoined clubs, location, interests & live activity
   const featuredCommunity = useMemo(() => {
     if (enrichedCommunities.length === 0) return null;
-    return [...enrichedCommunities].sort((a, b) => b.activityScore - a.activityScore)[0];
-  }, [enrichedCommunities]);
+    const joinedSet = new Set(user?.joinedCommunities || []);
+    const unjoined = enrichedCommunities.filter((c) => !joinedSet.has(c.id));
+    const pool = unjoined.length > 0 ? unjoined : enrichedCommunities;
+
+    const userLoc = (user?.location || '').toLowerCase().trim();
+    const userTown = userLoc.split(',')[0]?.trim();
+    const userInterests = (user?.interests || []).map((i) => String(i).toLowerCase().trim()).filter(Boolean);
+
+    const scored = pool.map((c) => {
+      let score = c.activityScore || 0;
+      let personalizedReason = null;
+
+      // 1. Proximity / Town match
+      const commLoc = getCommunityLocation(c).toLowerCase();
+      if (typeof c.distanceMiles === 'number' && c.distanceMiles <= 15) {
+        score += 45;
+        personalizedReason = `Near you (${Math.round(c.distanceMiles)} mi)`;
+      } else if (userTown && (commLoc.includes(userTown) || userLoc.includes(commLoc))) {
+        score += 40;
+        personalizedReason = `Near ${userTown.charAt(0).toUpperCase() + userTown.slice(1)}`;
+      }
+
+      // 2. User interests / tags match
+      if (userInterests.length > 0) {
+        const commTerms = [
+          c.category || '',
+          ...(Array.isArray(c.tags) ? c.tags : []),
+          c.name || '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        const matchedInterests = userInterests.filter((interest) => commTerms.includes(interest));
+        if (matchedInterests.length > 0) {
+          score += matchedInterests.length * 25;
+          if (!personalizedReason) {
+            personalizedReason = `Matches your interest in ${matchedInterests[0]}`;
+          }
+        }
+      }
+
+      // 3. Upcoming event momentum
+      if ((c.upcomingEvents || 0) > 0) {
+        score += 15;
+      }
+
+      return { ...c, _featuredScore: score, _personalizedReason: personalizedReason };
+    });
+
+    return scored.sort((a, b) => b._featuredScore - a._featuredScore)[0];
+  }, [enrichedCommunities, user?.joinedCommunities, user?.location, user?.interests]);
 
   // Global sponsor
   const globalSponsor = useMemo(() => {
@@ -1023,7 +1071,7 @@ export default function Discover() {
                       boxShadow: '0 4px 14px rgba(0,0,0,0.22)',
                     }}
                   >
-                    <Sparkles size={12} /> Featured Community
+                    <Sparkles size={12} /> {featuredCommunity._personalizedReason ? `Picked for You · ${featuredCommunity._personalizedReason}` : 'Featured Community'}
                   </span>
                 </div>
               </div>
@@ -1160,81 +1208,15 @@ export default function Discover() {
             </article>
           )}
 
-          {/* Compact Experiences Marketplace Strip */}
-          {activePill === 'All' && !searchQuery.trim() && (
-            <div
-              onClick={() => navigate.push('/experiences')}
-              className="interactive-press"
-              style={{
-                marginBottom: '22px',
-                padding: '14px 18px',
-                borderRadius: '16px',
-                background: 'var(--surface-card)',
-                border: '1px solid var(--hairline-border-strong)',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '14px',
-              }}
-            >
-              <div
-                style={{
-                  width: '40px',
-                  height: '40px',
-                  borderRadius: '12px',
-                  background: 'var(--brand-accent-soft)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: 'var(--brand-accent)',
-                  flexShrink: 0,
-                }}
-              >
-                <Sparkles size={19} />
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '2px' }}>
-                  <span
-                    style={{
-                      fontFamily: 'var(--font-heading)',
-                      fontSize: '0.96rem',
-                      fontWeight: 700,
-                      color: 'var(--ink-primary)',
-                    }}
-                  >
-                    Guided Days Out &amp; Retreats
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '0.64rem',
-                      fontWeight: 700,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.05em',
-                      padding: '2px 7px',
-                      borderRadius: '999px',
-                      background: 'var(--brand-accent-soft)',
-                      color: 'var(--brand-accent)',
-                    }}
-                  >
-                    Experiences
-                  </span>
-                </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
-                  Bookable partner outings, workshops &amp; venues — pitch one to your group or book with a leader
-                </div>
-              </div>
-              <ChevronRight size={18} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
-            </div>
-          )}
-
           {/* Section Heading */}
           <div
             style={{
               display: 'flex',
               justifyContent: 'space-between',
-              alignItems: 'baseline',
+              alignItems: 'center',
               marginBottom: '14px',
               gap: '8px',
+              flexWrap: 'wrap',
             }}
           >
             <h2
@@ -1258,9 +1240,34 @@ export default function Discover() {
                         ? `${activePill} Communities`
                         : 'Explore Communities'}
             </h2>
-            <span style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
-              {filteredCommunities.length} group{filteredCommunities.length === 1 ? '' : 's'}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {(activePill !== 'All' || selectedTown !== 'All' || searchQuery.trim()) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivePill('All');
+                    setSelectedTown('All');
+                    setSearchQuery('');
+                  }}
+                  className="interactive-press"
+                  style={{
+                    background: 'var(--brand-accent-soft)',
+                    border: '1px solid rgba(235, 87, 56, 0.3)',
+                    color: 'var(--brand-accent)',
+                    borderRadius: '999px',
+                    padding: '3px 10px',
+                    fontSize: '0.74rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Clear filters ×
+                </button>
+              )}
+              <span style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                {filteredCommunities.length} group{filteredCommunities.length === 1 ? '' : 's'}
+              </span>
+            </div>
           </div>
 
           {/* For You Context & Swipe Deck */}
@@ -1415,7 +1422,10 @@ export default function Discover() {
                   gap: '18px',
                 }}
               >
-                {filteredCommunities.map((community, index) => {
+                {(showFeatured && featuredCommunity
+                  ? filteredCommunities.filter((c) => c.id !== featuredCommunity.id)
+                  : filteredCommunities
+                ).map((community, index) => {
                   const isMember = Boolean(user?.joinedCommunities?.includes(community.id));
                   const isSaved = (savedItems || []).includes(community.id);
                   const primaryTag = community.category || community.tags?.[0] || null;
