@@ -122,6 +122,10 @@ export async function POST(req) {
               type: 'standard',
               country: 'GB',
               email: authUser?.email || 'leader@morecommunity.app',
+              business_profile: {
+                name: comm.name || 'More Community',
+                url: `${baseUrl}/community/${comm.id}`,
+              },
               metadata: {
                 communityId: comm.id,
                 communityName: comm.name || 'Community',
@@ -184,6 +188,10 @@ export async function POST(req) {
         type: 'standard',
         country: 'GB',
         email: authUser?.email || undefined,
+        business_profile: {
+          name: comm.name || 'More Community',
+          url: `${baseUrl}/community/${comm.id}`,
+        },
         metadata: {
           communityId: comm.id,
           leaderId: authUser?.id || comm.leader_id || 'leader',
