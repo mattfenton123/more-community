@@ -800,19 +800,22 @@ export default function EventClient({ id }) {
       router.push(`/login?redirect=/events/${id}`);
       return;
     }
-    const cardEl = typeof document !== 'undefined' ? document.getElementById('proximity-checkin-card') : null;
-    if (cardEl) {
-      cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      toast.info(
-        'Verify Your Arrival',
-        'Tap "I’m Here — Check In" within 250m of the meeting point, or enter the host’s 4-digit code.'
-      );
-    } else {
-      toast.info(
-        'Check-In Opens Soon',
-        'GPS self check-in unlocks 90 minutes before start when you’re within 250m of the meeting point (or ask your host to check you in).'
-      );
-    }
+    setShowPinCheckInCard(true);
+    setTimeout(() => {
+      const cardEl = typeof document !== 'undefined' ? document.getElementById('proximity-checkin-card') : null;
+      if (cardEl) {
+        cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        toast.info(
+          'Verify Your Arrival',
+          'Tap "I’m Here — Check In" within 250m of the meeting point, or enter the host’s 4-digit PIN.'
+        );
+      } else {
+        toast.info(
+          'Check-In Opens Soon',
+          'GPS self check-in unlocks 90 minutes before start when you’re within 250m of the meeting point (or ask your host to check you in).'
+        );
+      }
+    }, 60);
   };
 
   const handleBack = () => {
@@ -840,6 +843,19 @@ export default function EventClient({ id }) {
 
   const itineraryItems = parseList(event.itinerary);
   const whatToBringItems = event.whatToBring ? event.whatToBring.split(',').map(i => i.trim()).filter(i => i) : [];
+  const checkedInAttendeesCount = confirmedAttendees.filter((r) => isCheckedInRsvp(r)).length;
+  const eventGoogleMapsUrl = (() => {
+    if (!canSeeSecretLocation) return null;
+    const c = parseLocationCoords(event.location);
+    return c
+      ? `https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}`
+      : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(cleanLocationName(event.location) + ', UK')}`;
+  })();
+  const scrollToDiscussion = () => {
+    if (typeof document !== 'undefined') {
+      document.getElementById('discussion')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
 
   const eventShareRef = user?.name ? String(user.name).trim().split(/\s+/)[0].replace(/[^a-zA-Z0-9'-]/g, '') : undefined;
   const invitedByRef = (() => {
@@ -856,6 +872,642 @@ export default function EventClient({ id }) {
     ? formatShareLocation(event.location, 'Tunbridge Wells')
     : 'Tunbridge Wells, Kent (Exact pin revealed upon RSVP approval)';
   const eventShareText = `Join us for ${event.title}${community?.name ? ` with ${community.name}` : ''}!\n📅 ${event.date} at ${event.time || '10:00'}\n📍 ${shareLocationLabel}`;
+
+  const renderSeriesDatesSection = (extraMarginTop = '16px') =>
+    seriesEvents.length > 1 && (() => {
+      const startIndex = !showEarlierSeries && currentSeriesIndex > 0 ? currentSeriesIndex : 0;
+      const visibleSeries = seriesEvents.slice(startIndex);
+      return (
+        <div style={{ marginTop: extraMarginTop, marginBottom: isLive ? '24px' : 0, background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: 700, color: 'var(--teal-300)' }}>
+              <Repeat size={14} /> Other Dates in this Series ({seriesEvents.length} sessions)
+            </div>
+            {currentSeriesIndex > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowEarlierSeries(prev => !prev)}
+                className="interactive-press"
+                style={{
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--hairline-border-strong)',
+                  borderRadius: '999px',
+                  padding: '3px 10px',
+                  fontSize: '0.72rem',
+                  fontWeight: 600,
+                  color: 'var(--ink-secondary)',
+                  cursor: 'pointer'
+                }}
+              >
+                {showEarlierSeries ? 'Start from current' : `Show ${currentSeriesIndex} earlier`}
+              </button>
+            )}
+          </div>
+          <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
+            {visibleSeries.map((se, offsetIdx) => {
+              const sIdx = startIndex + offsetIdx;
+              const isCurrent = se.id === event.id;
+              const isPast = isEventPast(se);
+              return (
+                <button
+                  key={se.id}
+                  onClick={() => { if (!isCurrent) router.push(getEventPath(se, events)); }}
+                  style={{
+                    padding: '8px 12px',
+                    borderRadius: '10px',
+                    border: isCurrent ? '1px solid var(--brand-accent)' : '1px solid var(--hairline-border-strong)',
+                    background: isCurrent ? 'var(--brand-accent-soft)' : 'var(--surface-elevated)',
+                    color: isCurrent ? 'var(--ink-primary)' : isPast ? 'var(--ink-muted)' : 'var(--ink-secondary)',
+                    cursor: isCurrent ? 'default' : 'pointer',
+                    textAlign: 'left',
+                    flexShrink: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '2px',
+                    opacity: isPast && !isCurrent ? 0.65 : 1
+                  }}
+                >
+                  <div style={{ fontSize: '0.68rem', fontWeight: 700, color: isCurrent ? 'var(--teal-300)' : 'var(--ink-muted)' }}>
+                    #{sIdx + 1} {isCurrent ? '• CURRENT' : isPast ? '• PAST' : ''}
+                  </div>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 600, color: isCurrent ? 'var(--ink-primary)' : undefined }}>{formatEventDate(se.date)}</div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)' }}>{se.time || '10:00'}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+    })();
+
+  const hostApprovalQueueEl = isLeader && pendingAttendees.length > 0 && (
+    <div style={{
+      marginTop: isLive ? '14px' : '20px',
+      background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(217, 119, 6, 0.08) 100%)',
+      border: '1px solid rgba(245, 158, 11, 0.35)',
+      borderRadius: '16px',
+      padding: '16px 20px'
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#fbbf24', fontWeight: 700, fontSize: '0.95rem' }}>
+          <Clock size={18} />
+          <span>Host Approval Queue ({pendingAttendees.length})</span>
+        </div>
+        <span style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>Location shielded until approved</span>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        {pendingAttendees.map(att => {
+          const u = users.find(x => x.id === att.userId);
+          const avatar = resolveUserAvatar(u);
+          const isProcessing = approvingUserId === att.userId;
+          return (
+            <div key={att.userId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', background: 'var(--surface-elevated)', padding: '10px 14px', borderRadius: '12px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <img src={avatar} alt={u?.name} style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover' }} />
+                <div>
+                  <div style={{ fontWeight: 600, color: 'var(--white)', fontSize: '0.9rem' }}>{u?.name || 'Community Member'}</div>
+                  <div style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>Requested to join</div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  disabled={isProcessing}
+                  onClick={async () => {
+                    setApprovingUserId(att.userId);
+                    try {
+                      await updateAttendeeStatus(event.id, att.userId, 'going');
+                      toast.success('Approved!', `${u?.name || 'Member'} is now approved.`);
+                    } catch (err) {
+                      toast.error('Error', 'Could not approve request.');
+                    } finally {
+                      setApprovingUserId(null);
+                    }
+                  }}
+                  style={{ padding: '6px 14px', borderRadius: '99px', background: '#10b981', color: '#fff', border: 'none', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', opacity: isProcessing ? 0.6 : 1 }}
+                >
+                  Approve
+                </button>
+                <button
+                  disabled={isProcessing}
+                  onClick={async () => {
+                    setApprovingUserId(att.userId);
+                    try {
+                      await updateAttendeeStatus(event.id, att.userId, 'declined');
+                      toast.info('Declined', 'Request declined.');
+                    } catch (err) {
+                      toast.error('Error', 'Could not decline request.');
+                    } finally {
+                      setApprovingUserId(null);
+                    }
+                  }}
+                  style={{ padding: '6px 12px', borderRadius: '99px', background: 'rgba(239, 68, 68, 0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', opacity: isProcessing ? 0.6 : 1 }}
+                >
+                  Decline
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const venuePerkEl = (() => {
+    const perk = extractVenuePerk(event.description);
+    if (!perk) return null;
+    const isCheckedIn = Boolean(isUserCheckedIn);
+    return (
+      <div
+        style={{
+          marginTop: isLive ? '16px' : 0,
+          marginBottom: '20px',
+          padding: '14px 16px',
+          borderRadius: '16px',
+          background: isCheckedIn ? 'rgba(16, 185, 129, 0.12)' : 'var(--surface-card)',
+          border: isCheckedIn ? '1.5px solid rgba(16, 185, 129, 0.42)' : '1px dashed rgba(217, 119, 6, 0.42)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '200px' }}>
+          <Sparkles size={18} color={isCheckedIn ? '#15803D' : '#D97706'} style={{ flexShrink: 0 }} />
+          <div>
+            <div style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: isCheckedIn ? '#15803D' : '#D97706' }}>
+              {isCheckedIn ? 'Unlocked · Show Checked-In Pass at Venue' : 'Local Venue Perk · Unlocks on Check-In'}
+            </div>
+            <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--ink-primary)', marginTop: '2px' }}>
+              {perk}
+            </div>
+          </div>
+        </div>
+        {isCheckedIn && (
+          <button
+            type="button"
+            onClick={() => setShowTicket(event)}
+            className="btn btn-primary interactive-press"
+            style={{ padding: '7px 14px', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF' }}
+          >
+            Show Pass
+          </button>
+        )}
+      </div>
+    );
+  })();
+
+  const discussionEl = (
+    <div style={{ marginTop: isLive ? '18px' : 0 }}>
+      <EventDiscussion
+        event={event}
+        community={community}
+        partnerCommunities={partnerCommunities}
+        user={user}
+        goingUserIds={confirmedAttendees.map(att => att.userId)}
+      />
+    </div>
+  );
+
+  const locationAndCarpoolEl = (
+    <>
+      {event.location && (
+        <EventLocationMap location={event.location} event={event} isLocationShielded={!canSeeSecretLocation} />
+      )}
+      {(community?.allow_carpool !== false && community?.allowCarpool !== false && event?.allowCarpool !== false && event?.allow_carpool !== false && !event?.description?.includes('[Carpool: disabled]')) && (
+        <CarpoolHub event={event} user={user} isAttendee={isGoing} community={community} openOfferSignal={openCarpoolOfferSignal} />
+      )}
+    </>
+  );
+
+  const coHostDiscoveryEl = partnerCommunities.length > 0 && (
+    <div style={{
+      background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.10) 0%, rgba(58, 142, 118, 0.08) 100%)',
+      border: '1px solid rgba(56,189,248,0.2)',
+      borderRadius: '16px',
+      padding: '18px 20px',
+      marginBottom: '28px'
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+        <span style={{ fontSize: '1.1rem' }}>🤝</span>
+        <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#7dd3fc', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+          Joint Community Collaboration
+        </span>
+      </div>
+      <div style={{ fontSize: '0.88rem', color: 'var(--slate-200)', lineHeight: 1.5, marginBottom: '14px' }}>
+        This event is proudly co-hosted by <strong>{community.name}</strong> alongside {partnerCommunities.map(p => p.name).join(' & ')}. Members from either community can RSVP directly without switching groups and chat together in the shared Event Discussion below.
+      </div>
+      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+        {partnerCommunities.map(pc => (
+          <div 
+            key={pc.id}
+            onClick={() => router.push(`/community/${pc.id}`)}
+            className="interactive-press"
+            style={{
+              display: 'flex', alignItems: 'center', gap: '10px',
+              padding: '8px 14px', borderRadius: '12px',
+              background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
+              cursor: 'pointer'
+            }}
+          >
+            {pc.image && <img src={pc.image} alt="" style={{ width: '22px', height: '22px', borderRadius: '50%', objectFit: 'cover' }} />}
+            <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--white)' }}>{pc.name}</span>
+            <span style={{ fontSize: '0.75rem', color: 'var(--teal-400)', fontWeight: 700 }}>Explore →</span>
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={scrollToDiscussion}
+          className="interactive-press"
+          style={{
+            display: 'inline-flex', alignItems: 'center', gap: '6px',
+            padding: '8px 14px', borderRadius: '12px',
+            background: 'rgba(235, 87, 56,0.14)', border: '1px solid rgba(242, 114, 87,0.35)',
+            color: 'var(--teal-300)', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer'
+          }}
+        >
+          <MessageSquare size={14} /> Open Event Discussion
+        </button>
+      </div>
+    </div>
+  );
+
+  const aboutAndMediaEl = (
+    <>
+      {isAffiliateGroupTrip && (
+        <div style={{
+          marginBottom: '28px',
+          padding: '18px 20px',
+          borderRadius: '16px',
+          background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.12) 0%, rgba(235, 87, 56, 0.03) 100%)',
+          border: '1px solid rgba(242, 114, 87,0.3)'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+            <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--teal-300)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              {tripProvider} Group Trip — How Booking Works
+            </div>
+            <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '3px 10px', borderRadius: '99px', background: confirmedAttendees.length >= minTripGroup ? 'rgba(34,197,94,0.2)' : 'rgba(245,158,11,0.18)', color: confirmedAttendees.length >= minTripGroup ? '#4ade80' : '#fbbf24' }}>
+              {confirmedAttendees.length} / {minTripGroup} min committed
+            </span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px', fontSize: '0.83rem', color: 'var(--slate-200)', lineHeight: 1.45 }}>
+            <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--surface-card)', border: '1px solid rgba(242, 114, 87,0.2)' }}>
+              <div style={{ fontWeight: 700, color: 'var(--teal-300)', marginBottom: '3px' }}>Step 1: More Group Host Pass (£{(event.ticketPrice || 0).toFixed(2)})</div>
+              <div style={{ color: 'var(--slate-300)', fontSize: '0.78rem' }}>Reserves your group spot, covers hosting &amp; leader ticket share. Refundable if under {minTripGroup} commit.</div>
+            </div>
+            <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)' }}>
+              <div style={{ fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '3px' }}>Step 2: Own Ticket (~£{supplierEstimate} on {tripProvider})</div>
+              <div style={{ color: 'var(--slate-300)', fontSize: '0.78rem' }}>Paid directly to {tripProvider} via our tracked group link once {minTripGroup}+ people join.</div>
+            </div>
+          </div>
+          {trackedProviderUrl && (isGoing || isLeader) && (
+            <div style={{ marginTop: '12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+              <span style={{ fontSize: '0.76rem', color: 'var(--slate-300)' }}>
+                {confirmedAttendees.length >= minTripGroup
+                  ? `Minimum group reached! Book your own ${tripProvider} ticket:`
+                  : `Save this link for once ${minTripGroup} people join:`}
+              </span>
+              <a
+                href={trackedProviderUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="interactive-press"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '10px', background: 'var(--teal-500)', color: '#FFFFFF', fontWeight: 700, fontSize: '0.8rem', textDecoration: 'none' }}
+              >
+                Book Own Ticket on {tripProvider} <ExternalLink size={13} />
+              </a>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Unified About Card (Description + Who Is This For + Instructions) */}
+      <div style={{ marginBottom: '28px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div>
+          <h3 style={{ fontSize: '1.15rem', margin: '0 0 10px 0', color: 'var(--white)', fontFamily: 'var(--font-heading)' }}>About this event</h3>
+          <p style={{ color: 'var(--slate-300)', lineHeight: 1.65, fontSize: '0.94rem', margin: 0, whiteSpace: 'pre-wrap' }}>
+            {cleanDescription}
+          </p>
+        </div>
+
+        {event.suitableFor && (
+          <div style={{ borderTop: '1px solid var(--hairline-border)', paddingTop: '14px' }}>
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--teal-400)', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+              <Users size={14} /> Who is this for?
+            </div>
+            <p style={{ color: 'var(--slate-200)', fontSize: '0.9rem', lineHeight: 1.55, margin: 0 }}>{event.suitableFor}</p>
+          </div>
+        )}
+
+        {event.instructions && (
+          <div style={{ borderTop: '1px solid var(--hairline-border)', paddingTop: '14px' }}>
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--amber-400)', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+              <Info size={14} /> Host Instructions
+            </div>
+            <p style={{ color: 'var(--slate-200)', fontSize: '0.9rem', lineHeight: 1.55, margin: 0, whiteSpace: 'pre-wrap' }}>{event.instructions}</p>
+          </div>
+        )}
+      </div>
+
+      {/* Video Embed */}
+      {event.videoUrl && (
+        <div style={{ marginBottom: '28px' }}>
+          <h3 style={{ fontSize: '1.2rem', margin: '0 0 12px 0', color: 'var(--white)', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Video size={20} color="var(--teal-400)" /> Watch
+          </h3>
+          <div style={{ borderRadius: '16px', overflow: 'hidden', aspectRatio: '16/9', background: 'var(--slate-900)', border: '1px solid var(--hairline-border)' }}>
+            {event.videoUrl.includes('youtube') || event.videoUrl.includes('youtu.be') ? (
+              <iframe
+                src={event.videoUrl.replace('watch?v=', 'embed/').replace('youtu.be/', 'youtube.com/embed/')}
+                style={{ width: '100%', height: '100%', border: 'none' }}
+                allowFullScreen
+                title="Event video"
+              />
+            ) : event.videoUrl.includes('vimeo') ? (
+              <iframe
+                src={event.videoUrl.replace('vimeo.com/', 'player.vimeo.com/video/')}
+                style={{ width: '100%', height: '100%', border: 'none' }}
+                allowFullScreen
+                title="Event video"
+              />
+            ) : (
+              <video src={event.videoUrl} controls style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Communal Photo Dump & Memories */}
+      <div style={{ marginBottom: '32px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
+          <div>
+            <h3 style={{ fontSize: '1.2rem', margin: 0, color: 'var(--white)', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Camera size={20} color="var(--teal-400)" /> Event Memories &amp; Photos
+            </h3>
+            <div style={{ fontSize: '0.78rem', color: 'var(--slate-400)', marginTop: '2px' }}>
+              Private communal camera roll for event attendees and community leaders
+            </div>
+          </div>
+
+          {canAccessEventPhotos && (
+            <div>
+              <input
+                type="file"
+                accept="image/*"
+                ref={photoInputRef}
+                onChange={handlePhotoUpload}
+                style={{ display: 'none' }}
+              />
+              <button
+                onClick={() => photoInputRef.current?.click()}
+                disabled={isUploadingPhoto}
+                className="interactive-press"
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '6px',
+                  padding: '8px 16px', borderRadius: '99px',
+                  background: 'rgba(235, 87, 56,0.15)', border: '1px solid rgba(235, 87, 56,0.3)',
+                  color: 'var(--teal-300)', fontSize: '0.82rem', fontWeight: 600,
+                  cursor: isUploadingPhoto ? 'wait' : 'pointer'
+                }}
+              >
+                <Camera size={14} /> {isUploadingPhoto ? 'Uploading...' : '+ Add Photo'}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {!canAccessEventPhotos ? (
+          <div style={{
+            background: 'var(--surface-card)',
+            border: '1px dashed var(--hairline-border-strong)',
+            borderRadius: '16px',
+            padding: '22px 20px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '14px',
+          }}>
+            <div style={{
+              width: '40px',
+              height: '40px',
+              borderRadius: '12px',
+              background: 'var(--surface-elevated)',
+              border: '1px solid var(--hairline-border-strong)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+              color: 'var(--teal-400)',
+            }}>
+              <Lock size={18} />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--white)', marginBottom: '2px' }}>
+                Attendee &amp; Leader Only Gallery
+                {event.galleryImages?.length > 0 ? ` • ${event.galleryImages.length} photo${event.galleryImages.length === 1 ? '' : 's'} shared` : ''}
+              </div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', lineHeight: 1.45 }}>
+                {isEventPast(event)
+                  ? 'Only members who attended this event and community leaders can view or add event photos.'
+                  : 'RSVP as Going to view and share photos in this event gallery.'}
+              </div>
+            </div>
+          </div>
+        ) : (event.galleryImages && event.galleryImages.length > 0) ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '10px' }}>
+            {event.galleryImages.map((imgUrl, pIdx) => (
+              <div
+                key={pIdx}
+                onClick={() => setActivePhotoModal(imgUrl)}
+                className="interactive-press"
+                style={{
+                  position: 'relative', borderRadius: '12px', overflow: 'hidden', aspectRatio: '1/1',
+                  border: '1px solid var(--hairline-border)', cursor: 'pointer', background: '#1B1B1B'
+                }}
+              >
+                <img src={imgUrl} alt={`Event photo ${pIdx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                {isLeader && (
+                  <button
+                    type="button"
+                    onClick={async (e) => {
+                      e.stopPropagation();
+                      if (!window.confirm('Remove this photo from event memories?')) return;
+                      const next = event.galleryImages.filter((_, idx) => idx !== pIdx);
+                      try {
+                        await updateEvent(event.id, { galleryImages: next });
+                        toast.success('Photo Removed', 'Removed from event memories.');
+                      } catch (err) {
+                        toast.error('Remove Failed', err?.message || 'Could not remove photo.');
+                      }
+                    }}
+                    aria-label="Remove photo"
+                    style={{
+                      position: 'absolute', top: '6px', right: '6px',
+                      width: '24px', height: '24px', borderRadius: '50%',
+                      background: 'rgba(27, 27, 27,0.75)', border: '1px solid rgba(255,255,255,0.2)',
+                      color: '#fca5a5', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
+                    }}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div style={{
+            background: 'var(--surface-card)', border: '1px dashed var(--hairline-border-strong)',
+            borderRadius: '16px', padding: '24px', textAlign: 'center'
+          }}>
+            <div style={{ fontSize: '0.85rem', color: 'var(--slate-400)', marginBottom: '10px' }}>
+              No photos shared yet. Snap moments during or after the event and drop them here for the group!
+            </div>
+            <button
+              onClick={() => photoInputRef.current?.click()}
+              className="interactive-press"
+              style={{
+                display: 'inline-flex', alignItems: 'center', gap: '6px',
+                padding: '8px 16px', borderRadius: '99px',
+                background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
+                color: 'var(--slate-200)', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer'
+              }}
+            >
+              <Camera size={14} /> Upload First Photo
+            </button>
+          </div>
+        )}
+      </div>
+
+      {(event.maxCapacity || event.minCapacity) && (
+        <div style={{ display: 'flex', gap: '12px', marginBottom: '32px', flexWrap: 'wrap' }}>
+          {event.maxCapacity && (
+            <div style={{ flex: 1, minWidth: '140px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '16px', textAlign: 'center' }}>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--white)' }}>{event.maxCapacity}</div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginTop: '4px' }}>Max capacity</div>
+              {spotsLeft !== null && <div style={{ fontSize: '0.85rem', color: spotsLeft < 5 ? 'var(--rose-400)' : 'var(--teal-400)', fontWeight: 600, marginTop: '6px' }}>{spotsLeft === 0 ? 'Sold out' : `${spotsLeft} spots left`}</div>}
+            </div>
+          )}
+          {event.minCapacity && (
+            <div style={{ flex: 1, minWidth: '140px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '16px', textAlign: 'center' }}>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--white)' }}>{event.minCapacity}</div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginTop: '4px' }}>Min to go ahead</div>
+              {(() => {
+                const goingCount = rsvps.filter(r => r.status === 'going').length;
+                const needed = event.minCapacity - goingCount;
+                return needed > 0
+                  ? <div style={{ fontSize: '0.85rem', color: 'var(--amber-400)', fontWeight: 600, marginTop: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}><AlertTriangle size={14} /> {needed} more needed</div>
+                  : <div style={{ fontSize: '0.85rem', color: 'var(--teal-400)', fontWeight: 600, marginTop: '6px' }}>✓ Confirmed!</div>;
+              })()}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  );
+
+  const deepDiveEl = (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px', marginBottom: '32px' }}>
+      {itineraryItems.length > 0 && (
+        <div style={{ background: 'var(--surface-card)', padding: '20px', borderRadius: '16px', border: '1px solid var(--hairline-border)' }}>
+          <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--white)', margin: '0 0 16px 0', fontSize: '1.1rem' }}>
+            <List size={18} color="var(--teal-400)" /> Itinerary
+          </h4>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', position: 'relative' }}>
+            <div style={{ position: 'absolute', left: '7px', top: '8px', bottom: '8px', width: '2px', background: 'rgba(255,255,255,0.1)', zIndex: 0 }}></div>
+            {itineraryItems.map((item, idx) => {
+              const match = item.match(/^(\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)?)\s*[-:]\s*(.*)$/);
+              const time = match ? match[1] : null;
+              const desc = match ? match[2] : item;
+              return (
+                <div key={idx} style={{ display: 'flex', gap: '16px', position: 'relative', zIndex: 1 }}>
+                  <div style={{ width: '16px', height: '16px', borderRadius: '50%', background: 'var(--slate-950)', border: '2px solid var(--teal-400)', flexShrink: 0, marginTop: '2px' }}></div>
+                  <div>
+                    {time && <div style={{ fontSize: '0.8rem', color: 'var(--teal-400)', fontWeight: 600, marginBottom: '2px' }}>{time}</div>}
+                    <div style={{ fontSize: '0.95rem', color: 'var(--slate-200)', lineHeight: 1.4 }}>{desc}</div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+        {whatToBringItems.length > 0 && (
+          <div style={{ background: 'var(--surface-card)', padding: '20px', borderRadius: '16px', border: '1px solid var(--hairline-border)' }}>
+            <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--white)', margin: '0 0 16px 0', fontSize: '1.1rem' }}>
+              <Check size={18} color="var(--amber-400)" /> What to Bring
+            </h4>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              {whatToBringItems.map((item, idx) => (
+                <span key={idx} style={{ padding: '6px 12px', background: 'var(--surface-elevated)', color: 'var(--ink-primary)', border: '1px solid var(--hairline-border-strong)', borderRadius: '99px', fontSize: '0.85rem' }}>
+                  {item}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {(() => {
+          const level = event.activityLevel || 'All Levels';
+          const isPeerSupport = event.title?.toLowerCase().includes('peer') ||
+            event.title?.toLowerCase().includes('mankind') ||
+            community?.name?.toLowerCase().includes('mankind') ||
+            event.title?.toLowerCase().includes('support') ||
+            event.title?.toLowerCase().includes('breathe') ||
+            event.title?.toLowerCase().includes('talk');
+
+          const isWalkOrHike = event.title?.toLowerCase().includes('walk') ||
+            event.title?.toLowerCase().includes('hike') ||
+            community?.category?.toLowerCase().includes('walking');
+
+          let levelDescription = "Welcoming, beginner-friendly, and accessible. No prior experience or special equipment needed - come along and participate at your own pace.";
+          if (isPeerSupport) {
+            levelDescription = "A safe, informal, and relaxed environment. Sit with fellow local men over tea and coffee. There is zero pressure to share or speak - you are very welcome to just listen and take it in.";
+          } else if (isWalkOrHike) {
+            levelDescription = "Gentle, conversational group pace along established paths. Suitable for all fitness levels with regular pauses to chat. Nobody gets left behind.";
+          } else if (level === 'Beginner') {
+            levelDescription = "Gentle introduction with full guidance from the leader. Ideal for first-timers and anyone returning to the activity.";
+          } else if (level === 'Intermediate') {
+            levelDescription = "Moderate pace and active movement. A reasonable baseline fitness or comfort with the activity is recommended.";
+          } else if (level === 'Challenging' || level === 'Advanced') {
+            levelDescription = "Brisk pace or sustained physical activity. Good stamina and appropriate gear recommended.";
+          }
+
+          return (
+            <div style={{ background: 'var(--surface-card)', padding: '22px', borderRadius: '16px', border: '1px solid var(--hairline-border)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
+                <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--white)', margin: 0, fontSize: '1.1rem' }}>
+                  <Activity size={18} color="#ec4899" /> What to Expect
+                </h4>
+                <span style={{ padding: '4px 12px', background: 'var(--brand-accent-soft)', color: 'var(--teal-300)', borderRadius: '99px', fontSize: '0.8rem', fontWeight: 700, border: '1px solid rgba(200,90,50,0.25)' }}>
+                  {level}
+                </span>
+              </div>
+
+              <p style={{ color: 'var(--slate-200)', fontSize: '0.92rem', lineHeight: 1.55, margin: '0 0 16px 0' }}>
+                {event.whatToExpect || levelDescription}
+              </p>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', paddingTop: '12px', borderTop: '1px solid var(--hairline-border)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--slate-300)' }}>
+                  <CheckCircle2 size={15} color="#F27257" />
+                  <span><strong>Atmosphere:</strong> {isPeerSupport ? 'Confidential & casual' : 'Friendly & social'}</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--slate-300)' }}>
+                  <CheckCircle2 size={15} color="#F27257" />
+                  <span><strong>Pressure:</strong> Zero pressure • Go at your pace</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--slate-300)' }}>
+                  <CheckCircle2 size={15} color="#F27257" />
+                  <span><strong>First-Timers:</strong> Very welcome &amp; supported</span>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+      </div>
+    </div>
+  );
 
   return (
     <div className="view-events" style={{ paddingBottom: '100px', minHeight: '100dvh', background: 'var(--slate-950)' }}>
@@ -1015,132 +1667,140 @@ export default function EventClient({ id }) {
       {/* Content Body */}
       <div className="desktop-event-layout">
         <div className="desktop-event-main">
-          {/* Live Meetup Day & 36-Hour Post-Trail Pub Check-In Radar */}
-          {(isLive || isWithinCheckInGraceWindow) && (
-            <div style={{
-              background: 'var(--surface-card)',
-              border: '1.5px solid rgba(34, 197, 94, 0.4)',
-              borderRadius: '20px',
-              padding: '20px 22px',
-              marginBottom: '28px',
-              boxShadow: '0 10px 30px rgba(34, 197, 94, 0.12)'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <span className="live-radar-dot" />
-                  <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#4ade80', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-                    {isEventPast(event) ? 'Late Check-In Open (36h Window)' : 'Event Day • Happening Today'}
-                  </span>
-                  {searchParams?.get('live') === 'true' && (
-                    <span style={{ fontSize: '0.68rem', background: 'rgba(255,255,255,0.1)', color: 'var(--slate-300)', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>
-                      Preview Mode
-                    </span>
+          <EventRecapShareCard event={event} community={community} attendeeCount={confirmedAttendees.length} allEvents={events} />
+
+          {isEventPast(event) && (
+            <div style={{ background: 'rgba(148,163,184,0.08)', border: '1px solid rgba(148,163,184,0.2)', borderRadius: '14px', padding: '14px 18px', marginBottom: '24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <Archive size={22} color="var(--slate-400)" style={{ flexShrink: 0 }} />
+                <div>
+                  <div style={{ color: 'var(--white)', fontWeight: 700, fontSize: '0.95rem' }}>This event has taken place</div>
+                  <div style={{ color: 'var(--slate-400)', fontSize: '0.82rem', marginTop: '2px' }}>
+                    Event date: {event.date} at {event.time}. It is now archived for community memory.
+                  </div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                {canAccessEventPhotos && (
+                  <button
+                    onClick={() => photoInputRef.current?.click()}
+                    disabled={isUploadingPhoto}
+                    className="interactive-press"
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: '6px',
+                      padding: '8px 14px', borderRadius: '99px',
+                      background: 'rgba(235, 87, 56,0.16)', border: '1px solid rgba(235, 87, 56,0.35)',
+                      color: 'var(--teal-300)', fontSize: '0.8rem', fontWeight: 700,
+                      cursor: isUploadingPhoto ? 'wait' : 'pointer'
+                    }}
+                  >
+                    <Camera size={14} /> {isUploadingPhoto ? 'Uploading...' : `+ Add Photo${event.galleryImages?.length ? ` (${event.galleryImages.length})` : ''}`}
+                  </button>
+                )}
+                {isLeader && (
+                  <>
+                    <button
+                      onClick={() => setShowRollCallModal(true)}
+                      className="interactive-press"
+                      style={{
+                        display: 'inline-flex', alignItems: 'center', gap: '6px',
+                        padding: '8px 14px', borderRadius: '99px',
+                        background: 'rgba(16,185,129,0.16)', border: '1px solid rgba(16,185,129,0.35)',
+                        color: '#34d399', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer'
+                      }}
+                    >
+                      <UserCheck size={14} /> Check-In &amp; Walk-Ins
+                    </button>
+                    <button
+                      onClick={() => router.push(`/dashboard?community=${event.communityId}&duplicateEvent=${event.id}`)}
+                      className="interactive-press"
+                      style={{
+                        display: 'inline-flex', alignItems: 'center', gap: '6px',
+                        padding: '8px 14px', borderRadius: '99px',
+                        background: 'rgba(56,189,248,0.14)', border: '1px solid rgba(56,189,248,0.35)',
+                        color: '#7dd3fc', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer'
+                      }}
+                    >
+                      <Copy size={14} /> Duplicate Event
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Title & Host (Always cleanly at the top — series strip moves below Hub on Event Day) */}
+          <div style={{ marginBottom: isLive ? '18px' : '24px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
+              <div
+                onClick={() => router.push(`/community/${community.id}`)}
+                className="interactive-press"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}
+              >
+                <img src={community.image} alt={community.name} style={{ width: '24px', height: '24px', borderRadius: '50%', objectFit: 'cover' }} />
+                <span style={{ fontSize: '0.9rem', color: 'var(--slate-300)', fontWeight: 500 }}>Hosted by <span style={{ color: 'var(--teal-400)' }}>{community.name}</span></span>
+              </div>
+
+              {partnerCommunities.length > 0 && (
+                <>
+                  <span style={{ color: 'var(--ink-muted)', fontSize: '0.85rem' }}>•</span>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', padding: '4px 11px', background: 'var(--brand-accent-soft)', border: '1px solid rgba(235, 87, 56, 0.32)', borderRadius: '99px', fontSize: '0.78rem', color: 'var(--brand-accent)', fontWeight: 700 }}>
+                    <span>🤝 Co-hosted with</span>
+                    {partnerCommunities.map((pc, idx) => (
+                      <span
+                        key={pc.id}
+                        onClick={(ev) => { ev.stopPropagation(); router.push(`/community/${pc.id}`); }}
+                        className="interactive-press"
+                        style={{ cursor: 'pointer', textDecoration: 'underline', color: 'var(--ink-primary)', fontWeight: 700 }}
+                      >
+                        {pc.name}{idx < partnerCommunities.length - 1 ? ', ' : ''}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              {(community?.is_insured || community?.insurance_tier === 'pro') && (
+                <>
+                  <span style={{ color: 'var(--slate-600)', fontSize: '0.85rem' }}>•</span>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 10px', background: 'rgba(235, 87, 56,0.1)', border: '1px solid rgba(235, 87, 56,0.25)', borderRadius: '99px', fontSize: '0.75rem', color: 'var(--teal-300)', fontWeight: 600 }}>
+                    <Shield size={12} color="#F27257" /> Verified Leader • Council Safety &amp; Organiser Insured
+                  </div>
+                </>
+              )}
+            </div>
+            <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(1.65rem, 4vw, 2rem)', color: 'var(--white)', margin: '0 0 14px 0', lineHeight: 1.1 }}>
+              {event.title}
+            </h1>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+                <div style={{ width: '38px', height: '38px', borderRadius: '11px', background: 'rgba(59,130,246,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3b82f6', flexShrink: 0 }}>
+                  <Calendar size={18} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 600, color: 'var(--white)', fontSize: '0.96rem' }}>{event.date}</div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--slate-400)' }}>{event.time}</div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+                <div style={{ width: '38px', height: '38px', borderRadius: '11px', background: 'rgba(236,72,153,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ec4899', flexShrink: 0 }}>
+                  <MapPin size={18} />
+                </div>
+                <div>
+                  <div style={{ fontWeight: 600, color: 'var(--white)', fontSize: '0.96rem' }}>{canSeeSecretLocation ? cleanLocationName(event.location) : 'Tunbridge Wells, Kent (Exact pin secret)'}</div>
+                  {canSeeSecretLocation ? (
+                    event.meetingPoint ? <div style={{ fontSize: '0.82rem', color: 'var(--slate-400)' }}>Meet: {event.meetingPoint}</div> : null
+                  ) : (
+                    <div style={{ fontSize: '0.8rem', color: '#fbbf24', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                      <Lock size={12} /> Exact meeting pin revealed upon host approval
+                    </div>
                   )}
                 </div>
-                <div style={{ fontSize: '0.82rem', color: '#86efac', fontWeight: 700 }}>
-                  ⏰ {isEventPast(event) ? 'Forgot to check in or had no signal? Check in below!' : `Gathering at ${event.time || '10:00 AM'}`}
-                </div>
               </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '18px' }}>
-                <div style={{ color: 'var(--white)', fontWeight: 700, fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span>📍</span>
-                  <span>{event.meetingPoint ? `Meeting Point: ${event.meetingPoint}` : `Gathering Point: ${cleanLocationName(event.location)}`}</span>
-                </div>
-                {event.instructions && (
-                  <div style={{ color: 'var(--slate-200)', fontSize: '0.88rem', lineHeight: 1.5, background: 'var(--surface-elevated)', padding: '10px 14px', borderRadius: '10px' }}>
-                    {event.instructions}
-                  </div>
-                )}
-                <div style={{
-                  display: 'flex', alignItems: 'center', gap: '8px',
-                  background: 'rgba(34, 197, 94, 0.08)', border: '1px solid rgba(34, 197, 94, 0.2)',
-                  borderRadius: '10px', padding: '10px 14px', color: 'var(--brand-secondary)', fontSize: '0.84rem'
-                }}>
-                  <span>🤝</span>
-                  <span>
-                    {isEventPast(event)
-                      ? 'Didn’t have signal to download a ticket or register at the start? Tap below to register & verify your attendance now.'
-                      : 'First-timer friendly: Warmly greeted upon arrival by the leader. Zero pressure, participate at your own pace!'}
-                  </span>
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                {isUserCheckedIn ? (
-                  <div style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '8px',
-                    background: 'rgba(34, 197, 94, 0.2)', border: '1px solid #22c55e',
-                    color: '#86efac', fontWeight: 700, fontSize: '0.9rem',
-                    padding: '11px 20px', borderRadius: '12px'
-                  }}>
-                    <CheckCircle2 size={18} color="#22c55e" /> You are Checked In! Attendance verified.
-                  </div>
-                ) : (
-                  <button
-                    onClick={handleLiveCheckIn}
-                    className="interactive-press"
-                    style={{
-                      display: 'inline-flex', alignItems: 'center', gap: '8px',
-                      background: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)',
-                      border: 'none', color: '#052e16', fontWeight: 800, fontSize: '0.92rem',
-                      padding: '11px 22px', borderRadius: '12px', cursor: 'pointer',
-                      boxShadow: '0 4px 16px rgba(34, 197, 94, 0.3)'
-                    }}
-                  >
-                    <span>👋</span> {isEventPast(event) ? 'I Attended Today! (Register & Check In)' : 'I am Here! (Check In)'}
-                  </button>
-                )}
-
-                {isLeader && (
-                  <button
-                    type="button"
-                    onClick={() => setShowRollCallModal(true)}
-                    className="interactive-press"
-                    style={{
-                      display: 'inline-flex', alignItems: 'center', gap: '8px',
-                      background: 'rgba(235, 87, 56, 0.16)', border: '1px solid rgba(235, 87, 56, 0.4)',
-                      color: 'var(--teal-300)', fontWeight: 800, fontSize: '0.88rem',
-                      padding: '11px 18px', borderRadius: '12px', cursor: 'pointer'
-                    }}
-                  >
-                    <UserCheck size={16} /> Attendee Check-In &amp; Walk-Ins
-                  </button>
-                )}
-
-                {isLeader && (
-                  <button
-                    type="button"
-                    onClick={() => router.push(`/dashboard?community=${event.communityId}&tab=event-day`)}
-                    className="interactive-press"
-                    style={{
-                      display: 'inline-flex', alignItems: 'center', gap: '8px',
-                      background: 'rgba(16, 185, 129, 0.16)', border: '1px solid rgba(16, 185, 129, 0.42)',
-                      color: '#34d399', fontWeight: 800, fontSize: '0.88rem',
-                      padding: '11px 16px', borderRadius: '12px', cursor: 'pointer'
-                    }}
-                  >
-                    <Radio size={16} /> Event Day Cockpit →
-                  </button>
-                )}
-
-                {isLeader && (
-                  <button
-                    type="button"
-                    onClick={() => setShowLeaderFullscreenQR(true)}
-                    className="interactive-press"
-                    style={{
-                      display: 'inline-flex', alignItems: 'center', gap: '8px',
-                      background: 'rgba(235, 87, 56, 0.16)', border: '1px solid rgba(235, 87, 56, 0.42)',
-                      color: '#EB5738', fontWeight: 700, fontSize: '0.88rem',
-                      padding: '11px 16px', borderRadius: '12px', cursor: 'pointer'
-                    }}
-                  >
-                    <QrCode size={16} /> Check-In QR Card
-                  </button>
-                )}
-
-                {!isLeader && (community?.leader_id || community?.leaderId) && (
+              {(community?.leader_id || community?.leaderId) && !isLeader && !isLive && (
+                <div style={{ display: 'flex', alignItems: 'center', marginLeft: 'auto' }}>
                   <button
                     type="button"
                     onClick={() => {
@@ -1151,1315 +1811,727 @@ export default function EventClient({ id }) {
                       }
                       router.push(`/chat/dm/${hostId}`);
                     }}
-                    className="interactive-press"
+                    className="btn btn-outline interactive-press"
                     style={{
-                      display: 'inline-flex', alignItems: 'center', gap: '8px',
-                      background: 'rgba(56, 189, 248, 0.14)', border: '1px solid rgba(56, 189, 248, 0.35)',
-                      color: '#38bdf8', fontWeight: 700, fontSize: '0.88rem',
-                      padding: '11px 18px', borderRadius: '12px', cursor: 'pointer'
+                      padding: '9px 14px',
+                      borderRadius: '99px',
+                      fontSize: '0.82rem',
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      whiteSpace: 'nowrap',
+                      cursor: 'pointer'
                     }}
                   >
-                    <MessageCircle size={16} /> Message Host (Lost / Questions?)
+                    <MessageCircle size={14} color="var(--brand-accent)" /> Ask / Message Host
                   </button>
-                )}
+                </div>
+              )}
+            </div>
 
-                <a
-                  href={(() => {
-                    const c = parseLocationCoords(event.location);
-                    return c
-                      ? `https://www.google.com/maps/dir/?api=1&destination=${c.lat},${c.lng}`
-                      : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(cleanLocationName(event.location) + ', UK')}`;
-                  })()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="interactive-press"
-                  style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '8px',
-                    background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.18)',
-                    color: 'var(--white)', fontWeight: 600, fontSize: '0.88rem',
-                    padding: '11px 18px', borderRadius: '12px', textDecoration: 'none',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Navigation size={16} color="var(--teal-400)" /> 1-Tap Google Directions
-                </a>
+            {!isLive && renderSeriesDatesSection('16px')}
+          </div>
+
+          {event.profitShareEnabled && event.ticketPrice > 0 && user?.id && (
+            <div style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: '12px', padding: '16px', marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div>
+                <div style={{ color: 'var(--teal-400)', fontWeight: 700, fontSize: '0.9rem', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}><DollarSign size={16}/> Share &amp; Earn</div>
+                <div style={{ color: 'var(--slate-300)', fontSize: '0.8rem' }}>Earn £{event.profitShareAmount} for every person who buys a ticket using your link!</div>
+              </div>
+              <button onClick={copyReferralLink} className="btn btn-outline interactive-press" style={{ borderColor: 'var(--teal-500)', color: 'var(--teal-400)', padding: '8px 12px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Copy size={14}/> Copy Link
+              </button>
+            </div>
+          )}
+
+          {/* Personal Friend Invite Banner (when opened via ?ref=FirstName) */}
+          {invitedByRef && !isGoing && !isEventPast(event) && (
+            <div
+              style={{
+                marginBottom: '14px',
+                padding: '12px 15px',
+                borderRadius: '14px',
+                background: 'rgba(16, 185, 129, 0.1)',
+                border: '1px solid rgba(16, 185, 129, 0.34)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ fontSize: '0.84rem', color: 'var(--ink-primary)', lineHeight: 1.4 }}>
+                <strong style={{ color: '#10b981' }}>👋 {invitedByRef} invited you!</strong>{' '}
+                <span style={{ color: 'var(--ink-secondary)' }}>
+                  {confirmedAttendees.length >= 3
+                    ? `${confirmedAttendees.length} locals are already going — grab your spot below.`
+                    : 'Tap below to join them for this local meetup.'}
+                </span>
               </div>
             </div>
           )}
-        
-        <EventRecapShareCard event={event} community={community} attendeeCount={confirmedAttendees.length} allEvents={events} />
-        {isEventPast(event) && (
-          <div style={{ background: 'rgba(148,163,184,0.08)', border: '1px solid rgba(148,163,184,0.2)', borderRadius: '14px', padding: '14px 18px', marginBottom: '24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <Archive size={22} color="var(--slate-400)" style={{ flexShrink: 0 }} />
-              <div>
-                <div style={{ color: 'var(--white)', fontWeight: 700, fontSize: '0.95rem' }}>This event has taken place</div>
-                <div style={{ color: 'var(--slate-400)', fontSize: '0.82rem', marginTop: '2px' }}>
-                  Event date: {event.date} at {event.time}. It is now archived for community memory.
-                </div>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {canAccessEventPhotos && (
-                <button
-                  onClick={() => photoInputRef.current?.click()}
-                  disabled={isUploadingPhoto}
-                  className="interactive-press"
-                  style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '6px',
-                    padding: '8px 14px', borderRadius: '99px',
-                    background: 'rgba(235, 87, 56,0.16)', border: '1px solid rgba(235, 87, 56,0.35)',
-                    color: 'var(--teal-300)', fontSize: '0.8rem', fontWeight: 700,
-                    cursor: isUploadingPhoto ? 'wait' : 'pointer'
-                  }}
-                >
-                  <Camera size={14} /> {isUploadingPhoto ? 'Uploading...' : `+ Add Photo${event.galleryImages?.length ? ` (${event.galleryImages.length})` : ''}`}
-                </button>
-              )}
-              {isLeader && (
-                <>
-                  <button
-                    onClick={() => setShowRollCallModal(true)}
-                    className="interactive-press"
-                    style={{
-                      display: 'inline-flex', alignItems: 'center', gap: '6px',
-                      padding: '8px 14px', borderRadius: '99px',
-                      background: 'rgba(16,185,129,0.16)', border: '1px solid rgba(16,185,129,0.35)',
-                      color: '#34d399', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer'
-                    }}
-                  >
-                    <UserCheck size={14} /> Check-In &amp; Walk-Ins
-                  </button>
-                  <button
-                    onClick={() => router.push(`/dashboard?community=${event.communityId}&duplicateEvent=${event.id}`)}
-                    className="interactive-press"
-                    style={{
-                      display: 'inline-flex', alignItems: 'center', gap: '6px',
-                      padding: '8px 14px', borderRadius: '99px',
-                      background: 'rgba(56,189,248,0.14)', border: '1px solid rgba(56,189,248,0.35)',
-                      color: '#7dd3fc', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer'
-                    }}
-                  >
-                    <Copy size={14} /> Duplicate Event
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        )}
-        
-        {event.profitShareEnabled && event.ticketPrice > 0 && user?.id && (
-          <div style={{ background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)', borderRadius: '12px', padding: '16px', marginBottom: '24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div>
-              <div style={{ color: 'var(--teal-400)', fontWeight: 700, fontSize: '0.9rem', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}><DollarSign size={16}/> Share & Earn</div>
-              <div style={{ color: 'var(--slate-300)', fontSize: '0.8rem' }}>Earn £{event.profitShareAmount} for every person who buys a ticket using your link!</div>
-            </div>
-            <button onClick={copyReferralLink} className="btn btn-outline interactive-press" style={{ borderColor: 'var(--teal-500)', color: 'var(--teal-400)', padding: '8px 12px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Copy size={14}/> Copy Link
-            </button>
-          </div>
-        )}
-        
-        {/* Title & Host */}
-        <div style={{ marginBottom: '24px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
-            <div 
-              onClick={() => router.push(`/community/${community.id}`)}
-              className="interactive-press"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}
-            >
-              <img src={community.image} alt={community.name} style={{ width: '24px', height: '24px', borderRadius: '50%', objectFit: 'cover' }} />
-              <span style={{ fontSize: '0.9rem', color: 'var(--slate-300)', fontWeight: 500 }}>Hosted by <span style={{ color: 'var(--teal-400)' }}>{community.name}</span></span>
-            </div>
 
-            {partnerCommunities.length > 0 && (
-              <>
-                <span style={{ color: 'var(--ink-muted)', fontSize: '0.85rem' }}>•</span>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', padding: '4px 11px', background: 'var(--brand-accent-soft)', border: '1px solid rgba(235, 87, 56, 0.32)', borderRadius: '99px', fontSize: '0.78rem', color: 'var(--brand-accent)', fontWeight: 700 }}>
-                  <span>🤝 Co-hosted with</span>
-                  {partnerCommunities.map((pc, idx) => (
-                    <span 
-                      key={pc.id}
-                      onClick={(ev) => { ev.stopPropagation(); router.push(`/community/${pc.id}`); }}
-                      className="interactive-press"
-                      style={{ cursor: 'pointer', textDecoration: 'underline', color: 'var(--ink-primary)', fontWeight: 700 }}
-                    >
-                      {pc.name}{idx < partnerCommunities.length - 1 ? ', ' : ''}
+          {/* Unified Event-Day Hub (Leader Command Bar + Participant Check-In + Arrival Beacon + Live Radar + Day-Of Status) */}
+          {(isLive || isWithinCheckInGraceWindow) && (() => {
+            const beacon = canSeeSecretLocation ? getLatestArrivalBeacon(eventComments?.[event.id] || []) : null;
+            return (
+              <div style={{
+                background: 'var(--surface-card)',
+                border: '1.5px solid rgba(34, 197, 94, 0.42)',
+                borderRadius: '20px',
+                padding: '18px',
+                marginBottom: '20px',
+                boxShadow: '0 10px 30px rgba(34, 197, 94, 0.1)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '12px',
+              }}>
+                {/* Top Status Bar */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <span className="live-radar-dot" />
+                    <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#4ade80', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+                      {isEventPast(event) ? 'Late Check-In Open (36h Window)' : 'Event Day • Happening Today'}
                     </span>
-                  ))}
+                    {searchParams?.get('live') === 'true' && (
+                      <span style={{ fontSize: '0.68rem', background: 'rgba(255,255,255,0.1)', color: 'var(--slate-300)', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>
+                        Preview
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: '#86efac', fontWeight: 700 }}>
+                    {isLeader
+                      ? `✓ ${checkedInAttendeesCount} / ${confirmedAttendees.length} Present`
+                      : isEventPast(event)
+                        ? '⏰ Late check-in open'
+                        : `⏰ Gathering at ${event.time || '10:00'}`}
+                  </div>
                 </div>
-              </>
-            )}
 
-            {(community?.is_insured || community?.insurance_tier === 'pro') && (
-              <>
-                <span style={{ color: 'var(--slate-600)', fontSize: '0.85rem' }}>•</span>
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 10px', background: 'rgba(235, 87, 56,0.1)', border: '1px solid rgba(235, 87, 56,0.25)', borderRadius: '99px', fontSize: '0.75rem', color: 'var(--teal-300)', fontWeight: 600 }}>
-                  <Shield size={12} color="#F27257" /> Verified Leader • Council Safety & Organiser Insured
-                </div>
-              </>
-            )}
-          </div>
-          <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: '2rem', color: 'var(--white)', margin: '0 0 16px 0', lineHeight: 1.1 }}>
-            {event.title}
-          </h1>
-          
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px' }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-              <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: 'rgba(59,130,246,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#3b82f6', flexShrink: 0 }}>
-                <Calendar size={20} />
-              </div>
-              <div>
-                <div style={{ fontWeight: 600, color: 'var(--white)', fontSize: '1rem' }}>{event.date}</div>
-                <div style={{ fontSize: '0.85rem', color: 'var(--slate-400)' }}>{event.time}</div>
-              </div>
-            </div>
-            
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
-              <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: 'rgba(236,72,153,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ec4899', flexShrink: 0 }}>
-                <MapPin size={20} />
-              </div>
-              <div>
-                <div style={{ fontWeight: 600, color: 'var(--white)', fontSize: '1rem' }}>{canSeeSecretLocation ? cleanLocationName(event.location) : 'Tunbridge Wells, Kent (Exact pin secret)'}</div>
-                {canSeeSecretLocation ? (
-                  event.meetingPoint ? <div style={{ fontSize: '0.85rem', color: 'var(--slate-400)' }}>Meet: {event.meetingPoint}</div> : null
-                ) : (
-                  <div style={{ fontSize: '0.82rem', color: '#fbbf24', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                    <Lock size={12} /> Exact meeting pin revealed upon host approval
+                {/* Meeting Point & Host Notes */}
+                {(event.meetingPoint || event.instructions) && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {event.meetingPoint && (
+                      <div style={{ color: 'var(--ink-primary)', fontWeight: 700, fontSize: '0.94rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <MapPin size={15} color="#EB5738" />
+                        <span>Meeting Point: {event.meetingPoint}</span>
+                      </div>
+                    )}
+                    {event.instructions && (
+                      <div style={{ color: 'var(--ink-secondary)', fontSize: '0.84rem', lineHeight: 1.45, background: 'var(--surface-elevated)', padding: '9px 12px', borderRadius: '10px' }}>
+                        {event.instructions}
+                      </div>
+                    )}
                   </div>
                 )}
-              </div>
-            </div>
-            {(community?.leader_id || community?.leaderId) && !isLeader && (
-              <div style={{ display: 'flex', alignItems: 'center', marginLeft: 'auto' }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const hostId = community?.leader_id || community?.leaderId;
-                    if (!user?.id) {
-                      router.push(`/login?redirect=/chat/dm/${hostId}`);
-                      return;
-                    }
-                    router.push(`/chat/dm/${hostId}`);
-                  }}
-                  className="btn btn-outline interactive-press"
-                  style={{
-                    padding: '9px 14px',
-                    borderRadius: '99px',
-                    fontSize: '0.82rem',
-                    fontWeight: 700,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    whiteSpace: 'nowrap',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <MessageCircle size={14} color="var(--brand-accent)" /> Ask / Message Host
-                </button>
-              </div>
-            )}
-          </div>
 
-          {/* Other dates in recurring series — starts at current event by default */}
-          {seriesEvents.length > 1 && (() => {
-            const startIndex = !showEarlierSeries && currentSeriesIndex > 0 ? currentSeriesIndex : 0;
-            const visibleSeries = seriesEvents.slice(startIndex);
-            return (
-              <div style={{ marginTop: '16px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '14px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: 700, color: 'var(--teal-300)' }}>
-                    <Repeat size={14} /> Other Dates in this Series ({seriesEvents.length} sessions)
-                  </div>
-                  {currentSeriesIndex > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowEarlierSeries(prev => !prev)}
-                      className="interactive-press"
+                {/* Pinned Live "We're Here" Arrival Beacon */}
+                {beacon?.message && (
+                  <div
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: '14px',
+                      background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.16) 0%, rgba(235, 87, 56, 0.06) 100%)',
+                      border: '1.5px solid rgba(235, 87, 56, 0.44)',
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '10px',
+                    }}
+                  >
+                    <div
                       style={{
-                        background: 'var(--surface-elevated)',
-                        border: '1px solid var(--hairline-border-strong)',
-                        borderRadius: '999px',
-                        padding: '3px 10px',
-                        fontSize: '0.72rem',
-                        fontWeight: 600,
-                        color: 'var(--ink-secondary)',
-                        cursor: 'pointer'
+                        width: '30px',
+                        height: '30px',
+                        borderRadius: '9px',
+                        background: 'var(--brand-accent)',
+                        color: '#FFFFFF',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
                       }}
                     >
-                      {showEarlierSeries ? 'Start from current' : `Show ${currentSeriesIndex} earlier`}
+                      <Radio size={15} />
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--brand-accent)', marginBottom: '2px' }}>
+                        Live Arrival Beacon · Host Is Here
+                      </div>
+                      <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--ink-primary)', lineHeight: 1.4 }}>
+                        {beacon.message}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Primary Participant & Leader Action Buttons */}
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {isUserCheckedIn ? (
+                    <div style={{
+                      display: 'inline-flex', alignItems: 'center', gap: '8px',
+                      background: 'rgba(34, 197, 94, 0.2)', border: '1px solid #22c55e',
+                      color: '#4ade80', fontWeight: 800, fontSize: '0.86rem',
+                      padding: '10px 16px', borderRadius: '12px'
+                    }}>
+                      <CheckCircle2 size={17} color="#22c55e" /> Checked In ✓
+                    </div>
+                  ) : (
+                    <button
+                      onClick={handleLiveCheckIn}
+                      className="interactive-press"
+                      style={{
+                        display: 'inline-flex', alignItems: 'center', gap: '7px',
+                        background: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)',
+                        border: 'none', color: '#052e16', fontWeight: 800, fontSize: '0.88rem',
+                        padding: '10px 18px', borderRadius: '12px', cursor: 'pointer',
+                        boxShadow: '0 4px 14px rgba(34, 197, 94, 0.28)'
+                      }}
+                    >
+                      <span>👋</span> {isEventPast(event) ? 'I Attended Today! (Check In)' : 'I am Here! (Check In)'}
                     </button>
                   )}
-                </div>
-                <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
-                  {visibleSeries.map((se, offsetIdx) => {
-                    const sIdx = startIndex + offsetIdx;
-                    const isCurrent = se.id === event.id;
-                    const isPast = isEventPast(se);
-                    return (
+
+                  {isLeader ? (
+                    <>
                       <button
-                        key={se.id}
-                        onClick={() => { if (!isCurrent) router.push(getEventPath(se, events)); }}
+                        type="button"
+                        onClick={() => router.push(`/dashboard?community=${event.communityId}&tab=event-day`)}
+                        className="interactive-press"
                         style={{
-                          padding: '8px 12px',
-                          borderRadius: '10px',
-                          border: isCurrent ? '1px solid var(--brand-accent)' : '1px solid var(--hairline-border-strong)',
-                          background: isCurrent ? 'var(--brand-accent-soft)' : 'var(--surface-elevated)',
-                          color: isCurrent ? 'var(--ink-primary)' : isPast ? 'var(--ink-muted)' : 'var(--ink-secondary)',
-                          cursor: isCurrent ? 'default' : 'pointer',
-                          textAlign: 'left',
-                          flexShrink: 0,
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '2px',
-                          opacity: isPast && !isCurrent ? 0.65 : 1
+                          display: 'inline-flex', alignItems: 'center', gap: '6px',
+                          background: 'rgba(16, 185, 129, 0.16)', border: '1px solid rgba(16, 185, 129, 0.42)',
+                          color: '#34d399', fontWeight: 800, fontSize: '0.82rem',
+                          padding: '10px 14px', borderRadius: '12px', cursor: 'pointer'
                         }}
                       >
-                        <div style={{ fontSize: '0.68rem', fontWeight: 700, color: isCurrent ? 'var(--teal-300)' : 'var(--ink-muted)' }}>
-                          #{sIdx + 1} {isCurrent ? '• CURRENT' : isPast ? '• PAST' : ''}
-                        </div>
-                        <div style={{ fontSize: '0.8rem', fontWeight: 600, color: isCurrent ? 'var(--ink-primary)' : undefined }}>{formatEventDate(se.date)}</div>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)' }}>{se.time || '10:00'}</div>
+                        <Radio size={15} /> Cockpit
                       </button>
-                    );
-                  })}
+                      <button
+                        type="button"
+                        onClick={() => setShowRollCallModal(true)}
+                        className="interactive-press"
+                        style={{
+                          display: 'inline-flex', alignItems: 'center', gap: '6px',
+                          background: 'rgba(235, 87, 56, 0.14)', border: '1px solid rgba(235, 87, 56, 0.38)',
+                          color: '#EB5738', fontWeight: 800, fontSize: '0.82rem',
+                          padding: '10px 14px', borderRadius: '12px', cursor: 'pointer'
+                        }}
+                      >
+                        <UserCheck size={15} /> Check-In &amp; Walk-Ins
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowLeaderFullscreenQR(true)}
+                        className="interactive-press"
+                        style={{
+                          display: 'inline-flex', alignItems: 'center', gap: '6px',
+                          background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
+                          color: 'var(--ink-primary)', fontWeight: 700, fontSize: '0.82rem',
+                          padding: '10px 14px', borderRadius: '12px', cursor: 'pointer'
+                        }}
+                      >
+                        <QrCode size={15} /> QR Card
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {eventGoogleMapsUrl && (
+                        <a
+                          href={eventGoogleMapsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="interactive-press"
+                          style={{
+                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                            background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
+                            color: 'var(--ink-primary)', fontWeight: 700, fontSize: '0.82rem',
+                            padding: '10px 14px', borderRadius: '12px', textDecoration: 'none',
+                          }}
+                        >
+                          <Navigation size={14} color="var(--teal-400)" /> Directions
+                        </a>
+                      )}
+                      {(community?.leader_id || community?.leaderId) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const hostId = community?.leader_id || community?.leaderId;
+                            if (!user?.id) {
+                              router.push(`/login?redirect=/chat/dm/${hostId}`);
+                              return;
+                            }
+                            router.push(`/chat/dm/${hostId}`);
+                          }}
+                          className="interactive-press"
+                          style={{
+                            display: 'inline-flex', alignItems: 'center', gap: '6px',
+                            background: 'rgba(56, 189, 248, 0.14)', border: '1px solid rgba(56, 189, 248, 0.35)',
+                            color: '#38bdf8', fontWeight: 700, fontSize: '0.82rem',
+                            padding: '10px 14px', borderRadius: '12px', cursor: 'pointer'
+                          }}
+                        >
+                          <MessageCircle size={14} /> Message Host
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+
+                {/* Leaders on Event Day: surface pending approval requests right in the top hub */}
+                {isLeader && pendingAttendees.length > 0 && hostApprovalQueueEl}
+
+                {/* Proximity GPS / 4-Digit PIN Self Check-In (clean toggle when not yet checked in) */}
+                {(!isLive || isEventPast(event) || isUserCheckedIn || showPinCheckInCard) ? (
+                  <ProximityCheckInCard
+                    event={event}
+                    user={user}
+                    userRsvp={(eventRsvps?.[event.id] || []).find((r) => (r.userId || r.user_id) === user?.id) || null}
+                    isCheckedIn={isUserCheckedIn}
+                    arrivalBeacon={beacon}
+                    allowLateGraceCode={Boolean(isEventPast(event) && isWithinCheckInGraceWindow)}
+                    onVerifiedCheckIn={async (note) => {
+                      if (!user?.id || !event?.id) return;
+                      setHasCheckedInLocally(true);
+                      if (!isMember && event?.communityId) {
+                        try {
+                          await joinCommunity(event.communityId);
+                        } catch {}
+                      }
+                      if (typeof checkInMember === 'function') {
+                        await checkInMember(event.id, user.id, true);
+                      }
+                      toast.success('Checked In! ✓', note || `Welcome to ${event.title}.`);
+                    }}
+                    onOpenPass={() => setShowTicket(event)}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowPinCheckInCard(true)}
+                    className="interactive-press"
+                    style={{
+                      width: '100%',
+                      padding: '8px 12px',
+                      borderRadius: '11px',
+                      background: 'var(--surface-elevated)',
+                      border: '1px solid var(--hairline-border)',
+                      color: 'var(--ink-secondary)',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <span>🔑 Enter 4-digit PIN or open Digital Pass</span>
+                    <span style={{ color: 'var(--brand-accent)', fontWeight: 800 }}>Open</span>
+                  </button>
+                )}
+
+                {/* Live Arrival Radar */}
+                <LiveArrivalRadar
+                  event={event}
+                  user={user}
+                  isGoing={isGoing}
+                  isLeader={isLeader}
+                  isCheckedIn={isUserCheckedIn}
+                  eventComments={eventComments?.[event.id] || []}
+                  onLeaderHoldMessage={async (msg) => {
+                    if (event?.id && typeof addEventComment === 'function') {
+                      await addEventComment(event.id, msg);
+                    }
+                  }}
+                  onQuickCheckIn={async (note) => {
+                    if (!user?.id || !event?.id) return;
+                    setHasCheckedInLocally(true);
+                    if (typeof checkInMember === 'function') {
+                      await checkInMember(event.id, user.id, true);
+                    }
+                    toast.success('Checked In! ✓', note || `Welcome to ${event.title}.`);
+                  }}
+                />
+              </div>
+            );
+          })()}
+
+          {/* Planning Fallback: Show "We're Here" beacon or Proximity PIN before Event Day if applicable */}
+          {!(isLive || isWithinCheckInGraceWindow) && (() => {
+            const beacon = canSeeSecretLocation ? getLatestArrivalBeacon(eventComments?.[event.id] || []) : null;
+            if (!beacon?.message) return null;
+            return (
+              <div
+                style={{
+                  marginBottom: '14px',
+                  padding: '14px 16px',
+                  borderRadius: '16px',
+                  background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.14) 0%, rgba(235, 87, 56, 0.06) 100%)',
+                  border: '1.5px solid rgba(235, 87, 56, 0.42)',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '12px',
+                }}
+              >
+                <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: 'var(--brand-accent)', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Radio size={17} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--brand-accent)', marginBottom: '2px' }}>
+                    Live Arrival Beacon · Host Is Here
+                  </div>
+                  <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--ink-primary)', lineHeight: 1.4 }}>
+                    {beacon.message}
+                  </div>
                 </div>
               </div>
             );
           })()}
-        </div>
 
-        {/* Live "We're Here" Arrival Beacon (pinned near top on meetup day; shielded on secret-location events until approved) */}
-        {(() => {
-          if (!canSeeSecretLocation) return null;
-          const beacon = getLatestArrivalBeacon(eventComments?.[event.id] || []);
-          if (!beacon?.message) return null;
-          return (
-            <div
-              style={{
-                marginTop: '16px',
-                marginBottom: '12px',
-                padding: '14px 16px',
-                borderRadius: '16px',
-                background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.14) 0%, rgba(235, 87, 56, 0.06) 100%)',
-                border: '1.5px solid rgba(235, 87, 56, 0.42)',
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '12px',
-              }}
-            >
-              <div
-                style={{
-                  width: '34px',
-                  height: '34px',
-                  borderRadius: '10px',
-                  background: 'var(--brand-accent)',
-                  color: '#FFFFFF',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0,
-                }}
-              >
-                <Radio size={17} />
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--brand-accent)', marginBottom: '2px' }}>
-                  Live Arrival Beacon · Host Is Here
-                </div>
-                <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--ink-primary)', lineHeight: 1.4 }}>
-                  {beacon.message}
-                </div>
-              </div>
-            </div>
-          );
-        })()}
+          {/* Going Member Show-Up Helpers (Day-of Status Pills when live + Calendar/Invite ahead of time) */}
+          {isGoing && !isEventPast(event) && (() => {
+            const isViewerFirstTimer = Boolean(
+              user?.id &&
+                event?.communityId &&
+                isCommunityFirstTimer(user.id, event.communityId, event.id, events, eventRsvps)
+            );
+            const buddyNamesCount = confirmedAttendees.filter((att) => {
+              const u = (users || []).find((x) => x.id === att.userId);
+              return Array.isArray(u?.vibes) && u.vibes.some((v) => String(v).toLowerCase().includes('buddy'));
+            }).length;
+            const isToday = isEventToday(event);
 
-        {/* Personal Friend Invite Banner (when opened via ?ref=FirstName) */}
-        {invitedByRef && !isGoing && !isEventPast(event) && (
-          <div
-            style={{
-              marginTop: '12px',
-              padding: '12px 15px',
-              borderRadius: '14px',
-              background: 'rgba(16, 185, 129, 0.1)',
-              border: '1px solid rgba(16, 185, 129, 0.34)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '10px',
-              flexWrap: 'wrap',
-            }}
-          >
-            <div style={{ fontSize: '0.84rem', color: 'var(--ink-primary)', lineHeight: 1.4 }}>
-              <strong style={{ color: '#10b981' }}>👋 {invitedByRef} invited you!</strong>{' '}
-              <span style={{ color: 'var(--ink-secondary)' }}>
-                {confirmedAttendees.length >= 3
-                  ? `${confirmedAttendees.length} locals are already going — grab your spot below.`
-                  : 'Tap below to join them for this local meetup.'}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Meetup-Day Check-In + Arrival Radar (deduplicated so participants aren't hit with 3 stacked check-in cards) */}
-        <div style={{ marginTop: '12px' }}>
-          {(!isLive || isEventPast(event) || isUserCheckedIn || showPinCheckInCard) ? (
-            <ProximityCheckInCard
-              event={event}
-              user={user}
-              userRsvp={(eventRsvps?.[event.id] || []).find((r) => (r.userId || r.user_id) === user?.id) || null}
-              isCheckedIn={isUserCheckedIn}
-              arrivalBeacon={getLatestArrivalBeacon(eventComments?.[event.id] || [])}
-              allowLateGraceCode={Boolean(isEventPast(event) && isWithinCheckInGraceWindow)}
-              onVerifiedCheckIn={async (note) => {
-                if (!user?.id || !event?.id) return;
-                setHasCheckedInLocally(true);
-                if (!isMember && event?.communityId) {
-                  try {
-                    await joinCommunity(event.communityId);
-                  } catch {}
-                }
-                if (typeof checkInMember === 'function') {
-                  await checkInMember(event.id, user.id, true);
-                }
-                toast.success('Checked In! ✓', note || `Welcome to ${event.title}.`);
-              }}
-              onOpenPass={() => setShowTicket(event)}
-            />
-          ) : (
-            <button
-              type="button"
-              onClick={() => setShowPinCheckInCard(true)}
-              className="interactive-press"
-              style={{
-                width: '100%',
-                padding: '9px 14px',
-                borderRadius: '12px',
-                background: 'var(--surface-card)',
-                border: '1px solid var(--hairline-border)',
-                color: 'var(--ink-secondary)',
-                fontSize: '0.78rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-              }}
-            >
-              <span>🔑 Have a 4-digit Check-In PIN or want your Digital Pass?</span>
-              <span style={{ color: 'var(--brand-accent)', fontWeight: 800 }}>Open</span>
-            </button>
-          )}
-          <LiveArrivalRadar
-            event={event}
-            user={user}
-            isGoing={isGoing}
-            isLeader={isLeader}
-            isCheckedIn={isUserCheckedIn}
-            eventComments={eventComments?.[event.id] || []}
-            onLeaderHoldMessage={async (msg) => {
-              if (event?.id && typeof addEventComment === 'function') {
-                await addEventComment(event.id, msg);
+            const sendQuickStatus = async (statusMsg) => {
+              if (!event?.id || typeof addEventComment !== 'function') return;
+              try {
+                await addEventComment(event.id, statusMsg);
+                toast.success('Update posted to Event Q&A!', 'The host and group can see you’re on your way.');
+              } catch (err) {
+                toast.error('Could not post update', err?.message || 'Please try again.');
               }
-            }}
-            onQuickCheckIn={async (note) => {
-              if (!user?.id || !event?.id) return;
-              setHasCheckedInLocally(true);
-              if (typeof checkInMember === 'function') {
-                await checkInMember(event.id, user.id, true);
-              }
-              toast.success('Checked In! ✓', note || `Welcome to ${event.title}.`);
-            }}
-          />
-        </div>
+            };
 
-        {/* Going Member Show-Up Helpers: 1-Tap Calendar, Invite a Friend, Day-Of "On My Way" & First-Timer Welcome */}
-        {isGoing && !isEventPast(event) && (() => {
-          const isViewerFirstTimer = Boolean(
-            user?.id &&
-              event?.communityId &&
-              isCommunityFirstTimer(user.id, event.communityId, event.id, events, eventRsvps)
-          );
-          const buddyNamesCount = confirmedAttendees.filter((att) => {
-            const u = (users || []).find((x) => x.id === att.userId);
-            return Array.isArray(u?.vibes) && u.vibes.some((v) => String(v).toLowerCase().includes('buddy'));
-          }).length;
-          const isToday = isEventToday(event);
-
-          const sendQuickStatus = async (statusMsg) => {
-            if (!event?.id || typeof addEventComment !== 'function') return;
-            try {
-              await addEventComment(event.id, statusMsg);
-              toast.success('Update posted to Event Q&A!', 'The host and group can see you’re on your way.');
-            } catch (err) {
-              toast.error('Could not post update', err?.message || 'Please try again.');
-            }
-          };
-
-          return (
-            <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {isViewerFirstTimer && (
-                <div
-                  style={{
-                    padding: '13px 15px',
-                    borderRadius: '14px',
-                    background: 'rgba(217, 119, 6, 0.09)',
-                    border: '1px solid rgba(217, 119, 6, 0.3)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    flexWrap: 'wrap',
-                  }}
-                >
-                  <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-                    <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#D97706', marginBottom: '2px' }}>
-                      🌱 First time with {community?.name || 'this group'}? You’re in good hands!
-                    </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                      The host gets a heads-up to look out for you
-                      {buddyNamesCount > 0 ? `, and ${buddyNamesCount} friendly ${buddyNamesCount === 1 ? 'member' : 'members'} going love welcoming newcomers.` : ' — most people come solo their first time!'}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => router.push(`/chat/event/${event.id}`)}
-                    className="interactive-press"
+            return (
+              <div style={{ marginTop: '4px', marginBottom: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {isViewerFirstTimer && (
+                  <div
                     style={{
-                      padding: '8px 13px',
-                      borderRadius: '999px',
-                      background: 'var(--surface-card)',
-                      border: '1px solid rgba(217, 119, 6, 0.4)',
-                      color: 'var(--ink-primary)',
-                      fontSize: '0.76rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
+                      padding: '13px 15px',
+                      borderRadius: '14px',
+                      background: 'rgba(217, 119, 6, 0.09)',
+                      border: '1px solid rgba(217, 119, 6, 0.3)',
+                      display: 'flex',
                       alignItems: 'center',
-                      gap: '5px',
-                      flexShrink: 0,
+                      justifyContent: 'space-between',
+                      gap: '12px',
+                      flexWrap: 'wrap',
                     }}
                   >
-                    <MessageCircle size={13} color="#D97706" /> Say Hi in Q&amp;A
-                  </button>
-                </div>
-              )}
-
-              <div
-                style={{
-                  padding: '11px 13px',
-                  borderRadius: '14px',
-                  background: 'var(--surface-card)',
-                  border: '1px solid var(--hairline-border)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  flexWrap: 'wrap',
-                }}
-              >
-                {isToday && !isUserCheckedIn && (
-                  <>
+                    <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+                      <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#D97706', marginBottom: '2px' }}>
+                        🌱 First time with {community?.name || 'this group'}? You’re in good hands!
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                        The host gets a heads-up to look out for you
+                        {buddyNamesCount > 0 ? `, and ${buddyNamesCount} friendly ${buddyNamesCount === 1 ? 'member' : 'members'} going love welcoming newcomers.` : ' — most people come solo their first time!'}
+                      </div>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => sendQuickStatus('🚶 On my way to the meeting point now!')}
+                      onClick={() => router.push(`/chat/event/${event.id}`)}
                       className="interactive-press"
                       style={{
-                        padding: '7px 12px',
+                        padding: '8px 13px',
                         borderRadius: '999px',
-                        background: 'rgba(16, 185, 129, 0.14)',
-                        border: '1px solid rgba(16, 185, 129, 0.35)',
-                        color: '#10b981',
+                        background: 'var(--surface-card)',
+                        border: '1px solid rgba(217, 119, 6, 0.4)',
+                        color: 'var(--ink-primary)',
                         fontSize: '0.76rem',
                         fontWeight: 700,
                         cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        flexShrink: 0,
                       }}
                     >
-                      🚶 On my way
+                      <MessageCircle size={13} color="#D97706" /> Say Hi in Q&amp;A
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => sendQuickStatus('⏱️ Running ~5 mins late — see you shortly!')}
-                      className="interactive-press"
-                      style={{
-                        padding: '7px 12px',
-                        borderRadius: '999px',
-                        background: 'rgba(245, 158, 11, 0.14)',
-                        border: '1px solid rgba(245, 158, 11, 0.35)',
-                        color: '#f59e0b',
-                        fontSize: '0.76rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      ⏱️ 5m late
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => sendQuickStatus('⏱️ Running ~10–15 mins late — on my way!')}
-                      className="interactive-press"
-                      style={{
-                        padding: '7px 12px',
-                        borderRadius: '999px',
-                        background: 'rgba(245, 158, 11, 0.14)',
-                        border: '1px solid rgba(245, 158, 11, 0.35)',
-                        color: '#f59e0b',
-                        fontSize: '0.76rem',
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      ⏱️ 10–15m late
-                    </button>
-                  </>
+                  </div>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => downloadIcs(event, community?.name || 'More Community')}
-                  className="interactive-press"
-                  style={{
-                    padding: '7px 12px',
-                    borderRadius: '999px',
-                    background: 'var(--surface-elevated)',
-                    border: '1px solid var(--hairline-border-strong)',
-                    color: 'var(--ink-primary)',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                  }}
-                >
-                  <Calendar size={13} color="var(--brand-accent)" /> Add to Calendar
-                </button>
-
-                <a
-                  href={getGoogleCalendarEventUrl(event, community?.name || 'More Community')}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="interactive-press"
-                  style={{
-                    padding: '7px 12px',
-                    borderRadius: '999px',
-                    background: 'var(--surface-elevated)',
-                    border: '1px solid var(--hairline-border-strong)',
-                    color: 'var(--ink-primary)',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    textDecoration: 'none',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                  }}
-                >
-                  Google Cal
-                </a>
-
-                <a
-                  href={getWhatsAppShareUrl(event, community?.name || 'More Community', events, eventShareRef)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="interactive-press"
-                  style={{
-                    padding: '7px 12px',
-                    borderRadius: '999px',
-                    background: 'rgba(37, 211, 102, 0.12)',
-                    border: '1px solid rgba(37, 211, 102, 0.34)',
-                    color: '#16a34a',
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    textDecoration: 'none',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                  }}
-                >
-                  <Share2 size={13} /> Invite a Friend
-                </a>
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* Lu.ma Style: Who's Going Attendee Facepile */}
-        {confirmedAttendees.length > 0 && (
-          <div 
-            onClick={() => setShowAttendeesModal(true)}
-            className="interactive-press"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '12px',
-              background: 'var(--surface-card)',
-              border: '1px solid var(--hairline-border)',
-              padding: '8px 16px',
-              borderRadius: '99px',
-              cursor: 'pointer',
-              marginTop: '16px',
-              transition: 'all 0.2s ease'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center' }}>
-              {confirmedAttendees.slice(0, 5).map((att, idx) => {
-                const u = users.find(x => x.id === att.userId);
-                const avatar = resolveUserAvatar(u);
-                return (
-                  <img
-                    key={att.userId || idx}
-                    src={avatar}
-                    alt={u?.name || 'Attendee'}
+                {(!isLive || !isUserCheckedIn) && (
+                  <div
                     style={{
-                      width: '30px',
-                      height: '30px',
-                      borderRadius: '50%',
-                      border: '2px solid var(--surface-canvas)',
-                      marginLeft: idx === 0 ? 0 : '-10px',
-                      objectFit: 'cover',
-                      background: 'var(--surface-card)'
+                      padding: '11px 13px',
+                      borderRadius: '14px',
+                      background: 'var(--surface-card)',
+                      border: '1px solid var(--hairline-border)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      flexWrap: 'wrap',
                     }}
-                  />
-                );
-              })}
-            </div>
-            <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--slate-200)' }}>
-              <span style={{ color: 'var(--teal-400)', fontWeight: 700 }}>{confirmedAttendees.length}</span> going
-              {confirmedAttendees.length > 5 && <span style={{ color: 'var(--slate-400)', fontWeight: 400, marginLeft: '4px' }}>+{confirmedAttendees.length - 5} more</span>}
-            </div>
-            <ChevronRight size={16} color="var(--slate-400)" />
-          </div>
-        )}
+                  >
+                    {isToday && !isUserCheckedIn && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => sendQuickStatus('🚶 On my way to the meeting point now!')}
+                          className="interactive-press"
+                          style={{
+                            padding: '7px 12px',
+                            borderRadius: '999px',
+                            background: 'rgba(16, 185, 129, 0.14)',
+                            border: '1px solid rgba(16, 185, 129, 0.35)',
+                            color: '#10b981',
+                            fontSize: '0.76rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          🚶 On my way
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => sendQuickStatus('⏱️ Running ~5 mins late — see you shortly!')}
+                          className="interactive-press"
+                          style={{
+                            padding: '7px 12px',
+                            borderRadius: '999px',
+                            background: 'rgba(245, 158, 11, 0.14)',
+                            border: '1px solid rgba(245, 158, 11, 0.35)',
+                            color: '#f59e0b',
+                            fontSize: '0.76rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ⏱️ 5m late
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => sendQuickStatus('⏱️ Running ~10–15 mins late — on my way!')}
+                          className="interactive-press"
+                          style={{
+                            padding: '7px 12px',
+                            borderRadius: '999px',
+                            background: 'rgba(245, 158, 11, 0.14)',
+                            border: '1px solid rgba(245, 158, 11, 0.35)',
+                            color: '#f59e0b',
+                            fontSize: '0.76rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ⏱️ 10–15m late
+                        </button>
+                      </>
+                    )}
 
-        {/* Familiar Faces Social Proof Nudge */}
-        {familiarFaces.length > 0 && !isGoing && (
-          <div style={{
-            background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.12) 0%, rgba(235, 87, 56, 0.03) 100%)',
-            border: '1px solid rgba(242, 114, 87, 0.3)',
-            borderRadius: '14px',
-            padding: '10px 14px',
-            marginTop: '12px',
-            marginBottom: '16px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center' }}>
-              {familiarFaces.slice(0, 3).map((f, i) => {
-                const u = users.find(x => x.id === f.userId);
-                const av = resolveUserAvatar(u);
-                return (
-                  <img
-                    key={f.userId}
-                    src={av}
-                    alt={u?.name}
-                    style={{
-                      width: '28px', height: '28px', borderRadius: '50%',
-                      border: '2px solid var(--surface-canvas)', marginLeft: i === 0 ? 0 : '-8px',
-                      objectFit: 'cover'
-                    }}
-                  />
-                );
-              })}
-            </div>
-            <div style={{ fontSize: '0.84rem', color: 'var(--slate-200)', lineHeight: 1.3 }}>
-              <strong style={{ color: 'var(--teal-300)' }}>
-                {familiarFaces.length === 1
-                  ? `${users.find(x => x.id === familiarFaces[0].userId)?.name || 'Someone'} you met at a previous event is going!`
-                  : `${familiarFaces.length} people you've met at previous events are going!`}
-              </strong>
-            </div>
-          </div>
-        )}
+                    {!isLive && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => downloadIcs(event, community?.name || 'More Community')}
+                          className="interactive-press"
+                          style={{
+                            padding: '7px 12px',
+                            borderRadius: '999px',
+                            background: 'var(--surface-elevated)',
+                            border: '1px solid var(--hairline-border-strong)',
+                            color: 'var(--ink-primary)',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                          }}
+                        >
+                          <Calendar size={13} color="var(--brand-accent)" /> Add to Calendar
+                        </button>
 
-        {/* Host Approval Queue (Only visible to Leaders/Hosts) */}
-        {isLeader && pendingAttendees.length > 0 && (
-          <div style={{
-            marginTop: '20px',
-            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(217, 119, 6, 0.08) 100%)',
-            border: '1px solid rgba(245, 158, 11, 0.35)',
-            borderRadius: '16px',
-            padding: '16px 20px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#fbbf24', fontWeight: 700, fontSize: '0.95rem' }}>
-                <Clock size={18} />
-                <span>Host Approval Queue ({pendingAttendees.length})</span>
-              </div>
-              <span style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>Location shielded until approved</span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {pendingAttendees.map(att => {
-                const u = users.find(x => x.id === att.userId);
-                const avatar = resolveUserAvatar(u);
-                const isProcessing = approvingUserId === att.userId;
-                return (
-                  <div key={att.userId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', background: 'var(--surface-elevated)', padding: '10px 14px', borderRadius: '12px', flexWrap: 'wrap' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <img src={avatar} alt={u?.name} style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover' }} />
-                      <div>
-                        <div style={{ fontWeight: 600, color: 'var(--white)', fontSize: '0.9rem' }}>{u?.name || 'Community Member'}</div>
-                        <div style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>Requested to join</div>
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <button
-                        disabled={isProcessing}
-                        onClick={async () => {
-                          setApprovingUserId(att.userId);
-                          try {
-                            await updateAttendeeStatus(event.id, att.userId, 'going');
-                            toast.success('Approved!', `${u?.name || 'Member'} is now approved.`);
-                          } catch (err) {
-                            toast.error('Error', 'Could not approve request.');
-                          } finally {
-                            setApprovingUserId(null);
-                          }
-                        }}
-                        style={{ padding: '6px 14px', borderRadius: '99px', background: '#10b981', color: '#fff', border: 'none', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', opacity: isProcessing ? 0.6 : 1 }}
-                      >
-                        Approve
-                      </button>
-                      <button
-                        disabled={isProcessing}
-                        onClick={async () => {
-                          setApprovingUserId(att.userId);
-                          try {
-                            await updateAttendeeStatus(event.id, att.userId, 'declined');
-                            toast.info('Declined', 'Request declined.');
-                          } catch (err) {
-                            toast.error('Error', 'Could not decline request.');
-                          } finally {
-                            setApprovingUserId(null);
-                          }
-                        }}
-                        style={{ padding: '6px 12px', borderRadius: '99px', background: 'rgba(239, 68, 68, 0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.3)', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', opacity: isProcessing ? 0.6 : 1 }}
-                      >
-                        Decline
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
+                        <a
+                          href={getGoogleCalendarEventUrl(event, community?.name || 'More Community')}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="interactive-press"
+                          style={{
+                            padding: '7px 12px',
+                            borderRadius: '999px',
+                            background: 'var(--surface-elevated)',
+                            border: '1px solid var(--hairline-border-strong)',
+                            color: 'var(--ink-primary)',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            textDecoration: 'none',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                          }}
+                        >
+                          Google Cal
+                        </a>
+                      </>
+                    )}
 
-        <hr style={{ border: 'none', borderTop: '1px solid var(--hairline-border)', margin: '24px 0' }} />
-
-        {/* Option B: 2-Step Affiliate Group Trip Guide */}
-        {isAffiliateGroupTrip && (
-          <div style={{
-            marginBottom: '28px',
-            padding: '18px 20px',
-            borderRadius: '16px',
-            background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.12) 0%, rgba(235, 87, 56, 0.03) 100%)',
-            border: '1px solid rgba(242, 114, 87,0.3)'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
-              <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--teal-300)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                {tripProvider} Group Trip — How Booking Works
-              </div>
-              <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '3px 10px', borderRadius: '99px', background: confirmedAttendees.length >= minTripGroup ? 'rgba(34,197,94,0.2)' : 'rgba(245,158,11,0.18)', color: confirmedAttendees.length >= minTripGroup ? '#4ade80' : '#fbbf24' }}>
-                {confirmedAttendees.length} / {minTripGroup} min committed
-              </span>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px', fontSize: '0.83rem', color: 'var(--slate-200)', lineHeight: 1.45 }}>
-              <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--surface-card)', border: '1px solid rgba(242, 114, 87,0.2)' }}>
-                <div style={{ fontWeight: 700, color: 'var(--teal-300)', marginBottom: '3px' }}>Step 1: More Group Host Pass (£{(event.ticketPrice || 0).toFixed(2)})</div>
-                <div style={{ color: 'var(--slate-300)', fontSize: '0.78rem' }}>Reserves your group spot, covers hosting &amp; leader ticket share. Refundable if under {minTripGroup} commit.</div>
-              </div>
-              <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)' }}>
-                <div style={{ fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '3px' }}>Step 2: Own Ticket (~£{supplierEstimate} on {tripProvider})</div>
-                <div style={{ color: 'var(--slate-300)', fontSize: '0.78rem' }}>Paid directly to {tripProvider} via our tracked group link once {minTripGroup}+ people join.</div>
-              </div>
-            </div>
-            {trackedProviderUrl && (isGoing || isLeader) && (
-              <div style={{ marginTop: '12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-                <span style={{ fontSize: '0.76rem', color: 'var(--slate-300)' }}>
-                  {confirmedAttendees.length >= minTripGroup
-                    ? `Minimum group reached! Book your own ${tripProvider} ticket:`
-                    : `Save this link for once ${minTripGroup} people join:`}
-                </span>
-                <a
-                  href={trackedProviderUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="interactive-press"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '7px 12px', borderRadius: '10px', background: 'var(--teal-500)', color: '#FFFFFF', fontWeight: 700, fontSize: '0.8rem', textDecoration: 'none' }}
-                >
-                  Book Own Ticket on {tripProvider} <ExternalLink size={13} />
-                </a>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Unified About Card (Description + Who Is This For + Instructions) */}
-        <div style={{ marginBottom: '28px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div>
-            <h3 style={{ fontSize: '1.15rem', margin: '0 0 10px 0', color: 'var(--white)', fontFamily: 'var(--font-heading)' }}>About this event</h3>
-            <p style={{ color: 'var(--slate-300)', lineHeight: 1.65, fontSize: '0.94rem', margin: 0, whiteSpace: 'pre-wrap' }}>
-              {cleanDescription}
-            </p>
-          </div>
-
-          {event.suitableFor && (
-            <div style={{ borderTop: '1px solid var(--hairline-border)', paddingTop: '14px' }}>
-              <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--teal-400)', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
-                <Users size={14} /> Who is this for?
-              </div>
-              <p style={{ color: 'var(--slate-200)', fontSize: '0.9rem', lineHeight: 1.55, margin: 0 }}>{event.suitableFor}</p>
-            </div>
-          )}
-
-          {event.instructions && (
-            <div style={{ borderTop: '1px solid var(--hairline-border)', paddingTop: '14px' }}>
-              <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--amber-400)', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
-                <Info size={14} /> Host Instructions
-              </div>
-              <p style={{ color: 'var(--slate-200)', fontSize: '0.9rem', lineHeight: 1.55, margin: 0, whiteSpace: 'pre-wrap' }}>{event.instructions}</p>
-            </div>
-          )}
-        </div>
-
-        {/* Video Embed */}
-        {event.videoUrl && (
-          <div style={{ marginBottom: '28px' }}>
-            <h3 style={{ fontSize: '1.2rem', margin: '0 0 12px 0', color: 'var(--white)', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Video size={20} color="var(--teal-400)" /> Watch
-            </h3>
-            <div style={{ borderRadius: '16px', overflow: 'hidden', aspectRatio: '16/9', background: 'var(--slate-900)', border: '1px solid var(--hairline-border)' }}>
-              {event.videoUrl.includes('youtube') || event.videoUrl.includes('youtu.be') ? (
-                <iframe
-                  src={event.videoUrl.replace('watch?v=', 'embed/').replace('youtu.be/', 'youtube.com/embed/')}
-                  style={{ width: '100%', height: '100%', border: 'none' }}
-                  allowFullScreen
-                  title="Event video"
-                />
-              ) : event.videoUrl.includes('vimeo') ? (
-                <iframe
-                  src={event.videoUrl.replace('vimeo.com/', 'player.vimeo.com/video/')}
-                  style={{ width: '100%', height: '100%', border: 'none' }}
-                  allowFullScreen
-                  title="Event video"
-                />
-              ) : (
-                <video src={event.videoUrl} controls style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Communal Photo Dump & Memories (Only visible to confirmed attendees, leaders, co-leaders, and admins) */}
-        <div style={{ marginBottom: '32px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
-            <div>
-              <h3 style={{ fontSize: '1.2rem', margin: 0, color: 'var(--white)', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Camera size={20} color="var(--teal-400)" /> Event Memories & Photos
-              </h3>
-              <div style={{ fontSize: '0.78rem', color: 'var(--slate-400)', marginTop: '2px' }}>
-                Private communal camera roll for event attendees and community leaders
-              </div>
-            </div>
-            
-            {canAccessEventPhotos && (
-              <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  ref={photoInputRef}
-                  onChange={handlePhotoUpload}
-                  style={{ display: 'none' }}
-                />
-                <button
-                  onClick={() => photoInputRef.current?.click()}
-                  disabled={isUploadingPhoto}
-                  className="interactive-press"
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: '6px',
-                    padding: '8px 16px', borderRadius: '99px',
-                    background: 'rgba(235, 87, 56,0.15)', border: '1px solid rgba(235, 87, 56,0.3)',
-                    color: 'var(--teal-300)', fontSize: '0.82rem', fontWeight: 600,
-                    cursor: isUploadingPhoto ? 'wait' : 'pointer'
-                  }}
-                >
-                  <Camera size={14} /> {isUploadingPhoto ? 'Uploading...' : '+ Add Photo'}
-                </button>
-              </div>
-            )}
-          </div>
-
-          {!canAccessEventPhotos ? (
-            <div style={{
-              background: 'var(--surface-card)',
-              border: '1px dashed var(--hairline-border-strong)',
-              borderRadius: '16px',
-              padding: '22px 20px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '14px',
-            }}>
-              <div style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '12px',
-                background: 'var(--surface-elevated)',
-                border: '1px solid var(--hairline-border-strong)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-                color: 'var(--teal-400)',
-              }}>
-                <Lock size={18} />
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--white)', marginBottom: '2px' }}>
-                  Attendee &amp; Leader Only Gallery
-                  {event.galleryImages?.length > 0 ? ` • ${event.galleryImages.length} photo${event.galleryImages.length === 1 ? '' : 's'} shared` : ''}
-                </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', lineHeight: 1.45 }}>
-                  {isEventPast(event)
-                    ? 'Only members who attended this event and community leaders can view or add event photos.'
-                    : 'RSVP as Going to view and share photos in this event gallery.'}
-                </div>
-              </div>
-            </div>
-          ) : (event.galleryImages && event.galleryImages.length > 0) ? (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '10px' }}>
-              {event.galleryImages.map((imgUrl, pIdx) => (
-                <div
-                  key={pIdx}
-                  onClick={() => setActivePhotoModal(imgUrl)}
-                  className="interactive-press"
-                  style={{
-                    position: 'relative', borderRadius: '12px', overflow: 'hidden', aspectRatio: '1/1',
-                    border: '1px solid var(--hairline-border)', cursor: 'pointer', background: '#1B1B1B'
-                  }}
-                >
-                  <img src={imgUrl} alt={`Event photo ${pIdx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  {isLeader && (
-                    <button
-                      type="button"
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        if (!window.confirm('Remove this photo from event memories?')) return;
-                        const next = event.galleryImages.filter((_, idx) => idx !== pIdx);
-                        try {
-                          await updateEvent(event.id, { galleryImages: next });
-                          toast.success('Photo Removed', 'Removed from event memories.');
-                        } catch (err) {
-                          toast.error('Remove Failed', err?.message || 'Could not remove photo.');
-                        }
-                      }}
-                      aria-label="Remove photo"
+                    <a
+                      href={getWhatsAppShareUrl(event, community?.name || 'More Community', events, eventShareRef)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="interactive-press"
                       style={{
-                        position: 'absolute', top: '6px', right: '6px',
-                        width: '24px', height: '24px', borderRadius: '50%',
-                        background: 'rgba(27, 27, 27,0.75)', border: '1px solid rgba(255,255,255,0.2)',
-                        color: '#fca5a5', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
+                        padding: '7px 12px',
+                        borderRadius: '999px',
+                        background: 'rgba(37, 211, 102, 0.12)',
+                        border: '1px solid rgba(37, 211, 102, 0.34)',
+                        color: '#16a34a',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        textDecoration: 'none',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
                       }}
                     >
-                      <X size={13} />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div style={{
-              background: 'var(--surface-card)', border: '1px dashed var(--hairline-border-strong)',
-              borderRadius: '16px', padding: '24px', textAlign: 'center'
-            }}>
-              <div style={{ fontSize: '0.85rem', color: 'var(--slate-400)', marginBottom: '10px' }}>
-                No photos shared yet. Snap moments during or after the event and drop them here for the group!
+                      <Share2 size={13} /> Invite a Friend
+                    </a>
+                  </div>
+                )}
               </div>
-              <button
-                onClick={() => photoInputRef.current?.click()}
-                className="interactive-press"
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: '6px',
-                  padding: '8px 16px', borderRadius: '99px',
-                  background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
-                  color: 'var(--slate-200)', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer'
-                }}
-              >
-                <Camera size={14} /> Upload First Photo
-              </button>
-            </div>
-          )}
-        </div>
+            );
+          })()}
 
-        {/* Capacity Info */}
-        {(event.maxCapacity || event.minCapacity) && (
-          <div style={{ display: 'flex', gap: '12px', marginBottom: '32px', flexWrap: 'wrap' }}>
-            {event.maxCapacity && (
-              <div style={{ flex: 1, minWidth: '140px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '16px', textAlign: 'center' }}>
-                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--white)' }}>{event.maxCapacity}</div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginTop: '4px' }}>Max capacity</div>
-                {spotsLeft !== null && <div style={{ fontSize: '0.85rem', color: spotsLeft < 5 ? 'var(--rose-400)' : 'var(--teal-400)', fontWeight: 600, marginTop: '6px' }}>{spotsLeft === 0 ? 'Sold out' : `${spotsLeft} spots left`}</div>}
-              </div>
-            )}
-            {event.minCapacity && (
-              <div style={{ flex: 1, minWidth: '140px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '16px', textAlign: 'center' }}>
-                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--white)' }}>{event.minCapacity}</div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginTop: '4px' }}>Min to go ahead</div>
-                {(() => {
-                  const goingCount = rsvps.filter(r => r.status === 'going').length;
-                  const needed = event.minCapacity - goingCount;
-                  return needed > 0
-                    ? <div style={{ fontSize: '0.85rem', color: 'var(--amber-400)', fontWeight: 600, marginTop: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}><AlertTriangle size={14} /> {needed} more needed</div>
-                    : <div style={{ fontSize: '0.85rem', color: 'var(--teal-400)', fontWeight: 600, marginTop: '6px' }}>✓ Confirmed!</div>;
-                })()}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Location Map */}
-        {event.location && (
-          <EventLocationMap location={event.location} event={event} isLocationShielded={!canSeeSecretLocation} />
-        )}
-
-        {/* Community Carpool Hub (Respects leader community & event toggles) */}
-        {(community?.allow_carpool !== false && community?.allowCarpool !== false && event?.allowCarpool !== false && event?.allow_carpool !== false && !event?.description?.includes('[Carpool: disabled]')) && (
-          <CarpoolHub event={event} user={user} isAttendee={isGoing} community={community} openOfferSignal={openCarpoolOfferSignal} />
-        )}
-
-        {/* Joint Co-Hosting & Partner Community Discovery */}
-        {partnerCommunities.length > 0 && (
-          <div style={{
-            background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.10) 0%, rgba(58, 142, 118, 0.08) 100%)',
-            border: '1px solid rgba(56,189,248,0.2)',
-            borderRadius: '16px',
-            padding: '18px 20px',
-            marginBottom: '28px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <span style={{ fontSize: '1.1rem' }}>🤝</span>
-              <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#7dd3fc', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                Joint Community Collaboration
-              </span>
-            </div>
-            <div style={{ fontSize: '0.88rem', color: 'var(--slate-200)', lineHeight: 1.5, marginBottom: '14px' }}>
-              This event is proudly co-hosted by <strong>{community.name}</strong> alongside {partnerCommunities.map(p => p.name).join(' & ')}. Members from either community can RSVP directly without switching groups and chat together in the shared Event Discussion below.
-            </div>
-            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
-              {partnerCommunities.map(pc => (
-                <div 
-                  key={pc.id}
-                  onClick={() => router.push(`/community/${pc.id}`)}
-                  className="interactive-press"
-                  style={{
-                    display: 'flex', alignItems: 'center', gap: '10px',
-                    padding: '8px 14px', borderRadius: '12px',
-                    background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
-                    cursor: 'pointer'
-                  }}
-                >
-                  {pc.image && <img src={pc.image} alt="" style={{ width: '22px', height: '22px', borderRadius: '50%', objectFit: 'cover' }} />}
-                  <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--white)' }}>{pc.name}</span>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--teal-400)', fontWeight: 700 }}>Explore →</span>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() => document.getElementById('discussion')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-                className="interactive-press"
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: '6px',
-                  padding: '8px 14px', borderRadius: '12px',
-                  background: 'rgba(235, 87, 56,0.14)', border: '1px solid rgba(242, 114, 87,0.35)',
-                  color: 'var(--teal-300)', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer'
-                }}
-              >
-                <MessageSquare size={14} /> Open Event Discussion ↓
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Local Venue Perk Banner (unlocks on Check-In) */}
-        {(() => {
-          const perk = extractVenuePerk(event.description);
-          if (!perk) return null;
-          const isCheckedIn = Boolean(isUserCheckedIn);
-          return (
+          {/* Lu.ma Style: Who's Going Attendee Facepile */}
+          {confirmedAttendees.length > 0 && (
             <div
+              onClick={() => setShowAttendeesModal(true)}
+              className="interactive-press"
               style={{
-                marginBottom: '20px',
-                padding: '14px 16px',
-                borderRadius: '16px',
-                background: isCheckedIn ? 'rgba(16, 185, 129, 0.12)' : 'var(--surface-card)',
-                border: isCheckedIn ? '1.5px solid rgba(16, 185, 129, 0.42)' : '1px dashed rgba(217, 119, 6, 0.42)',
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
-                justifyContent: 'space-between',
                 gap: '12px',
-                flexWrap: 'wrap',
+                background: 'var(--surface-card)',
+                border: '1px solid var(--hairline-border)',
+                padding: '8px 16px',
+                borderRadius: '99px',
+                cursor: 'pointer',
+                marginTop: '8px',
+                transition: 'all 0.2s ease'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '200px' }}>
-                <Sparkles size={18} color={isCheckedIn ? '#15803D' : '#D97706'} style={{ flexShrink: 0 }} />
-                <div>
-                  <div style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: isCheckedIn ? '#15803D' : '#D97706' }}>
-                    {isCheckedIn ? 'Unlocked · Show Checked-In Pass at Venue' : 'Local Venue Perk · Unlocks on Check-In'}
-                  </div>
-                  <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--ink-primary)', marginTop: '2px' }}>
-                    {perk}
-                  </div>
-                </div>
-              </div>
-              {isCheckedIn && (
-                <button
-                  type="button"
-                  onClick={() => setShowTicket(event)}
-                  className="btn btn-primary interactive-press"
-                  style={{ padding: '7px 14px', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF' }}
-                >
-                  Show Pass
-                </button>
-              )}
-            </div>
-          );
-        })()}
-
-        {/* Post-Meetup Afterglow: Who You Met + Photo Drop + Next Meetup Momentum */}
-        {isEventPast(event) && (
-          <PostMeetupAfterglow
-            event={event}
-            community={community}
-            events={events}
-            users={users}
-            eventRsvps={eventRsvps}
-            currentUser={user}
-            onUploadPhoto={
-              canAccessEventPhotos
-                ? () => photoInputRef.current?.click()
-                : undefined
-            }
-          />
-        )}
-
-        {/* Shared Event Discussion & Q&A across host + co-host communities */}
-        <EventDiscussion
-          event={event}
-          community={community}
-          partnerCommunities={partnerCommunities}
-          user={user}
-          goingUserIds={confirmedAttendees.map(att => att.userId)}
-        />
-
-        {/* Deep Dive Grid */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px', marginBottom: '32px' }}>
-          
-          {/* Itinerary */}
-          {itineraryItems.length > 0 && (
-            <div style={{ background: 'var(--surface-card)', padding: '20px', borderRadius: '16px', border: '1px solid var(--hairline-border)' }}>
-              <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--white)', margin: '0 0 16px 0', fontSize: '1.1rem' }}>
-                <List size={18} color="var(--teal-400)" /> Itinerary
-              </h4>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', position: 'relative' }}>
-                <div style={{ position: 'absolute', left: '7px', top: '8px', bottom: '8px', width: '2px', background: 'rgba(255,255,255,0.1)', zIndex: 0 }}></div>
-                {itineraryItems.map((item, idx) => {
-                  const match = item.match(/^(\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)?)\s*[-:]\s*(.*)$/);
-                  const time = match ? match[1] : null;
-                  const desc = match ? match[2] : item;
+              <div style={{ display: 'flex', alignItems: 'center' }}>
+                {confirmedAttendees.slice(0, 5).map((att, idx) => {
+                  const u = users.find(x => x.id === att.userId);
+                  const avatar = resolveUserAvatar(u);
                   return (
-                    <div key={idx} style={{ display: 'flex', gap: '16px', position: 'relative', zIndex: 1 }}>
-                      <div style={{ width: '16px', height: '16px', borderRadius: '50%', background: 'var(--slate-950)', border: '2px solid var(--teal-400)', flexShrink: 0, marginTop: '2px' }}></div>
-                      <div>
-                        {time && <div style={{ fontSize: '0.8rem', color: 'var(--teal-400)', fontWeight: 600, marginBottom: '2px' }}>{time}</div>}
-                        <div style={{ fontSize: '0.95rem', color: 'var(--slate-200)', lineHeight: 1.4 }}>{desc}</div>
-                      </div>
-                    </div>
+                    <img
+                      key={att.userId || idx}
+                      src={avatar}
+                      alt={u?.name || 'Attendee'}
+                      style={{
+                        width: '30px',
+                        height: '30px',
+                        borderRadius: '50%',
+                        border: '2px solid var(--surface-canvas)',
+                        marginLeft: idx === 0 ? 0 : '-10px',
+                        objectFit: 'cover',
+                        background: 'var(--surface-card)'
+                      }}
+                    />
                   );
                 })}
               </div>
+              <div style={{ fontSize: '0.88rem', fontWeight: 600, color: 'var(--slate-200)' }}>
+                <span style={{ color: 'var(--teal-400)', fontWeight: 700 }}>{confirmedAttendees.length}</span> going
+                {confirmedAttendees.length > 5 && <span style={{ color: 'var(--slate-400)', fontWeight: 400, marginLeft: '4px' }}>+{confirmedAttendees.length - 5} more</span>}
+              </div>
+              <ChevronRight size={16} color="var(--slate-400)" />
             </div>
           )}
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-            {/* What to Bring */}
-            {whatToBringItems.length > 0 && (
-              <div style={{ background: 'var(--surface-card)', padding: '20px', borderRadius: '16px', border: '1px solid var(--hairline-border)' }}>
-                <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--white)', margin: '0 0 16px 0', fontSize: '1.1rem' }}>
-                  <Check size={18} color="var(--amber-400)" /> What to Bring
-                </h4>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                  {whatToBringItems.map((item, idx) => (
-                    <span key={idx} style={{ padding: '6px 12px', background: 'var(--surface-elevated)', color: 'var(--ink-primary)', border: '1px solid var(--hairline-border-strong)', borderRadius: '99px', fontSize: '0.85rem' }}>
-                      {item}
-                    </span>
-                  ))}
-                </div>
+          {/* Familiar Faces Social Proof Nudge */}
+          {familiarFaces.length > 0 && !isGoing && (
+            <div style={{
+              background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.12) 0%, rgba(235, 87, 56, 0.03) 100%)',
+              border: '1px solid rgba(242, 114, 87, 0.3)',
+              borderRadius: '14px',
+              padding: '10px 14px',
+              marginTop: '12px',
+              marginBottom: '16px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center' }}>
+                {familiarFaces.slice(0, 3).map((f, i) => {
+                  const u = users.find(x => x.id === f.userId);
+                  const av = resolveUserAvatar(u);
+                  return (
+                    <img
+                      key={f.userId}
+                      src={av}
+                      alt={u?.name}
+                      style={{
+                        width: '28px', height: '28px', borderRadius: '50%',
+                        border: '2px solid var(--surface-canvas)', marginLeft: i === 0 ? 0 : '-8px',
+                        objectFit: 'cover'
+                      }}
+                    />
+                  );
+                })}
               </div>
-            )}
+              <div style={{ fontSize: '0.84rem', color: 'var(--slate-200)', lineHeight: 1.3 }}>
+                <strong style={{ color: 'var(--teal-300)' }}>
+                  {familiarFaces.length === 1
+                    ? `${users.find(x => x.id === familiarFaces[0].userId)?.name || 'Someone'} you met at a previous event is going!`
+                    : `${familiarFaces.length} people you've met at previous events are going!`}
+                </strong>
+              </div>
+            </div>
+          )}
 
-            {/* What to Expect / Activity Level */}
-            {(() => {
-              const level = event.activityLevel || 'All Levels';
-              const isPeerSupport = event.title?.toLowerCase().includes('peer') || 
-                                    event.title?.toLowerCase().includes('mankind') || 
-                                    community?.name?.toLowerCase().includes('mankind') ||
-                                    event.title?.toLowerCase().includes('support') ||
-                                    event.title?.toLowerCase().includes('breathe') ||
-                                    event.title?.toLowerCase().includes('talk');
-              
-              const isWalkOrHike = event.title?.toLowerCase().includes('walk') || 
-                                   event.title?.toLowerCase().includes('hike') || 
-                                   community?.category?.toLowerCase().includes('walking');
+          {!isLive && hostApprovalQueueEl}
 
-              let levelDescription = "Welcoming, beginner-friendly, and accessible. No prior experience or special equipment needed - come along and participate at your own pace.";
-              if (isPeerSupport) {
-                levelDescription = "A safe, informal, and relaxed environment. Sit with fellow local men over tea and coffee. There is zero pressure to share or speak - you are very welcome to just listen and take it in.";
-              } else if (isWalkOrHike) {
-                levelDescription = "Gentle, conversational group pace along established paths. Suitable for all fitness levels with regular pauses to chat. Nobody gets left behind.";
-              } else if (level === 'Beginner') {
-                levelDescription = "Gentle introduction with full guidance from the leader. Ideal for first-timers and anyone returning to the activity.";
-              } else if (level === 'Intermediate') {
-                levelDescription = "Moderate pace and active movement. A reasonable baseline fitness or comfort with the activity is recommended.";
-              } else if (level === 'Challenging' || level === 'Advanced') {
-                levelDescription = "Brisk pace or sustained physical activity. Good stamina and appropriate gear recommended.";
-              }
+          <hr style={{ border: 'none', borderTop: '1px solid var(--hairline-border)', margin: '22px 0' }} />
 
-              return (
-                <div style={{ background: 'var(--surface-card)', padding: '22px', borderRadius: '16px', border: '1px solid var(--hairline-border)' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
-                    <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--white)', margin: 0, fontSize: '1.1rem' }}>
-                      <Activity size={18} color="#ec4899" /> What to Expect
-                    </h4>
-                    <span style={{ padding: '4px 12px', background: 'var(--brand-accent-soft)', color: 'var(--teal-300)', borderRadius: '99px', fontSize: '0.8rem', fontWeight: 700, border: '1px solid rgba(200,90,50,0.25)' }}>
-                      {level}
-                    </span>
-                  </div>
-
-                  <p style={{ color: 'var(--slate-200)', fontSize: '0.92rem', lineHeight: 1.55, margin: '0 0 16px 0' }}>
-                    {event.whatToExpect || levelDescription}
-                  </p>
-
-                  {/* Structured Expectation Highlights */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', paddingTop: '12px', borderTop: '1px solid var(--hairline-border)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--slate-300)' }}>
-                      <CheckCircle2 size={15} color="#F27257" />
-                      <span><strong>Atmosphere:</strong> {isPeerSupport ? 'Confidential & casual' : 'Friendly & social'}</span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--slate-300)' }}>
-                      <CheckCircle2 size={15} color="#F27257" />
-                      <span><strong>Pressure:</strong> Zero pressure • Go at your pace</span>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--slate-300)' }}>
-                      <CheckCircle2 size={15} color="#F27257" />
-                      <span><strong>First-Timers:</strong> Very welcome & supported</span>
-                    </div>
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
+          {isLive ? (
+            <>
+              {venuePerkEl}
+              {discussionEl}
+              {locationAndCarpoolEl}
+              {coHostDiscoveryEl}
+              {renderSeriesDatesSection('0px')}
+              {aboutAndMediaEl}
+              {deepDiveEl}
+            </>
+          ) : (
+            <>
+              {aboutAndMediaEl}
+              {locationAndCarpoolEl}
+              {coHostDiscoveryEl}
+              {venuePerkEl}
+              {isEventPast(event) && (
+                <PostMeetupAfterglow
+                  event={event}
+                  community={community}
+                  events={events}
+                  users={users}
+                  eventRsvps={eventRsvps}
+                  currentUser={user}
+                  onUploadPhoto={
+                    canAccessEventPhotos
+                      ? () => photoInputRef.current?.click()
+                      : undefined
+                  }
+                />
+              )}
+              {discussionEl}
+              {deepDiveEl}
+            </>
+          )}
         </div>
-      </div>
 
       {/* Desktop Sticky Booking & Calendar Sidebar */}
       <aside className="desktop-event-sidebar">
@@ -2707,138 +2779,240 @@ export default function EventClient({ id }) {
         paddingBottom: 'max(12px, env(safe-area-inset-bottom))'
       }}>
         <div style={{ maxWidth: '800px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          {/* Row 1: Price / Status + Primary Action */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', width: '100%' }}>
-            <div style={{ minWidth: 0, flexShrink: 1 }}>
-              {isEventPast(event) ? (
-                <>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--ink-muted)' }}>
-                    Event Ended
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)', fontWeight: 500 }}>
-                    Archived • {event.date}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                    {event.ticketPrice > 0 ? `£${event.ticketPrice.toFixed(2)}` : 'Free'}
-                  </div>
-                  {spotsLeft !== null && (
-                    <div style={{ fontSize: '0.74rem', color: spotsLeft < 5 ? '#dc2626' : 'var(--ink-muted)', fontWeight: 600 }}>
-                      {spotsLeft === 0 ? 'Sold Out' : `${spotsLeft} spots left`}
-                    </div>
-                  )}
-                </>
-              )}
+          {isLive && !isEventPast(event) && isLeader ? (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', width: '100%' }}>
+              <button
+                type="button"
+                onClick={() => setShowLeaderFullscreenQR(true)}
+                className="interactive-press"
+                style={{
+                  background: 'rgba(235, 87, 56, 0.14)',
+                  color: '#EB5738',
+                  border: '1px solid rgba(235, 87, 56, 0.36)',
+                  padding: '11px 12px', borderRadius: '12px', fontSize: '0.82rem', fontWeight: 800,
+                  cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
+                }}
+              >
+                <QrCode size={15} /> QR Card
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowRollCallModal(true)}
+                className="interactive-press"
+                style={{
+                  background: 'rgba(16,185,129,0.16)',
+                  color: '#15803D',
+                  border: '1px solid rgba(16,185,129,0.38)',
+                  padding: '11px 12px', borderRadius: '12px', fontSize: '0.82rem', fontWeight: 800,
+                  cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
+                }}
+              >
+                <UserCheck size={15} /> Check-In ({checkedInAttendeesCount}/{confirmedAttendees.length})
+              </button>
             </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-              {isEventPast(event) ? (
-                isWithinCheckInGraceWindow && !isUserCheckedIn ? (
-                  <button
-                    onClick={handleLiveCheckIn}
-                    className="interactive-press"
-                    style={{
-                      background: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)',
-                      color: '#052e16',
-                      border: 'none',
-                      padding: '10px 16px', borderRadius: '99px', fontSize: '0.84rem', fontWeight: 800,
-                      display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer', whiteSpace: 'nowrap'
-                    }}
-                  >
-                    👋 Check In
-                  </button>
-                ) : isGoing || isUserCheckedIn ? (
-                  <button
-                    onClick={() => setShowTicket(event)}
-                    className="interactive-press"
-                    style={{
-                      background: 'var(--brand-accent-soft)',
-                      color: 'var(--brand-accent)',
-                      border: '1px solid rgba(235, 87, 56, 0.3)',
-                      padding: '10px 16px', borderRadius: '99px', fontSize: '0.84rem', fontWeight: 700,
-                      display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', whiteSpace: 'nowrap'
-                    }}
-                  >
-                    <CheckCircle2 size={15} /> View Pass
-                  </button>
-                ) : (
-                  <div
-                    style={{
-                      background: 'var(--surface-elevated)',
-                      color: 'var(--ink-muted)',
-                      border: '1px solid var(--hairline-border-strong)',
-                      padding: '9px 14px', borderRadius: '99px', fontSize: '0.82rem', fontWeight: 600,
-                      display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap'
-                    }}
-                  >
-                    <Archive size={14} /> Archived
-                  </div>
-                )
+          ) : isLive && !isEventPast(event) && isGoing ? (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', width: '100%' }}>
+              {isUserCheckedIn ? (
+                <button
+                  type="button"
+                  onClick={() => setShowTicket({ ...event, isCashOnArrival: isCashAttendee, ticketType: isCashAttendee ? 'cash_on_arrival' : 'paid' })}
+                  className="interactive-press"
+                  style={{
+                    flex: 1,
+                    background: 'rgba(16, 185, 129, 0.16)',
+                    color: '#15803D',
+                    border: '1px solid rgba(16, 185, 129, 0.4)',
+                    padding: '11px 12px', borderRadius: '99px', fontSize: '0.84rem', fontWeight: 800,
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', cursor: 'pointer'
+                  }}
+                >
+                  <CheckCircle2 size={15} /> Checked In · Pass
+                </button>
               ) : (
-                <>
-                  {isGoing && (
-                    <button
-                      onClick={() => setShowTicket({ ...event, isCashOnArrival: isCashAttendee, ticketType: isCashAttendee ? 'cash_on_arrival' : 'paid' })}
-                      className="interactive-press"
-                      style={{
-                        background: 'var(--brand-accent-soft)',
-                        color: 'var(--brand-accent)',
-                        border: '1px solid rgba(235, 87, 56, 0.35)',
-                        padding: '10px 12px', borderRadius: '99px', fontSize: '0.82rem', fontWeight: 700,
-                        display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer', whiteSpace: 'nowrap'
-                      }}
-                    >
-                      <Ticket size={14} /> Pass
-                    </button>
-                  )}
-                  <button  
-                    onClick={!user?.id ? () => setShowGuestRsvpModal(true) : (isGoing || isPendingApproval ? handleRSVP : () => setShowRsvpPromptModal(true))}
-                    disabled={checkoutState === 'processing'}
-                    className="interactive-press"
-                    style={{ 
-                      background: isGoing ? 'var(--surface-elevated)' : isPendingApproval ? 'rgba(245,158,11,0.18)' : 'var(--brand-accent)', 
-                      color: isGoing ? 'var(--ink-primary)' : isPendingApproval ? '#b45309' : '#FFFFFF', 
-                      border: isGoing ? '1px solid var(--hairline-border-strong)' : isPendingApproval ? '1px solid rgba(245,158,11,0.35)' : 'none',
-                      padding: '10px 18px', borderRadius: '99px', fontSize: '0.86rem', fontWeight: 700, 
-                      cursor: (checkoutState === 'processing' || (spotsLeft === 0 && !isGoing && !isPendingApproval && Boolean(user?.id))) ? 'not-allowed' : 'pointer',
-                      opacity: (checkoutState === 'processing' || (spotsLeft === 0 && !isGoing && !isPendingApproval && Boolean(user?.id))) ? 0.7 : 1,
-                      display: 'inline-flex', alignItems: 'center', gap: '6px',
-                      justifyContent: 'center', whiteSpace: 'nowrap'
-                    }}
-                  >
-                    {!user?.id ? (event.ticketPrice > 0 ? 'Sign In & Buy' : 'Sign In to RSVP') :
-                     checkoutState === 'processing' ? 'Processing...' : 
-                     isGoing ? 'Cancel RSVP' : 
-                     isPendingApproval ? '⏳ Pending (Cancel)' :
-                     spotsLeft === 0 ? 'Sold Out' :
-                     !isMember ? (requiresHostApproval ? 'Join & Request' : (event.ticketPrice > 0 ? 'Join & Buy' : 'Join & RSVP')) :
-                     requiresHostApproval ? 'Request to Join' :
-                     event.ticketPrice > 0 ? (isAffiliateGroupTrip ? 'Get Host Pass' : 'Buy Ticket') : 'RSVP'}
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={handleLiveCheckIn}
+                  className="interactive-press"
+                  style={{
+                    flex: 1,
+                    background: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)',
+                    color: '#052e16',
+                    border: 'none',
+                    padding: '11px 14px', borderRadius: '99px', fontSize: '0.86rem', fontWeight: 800,
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px', cursor: 'pointer'
+                  }}
+                >
+                  👋 Check In
+                </button>
               )}
+              {eventGoogleMapsUrl && (
+                <a
+                  href={eventGoogleMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="interactive-press"
+                  style={{
+                    background: 'var(--surface-elevated)',
+                    color: 'var(--ink-primary)',
+                    border: '1px solid var(--hairline-border-strong)',
+                    padding: '11px 12px', borderRadius: '99px', fontSize: '0.8rem', fontWeight: 700,
+                    textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap'
+                  }}
+                >
+                  <Navigation size={14} color="var(--teal-400)" /> Directions
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={scrollToDiscussion}
+                className="interactive-press"
+                style={{
+                  background: 'var(--surface-elevated)',
+                  color: 'var(--ink-primary)',
+                  border: '1px solid var(--hairline-border-strong)',
+                  padding: '11px 12px', borderRadius: '99px', fontSize: '0.8rem', fontWeight: 700,
+                  cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap'
+                }}
+              >
+                <MessageCircle size={14} color="var(--brand-accent)" /> Q&amp;A
+              </button>
             </div>
-          </div>
+          ) : (
+            <>
+              {/* Row 1: Price / Status + Primary Action */}
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', width: '100%' }}>
+                <div style={{ minWidth: 0, flexShrink: 1 }}>
+                  {isEventPast(event) ? (
+                    <>
+                      <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--ink-muted)' }}>
+                        Event Ended
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)', fontWeight: 500 }}>
+                        Archived • {event.date}
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                        {event.ticketPrice > 0 ? `£${event.ticketPrice.toFixed(2)}` : 'Free'}
+                      </div>
+                      {spotsLeft !== null && (
+                        <div style={{ fontSize: '0.74rem', color: spotsLeft < 5 ? '#dc2626' : 'var(--ink-muted)', fontWeight: 600 }}>
+                          {spotsLeft === 0 ? 'Sold Out' : `${spotsLeft} spots left`}
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
 
-          {/* Row 2: Unified Host Check-In & QR Bar (Leaders only) */}
-          {isLeader && (
-            <button 
-              onClick={() => setShowRollCallModal(true)}
-              className="interactive-press"
-              style={{ 
-                width: '100%',
-                background: 'rgba(16,185,129,0.14)', 
-                color: '#15803D', 
-                border: '1px solid rgba(16,185,129,0.35)',
-                padding: '9px 14px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 800, 
-                cursor: 'pointer',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px',
-              }}
-            >
-              <UserCheck size={15} /> Check-In &amp; Scan QR
-            </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                  {isEventPast(event) ? (
+                    isWithinCheckInGraceWindow && !isUserCheckedIn ? (
+                      <button
+                        onClick={handleLiveCheckIn}
+                        className="interactive-press"
+                        style={{
+                          background: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)',
+                          color: '#052e16',
+                          border: 'none',
+                          padding: '10px 16px', borderRadius: '99px', fontSize: '0.84rem', fontWeight: 800,
+                          display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer', whiteSpace: 'nowrap'
+                        }}
+                      >
+                        👋 Check In
+                      </button>
+                    ) : isGoing || isUserCheckedIn ? (
+                      <button
+                        onClick={() => setShowTicket(event)}
+                        className="interactive-press"
+                        style={{
+                          background: 'var(--brand-accent-soft)',
+                          color: 'var(--brand-accent)',
+                          border: '1px solid rgba(235, 87, 56, 0.3)',
+                          padding: '10px 16px', borderRadius: '99px', fontSize: '0.84rem', fontWeight: 700,
+                          display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', whiteSpace: 'nowrap'
+                        }}
+                      >
+                        <CheckCircle2 size={15} /> View Pass
+                      </button>
+                    ) : (
+                      <div
+                        style={{
+                          background: 'var(--surface-elevated)',
+                          color: 'var(--ink-muted)',
+                          border: '1px solid var(--hairline-border-strong)',
+                          padding: '9px 14px', borderRadius: '99px', fontSize: '0.82rem', fontWeight: 600,
+                          display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap'
+                        }}
+                      >
+                        <Archive size={14} /> Archived
+                      </div>
+                    )
+                  ) : (
+                    <>
+                      {isGoing && (
+                        <button
+                          onClick={() => setShowTicket({ ...event, isCashOnArrival: isCashAttendee, ticketType: isCashAttendee ? 'cash_on_arrival' : 'paid' })}
+                          className="interactive-press"
+                          style={{
+                            background: 'var(--brand-accent-soft)',
+                            color: 'var(--brand-accent)',
+                            border: '1px solid rgba(235, 87, 56, 0.35)',
+                            padding: '10px 12px', borderRadius: '99px', fontSize: '0.82rem', fontWeight: 700,
+                            display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer', whiteSpace: 'nowrap'
+                          }}
+                        >
+                          <Ticket size={14} /> Pass
+                        </button>
+                      )}
+                      <button  
+                        onClick={!user?.id ? () => setShowGuestRsvpModal(true) : (isGoing || isPendingApproval ? handleRSVP : () => setShowRsvpPromptModal(true))}
+                        disabled={checkoutState === 'processing'}
+                        className="interactive-press"
+                        style={{ 
+                          background: isGoing ? 'var(--surface-elevated)' : isPendingApproval ? 'rgba(245,158,11,0.18)' : 'var(--brand-accent)', 
+                          color: isGoing ? 'var(--ink-primary)' : isPendingApproval ? '#b45309' : '#FFFFFF', 
+                          border: isGoing ? '1px solid var(--hairline-border-strong)' : isPendingApproval ? '1px solid rgba(245,158,11,0.35)' : 'none',
+                          padding: '10px 18px', borderRadius: '99px', fontSize: '0.86rem', fontWeight: 700, 
+                          cursor: (checkoutState === 'processing' || (spotsLeft === 0 && !isGoing && !isPendingApproval && Boolean(user?.id))) ? 'not-allowed' : 'pointer',
+                          opacity: (checkoutState === 'processing' || (spotsLeft === 0 && !isGoing && !isPendingApproval && Boolean(user?.id))) ? 0.7 : 1,
+                          display: 'inline-flex', alignItems: 'center', gap: '6px',
+                          justifyContent: 'center', whiteSpace: 'nowrap'
+                        }}
+                      >
+                        {!user?.id ? (event.ticketPrice > 0 ? 'Sign In & Buy' : 'Sign In to RSVP') :
+                         checkoutState === 'processing' ? 'Processing...' : 
+                         isGoing ? 'Cancel RSVP' : 
+                         isPendingApproval ? '⏳ Pending (Cancel)' :
+                         spotsLeft === 0 ? 'Sold Out' :
+                         !isMember ? (requiresHostApproval ? 'Join & Request' : (event.ticketPrice > 0 ? 'Join & Buy' : 'Join & RSVP')) :
+                         requiresHostApproval ? 'Request to Join' :
+                         event.ticketPrice > 0 ? (isAffiliateGroupTrip ? 'Get Host Pass' : 'Buy Ticket') : 'RSVP'}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Row 2: Unified Host Check-In & QR Bar (Leaders only) */}
+              {isLeader && (
+                <button 
+                  onClick={() => setShowRollCallModal(true)}
+                  className="interactive-press"
+                  style={{ 
+                    width: '100%',
+                    background: 'rgba(16,185,129,0.14)', 
+                    color: '#15803D', 
+                    border: '1px solid rgba(16,185,129,0.35)',
+                    padding: '9px 14px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 800, 
+                    cursor: 'pointer',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px',
+                  }}
+                >
+                  <UserCheck size={15} /> Check-In &amp; Scan QR
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>
