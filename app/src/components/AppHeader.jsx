@@ -147,7 +147,7 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
           </div>
         )}
       </button>
-      {user?.id && (
+      {isDesktop && user?.id && (
         <button
           type="button"
           className="interactive-press"
@@ -242,7 +242,7 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
           <img 
             src="/logo.png" className="theme-invert" 
             alt="More Community" 
-            style={{ height: "22px", display: "block", pointerEvents: "none" }} 
+            style={{ height: isDesktop ? "22px" : "18px", display: "block", pointerEvents: "none" }} 
           />
         </button>
         
@@ -257,8 +257,8 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
                 style={{ width: '24px', height: '24px', borderRadius: '50%', objectFit: 'cover', cursor: onAvatarClick ? 'pointer' : 'default', flexShrink: 0 }} 
               />
             )}
-            <div style={{ minWidth: 0, overflow: 'hidden' }}>
-              <h1 style={{ margin: 0, fontSize: '1.05rem', fontFamily: 'var(--font-heading)', color: 'var(--white)', cursor: onAvatarClick ? 'pointer' : 'default', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} onClick={onAvatarClick}>{title}</h1>
+            <div style={{ minWidth: 0, overflow: 'hidden', flex: 1 }}>
+              <h1 style={{ margin: 0, display: 'block', fontSize: isDesktop ? '1.05rem' : '0.95rem', fontFamily: 'var(--font-heading)', color: 'var(--white)', cursor: onAvatarClick ? 'pointer' : 'default', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} onClick={onAvatarClick}>{title}</h1>
               {subtitle && <div style={{ fontSize: '0.7rem', color: 'var(--slate-400)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{subtitle}</div>}
             </div>
           </div>
@@ -339,6 +339,31 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
             >
               <Plus size={16} /> Start a Group
             </button>
+            {user?.id && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileOverflowMenu(false);
+                  setShowConnectQR(true);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--ink-primary)',
+                  fontSize: '0.84rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+              >
+                <QrCode size={16} /> Meetup Connect QR
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

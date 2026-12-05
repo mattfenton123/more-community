@@ -882,7 +882,8 @@ html, body {
 /* Forms */
 /* Headers */
 .app-header {
-  padding: 12px 16px;
+  padding: 10px 12px;
+  gap: 8px;
   display: flex;
   justify-content: space-between;
   align-items: center;
