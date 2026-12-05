@@ -29,6 +29,7 @@ import {
 } from '../../../../src/lib/eventCollaboration';
 import SafeChatText from '../../../../src/components/SafeChatText';
 import LinkSafetyModal from '../../../../src/components/LinkSafetyModal';
+import VoiceMicButton from '../../../../src/components/VoiceMicButton';
 
 function formatMessageTime(iso) {
   if (!iso) return '';
@@ -614,6 +615,11 @@ export default function EventChatPage() {
               fontSize: '0.9rem',
               outline: 'none',
             }}
+          />
+          <VoiceMicButton
+            disabled={isPosting || !user?.id}
+            contextHint={event?.title ? `${event.title} ${community?.name || ''}` : ''}
+            onTranscript={(text) => setDraft((prev) => (prev ? `${prev} ${text}` : text))}
           />
           <button
             type="submit"

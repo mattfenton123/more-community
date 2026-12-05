@@ -28,6 +28,7 @@ import { parseExperienceMeta, stripExperienceMeta, buildAffiliateUrl } from '../
 import EventDiscussion from '../../../src/components/EventDiscussion';
 import PostMeetupAfterglow from '../../../src/components/PostMeetupAfterglow';
 import ProximityCheckInCard from '../../../src/components/ProximityCheckInCard';
+import LiveArrivalRadar from '../../../src/components/LiveArrivalRadar';
 import { extractVenuePerk, getLatestArrivalBeacon, isCheckedInRsvp, isCommunityFirstTimer } from '../../../src/lib/inPersonGraph';
 import { resolveUserAvatar } from '../../../src/lib/avatar';
 import { sanitizeUserBio } from '../../../src/lib/profileSanitize';
@@ -1466,6 +1467,26 @@ export default function EventClient({ id }) {
               toast.success('Checked In! ✓', note || `Welcome to ${event.title}.`);
             }}
             onOpenPass={() => setShowTicket(event)}
+          />
+          <LiveArrivalRadar
+            event={event}
+            user={user}
+            isGoing={isGoing}
+            isLeader={isLeader}
+            isCheckedIn={isUserCheckedIn}
+            onLeaderHoldMessage={async (msg) => {
+              if (event?.id && typeof addEventComment === 'function') {
+                await addEventComment(event.id, msg);
+              }
+            }}
+            onQuickCheckIn={async (note) => {
+              if (!user?.id || !event?.id) return;
+              setHasCheckedInLocally(true);
+              if (typeof checkInMember === 'function') {
+                await checkInMember(event.id, user.id, true);
+              }
+              toast.success('Checked In! ✓', note || `Welcome to ${event.title}.`);
+            }}
           />
         </div>
 

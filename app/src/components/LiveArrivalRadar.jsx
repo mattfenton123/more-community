@@ -1,0 +1,530 @@
+"use client";
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { Navigation, Radio, Clock, CheckCircle2, MapPin, Square } from 'lucide-react';
+import { supabase } from '../lib/supabaseClient';
+import { parseLocationCoords, findKnownLocation } from '../lib/location';
+import { haversineDistanceMeters, isWithinProximityCheckInWindow } from '../lib/inPersonGraph';
+import { isEventToday } from '../lib/calendar';
+import { resolveUserAvatar } from '../lib/avatar';
+import { useToast } from './Toast';
+
+const PRIVACY_RADIUS_METERS = 2000; // Only show live map dot within 2km of meeting point (protects home address)
+const ARRIVED_RADIUS_METERS = 150;
+const AUTO_STOP_MS = 30 * 60 * 1000; // Auto-stop after 30 minutes
+
+function estimateEtaMins(distanceMeters) {
+  if (!Number.isFinite(distanceMeters) || distanceMeters <= ARRIVED_RADIUS_METERS) return 0;
+  // Blend walking (~5 km/h) when < 800m and local driving (~30 km/h) when further away
+  const speedMetersPerMin = distanceMeters < 800 ? 80 : 450;
+  return Math.max(1, Math.round(distanceMeters / speedMetersPerMin));
+}
+
+function formatDistanceLabel(distanceMeters) {
+  if (!Number.isFinite(distanceMeters)) return '';
+  if (distanceMeters <= ARRIVED_RADIUS_METERS) return 'At the pin';
+  if (distanceMeters < 1000) return `${Math.round(distanceMeters / 10) * 10}m away`;
+  return `${(distanceMeters / 1000).toFixed(1)} km away`;
+}
+
+export default function LiveArrivalRadar({
+  event,
+  user,
+  isGoing = false,
+  isLeader = false,
+  isCheckedIn = false,
+  onLeaderHoldMessage,
+  onQuickCheckIn,
+}) {
+  const { toast } = useToast();
+  const [isSharing, setIsSharing] = useState(false);
+  const [livePeers, setLivePeers] = useState({}); // { [userId]: { userId, name, avatar, lat, lng, distanceMeters, etaMins, updatedAt } }
+  const [holdingBanner, setHoldingBanner] = useState(null);
+  const [isHoldingSending, setIsHoldingSending] = useState(false);
+  const channelRef = useRef(null);
+  const watchIdRef = useRef(null);
+  const autoStopRef = useRef(null);
+  const mapContainerRef = useRef(null);
+  const leafletMapRef = useRef(null);
+  const markersRef = useRef({});
+
+  // Resolve meeting point coordinates
+  const targetCoords = useMemo(() => {
+    if (!event) return null;
+    const parsed =
+      parseLocationCoords(event.location) ||
+      (event.lat && event.lng ? { lat: Number(event.lat), lng: Number(event.lng) } : null);
+    if (parsed) return parsed;
+    const known = findKnownLocation(event.location) || (event.title ? findKnownLocation(event.title) : null);
+    return known ? { lat: known.lat, lng: known.lng } : null;
+  }, [event]);
+
+  const isActiveWindow = Boolean(
+    event?.id &&
+      (isGoing || isLeader) &&
+      (isEventToday(event) || isWithinProximityCheckInWindow(event, false))
+  );
+
+  // Subscribe to ephemeral Supabase Realtime Broadcast channel (zero DB writes)
+  useEffect(() => {
+    if (!isActiveWindow || !event?.id) return;
+    const ch = supabase.channel(`event-radar:${event.id}`, {
+      config: { broadcast: { self: true } },
+    });
+
+    ch.on('broadcast', { event: 'arrival_ping' }, ({ payload }) => {
+      if (!payload?.userId) return;
+      if (payload.stopped) {
+        setLivePeers((prev) => {
+          const next = { ...prev };
+          delete next[payload.userId];
+          return next;
+        });
+        return;
+      }
+      setLivePeers((prev) => ({
+        ...prev,
+        [payload.userId]: { ...payload, updatedAt: Date.now() },
+      }));
+    });
+
+    ch.on('broadcast', { event: 'leader_hold' }, ({ payload }) => {
+      if (payload?.message) {
+        setHoldingBanner({ message: payload.message, at: Date.now() });
+      }
+    });
+
+    ch.subscribe();
+    channelRef.current = ch;
+
+    // Prune stale dots (no ping for > 90s)
+    const pruneInterval = setInterval(() => {
+      const cutoff = Date.now() - 90 * 1000;
+      setLivePeers((prev) => {
+        let changed = false;
+        const next = {};
+        Object.entries(prev).forEach(([uid, peer]) => {
+          if (peer.updatedAt >= cutoff) next[uid] = peer;
+          else changed = true;
+        });
+        return changed ? next : prev;
+      });
+    }, 15000);
+
+    return () => {
+      clearInterval(pruneInterval);
+      if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+      if (autoStopRef.current) clearTimeout(autoStopRef.current);
+      supabase.removeChannel(ch);
+      channelRef.current = null;
+    };
+  }, [isActiveWindow, event?.id]);
+
+  // Auto-stop sharing once checked in
+  useEffect(() => {
+    if (isCheckedIn && isSharing) {
+      stopSharing();
+    }
+  }, [isCheckedIn]);
+
+  const stopSharing = () => {
+    if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    if (autoStopRef.current) {
+      clearTimeout(autoStopRef.current);
+      autoStopRef.current = null;
+    }
+    if (channelRef.current && user?.id) {
+      channelRef.current.send({
+        type: 'broadcast',
+        event: 'arrival_ping',
+        payload: { userId: user.id, stopped: true },
+      });
+    }
+    setIsSharing(false);
+  };
+
+  const startSharing = () => {
+    if (!user?.id) {
+      toast.info('Sign in required', 'Sign in to share your live arrival.');
+      return;
+    }
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      toast.error('GPS unavailable', 'Location sharing is not supported on this device.');
+      return;
+    }
+
+    setIsSharing(true);
+    let lastBroadcastMs = 0;
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        const now = Date.now();
+        if (now - lastBroadcastMs < 4000) return;
+        lastBroadcastMs = now;
+
+        const { latitude, longitude } = pos.coords;
+        const dist = targetCoords
+          ? haversineDistanceMeters(latitude, longitude, targetCoords.lat, targetCoords.lng)
+          : null;
+        const withinPrivacyRing = dist === null || dist <= PRIVACY_RADIUS_METERS;
+
+        channelRef.current?.send({
+          type: 'broadcast',
+          event: 'arrival_ping',
+          payload: {
+            userId: user.id,
+            name: (user.name || 'Member').split(' ')[0],
+            avatar: resolveUserAvatar(user),
+            lat: withinPrivacyRing ? latitude : null,
+            lng: withinPrivacyRing ? longitude : null,
+            distanceMeters: dist,
+            etaMins: dist !== null ? estimateEtaMins(dist) : null,
+          },
+        });
+      },
+      (err) => {
+        toast.error(
+          'Location permission needed',
+          err?.code === 1
+            ? 'Allow location access to share your live arrival on the map.'
+            : 'Could not read GPS signal.'
+        );
+        stopSharing();
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+
+    autoStopRef.current = setTimeout(() => {
+      stopSharing();
+      toast.info('Live arrival ended', 'Location sharing automatically stopped after 30 minutes.');
+    }, AUTO_STOP_MS);
+  };
+
+  const handleLeaderHold = async () => {
+    if (isHoldingSending) return;
+    setIsHoldingSending(true);
+    const msg = '⏳ Holding 5 mins at the meeting point for everyone on their way — take your time!';
+    try {
+      channelRef.current?.send({
+        type: 'broadcast',
+        event: 'leader_hold',
+        payload: { message: msg },
+      });
+      setHoldingBanner({ message: msg, at: Date.now() });
+      if (typeof onLeaderHoldMessage === 'function') {
+        await onLeaderHoldMessage(msg);
+      }
+      toast.success('Group notified!', 'Everyone on the Arrival Radar & Event Q&A knows you’re waiting 5 mins.');
+    } catch {} finally {
+      setIsHoldingSending(false);
+    }
+  };
+
+  const peerList = useMemo(
+    () =>
+      Object.values(livePeers).sort(
+        (a, b) => (a.distanceMeters ?? 99999) - (b.distanceMeters ?? 99999)
+      ),
+    [livePeers]
+  );
+
+  const visibleMapPeers = useMemo(
+    () => peerList.filter((p) => typeof p.lat === 'number' && typeof p.lng === 'number'),
+    [peerList]
+  );
+
+  const showLiveMap = Boolean(targetCoords && (isSharing || visibleMapPeers.length > 0));
+
+  // Render / update Leaflet converging dots map when active
+  useEffect(() => {
+    if (!showLiveMap || !targetCoords || !mapContainerRef.current) return;
+    let cancelled = false;
+
+    (async () => {
+      const L = (await import('leaflet')).default;
+      if (cancelled || !mapContainerRef.current) return;
+
+      if (!leafletMapRef.current) {
+        const map = L.map(mapContainerRef.current, {
+          center: [targetCoords.lat, targetCoords.lng],
+          zoom: 15,
+          zoomControl: false,
+          attributionControl: false,
+        });
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 18,
+        }).addTo(map);
+
+        const pinIcon = L.divIcon({
+          className: '',
+          html: `<div style="width:18px;height:18px;border-radius:50%;background:#EB5738;border:3px solid #FFFFFF;box-shadow:0 0 0 8px rgba(235,87,56,0.28);"></div>`,
+          iconSize: [18, 18],
+          iconAnchor: [9, 9],
+        });
+        L.marker([targetCoords.lat, targetCoords.lng], { icon: pinIcon }).addTo(map);
+        leafletMapRef.current = map;
+      }
+
+      const map = leafletMapRef.current;
+      const activeIds = new Set();
+      const boundsPoints = [[targetCoords.lat, targetCoords.lng]];
+
+      visibleMapPeers.forEach((peer) => {
+        activeIds.add(peer.userId);
+        boundsPoints.push([peer.lat, peer.lng]);
+        const label = peer.etaMins === 0 ? 'Here!' : `${peer.etaMins}m`;
+        const html = `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);">
+          <img src="${peer.avatar || '/logo.png'}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;border:2.5px solid #10B981;box-shadow:0 3px 10px rgba(0,0,0,0.35);background:#1B1B1B;" />
+          <span style="margin-top:2px;padding:1px 6px;border-radius:99px;background:rgba(18,18,18,0.88);color:#FFFFFF;font-size:10px;font-weight:800;white-space:nowrap;">${peer.name} · ${label}</span>
+        </div>`;
+        const icon = L.divIcon({ className: '', html, iconSize: [0, 0] });
+
+        if (markersRef.current[peer.userId]) {
+          markersRef.current[peer.userId].setLatLng([peer.lat, peer.lng]).setIcon(icon);
+        } else {
+          markersRef.current[peer.userId] = L.marker([peer.lat, peer.lng], { icon }).addTo(map);
+        }
+      });
+
+      Object.keys(markersRef.current).forEach((uid) => {
+        if (!activeIds.has(uid)) {
+          markersRef.current[uid].remove();
+          delete markersRef.current[uid];
+        }
+      });
+
+      if (boundsPoints.length > 1) {
+        map.fitBounds(boundsPoints, { padding: [36, 36], maxZoom: 16 });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showLiveMap, targetCoords, visibleMapPeers]);
+
+  // Cleanup Leaflet map on unmount or hide
+  useEffect(() => {
+    if (!showLiveMap && leafletMapRef.current) {
+      leafletMapRef.current.remove();
+      leafletMapRef.current = null;
+      markersRef.current = {};
+    }
+  }, [showLiveMap]);
+
+  if (!isActiveWindow) return null;
+
+  const myPeer = user?.id ? livePeers[user.id] : null;
+  const myArrived = Boolean(myPeer && myPeer.distanceMeters !== null && myPeer.distanceMeters <= ARRIVED_RADIUS_METERS);
+
+  return (
+    <div
+      style={{
+        marginTop: '12px',
+        padding: '14px 15px',
+        borderRadius: '16px',
+        background: 'var(--surface-card)',
+        border: isSharing || peerList.length > 0
+          ? '1.5px solid rgba(16, 185, 129, 0.42)'
+          : '1px solid var(--hairline-border)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '10px',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+          <div
+            style={{
+              width: '32px',
+              height: '32px',
+              borderRadius: '10px',
+              background: 'rgba(16, 185, 129, 0.14)',
+              color: '#10b981',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <Radio size={16} />
+          </div>
+          <div>
+            <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
+              Live Arrival Radar {peerList.length > 0 ? `· ${peerList.length} on the way` : ''}
+            </div>
+            <div style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
+              Opt-in only · map dot only shows within 2km · never stored
+            </div>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+          {!isCheckedIn && (
+            isSharing ? (
+              <button
+                type="button"
+                onClick={stopSharing}
+                className="interactive-press"
+                style={{
+                  padding: '7px 12px',
+                  borderRadius: '999px',
+                  background: 'rgba(220, 38, 38, 0.14)',
+                  border: '1px solid rgba(220, 38, 38, 0.35)',
+                  color: '#ef4444',
+                  fontSize: '0.75rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                }}
+              >
+                <Square size={11} fill="#ef4444" /> Stop Sharing
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={startSharing}
+                className="interactive-press"
+                style={{
+                  padding: '7px 12px',
+                  borderRadius: '999px',
+                  background: 'rgba(16, 185, 129, 0.16)',
+                  border: '1px solid rgba(16, 185, 129, 0.4)',
+                  color: '#10b981',
+                  fontSize: '0.75rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                }}
+              >
+                <Navigation size={13} /> Share Live Arrival
+              </button>
+            )
+          )}
+
+          {isLeader && (
+            <button
+              type="button"
+              disabled={isHoldingSending}
+              onClick={handleLeaderHold}
+              className="interactive-press"
+              style={{
+                padding: '7px 12px',
+                borderRadius: '999px',
+                background: 'rgba(245, 158, 11, 0.14)',
+                border: '1px solid rgba(245, 158, 11, 0.36)',
+                color: '#f59e0b',
+                fontSize: '0.75rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+              }}
+            >
+              <Clock size={13} /> {isHoldingSending ? 'Sending...' : 'Hold 5 Mins'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {holdingBanner && (
+        <div
+          style={{
+            padding: '9px 12px',
+            borderRadius: '10px',
+            background: 'rgba(245, 158, 11, 0.12)',
+            border: '1px solid rgba(245, 158, 11, 0.35)',
+            fontSize: '0.78rem',
+            fontWeight: 700,
+            color: '#f59e0b',
+          }}
+        >
+          {holdingBanner.message}
+        </div>
+      )}
+
+      {myArrived && !isCheckedIn && typeof onQuickCheckIn === 'function' && (
+        <button
+          type="button"
+          onClick={() => onQuickCheckIn('Checked in automatically via Live Arrival Radar!')}
+          className="btn btn-primary interactive-press"
+          style={{
+            width: '100%',
+            padding: '10px 14px',
+            borderRadius: '12px',
+            fontSize: '0.84rem',
+            fontWeight: 800,
+            color: '#FFFFFF',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px',
+          }}
+        >
+          <CheckCircle2 size={16} /> You’ve arrived at the pin — Tap to Check In!
+        </button>
+      )}
+
+      {/* Live Converging Dots Map */}
+      {showLiveMap && (
+        <div
+          ref={mapContainerRef}
+          style={{
+            width: '100%',
+            height: '185px',
+            borderRadius: '12px',
+            overflow: 'hidden',
+            border: '1px solid var(--hairline-border-strong)',
+          }}
+        />
+      )}
+
+      {/* Arriving Now Pills */}
+      {peerList.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
+          {peerList.map((peer) => (
+            <div
+              key={peer.userId}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '4px 10px 4px 5px',
+                borderRadius: '999px',
+                background: 'var(--surface-elevated)',
+                border: '1px solid var(--hairline-border-strong)',
+                fontSize: '0.74rem',
+                fontWeight: 700,
+                color: 'var(--ink-primary)',
+              }}
+            >
+              <img
+                src={peer.avatar || '/logo.png'}
+                alt=""
+                style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover' }}
+              />
+              <span>{peer.name}</span>
+              <span style={{ color: peer.etaMins === 0 ? '#10b981' : 'var(--brand-accent)', fontWeight: 800 }}>
+                {peer.etaMins === 0
+                  ? '✓ Here'
+                  : peer.etaMins
+                    ? `${peer.etaMins}m away`
+                    : formatDistanceLabel(peer.distanceMeters) || 'On the way'}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

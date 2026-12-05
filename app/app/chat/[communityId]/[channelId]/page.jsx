@@ -27,6 +27,7 @@ import { formatChatTime, isCommunityChatLeader, canManageCommunityChat } from '.
 import { useToast } from '../../../../src/components/Toast';
 import dynamic from 'next/dynamic';
 import SafeChatText from '../../../../src/components/SafeChatText';
+import VoiceMicButton from '../../../../src/components/VoiceMicButton';
 import LinkSafetyModal from '../../../../src/components/LinkSafetyModal';
 import { checkRateLimit } from '../../../../src/lib/chatSecurity';
 import { parseChannel } from '../../../../src/lib/channelMeta';
@@ -1139,6 +1140,12 @@ export default function Chat() {
                       outline: 'none',
                       minWidth: 0,
                     }}
+                  />
+
+                  <VoiceMicButton
+                    disabled={isUploading || isReadOnly}
+                    contextHint={community?.name || ''}
+                    onTranscript={(text) => setInputText((prev) => (prev ? `${prev} ${text}` : text))}
                   />
 
                   <button

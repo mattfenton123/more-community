@@ -21,6 +21,7 @@ import dynamic from 'next/dynamic';
 import SafeChatText from '../../../../src/components/SafeChatText';
 import LinkSafetyModal from '../../../../src/components/LinkSafetyModal';
 import ChatTrustModal from '../../../../src/components/ChatTrustModal';
+import VoiceMicButton from '../../../../src/components/VoiceMicButton';
 import { calculateUserTrustLevel, checkRateLimit } from '../../../../src/lib/chatSecurity';
 import { resolveUserAvatar } from '../../../../src/lib/avatar';
 import { getProfilePath } from '../../../../src/lib/profileLinks';
@@ -906,6 +907,11 @@ export default function DirectMessage() {
               >
                 <ImageIcon size={20} />
               </button>
+              <VoiceMicButton
+                disabled={!canDirectMessage || isUploading}
+                contextHint={targetUser?.name || ''}
+                onTranscript={(text) => setInputText((prev) => (prev ? `${prev} ${text}` : text))}
+              />
               <button
                 type="button"
                 onClick={() => setShowEmojiPicker(!showEmojiPicker)}
