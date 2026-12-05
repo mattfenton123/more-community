@@ -265,7 +265,7 @@ export default function LiveArrivalRadar({
     setIsHoldingSending(true);
     const untilMs = Date.now() + mins * 60 * 1000;
     const untilStr = new Date(untilMs).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-    const msg = `⏳ Holding ${mins} mins (until ${untilStr}) at the meeting point for everyone on their way — take your time!`;
+    const msg = `⏳ Start delayed by ${mins} mins (until ${untilStr}) for everyone on their way — take your time!`;
     try {
       channelRef.current?.send({
         type: 'broadcast',
@@ -277,7 +277,7 @@ export default function LiveArrivalRadar({
       if (typeof onLeaderHoldMessage === 'function') {
         await onLeaderHoldMessage(msg);
       }
-      toast.success(`Holding ${mins} mins!`, `Everyone on the Arrival Radar & Event Q&A knows you’re waiting until ${untilStr}.`);
+      toast.success(`Start delayed by ${mins} mins!`, `Everyone on the Arrival Radar & Event Q&A knows you’re starting at ${untilStr}.`);
     } catch {} finally {
       setIsHoldingSending(false);
     }
@@ -286,7 +286,7 @@ export default function LiveArrivalRadar({
   const handleLeaderStarted = async () => {
     if (isHoldingSending) return;
     setIsHoldingSending(true);
-    const msg = `🚀 We’ve kicked off! Still welcome to join us — check in when you arrive.`;
+    const msg = `🚀 The event has started! Still welcome to join us — check in when you arrive.`;
     try {
       channelRef.current?.send({
         type: 'broadcast',
@@ -297,7 +297,7 @@ export default function LiveArrivalRadar({
       if (typeof onLeaderHoldMessage === 'function') {
         await onLeaderHoldMessage(msg);
       }
-      toast.success('Session marked as Started! 🚀', 'Latecomers on the radar & Event Q&A now see you’ve kicked off.');
+      toast.success('Marked as “The event has started” 🚀', 'Latecomers on the radar & Event Q&A now see the event has started.');
     } catch {} finally {
       setIsHoldingSending(false);
     }
@@ -523,7 +523,7 @@ export default function LiveArrivalRadar({
               >
                 <Clock size={12} color="#f59e0b" />
                 <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#f59e0b', marginRight: '2px' }}>
-                  Hold:
+                  Delay start:
                 </span>
                 {[5, 10, 15].map((mins) => (
                   <button
@@ -552,7 +552,7 @@ export default function LiveArrivalRadar({
                 disabled={isHoldingSending}
                 onClick={handleLeaderStarted}
                 className="interactive-press"
-                title="Let everyone know the session has kicked off (still welcome to join)"
+                title="Let everyone know the event has started (still welcome to join)"
                 style={{
                   padding: '6px 10px',
                   borderRadius: '999px',
@@ -567,7 +567,7 @@ export default function LiveArrivalRadar({
                   gap: '4px',
                 }}
               >
-                🚀 Started
+                🚀 The event has started
               </button>
             </>
           )}
