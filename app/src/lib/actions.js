@@ -1556,6 +1556,28 @@ export async function markAllNotificationsReadAction(token) {
   return true;
 }
 
+export async function deleteNotificationAction(notificationId, token) {
+  const user = await verifyUser(token);
+  const { error } = await supabaseAdmin
+    .from('notifications')
+    .delete()
+    .eq('id', notificationId)
+    .eq('user_id', user.id);
+  if (error) throw new Error(error.message);
+  return true;
+}
+
+export async function clearReadNotificationsAction(token) {
+  const user = await verifyUser(token);
+  const { error } = await supabaseAdmin
+    .from('notifications')
+    .delete()
+    .eq('user_id', user.id)
+    .eq('is_read', true);
+  if (error) throw new Error(error.message);
+  return true;
+}
+
 export async function updateUserAction(userId, updates, token) {
   const user = await verifyUser(token, undefined, { allowSuspended: true });
   const isAdmin = user.email && ADMIN_EMAILS.includes(user.email.toLowerCase());
@@ -1672,6 +1694,15 @@ export async function notifyCommunityLeadersAction(communityId, { title, message
 
   const { error } = await supabaseAdmin.from('notifications').insert(rows);
   if (error) throw new Error(error.message);
+  Promise.allSettled(
+    rows.map((r) =>
+      sendPushNotificationAction(
+        r.user_id,
+        { title: r.title, body: r.message, url: r.link, tag: `leader-${communityId}` },
+        'leader_alerts'
+      )
+    )
+  ).catch(() => {});
   return true;
 }
 
@@ -1716,6 +1747,20 @@ export async function broadcastNotificationAction(notifications, token, communit
   }
   const { error } = await supabaseAdmin.from('notifications').insert(notifications);
   if (error) throw new Error(error.message);
+  Promise.allSettled(
+    notifications.slice(0, 150).map((n) =>
+      sendPushNotificationAction(
+        n.user_id,
+        {
+          title: n.title || 'Community Announcement',
+          body: n.message || '',
+          url: n.link || '/app',
+          tag: `broadcast-${communityId || n.type || 'general'}`,
+        },
+        'announcements'
+      )
+    )
+  ).catch(() => {});
   return true;
 }
 
@@ -1770,6 +1815,21 @@ export async function sendEventReminderAction(eventId, customMessage, token) {
   if (notifErr) {
     throw new Error("Failed to create notifications: " + notifErr.message);
   }
+
+  Promise.allSettled(
+    notifications.slice(0, 150).map((n) =>
+      sendPushNotificationAction(
+        n.user_id,
+        {
+          title: n.title,
+          body: n.message,
+          url: n.link,
+          tag: `event-reminder-${event.id}`,
+        },
+        'reminders'
+      )
+    )
+  ).catch(() => {});
 
   return { success: true, count: notifications.length };
 }
@@ -2034,48 +2094,165 @@ export async function createFeedPostCommentAction(postId, communityId, authorId,
   }
 }
 
-export async function subscribeToPushNotificationsAction(userId, subscription, token) {
-  await verifyUser(token, userId);
-  
+const DEFAULT_NOTIFICATION_PREFS = {
+  reminders: true,
+  announcements: true,
+  messages: true,
+  leader_alerts: true,
+};
+
+function parsePushRecord(rawRole) {
+  if (!rawRole) return { subscriptions: [], prefs: { ...DEFAULT_NOTIFICATION_PREFS } };
+  try {
+    const parsed = JSON.parse(rawRole);
+    if (parsed && typeof parsed === 'object') {
+      if (parsed.endpoint) {
+        return { subscriptions: [parsed], prefs: { ...DEFAULT_NOTIFICATION_PREFS } };
+      }
+      if (Array.isArray(parsed.subscriptions) || parsed.prefs) {
+        return {
+          subscriptions: Array.isArray(parsed.subscriptions) ? parsed.subscriptions.filter((s) => s?.endpoint) : [],
+          prefs: { ...DEFAULT_NOTIFICATION_PREFS, ...(parsed.prefs || {}) },
+        };
+      }
+    }
+  } catch {}
+  return { subscriptions: [], prefs: { ...DEFAULT_NOTIFICATION_PREFS } };
+}
+
+async function savePushRecord(userId, record) {
+  const serialized = JSON.stringify(record);
   const { data: existing } = await supabaseAdmin
     .from('community_memberships')
     .select('id')
     .eq('user_id', userId)
     .eq('community_id', '_push_notifications_')
-    .single();
+    .maybeSingle();
 
-  if (existing) {
-    await supabaseAdmin.from('community_memberships').update({ role: JSON.stringify(subscription) }).eq('id', existing.id);
+  if (existing?.id) {
+    await supabaseAdmin.from('community_memberships').update({ role: serialized }).eq('id', existing.id);
   } else {
     await supabaseAdmin.from('community_memberships').insert({
       user_id: userId,
       community_id: '_push_notifications_',
-      role: JSON.stringify(subscription)
+      role: serialized,
     });
   }
+}
+
+export async function subscribeToPushNotificationsAction(userId, subscription, token) {
+  await verifyUser(token, userId);
+  if (!subscription?.endpoint) return false;
+
+  const { data: existing } = await supabaseAdmin
+    .from('community_memberships')
+    .select('role')
+    .eq('user_id', userId)
+    .eq('community_id', '_push_notifications_')
+    .maybeSingle();
+
+  const record = parsePushRecord(existing?.role);
+  const filtered = record.subscriptions.filter((s) => s.endpoint !== subscription.endpoint);
+  record.subscriptions = [...filtered, subscription].slice(-6);
+  await savePushRecord(userId, record);
   return true;
 }
 
-export async function sendPushNotificationAction(userId, payload) {
-  // Internal helper function
+export async function unsubscribeFromPushNotificationsAction(userId, endpoint, token) {
+  await verifyUser(token, userId);
+  const { data: existing } = await supabaseAdmin
+    .from('community_memberships')
+    .select('role')
+    .eq('user_id', userId)
+    .eq('community_id', '_push_notifications_')
+    .maybeSingle();
+
+  if (!existing?.role) return true;
+  const record = parsePushRecord(existing.role);
+  record.subscriptions = endpoint
+    ? record.subscriptions.filter((s) => s.endpoint !== endpoint)
+    : [];
+  await savePushRecord(userId, record);
+  return true;
+}
+
+export async function getNotificationPrefsAction(userId, token) {
+  await verifyUser(token, userId);
+  const { data: existing } = await supabaseAdmin
+    .from('community_memberships')
+    .select('role')
+    .eq('user_id', userId)
+    .eq('community_id', '_push_notifications_')
+    .maybeSingle();
+  const record = parsePushRecord(existing?.role);
+  return {
+    prefs: record.prefs,
+    deviceCount: record.subscriptions.length,
+  };
+}
+
+export async function updateNotificationPrefsAction(userId, prefs, token) {
+  await verifyUser(token, userId);
+  const { data: existing } = await supabaseAdmin
+    .from('community_memberships')
+    .select('role')
+    .eq('user_id', userId)
+    .eq('community_id', '_push_notifications_')
+    .maybeSingle();
+
+  const record = parsePushRecord(existing?.role);
+  record.prefs = { ...record.prefs, ...(prefs || {}) };
+  await savePushRecord(userId, record);
+  return record.prefs;
+}
+
+export async function sendTestPushAction(token) {
+  const user = await verifyUser(token);
+  return await sendPushNotificationAction(user.id, {
+    title: 'More Community 🔔',
+    body: 'Push notifications are live on this device! Tap to open the app.',
+    url: '/app',
+    tag: 'more-test-push',
+  });
+}
+
+export async function sendPushNotificationAction(userId, payload, category = null) {
   const { data: sub } = await supabaseAdmin
     .from('community_memberships')
     .select('role')
     .eq('user_id', userId)
     .eq('community_id', '_push_notifications_')
-    .single();
+    .maybeSingle();
 
-  if (sub && sub.role) {
-    try {
-      const subscription = JSON.parse(sub.role);
-      await webpush.sendNotification(subscription, JSON.stringify(payload));
-    } catch (e) {
-      console.error('Push notification failed:', e);
-      if (e.statusCode === 410 || e.statusCode === 404) {
-        await supabaseAdmin.from('community_memberships').delete().eq('user_id', userId).eq('community_id', '_push_notifications_');
-      }
-    }
+  if (!sub?.role) return { sent: 0, total: 0 };
+  const record = parsePushRecord(sub.role);
+  if (category && record.prefs[category] === false) {
+    return { sent: 0, total: record.subscriptions.length, muted: true };
   }
+  if (record.subscriptions.length === 0) return { sent: 0, total: 0 };
+
+  const staleEndpoints = new Set();
+  let sent = 0;
+
+  await Promise.allSettled(
+    record.subscriptions.map(async (subscription) => {
+      try {
+        await webpush.sendNotification(subscription, JSON.stringify(payload));
+        sent += 1;
+      } catch (e) {
+        console.error('Push notification failed:', e?.statusCode || e?.message || e);
+        if (e?.statusCode === 410 || e?.statusCode === 404) {
+          staleEndpoints.add(subscription.endpoint);
+        }
+      }
+    })
+  );
+
+  if (staleEndpoints.size > 0) {
+    record.subscriptions = record.subscriptions.filter((s) => !staleEndpoints.has(s.endpoint));
+    await savePushRecord(userId, record);
+  }
+  return { sent, total: record.subscriptions.length };
 }
 
 export async function deleteFeedPostAction(postId, token) {

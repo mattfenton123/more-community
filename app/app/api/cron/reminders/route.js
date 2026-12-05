@@ -113,11 +113,16 @@ export async function GET(req) {
 
         if (!insertErr) {
           notificationsCreated++;
-          sendPushNotificationAction(attendee.user_id, {
-            title: reminderTitle,
-            body: reminderMessage,
-            url: targetLink
-          }).catch(e => console.error('Push error:', e));
+          sendPushNotificationAction(
+            attendee.user_id,
+            {
+              title: reminderTitle,
+              body: reminderMessage,
+              url: targetLink,
+              tag: `${reminderType}-${event.id}`,
+            },
+            'reminders'
+          ).catch(e => console.error('Push error:', e));
 
           // For walk-in / guest attendees in the afterglow window, also email a 1-tap "Claim Profile & Join Community" invite
           if (reminderType === 'afterglow_3h' && String(attendee.user_id).startsWith('guest_')) {

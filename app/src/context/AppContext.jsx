@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useAuth } from './AuthContext';
 import { initialExperiences } from '../lib/constants';
 import imageCompression from 'browser-image-compression';
-import { createEventAction, proposeEventAction, createEventsBatchAction, joinCommunityAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction } from '../lib/actions';
+import { createEventAction, proposeEventAction, createEventsBatchAction, joinCommunityAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction } from '../lib/actions';
 import { Capacitor } from '@capacitor/core';
 import { cleanLocationName } from '../lib/location';
 import { resolveUserAvatar, getDefaultAvatar, isPlaceholderAvatar } from '../lib/avatar';
@@ -2198,6 +2198,43 @@ export function AppProvider({ children }) {
     } catch (err) { console.error(err); }
   };
 
+  const deleteNotification = async (id) => {
+    const prevList = notifications;
+    setNotifications(prev => prev.filter(n => n.id !== id));
+    try {
+      const token = await getActiveToken();
+      await deleteNotificationAction(id, token);
+    } catch (err) {
+      console.error(err);
+      setNotifications(prevList);
+    }
+  };
+
+  const clearReadNotifications = async () => {
+    const prevList = notifications;
+    setNotifications(prev => prev.filter(n => !n.is_read));
+    try {
+      const token = await getActiveToken();
+      await clearReadNotificationsAction(token);
+    } catch (err) {
+      console.error(err);
+      setNotifications(prevList);
+    }
+  };
+
+  // Sync PWA home-screen app icon badge on supported iOS/Android/Desktop browsers
+  useEffect(() => {
+    if (typeof navigator === 'undefined') return;
+    const unread = (notifications || []).filter(n => !n.is_read).length;
+    try {
+      if (unread > 0 && typeof navigator.setAppBadge === 'function') {
+        navigator.setAppBadge(unread).catch(() => {});
+      } else if (unread === 0 && typeof navigator.clearAppBadge === 'function') {
+        navigator.clearAppBadge().catch(() => {});
+      }
+    } catch {}
+  }, [notifications]);
+
   const toggleEventCoHost = async (eventId, partnerCommunityId, shouldCoHost = true) => {
     const token = await getActiveToken();
     const res = await toggleEventCoHostAction(eventId, partnerCommunityId, shouldCoHost, token);
@@ -3096,6 +3133,8 @@ export function AppProvider({ children }) {
       subscribeToPushNotifications,
       markNotificationRead,
       markAllNotificationsRead,
+      deleteNotification,
+      clearReadNotifications,
       feedPosts,
       experiences,
       setExperiences,

@@ -1,9 +1,9 @@
 "use client";
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Bell, Check, CheckCheck, Calendar, Users, Megaphone, MessageCircle,
   Ticket, Star, UserPlus, Zap, Map, Sparkles, Lightbulb, Car,
-  ChevronRight, X, ArrowLeft, Clock
+  ChevronRight, X, ArrowLeft, Clock, Trash2, SlidersHorizontal
 } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { useRouter as useNavigate } from 'next/navigation';
@@ -33,12 +33,10 @@ export function normalizeNotificationLink(rawLink, notification = null) {
   if (!link || link === '/') {
     return '/app';
   }
-  // Legacy /community/:id/admin route -> Leader Dashboard Overview for that community
   const legacyAdminMatch = link.match(/^\/community\/([^/?#]+)\/admin/i);
   if (legacyAdminMatch) {
     return `/dashboard?tab=overview&community=${legacyAdminMatch[1]}`;
   }
-  // Normalize consolidated Leader Dashboard tab query params
   if (link.startsWith('/dashboard')) {
     let normalized = link
       .replace(/([?&])tab=members\b/gi, '$1tab=people')
@@ -46,7 +44,6 @@ export function normalizeNotificationLink(rawLink, notification = null) {
       .replace(/([?&])tab=experiences\b/gi, '$1tab=events')
       .replace(/([?&])tab=pitches\b/gi, '$1tab=overview')
       .replace(/([?&])tab=chapters\b/gi, '$1tab=settings');
-    // If it's a chapter application alert with /dashboard?community=..., route directly to settings tab where Pending Chapter Applications live
     const title = String(notification?.title || '').toLowerCase();
     if (!/[?&]tab=/i.test(normalized) && title.includes('chapter application')) {
       normalized += (normalized.includes('?') ? '&' : '?') + 'tab=settings';
@@ -95,7 +92,30 @@ function timeAgo(dateStr) {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
-function SwipeableNotificationItem({ n, config, isAlertItem, isLight, onClick, onOpenLink, onMarkRead }) {
+function groupByTimeBucket(items) {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const sevenDaysAgo = startOfToday - 6 * 24 * 60 * 60 * 1000;
+
+  const today = [];
+  const thisWeek = [];
+  const earlier = [];
+
+  for (const item of items) {
+    const ts = new Date(item.created_at || 0).getTime();
+    if (ts >= startOfToday) today.push(item);
+    else if (ts >= sevenDaysAgo) thisWeek.push(item);
+    else earlier.push(item);
+  }
+
+  return [
+    { label: 'Today', items: today },
+    { label: 'This Week', items: thisWeek },
+    { label: 'Earlier', items: earlier },
+  ].filter((group) => group.items.length > 0);
+}
+
+function SwipeableNotificationItem({ n, config, isAlertItem, isLight, onClick, onMarkRead, onDismiss }) {
   const [dragOffset, setDragOffset] = useState(0);
   const [isSwiping, setIsSwiping] = useState(false);
   const touchStartX = useRef(0);
@@ -103,7 +123,6 @@ function SwipeableNotificationItem({ n, config, isAlertItem, isLight, onClick, o
   const isHorizontal = useRef(null);
 
   const Icon = config.icon;
-  const resolvedLink = n.link ? normalizeNotificationLink(n.link, n) : null;
 
   const handleTouchStart = (e) => {
     touchStartX.current = e.touches[0].clientX;
@@ -135,10 +154,14 @@ function SwipeableNotificationItem({ n, config, isAlertItem, isLight, onClick, o
   };
 
   const handleTouchEnd = () => {
-    if (dragOffset >= 55) {
-      onMarkRead(n.id);
+    if (dragOffset >= 60) {
+      if (n.is_read) {
+        onDismiss(n.id);
+      } else {
+        onMarkRead(n.id);
+      }
       if (typeof window !== 'undefined' && window.navigator?.vibrate) {
-        try { window.navigator.vibrate(35); } catch (err) {}
+        try { window.navigator.vibrate(25); } catch {}
       }
       setDragOffset(0);
     } else {
@@ -162,11 +185,11 @@ function SwipeableNotificationItem({ n, config, isAlertItem, isLight, onClick, o
       style={{
         position: 'relative',
         overflow: 'hidden',
-        borderBottom: isLight ? '1px solid rgba(28, 25, 21, 0.08)' : '1px solid rgba(244, 241, 234, 0.08)',
+        borderBottom: isLight ? '1px solid rgba(28, 25, 21, 0.08)' : '1px solid rgba(244, 241, 234, 0.07)',
         background: isLight ? '#FFFFFF' : '#1B1B1B'
       }}
     >
-      {/* Background action revealed on swipe */}
+      {/* Background swipe reveal */}
       <div
         style={{
           position: 'absolute',
@@ -174,7 +197,7 @@ function SwipeableNotificationItem({ n, config, isAlertItem, isLight, onClick, o
           bottom: 0,
           right: 0,
           width: '112px',
-          background: n.is_read ? (isLight ? '#6E655A' : '#3A3632') : '#C85A32',
+          background: n.is_read ? '#DC2626' : '#C85A32',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -189,11 +212,11 @@ function SwipeableNotificationItem({ n, config, isAlertItem, isLight, onClick, o
           zIndex: 1
         }}
       >
-        <Check size={18} strokeWidth={2.5} color="#ffffff" />
-        <span>{n.is_read ? 'Already read' : 'Mark as read'}</span>
+        {n.is_read ? <Trash2 size={17} color="#ffffff" /> : <Check size={18} strokeWidth={2.5} color="#ffffff" />}
+        <span>{n.is_read ? 'Dismiss' : 'Mark read'}</span>
       </div>
 
-      {/* Foreground item */}
+      {/* Foreground row */}
       <div
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
@@ -204,43 +227,35 @@ function SwipeableNotificationItem({ n, config, isAlertItem, isLight, onClick, o
           zIndex: 2,
           transform: `translateX(-${dragOffset}px)`,
           transition: isSwiping ? 'none' : 'transform 0.22s cubic-bezier(0.16, 1, 0.3, 1)',
-          padding: '13px 15px',
+          padding: '12px 14px',
           background: isLight
-            ? (n.is_read ? '#FFFFFF' : (isAlertItem ? '#FFFBEB' : '#FBF3EF'))
-            : (n.is_read ? '#1B1B1B' : (isAlertItem ? '#241E14' : '#261C18')),
+            ? (n.is_read ? '#FFFFFF' : (isAlertItem ? '#FFFBEB' : '#FBF4F0'))
+            : (n.is_read ? '#1B1B1B' : (isAlertItem ? '#241E14' : '#251C18')),
           borderLeft: !n.is_read
-            ? (isAlertItem ? '4px solid #f59e0b' : `4px solid ${config.color}`)
-            : '4px solid transparent',
+            ? (isAlertItem ? '3px solid #f59e0b' : `3px solid ${config.color}`)
+            : '3px solid transparent',
           cursor: 'pointer',
           display: 'flex',
-          gap: '12px',
+          gap: '11px',
           alignItems: 'flex-start'
         }}
       >
         {/* Type Icon */}
         <div style={{
-          width: '36px', height: '36px', borderRadius: '10px', flexShrink: 0,
+          width: '34px', height: '34px', borderRadius: '10px', flexShrink: 0,
           background: `${config.color}18`,
-          display: 'flex', alignItems: 'center', justifyContent: 'center'
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          marginTop: '1px'
         }}>
-          <Icon size={18} color={config.color} />
+          <Icon size={17} color={config.color} />
         </div>
 
         {/* Content */}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '3px' }}>
-            <span style={{
-              fontSize: '0.62rem',
-              fontWeight: 800,
-              padding: '1px 6px',
-              borderRadius: '4px',
-              background: `${config.color}22`,
-              color: isLight ? (isAlertItem ? '#b45309' : config.color) : config.color,
-              textTransform: 'uppercase',
-              letterSpacing: '0.02em'
-            }}>
-              {config.label}
-            </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
+            {!n.is_read && (
+              <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: config.color, flexShrink: 0 }} />
+            )}
             <div style={{
               fontWeight: n.is_read ? 600 : 700,
               color: isLight ? (n.is_read ? '#4A443C' : '#1C1915') : (n.is_read ? '#C8C4BC' : '#F4F1EA'),
@@ -252,15 +267,15 @@ function SwipeableNotificationItem({ n, config, isAlertItem, isLight, onClick, o
             }}>
               {n.title}
             </div>
-            {!n.is_read && (
-              <div style={{ width: '7px', height: '7px', borderRadius: '50%', background: config.color, flexShrink: 0 }} />
-            )}
+            <span style={{ color: isLight ? '#6E655A' : '#8F8B85', fontSize: '0.68rem', flexShrink: 0, fontWeight: 500 }}>
+              {timeAgo(n.created_at)}
+            </span>
           </div>
 
           <div style={{
-            color: isLight ? '#4A443C' : '#C8C4BC',
+            color: isLight ? '#575047' : '#B5B0A8',
             fontSize: '0.79rem',
-            lineHeight: 1.42,
+            lineHeight: 1.4,
             display: '-webkit-box',
             WebkitLineClamp: 2,
             WebkitBoxOrient: 'vertical',
@@ -268,100 +283,80 @@ function SwipeableNotificationItem({ n, config, isAlertItem, isLight, onClick, o
           }}>
             {n.message}
           </div>
-
-          <div style={{
-            color: isLight ? '#6E655A' : '#9E9B95',
-            fontSize: '0.69rem',
-            marginTop: '6px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '8px'
-          }}>
-            <span>{timeAgo(n.created_at)}</span>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              {resolvedLink && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenLink(n, resolvedLink);
-                  }}
-                  className="interactive-press"
-                  style={{
-                    background: isLight ? 'rgba(200, 90, 50, 0.12)' : 'rgba(235, 87, 56, 0.16)',
-                    border: isLight ? '1px solid rgba(200, 90, 50, 0.28)' : '1px solid rgba(235, 87, 56, 0.32)',
-                    color: isLight ? '#A33F1B' : '#F27257',
-                    fontSize: '0.68rem',
-                    fontWeight: 700,
-                    padding: '2px 8px',
-                    borderRadius: '999px',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '2px'
-                  }}
-                >
-                  Open <ChevronRight size={11} />
-                </button>
-              )}
-              {n.is_read ? (
-                <span style={{
-                  fontSize: '0.65rem',
-                  fontWeight: 600,
-                  color: isLight ? '#6E655A' : '#9E9B95',
-                  background: isLight ? '#EFE9DE' : '#252525',
-                  padding: '1px 7px',
-                  borderRadius: '999px'
-                }}>
-                  Read
-                </span>
-              ) : (
-                <span style={{ fontSize: '0.66rem', fontWeight: 700, color: isLight ? '#C85A32' : '#F27257' }}>
-                  Unread
-                </span>
-              )}
-            </div>
-          </div>
         </div>
 
-        {/* 1-Click Mark as Read button */}
-        {!n.is_read && (
+        {/* Compact clean-up actions */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0, alignSelf: 'center' }}>
+          {!n.is_read && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onMarkRead(n.id);
+              }}
+              title="Mark as read"
+              aria-label="Mark as read"
+              className="interactive-press"
+              style={{
+                width: '28px',
+                height: '28px',
+                borderRadius: '8px',
+                border: isLight ? '1px solid rgba(28, 25, 21, 0.12)' : '1px solid rgba(244, 241, 234, 0.12)',
+                background: isLight ? 'rgba(28, 25, 21, 0.04)' : 'rgba(244, 241, 234, 0.06)',
+                color: isLight ? '#C85A32' : '#F27257',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Check size={14} strokeWidth={2.5} />
+            </button>
+          )}
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              onMarkRead(n.id);
+              onDismiss(n.id);
             }}
-            title="Mark as read"
+            title="Dismiss notification"
+            aria-label="Dismiss notification"
             className="interactive-press"
             style={{
-              padding: '6px',
-              borderRadius: '6px',
-              border: isLight ? '1px solid rgba(28, 25, 21, 0.12)' : '1px solid rgba(244, 241, 234, 0.12)',
-              background: isLight ? 'rgba(28, 25, 21, 0.04)' : 'rgba(244, 241, 234, 0.06)',
-              color: isLight ? '#C85A32' : '#F27257',
+              width: '28px',
+              height: '28px',
+              borderRadius: '8px',
+              border: 'none',
+              background: 'transparent',
+              color: isLight ? '#8A8176' : '#7A7670',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              flexShrink: 0,
-              alignSelf: 'center',
-              marginLeft: '4px'
             }}
           >
-            <Check size={14} strokeWidth={2.5} />
+            <X size={14} />
           </button>
-        )}
+        </div>
       </div>
     </div>
   );
 }
 
 export default function NotificationsFeed({ onClose, isModal = false }) {
-  const { user, isLoading, notifications, markNotificationRead, markAllNotificationsRead, theme } = useAppContext();
+  const {
+    user,
+    isLoading,
+    notifications = [],
+    markNotificationRead,
+    markAllNotificationsRead,
+    deleteNotification,
+    clearReadNotifications,
+    theme,
+  } = useAppContext();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('inbox'); // 'inbox' | 'alerts' | 'history'
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const [selectedNotification, setSelectedNotification] = useState(null);
 
   const isLight = theme === 'light';
@@ -404,13 +399,21 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
   const historyList = notifications.filter(n => n.is_read && (Date.now() - new Date(n.created_at).getTime()) >= THIRTY_DAYS);
 
   const unreadCount = notifications.filter(n => !n.is_read).length;
+  const readCount = notifications.filter(n => n.is_read).length;
   const unreadAlertsCount = alertsList.filter(n => !n.is_read).length;
 
   let currentList = inboxList;
   if (activeTab === 'alerts') currentList = alertsList;
   if (activeTab === 'history') currentList = historyList;
+  if (unreadOnly && activeTab !== 'history') {
+    currentList = currentList.filter(n => !n.is_read);
+  }
 
-  const sorted = [...currentList].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  const sorted = useMemo(
+    () => [...currentList].sort((a, b) => new Date(b.created_at) - new Date(a.created_at)),
+    [currentList]
+  );
+  const grouped = useMemo(() => groupByTimeBucket(sorted), [sorted]);
 
   const handleNotificationClick = (n) => {
     if (!n.is_read) markNotificationRead(n.id);
@@ -427,9 +430,7 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
     if (!n.is_read) markNotificationRead(n.id);
     const resolved = targetLink || normalizeNotificationLink(n.link, n);
     if (!resolved) return;
-    if (isModal && onClose) {
-      onClose();
-    }
+    if (isModal && onClose) onClose();
     navigate.push(resolved);
   };
 
@@ -438,6 +439,14 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
       markAllNotificationsRead();
     } else {
       notifications.filter(n => !n.is_read).forEach(n => markNotificationRead(n.id));
+    }
+  };
+
+  const handleDismiss = (id) => {
+    if (typeof deleteNotification === 'function') {
+      deleteNotification(id);
+    } else {
+      markNotificationRead(id);
     }
   };
 
@@ -451,22 +460,17 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
 
     return (
       <div
+        className="notifications-feed"
         style={{
           width: '100%',
-          maxWidth: isModal ? '440px' : '520px',
-          minHeight: '340px',
-          maxHeight: isModal ? 'calc(100dvh - 96px)' : 'none',
-          borderRadius: '16px',
-          padding: 0,
+          maxWidth: isModal ? '420px' : '100%',
+          borderRadius: '18px',
           overflow: 'hidden',
           border: isLight ? '1px solid rgba(28, 25, 21, 0.12)' : '1px solid rgba(244, 241, 234, 0.14)',
           background: isLight ? '#FFFFFF' : '#1B1B1B',
-          boxShadow: isLight ? '0 10px 30px rgba(28, 25, 21, 0.08)' : '0 20px 40px rgba(0,0,0,0.6)',
-          display: 'flex',
-          flexDirection: 'column'
+          boxShadow: isLight ? '0 10px 30px rgba(28, 25, 21, 0.08)' : '0 20px 40px rgba(0,0,0,0.6)'
         }}
       >
-        {/* Header */}
         <div style={{
           padding: '14px 16px',
           borderBottom: isLight ? '1px solid rgba(28, 25, 21, 0.10)' : '1px solid #252525',
@@ -475,149 +479,220 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
           justifyContent: 'space-between',
           background: isLight ? '#F7F3EC' : '#252525'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <button
-              onClick={() => setSelectedNotification(null)}
-              className="interactive-press"
-              style={{ background: 'transparent', border: 'none', color: isLight ? '#4A443C' : '#C8C4BC', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: 0 }}
-              title="Back to list"
-            >
-              <ArrowLeft size={18} />
-            </button>
-            <h3 style={{ margin: 0, color: isLight ? '#1C1915' : '#F4F1EA', fontSize: '0.98rem', fontFamily: 'var(--font-heading)' }}>Notification Details</h3>
-          </div>
+          <button
+            onClick={() => setSelectedNotification(null)}
+            className="interactive-press"
+            style={{
+              background: 'transparent', border: 'none',
+              color: isLight ? '#1C1915' : '#F4F1EA',
+              cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px',
+              fontWeight: 700, fontSize: '0.86rem', padding: 0
+            }}
+          >
+            <ArrowLeft size={16} /> Back
+          </button>
           {isModal && onClose && (
             <button
               onClick={onClose}
-              className="interactive-press"
-              style={{ background: 'transparent', border: 'none', color: isLight ? '#6E655A' : '#9E9B95', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: '4px' }}
+              style={{ background: 'transparent', border: 'none', color: isLight ? '#6E655A' : '#9E9B95', cursor: 'pointer', padding: '4px', display: 'flex' }}
               title="Close"
             >
               <X size={18} />
             </button>
           )}
         </div>
-
-        <div style={{ padding: '20px', flex: 1, overflowY: 'auto' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-            <div style={{ width: '46px', height: '46px', borderRadius: '12px', background: `${config.color}15`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Icon size={22} color={config.color} />
+        <div style={{ padding: '20px 18px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
+            <div style={{ width: '40px', height: '40px', borderRadius: '12px', background: `${config.color}18`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+              <Icon size={20} color={config.color} />
             </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
-                <span style={{ fontSize: '0.64rem', fontWeight: 800, padding: '2px 6px', borderRadius: '4px', background: `${config.color}20`, color: config.color, textTransform: 'uppercase' }}>
-                  {config.label}
-                </span>
-                <span style={{ fontSize: '0.72rem', color: isLight ? '#6E655A' : '#9E9B95' }}>{timeAgo(selectedNotification.created_at)}</span>
+            <div>
+              <div style={{ fontSize: '0.68rem', fontWeight: 800, color: config.color, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                {config.label} · {timeAgo(selectedNotification.created_at)}
               </div>
-              <h2 style={{ margin: '4px 0 0', fontSize: '1.02rem', color: isLight ? '#1C1915' : '#F4F1EA', fontWeight: 700 }}>{selectedNotification.title}</h2>
+              <h4 style={{ margin: '2px 0 0', fontSize: '1rem', fontWeight: 700, color: isLight ? '#1C1915' : '#F4F1EA' }}>
+                {selectedNotification.title}
+              </h4>
             </div>
           </div>
-
-          <div style={{
-            color: isLight ? '#1C1915' : '#C8C4BC',
-            fontSize: '0.9rem',
-            lineHeight: 1.6,
-            padding: '16px',
-            background: isLight ? '#F7F3EC' : '#252525',
-            borderRadius: '12px',
-            border: isLight ? '1px solid rgba(28, 25, 21, 0.10)' : '1px solid rgba(244, 241, 234, 0.08)',
-            whiteSpace: 'pre-wrap'
-          }}>
+          <p style={{ margin: '0 0 20px', fontSize: '0.88rem', lineHeight: 1.55, color: isLight ? '#4A443C' : '#C8C4BC', whiteSpace: 'pre-wrap' }}>
             {selectedNotification.message}
-          </div>
-        </div>
-
-        {resolvedDetailLink && (
-          <div style={{ padding: '14px 16px', borderTop: isLight ? '1px solid rgba(28, 25, 21, 0.08)' : '1px solid rgba(244, 241, 234, 0.08)', background: isLight ? '#F7F3EC' : '#252525' }}>
+          </p>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            {resolvedDetailLink && (
+              <button
+                onClick={() => handleOpenLink(selectedNotification, resolvedDetailLink)}
+                className="btn btn-primary interactive-press"
+                style={{ flex: 1, padding: '11px 16px', borderRadius: '12px', fontWeight: 700, fontSize: '0.86rem', color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+              >
+                Open <ChevronRight size={15} />
+              </button>
+            )}
             <button
-              onClick={() => handleOpenLink(selectedNotification, resolvedDetailLink)}
-              className="btn btn-primary interactive-press"
-              style={{ width: '100%', padding: '11px', borderRadius: '10px', background: 'var(--brand-accent)', border: 'none', color: '#ffffff', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', cursor: 'pointer' }}
+              type="button"
+              onClick={() => {
+                handleDismiss(selectedNotification.id);
+                setSelectedNotification(null);
+              }}
+              className="interactive-press"
+              style={{
+                padding: '11px 14px',
+                borderRadius: '12px',
+                background: isLight ? '#F3EFE6' : '#252525',
+                border: 'none',
+                color: isLight ? '#6E655A' : '#9E9B95',
+                fontWeight: 700,
+                fontSize: '0.82rem',
+                cursor: 'pointer',
+              }}
             >
-              Open Details <ChevronRight size={16} />
+              Dismiss
             </button>
           </div>
-        )}
+        </div>
       </div>
     );
   }
 
   return (
     <div
+      className="notifications-feed"
       style={{
         width: '100%',
-        maxWidth: isModal ? '440px' : '520px',
-        borderRadius: '16px',
-        padding: 0,
+        maxWidth: isModal ? '420px' : '100%',
+        borderRadius: '18px',
         overflow: 'hidden',
         border: isLight ? '1px solid rgba(28, 25, 21, 0.12)' : '1px solid rgba(244, 241, 234, 0.14)',
         background: isLight ? '#FFFFFF' : '#1B1B1B',
         boxShadow: isLight ? '0 10px 30px rgba(28, 25, 21, 0.08)' : '0 20px 40px rgba(0,0,0,0.6)'
       }}
     >
-      {/* Header (shown in modal, or compact action bar on standalone page to avoid double header) */}
-      {(isModal || unreadCount > 0) && (
+      {/* Top Action Bar */}
       <div style={{
-        padding: isModal ? '14px 16px' : '10px 16px',
-        borderBottom: isLight ? '1px solid rgba(28, 25, 21, 0.10)' : '1px solid #252525',
+        padding: isModal ? '12px 14px' : '10px 14px',
+        borderBottom: isLight ? '1px solid rgba(28, 25, 21, 0.09)' : '1px solid #252525',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
+        gap: '8px',
+        flexWrap: 'wrap',
         background: isLight ? '#F7F3EC' : '#252525'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           {isModal ? (
-            <h3 style={{ margin: 0, color: isLight ? '#1C1915' : '#F4F1EA', fontSize: '0.98rem', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Bell size={18} color={isLight ? '#C85A32' : '#EB5738'} /> Notifications
+            <h3 style={{ margin: 0, color: isLight ? '#1C1915' : '#F4F1EA', fontSize: '0.96rem', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '7px' }}>
+              <Bell size={17} color={isLight ? '#C85A32' : '#EB5738'} /> Notifications
             </h3>
           ) : (
-            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: isLight ? '#6E655A' : '#9E9B95' }}>
-              {unreadCount} unread
-            </span>
-          )}
-          {isModal && unreadCount > 0 && (
-            <span
-              className="notification-badge"
+            <button
+              type="button"
+              onClick={() => setUnreadOnly((v) => !v)}
+              className="interactive-press"
               style={{
-                fontSize: '0.64rem',
-                fontWeight: 800,
-                padding: '2px 7px',
-                borderRadius: '99px',
-                background: '#ef4444',
-                color: '#ffffff',
-                lineHeight: 1
+                padding: '4px 10px',
+                borderRadius: '999px',
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: unreadOnly ? 'var(--brand-accent)' : (isLight ? '#FFFFFF' : '#1B1B1B'),
+                color: unreadOnly ? '#FFFFFF' : (isLight ? '#4A443C' : '#C8C4BC'),
+                border: unreadOnly ? 'none' : (isLight ? '1px solid rgba(28, 25, 21, 0.14)' : '1px solid rgba(244, 241, 234, 0.14)'),
               }}
             >
-              {unreadCount}
-            </span>
+              {unreadOnly ? `✓ Unread Only (${unreadCount})` : `Unread Only (${unreadCount})`}
+            </button>
+          )}
+          {isModal && (
+            <button
+              type="button"
+              onClick={() => setUnreadOnly((v) => !v)}
+              className="interactive-press"
+              style={{
+                padding: '3px 8px',
+                borderRadius: '999px',
+                fontSize: '0.68rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                background: unreadOnly ? 'var(--brand-accent)' : 'transparent',
+                color: unreadOnly ? '#FFFFFF' : (isLight ? '#6E655A' : '#9E9B95'),
+                border: unreadOnly ? 'none' : (isLight ? '1px solid rgba(28, 25, 21, 0.16)' : '1px solid rgba(244, 241, 234, 0.16)'),
+              }}
+            >
+              Unread
+            </button>
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           {unreadCount > 0 && (
             <button
+              type="button"
               onClick={handleMarkAllRead}
               className="interactive-press"
               style={{
                 background: isLight ? 'rgba(200, 90, 50, 0.10)' : 'rgba(235, 87, 56, 0.14)',
                 border: isLight ? '1px solid rgba(200, 90, 50, 0.25)' : '1px solid rgba(235, 87, 56, 0.28)',
                 borderRadius: '8px',
-                padding: '5px 9px',
+                padding: '4px 8px',
                 color: isLight ? '#A33F1B' : '#F27257',
                 fontSize: '0.69rem',
                 fontWeight: 700,
                 cursor: 'pointer',
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
                 gap: '4px'
               }}
             >
-              <CheckCheck size={12} /> Mark all as read
+              <CheckCheck size={12} /> Read all
             </button>
           )}
+          {readCount > 0 && typeof clearReadNotifications === 'function' && (
+            <button
+              type="button"
+              onClick={clearReadNotifications}
+              className="interactive-press"
+              title="Remove all read notifications"
+              style={{
+                background: 'transparent',
+                border: isLight ? '1px solid rgba(28, 25, 21, 0.14)' : '1px solid rgba(244, 241, 234, 0.14)',
+                borderRadius: '8px',
+                padding: '4px 8px',
+                color: isLight ? '#6E655A' : '#9E9B95',
+                fontSize: '0.69rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px'
+              }}
+            >
+              <Trash2 size={11} /> Clear read
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (isModal && onClose) onClose();
+              navigate.push('/settings');
+            }}
+            title="Notification preferences"
+            aria-label="Notification preferences"
+            className="interactive-press"
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: isLight ? '#6E655A' : '#9E9B95',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              padding: '4px'
+            }}
+          >
+            <SlidersHorizontal size={15} />
+          </button>
           {isModal && onClose && (
             <button
+              type="button"
               onClick={onClose}
               className="interactive-press"
               style={{
@@ -636,76 +711,65 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
           )}
         </div>
       </div>
-      )}
 
       {/* 3 Tabs: Inbox, Alerts, History */}
       <div style={{
         display: 'flex',
         borderBottom: isLight ? '1px solid rgba(28, 25, 21, 0.10)' : '1px solid #252525',
-        background: isLight ? '#EFE9DE' : '#252525'
+        background: isLight ? '#EFE9DE' : '#212121'
       }}>
-        <button
-          onClick={() => setActiveTab('inbox')}
-          style={{
-            flex: 1, padding: '10px 8px', background: 'transparent', border: 'none',
-            borderBottom: activeTab === 'inbox' ? (isLight ? '2px solid #C85A32' : '2px solid #EB5738') : '2px solid transparent',
-            color: activeTab === 'inbox' ? (isLight ? '#A33F1B' : '#F27257') : (isLight ? '#6E655A' : '#9E9B95'),
-            fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
-          }}
-        >
-          Inbox {unreadCount > 0 && (
-            <span style={{
-              fontSize: '0.62rem',
-              padding: '1px 5px',
-              borderRadius: '99px',
-              background: isLight ? '#C85A32' : '#EB5738',
-              color: '#ffffff',
-              fontWeight: 800
-            }}>
-              {unreadCount}
-            </span>
-          )}
-        </button>
-        <button
-          onClick={() => setActiveTab('alerts')}
-          style={{
-            flex: 1, padding: '10px 8px', background: 'transparent', border: 'none',
-            borderBottom: activeTab === 'alerts' ? '2px solid #f59e0b' : '2px solid transparent',
-            color: activeTab === 'alerts' ? (isLight ? '#b45309' : '#fbbf24') : (isLight ? '#6E655A' : '#9E9B95'),
-            fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px'
-          }}
-        >
-          <Zap size={13} color={activeTab === 'alerts' ? (isLight ? '#b45309' : '#fbbf24') : (isLight ? '#6E655A' : '#9E9B95')} /> Alerts
-          {unreadAlertsCount > 0 && (
-            <span style={{
-              fontSize: '0.62rem',
-              padding: '1px 5px',
-              borderRadius: '99px',
-              background: isLight ? '#d97706' : 'rgba(245,158,11,0.28)',
-              color: '#ffffff',
-              fontWeight: 800
-            }}>
-              {unreadAlertsCount}
-            </span>
-          )}
-        </button>
-        <button
-          onClick={() => setActiveTab('history')}
-          style={{
-            flex: 1, padding: '10px 8px', background: 'transparent', border: 'none',
-            borderBottom: activeTab === 'history' ? (isLight ? '2px solid #C85A32' : '2px solid #EB5738') : '2px solid transparent',
-            color: activeTab === 'history' ? (isLight ? '#A33F1B' : '#F27257') : (isLight ? '#6E655A' : '#9E9B95'),
-            fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer'
-          }}
-        >
-          History
-        </button>
+        {[
+          { id: 'inbox', label: 'Inbox', count: unreadCount },
+          { id: 'alerts', label: 'Alerts', count: unreadAlertsCount, isAlert: true },
+          { id: 'history', label: 'Older', count: 0 },
+        ].map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              style={{
+                flex: 1,
+                padding: '9px 8px',
+                background: 'transparent',
+                border: 'none',
+                borderBottom: active
+                  ? `2px solid ${tab.isAlert ? '#f59e0b' : (isLight ? '#C85A32' : '#EB5738')}`
+                  : '2px solid transparent',
+                color: active
+                  ? (tab.isAlert ? (isLight ? '#b45309' : '#fbbf24') : (isLight ? '#A33F1B' : '#F27257'))
+                  : (isLight ? '#6E655A' : '#9E9B95'),
+                fontWeight: 700,
+                fontSize: '0.8rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '5px',
+              }}
+            >
+              {tab.isAlert && <Zap size={12} />}
+              {tab.label}
+              {tab.count > 0 && (
+                <span style={{
+                  fontSize: '0.62rem',
+                  padding: '1px 5px',
+                  borderRadius: '99px',
+                  background: tab.isAlert ? '#d97706' : (isLight ? '#C85A32' : '#EB5738'),
+                  color: '#ffffff',
+                  fontWeight: 800,
+                }}>
+                  {tab.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {/* List */}
-      <div style={{ maxHeight: isModal ? 'min(430px, calc(100dvh - 230px))' : 'none', overflowY: isModal ? 'auto' : 'visible', background: isLight ? '#FFFFFF' : '#1B1B1B' }}>
+      {/* Grouped List */}
+      <div style={{ maxHeight: isModal ? 'min(440px, calc(100dvh - 230px))' : 'none', overflowY: isModal ? 'auto' : 'visible', background: isLight ? '#FFFFFF' : '#1B1B1B' }}>
         {isLoading ? (
           <div style={{ padding: '38px 16px', textAlign: 'center', color: isLight ? '#6E655A' : '#9E9B95', fontSize: '0.88rem' }}>
             Loading notifications...
@@ -718,55 +782,59 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
               type="button"
               onClick={() => navigate.push('/login?redirect=%2Fnotifications')}
               className="btn btn-primary interactive-press"
-              style={{ padding: '9px 18px', borderRadius: '99px', fontSize: '0.82rem', fontWeight: 700 }}
+              style={{ padding: '9px 18px', borderRadius: '99px', fontSize: '0.82rem', fontWeight: 700, color: '#FFFFFF' }}
             >
               Sign In
             </button>
           </div>
-        ) : sorted.length === 0 ? (
-          <div style={{ padding: '38px 16px', textAlign: 'center', color: isLight ? '#6E655A' : '#9E9B95' }}>
-            {activeTab === 'alerts' ? (
-              <>
-                <Zap size={34} color="#f59e0b" style={{ opacity: 0.35, marginBottom: '10px' }} />
-                <p style={{ margin: '0 0 4px', fontSize: '0.92rem', fontWeight: 700, color: isLight ? '#1C1915' : '#F4F1EA' }}>No active alerts</p>
-                <p style={{ margin: 0, fontSize: '0.78rem', color: isLight ? '#6E655A' : '#9E9B95' }}>Announcements, event proposals, reminders, and leadership alerts appear here.</p>
-              </>
-            ) : activeTab === 'inbox' ? (
-              <>
-                <Bell size={34} style={{ opacity: 0.25, marginBottom: '10px', color: isLight ? '#C85A32' : 'inherit' }} />
-                <p style={{ margin: '0 0 4px', fontSize: '0.92rem', fontWeight: 700, color: isLight ? '#1C1915' : '#F4F1EA' }}>You&apos;re all caught up!</p>
-                <p style={{ margin: 0, fontSize: '0.78rem', color: isLight ? '#6E655A' : '#9E9B95' }}>New event RSVPs, reminders, and community updates appear here.</p>
-              </>
-            ) : (
-              <>
-                <Bell size={34} style={{ opacity: 0.2, marginBottom: '10px' }} />
-                <p style={{ margin: '0 0 4px', fontSize: '0.92rem', fontWeight: 700, color: isLight ? '#1C1915' : '#F4F1EA' }}>No history available</p>
-                <p style={{ margin: 0, fontSize: '0.78rem', color: isLight ? '#6E655A' : '#9E9B95' }}>Previously read notifications older than 30 days appear here.</p>
-              </>
-            )}
+        ) : grouped.length === 0 ? (
+          <div style={{ padding: '42px 16px', textAlign: 'center', color: isLight ? '#6E655A' : '#9E9B95' }}>
+            <Bell size={32} style={{ opacity: 0.25, marginBottom: '10px', color: isLight ? '#C85A32' : 'inherit' }} />
+            <p style={{ margin: '0 0 4px', fontSize: '0.92rem', fontWeight: 700, color: isLight ? '#1C1915' : '#F4F1EA' }}>
+              {unreadOnly ? 'All caught up — zero unread!' : activeTab === 'alerts' ? 'No active alerts' : 'Your inbox is spotless'}
+            </p>
+            <p style={{ margin: 0, fontSize: '0.78rem', color: isLight ? '#6E655A' : '#9E9B95' }}>
+              {unreadOnly
+                ? 'Tap "Unread" above to view previously read updates.'
+                : 'New event reminders, announcements, and replies will appear here.'}
+            </p>
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {sorted.map(n => {
-              const type = getNotificationType(n);
-              const config = TYPE_CONFIG[type] || TYPE_CONFIG.default;
-              const isAlertItem = type === 'alert' || type === 'broadcast' || type === 'event_proposal';
-
-              return (
-                <SwipeableNotificationItem
-                  key={n.id}
-                  n={n}
-                  type={type}
-                  config={config}
-                  isAlertItem={isAlertItem}
-                  isLight={isLight}
-                  onClick={handleNotificationClick}
-                  onOpenLink={handleOpenLink}
-                  onMarkRead={markNotificationRead}
-                />
-              );
-            })}
-          </div>
+          grouped.map((group) => (
+            <div key={group.label}>
+              <div
+                style={{
+                  padding: '7px 14px',
+                  fontSize: '0.67rem',
+                  fontWeight: 800,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.06em',
+                  color: isLight ? '#6E655A' : '#8F8B85',
+                  background: isLight ? '#FAF7F2' : '#161616',
+                  borderBottom: isLight ? '1px solid rgba(28, 25, 21, 0.06)' : '1px solid rgba(244, 241, 234, 0.05)',
+                }}
+              >
+                {group.label}
+              </div>
+              {group.items.map((n) => {
+                const type = getNotificationType(n);
+                const config = TYPE_CONFIG[type] || TYPE_CONFIG.default;
+                const isAlertItem = type === 'alert' || type === 'broadcast' || type === 'reminder' || type === 'chapter';
+                return (
+                  <SwipeableNotificationItem
+                    key={n.id}
+                    n={n}
+                    config={config}
+                    isAlertItem={isAlertItem}
+                    isLight={isLight}
+                    onClick={handleNotificationClick}
+                    onMarkRead={markNotificationRead}
+                    onDismiss={handleDismiss}
+                  />
+                );
+              })}
+            </div>
+          ))
         )}
       </div>
     </div>

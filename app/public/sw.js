@@ -114,7 +114,12 @@ self.addEventListener('fetch', (event) => {
 
 // Push notification handler
 self.addEventListener('push', (event) => {
-  const data = event.data ? event.data.json() : {};
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : '' };
+  }
   const title = data.title || 'More Community';
   const targetUrl = data.url || data.link || '/app';
   const options = {
@@ -122,6 +127,8 @@ self.addEventListener('push', (event) => {
     icon: '/logo.png',
     badge: '/logo.png',
     vibrate: [100, 50, 100],
+    tag: data.tag || `more-${targetUrl}`,
+    renotify: true,
     data: {
       url: targetUrl
     }
