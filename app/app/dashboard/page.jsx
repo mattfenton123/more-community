@@ -3273,10 +3273,11 @@ export default function LeaderDashboard({ initialCommunityId }) {
           }
           onCancelEvent={
             editingEventId
-              ? async () => {
-                  await handleCancelEvent(editingEventId);
+              ? () => {
+                  const targetId = editingEventId;
                   setModalType(null);
                   setEditingEventId(null);
+                  setCancelConfirmId(targetId);
                 }
               : undefined
           }
@@ -4369,8 +4370,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
         const paidStripeRsvps = evRsvps.filter(
           (r) =>
             (r.paymentStatus === 'paid' || r.payment_status === 'paid') &&
-            typeof (r.stripeSessionId || r.stripe_session_id) === 'string' &&
-            String(r.stripeSessionId || r.stripe_session_id).startsWith('cs_')
+            (r.hasStripeSession ||
+              (typeof (r.stripeSessionId || r.stripe_session_id) === 'string' &&
+                String(r.stripeSessionId || r.stripe_session_id).startsWith('cs_')))
         );
         const ticketPriceNum = Number(targetEv.ticketPrice ?? targetEv.ticket_price ?? 0);
         const estRefundTotal = paidStripeRsvps.length * ticketPriceNum;

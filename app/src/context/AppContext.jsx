@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useAuth } from './AuthContext';
 import { initialExperiences } from '../lib/constants';
 import imageCompression from 'browser-image-compression';
-import { createEventAction, proposeEventAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
+import { createEventAction, proposeEventAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, checkInAttendeeAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
 import { Capacitor } from '@capacitor/core';
 import { cleanLocationName } from '../lib/location';
 import { resolveUserAvatar, getDefaultAvatar, isPlaceholderAvatar } from '../lib/avatar';
@@ -853,6 +853,9 @@ export function AppProvider({ children }) {
             guestName: guestName,
             answer: answer,
             ticketType: r.ticket_type || 'free',
+            paymentStatus: r.payment_status || 'unpaid',
+            payment_status: r.payment_status || 'unpaid',
+            hasStripeSession: Boolean(r.stripe_session_id && String(r.stripe_session_id).startsWith('cs_')),
             checkedIn: Boolean(r.checked_in || r.checkedIn),
             createdAt: r.created_at || null
           });
@@ -945,99 +948,7 @@ export function AppProvider({ children }) {
       } catch (e) { /* Notification not supported */ }
     };
 
-    // Automated Event Reminders (24h pre-event alert & 48h post-event follow-up)
-    const runAutomatedEventChecks = () => {
-      if (!authUser?.id) return;
-      if ('Notification' in window && Notification.permission === 'default') {
-        Notification.requestPermission().catch(() => {});
-      }
-
-      // Check events and RSVPs after data load
-      setTimeout(() => {
-        setEvents(currentEvents => {
-          setEventRsvps(currentRsvps => {
-            const now = Date.now();
-            currentEvents.forEach(async (e) => {
-              if (!e.date || e.status === 'cancelled') return;
-
-              const isGoing = (currentRsvps[e.id] || []).some(
-                r => (r.userId === authUser.id || r.user_id === authUser.id) && (r.status === 'going' || r.status === 'checked_in' || !r.status)
-              );
-              if (!isGoing) return;
-
-              const rawStartHm = e.time ? (String(e.time).match(/\d{1,2}:\d{2}/)?.[0] || '12:00') : '12:00';
-              const eventDateTimeStr = `${e.date}T${rawStartHm}:00`;
-              const eventTime = new Date(eventDateTimeStr).getTime();
-              if (isNaN(eventTime)) return;
-
-              const diffHours = (eventTime - now) / (1000 * 60 * 60);
-
-              // 1. 24h Pre-event reminder (starts within next 26 hours)
-              if (diffHours > 0 && diffHours <= 26) {
-                const notifKey = `more_reminded_24h_${e.id}_${authUser.id}`;
-                if (typeof window !== 'undefined' && !localStorage.getItem(notifKey)) {
-                  localStorage.setItem(notifKey, 'true');
-                  const cleanLoc = e.location ? String(e.location).replace(/\s*•\s*@-?\d+\.?\d*,-?\d+\.?\d*/g, '').replace(/\s*\[r=\d+\.?\d*km\]/gi, '').trim() : '';
-                  const title = `⏰ Reminder: ${e.title} is coming up!`;
-                  const message = `Get ready! ${e.title} takes place ${e.time ? 'at ' + e.time : 'tomorrow'}${cleanLoc ? ' at ' + cleanLoc : ''}. See you there!`;
-                  
-                  showSafeNotification(title, { body: message });
-
-                  try {
-                    const token = session?.access_token;
-                    if (token) {
-                      const saved = await createSelfNotificationAction({
-                        title,
-                        message,
-                        link: `/events/${e.id}`,
-                        type: 'reminder'
-                      }, token);
-                      if (saved) {
-                        setNotifications(prev => [saved, ...prev.filter(n => n.id !== saved.id)]);
-                      }
-                    }
-                  } catch (err) {
-                    console.warn('Pre-event notification save skipped:', err);
-                  }
-                }
-              }
-
-              // 2. Post-event recap & photo prompt (ended within last 48 hours)
-              if (diffHours < 0 && diffHours >= -48) {
-                const postKey = `more_post_event_${e.id}_${authUser.id}`;
-                if (typeof window !== 'undefined' && !localStorage.getItem(postKey)) {
-                  localStorage.setItem(postKey, 'true');
-                  const title = `📸 How was ${e.title}?`;
-                  const message = `Hope you had a great time at ${e.title}! Share your favourite moments, photos, or feedback with the group.`;
-
-                  showSafeNotification(title, { body: message });
-
-                  try {
-                    const token = session?.access_token;
-                    if (token) {
-                      const saved = await createSelfNotificationAction({
-                        title,
-                        message,
-                        link: `/community/${e.communityId}`,
-                        type: 'event'
-                      }, token);
-                      if (saved) {
-                        setNotifications(prev => [saved, ...prev.filter(n => n.id !== saved.id)]);
-                      }
-                    }
-                  } catch (err) {
-                    console.warn('Post-event notification save skipped:', err);
-                  }
-                }
-              }
-            });
-            return currentRsvps;
-          });
-          return currentEvents;
-        });
-      }, 2500);
-    };
-    runAutomatedEventChecks();
+    // Automated reminders are handled server-side by /api/cron/reminders so users never receive duplicates.
 
     // Realtime Subscriptions
     const subMessages = supabase.channel('public:messages')
@@ -1555,12 +1466,17 @@ export function AppProvider({ children }) {
   };
 
   const rsvpToEvent = async (eventId, status, ticketType = 'free', referredBy = null, metadata = {}) => {
+    const prevListSnapshot = eventRsvps[eventId] ? [...eventRsvps[eventId]] : [];
     // Optimistic update
     setEventRsvps(prev => {
       const eventRsvpsList = prev[eventId] || [];
+      const existing = eventRsvpsList.find(r => r.userId === user.id);
       const updatedList = eventRsvpsList.filter(r => r.userId !== user.id);
-      if (status !== 'not_going') {
+      if (status === 'not_going' && (existing?.paymentStatus === 'paid' || existing?.payment_status === 'paid')) {
+        updatedList.push({ ...existing, status: 'declined' });
+      } else if (status !== 'not_going') {
         updatedList.push({
+          ...existing,
           userId: user.id,
           status,
           ticketType,
@@ -1582,6 +1498,8 @@ export function AppProvider({ children }) {
       await rsvpToEventAction(user.id, eventId, status, ticketType, referredBy, token, metadata);
     } catch (err) {
       console.error('RSVP error:', err);
+      setEventRsvps(prev => ({ ...prev, [eventId]: prevListSnapshot }));
+      throw err;
     }
   };
 
@@ -1731,22 +1649,16 @@ export function AppProvider({ children }) {
 
       let syncedCount = 0;
       const remaining = [];
+      const token = await getActiveToken();
+      if (!token) return 0;
 
       for (const item of queue) {
         try {
           const checkedVal = item.checkedIn !== undefined ? Boolean(item.checkedIn) : true;
-          const { error } = await supabase.from('event_rsvps')
-            .upsert([{
-              event_id: item.eventId,
-              user_id: item.userId,
-              status: 'going',
-              checked_in: checkedVal
-            }], { onConflict: 'event_id,user_id' });
-          if (!error) {
-            syncedCount++;
-          } else {
-            remaining.push(item);
-          }
+          await checkInAttendeeAction(item.eventId, item.userId, checkedVal, token, {
+            collectCash: Boolean(item.collectCash),
+          });
+          syncedCount++;
         } catch (e) {
           remaining.push(item);
         }
@@ -1760,7 +1672,8 @@ export function AppProvider({ children }) {
     }
   };
 
-  const checkInMember = async (eventId, userId, targetCheckedIn = null) => {
+  const checkInMember = async (eventId, userId, targetCheckedIn = null, options = {}) => {
+    const collectCash = Boolean(options?.collectCash);
     let nextCheckedState = true;
     // 1. Instant optimistic in-memory check-in (also registers walk-ins who hadn't RSVP'd in advance!)
     setEventRsvps(prev => {
@@ -1772,7 +1685,13 @@ export function AppProvider({ children }) {
           ...prev,
           [eventId]: currentList.map(r =>
             r.userId === userId
-              ? { ...r, status: r.status === 'declined' ? 'going' : (r.status || 'going'), checkedIn: nextCheckedState, checked_in: nextCheckedState }
+              ? {
+                  ...r,
+                  status: r.status === 'declined' ? 'going' : (r.status || 'going'),
+                  checkedIn: nextCheckedState,
+                  checked_in: nextCheckedState,
+                  ...(collectCash ? { paymentStatus: 'paid', payment_status: 'paid', ticketType: 'paid' } : {}),
+                }
               : r
           )
         };
@@ -1782,7 +1701,15 @@ export function AppProvider({ children }) {
           ...prev,
           [eventId]: [
             ...currentList,
-            { userId, status: 'going', ticketType: 'free', checkedIn: nextCheckedState, checked_in: nextCheckedState }
+            {
+              userId,
+              status: 'going',
+              ticketType: collectCash ? 'paid' : 'free',
+              paymentStatus: collectCash ? 'paid' : 'unpaid',
+              payment_status: collectCash ? 'paid' : 'unpaid',
+              checkedIn: nextCheckedState,
+              checked_in: nextCheckedState,
+            }
           ]
         };
       }
@@ -1794,29 +1721,25 @@ export function AppProvider({ children }) {
         const raw = localStorage.getItem('more_offline_checkin_queue');
         const queue = raw ? JSON.parse(raw) : [];
         const filtered = queue.filter(q => !(q.eventId === eventId && q.userId === userId));
-        filtered.push({ eventId, userId, checkedIn: nextCheckedState, scannedAt: Date.now() });
+        filtered.push({ eventId, userId, checkedIn: nextCheckedState, collectCash, scannedAt: Date.now() });
         localStorage.setItem('more_offline_checkin_queue', JSON.stringify(filtered));
       } catch (e) {}
     }
 
-    // 3. Attempt direct network sync if online (upserts so unregistered walk-ins are registered + checked in)
+    // 3. Attempt direct server-verified sync if online (supports primary host, co-host leaders & self check-in)
     if (typeof navigator !== 'undefined' && navigator.onLine) {
       try {
-        const { error } = await supabase.from('event_rsvps')
-          .upsert([{
-            event_id: eventId,
-            user_id: userId,
-            status: 'going',
-            checked_in: nextCheckedState
-          }], { onConflict: 'event_id,user_id' });
-        if (!error && typeof window !== 'undefined') {
-          // Remove synced item from offline queue
-          try {
-            const raw = localStorage.getItem('more_offline_checkin_queue');
-            const queue = raw ? JSON.parse(raw) : [];
-            const filtered = queue.filter(q => !(q.eventId === eventId && q.userId === userId));
-            localStorage.setItem('more_offline_checkin_queue', JSON.stringify(filtered));
-          } catch (e) {}
+        const token = await getActiveToken();
+        if (token) {
+          await checkInAttendeeAction(eventId, userId, nextCheckedState, token, { collectCash });
+          if (typeof window !== 'undefined') {
+            try {
+              const raw = localStorage.getItem('more_offline_checkin_queue');
+              const queue = raw ? JSON.parse(raw) : [];
+              const filtered = queue.filter(q => !(q.eventId === eventId && q.userId === userId));
+              localStorage.setItem('more_offline_checkin_queue', JSON.stringify(filtered));
+            } catch (e) {}
+          }
         }
       } catch (err) {
         console.warn('Network sync failed; item safely retained in offline trail queue:', err);
@@ -3127,17 +3050,32 @@ export function AppProvider({ children }) {
 
   const subscribeToPushNotifications = async () => {
     if (!user?.id) return false;
+    const vapidKey = (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || '').trim();
+    if (!vapidKey) return false;
     try {
       const permission = await Notification.requestPermission();
       if (permission === 'granted') {
+        const padding = '='.repeat((4 - (vapidKey.length % 4)) % 4);
+        const base64 = (vapidKey + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const rawData = window.atob(base64);
+        const appServerKey = new Uint8Array(rawData.length);
+        for (let i = 0; i < rawData.length; ++i) appServerKey[i] = rawData.charCodeAt(i);
+
         const registration = await navigator.serviceWorker.ready;
-        const subscription = await registration.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY
-        });
-        
-        await subscribeToPushNotificationsAction(user.id, subscription, session?.access_token);
-        return true;
+        let subscription = await registration.pushManager.getSubscription();
+        if (!subscription) {
+          subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: appServerKey,
+          });
+        }
+
+        const plainSub = typeof subscription?.toJSON === 'function'
+          ? subscription.toJSON()
+          : { endpoint: subscription?.endpoint, keys: subscription?.keys };
+        const token = await getActiveToken();
+        if (!plainSub?.endpoint || !token) return false;
+        return Boolean(await subscribeToPushNotificationsAction(user.id, plainSub, token));
       }
     } catch (err) {
       console.error('Failed to subscribe to push:', err);

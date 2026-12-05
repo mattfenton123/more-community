@@ -355,16 +355,9 @@ export default function RollCallModal({ event, onClose }) {
 
   const handleCollectCashAndCheckIn = async (att, price) => {
     try {
-      await checkInMember(event.id, att.userId, true);
-      if (!isOffline) {
-        await supabase
-          .from('event_rsvps')
-          .update({ payment_status: 'paid', ticket_type: 'paid' })
-          .eq('event_id', event.id)
-          .eq('user_id', att.userId);
-        if (typeof refreshData === 'function') {
-          await refreshData();
-        }
+      await checkInMember(event.id, att.userId, true, { collectCash: true });
+      if (!isOffline && typeof refreshData === 'function') {
+        await refreshData();
       }
       refreshQueueCount();
       toast.success(

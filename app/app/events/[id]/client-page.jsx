@@ -321,7 +321,7 @@ function EventLocationMap({ location, event, isLocationShielded = false }) {
 
 export default function EventClient({ id }) {
   const router = useRouter();
-  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat, subscribeToPushNotifications } = useAppContext();
+  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData } = useAppContext();
   const { toast } = useToast();
   const [event, setEvent] = useState(null);
   const [community, setCommunity] = useState(null);
@@ -545,6 +545,10 @@ export default function EventClient({ id }) {
     if (searchParams?.get('checkout') === 'success' && event?.id && user?.id) {
       setShowRsvpSuccessModal(true);
       toast.success('Ticket Confirmed!', 'Your payment was processed and your ticket is saved.');
+      if (typeof refreshData === 'function') {
+        refreshData();
+        setTimeout(() => refreshData(), 2500);
+      }
     }
   }, [searchParams, event?.id, user?.id]);
 
@@ -767,7 +771,10 @@ export default function EventClient({ id }) {
   };
   const myWaitlistPos = isWaitlisted ? waitlist.findIndex(r => r.userId === user?.id) + 1 : 0;
   const isCashAttendee = myRsvp?.ticketType === 'cash_on_arrival';
-  const spotsLeft = event.maxCapacity ? Math.max(0, event.maxCapacity - rsvps.filter(r => r.status === 'going').length) : null;
+  const usedSeatsCount = rsvps
+    .filter((r) => r.status === 'going' || r.status === 'checked_in')
+    .reduce((sum, r) => sum + (r.guestName && String(r.guestName).trim() ? 2 : 1), 0);
+  const spotsLeft = event.maxCapacity ? Math.max(0, event.maxCapacity - usedSeatsCount) : null;
   const isSoldOut = spotsLeft !== null && spotsLeft <= 0;
   const isMember = isHostOrPartnerMember(user, event);
 
@@ -924,6 +931,12 @@ export default function EventClient({ id }) {
       toast.success('Joined Waitlist!', `You are #${waitlist.length + 1} in line. If a spot opens up, we will notify you.`);
       return;
     }
+    if (requiresHostApproval && !isGoing && !isLeader) {
+      await rsvpToEvent(event.id, 'pending_approval', 'free', null, rsvpOptions);
+      setShowRsvpPromptModal(false);
+      toast.success('Request Sent! ⏳', 'The host will review your request. Exact meeting location will be revealed once approved.');
+      return;
+    }
     if (event.ticketPrice > 0 && !isGoing) {
       if (event.allowCash || event.allow_cash) {
         setShowRsvpPromptModal(false);
@@ -940,19 +953,13 @@ export default function EventClient({ id }) {
         setShowCancelPaidConfirm(true);
         return;
       }
-      if (requiresHostApproval && !isGoing) {
-        await rsvpToEvent(event.id, 'pending_approval', 'free', null, rsvpOptions);
-        setShowRsvpPromptModal(false);
-        toast.success('Request Sent! ⏳', 'The host will review your request. Exact meeting location will be revealed once approved.');
+      const newStatus = isGoing ? 'not_going' : 'going';
+      await rsvpToEvent(event.id, newStatus, 'free', null, rsvpOptions);
+      setShowRsvpPromptModal(false);
+      if (newStatus === 'going') {
+        setShowRsvpSuccessModal(true);
       } else {
-        const newStatus = isGoing ? 'not_going' : 'going';
-        await rsvpToEvent(event.id, newStatus, 'free', null, rsvpOptions);
-        setShowRsvpPromptModal(false);
-        if (newStatus === 'going') {
-          setShowRsvpSuccessModal(true);
-        } else {
-          toast.success('RSVP Cancelled', 'Removed from your schedule');
-        }
+        toast.success('RSVP Cancelled', 'Removed from your schedule');
       }
     }
   };

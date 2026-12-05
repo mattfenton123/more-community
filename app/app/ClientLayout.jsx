@@ -40,14 +40,16 @@ class GlobalErrorBoundary extends Component {
           <div style={{ maxWidth: '600px', margin: '0 auto' }}>
             <h1 style={{ color: '#f43f5e', fontSize: '1.5rem', marginBottom: '12px' }}>⚠️ Something went wrong</h1>
             <p style={{ color: '#94a3b8', marginBottom: '20px' }}>The app encountered an error. Please try refreshing.</p>
-            <div style={{ background: '#252525', borderRadius: '12px', padding: '16px', border: '1px solid #334155' }}>
-              <pre style={{ color: '#fb7185', whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: '0.85rem', margin: 0 }}>
-                {this.state.error?.message}
-              </pre>
-              <pre style={{ color: '#64748b', whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: '0.75rem', marginTop: '12px' }}>
-                {this.state.error?.stack}
-              </pre>
-            </div>
+            {process.env.NODE_ENV !== 'production' && (
+              <div style={{ background: '#252525', borderRadius: '12px', padding: '16px', border: '1px solid #334155' }}>
+                <pre style={{ color: '#fb7185', whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: '0.85rem', margin: 0 }}>
+                  {this.state.error?.message}
+                </pre>
+                <pre style={{ color: '#64748b', whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: '0.75rem', marginTop: '12px' }}>
+                  {this.state.error?.stack}
+                </pre>
+              </div>
+            )}
             <button
               onClick={() => window.location.reload()}
               style={{ marginTop: '20px', padding: '12px 24px', background: '#EB5738', color: '#fff', border: 'none', borderRadius: '8px', fontSize: '0.9rem', cursor: 'pointer' }}

@@ -13,9 +13,7 @@ import {
   sendTestPushAction,
 } from '../lib/actions';
 
-const PUBLIC_VAPID_KEY =
-  process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ||
-  'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U';
+const PUBLIC_VAPID_KEY = (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || '').trim();
 
 const DEFAULT_PREFS = {
   reminders: true,
@@ -122,28 +120,42 @@ export default function PushNotificationManager({ onOpenInstallGuide }) {
 
       if (result === 'granted') {
         setShowDeniedHelp(false);
+        if (!PUBLIC_VAPID_KEY) {
+          throw new Error('Push notifications are not configured on this server yet.');
+        }
         const token = await getValidToken();
-        try {
-          const registration = await navigator.serviceWorker.ready;
-          let subscription = await registration.pushManager.getSubscription();
+        if (!token) {
+          throw new Error('Please sign in again to register this device.');
+        }
+        const registration = await navigator.serviceWorker.ready;
+        let subscription = await registration.pushManager.getSubscription();
 
-          if (!subscription) {
-            subscription = await registration.pushManager.subscribe({
-              userVisibleOnly: true,
-              applicationServerKey: urlBase64ToUint8Array(PUBLIC_VAPID_KEY),
-            });
-          }
-
-          if (token && subscription) {
-            await subscribeToPushNotificationsAction(user.id, subscription, token);
-            setIsDeviceSubscribed(true);
-            setDeviceCount((prev) => Math.max(1, prev));
-          }
-        } catch (swErr) {
-          console.warn('Service worker push subscription fallback:', swErr);
-          setIsDeviceSubscribed(true);
+        if (!subscription) {
+          subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(PUBLIC_VAPID_KEY),
+          });
         }
 
+        const plainSub = typeof subscription?.toJSON === 'function'
+          ? subscription.toJSON()
+          : {
+              endpoint: subscription?.endpoint,
+              expirationTime: subscription?.expirationTime ?? null,
+              keys: subscription?.keys,
+            };
+
+        if (!plainSub?.endpoint) {
+          throw new Error('Browser did not return a valid push subscription.');
+        }
+
+        const saved = await subscribeToPushNotificationsAction(user.id, plainSub, token);
+        if (!saved) {
+          throw new Error('Could not save your push subscription on the server.');
+        }
+
+        setIsDeviceSubscribed(true);
+        setDeviceCount((prev) => Math.max(1, prev));
         toast.success('Push Notifications Active! 🔔', 'This device is now registered for instant alerts.');
       } else if (result === 'denied') {
         setShowDeniedHelp(true);

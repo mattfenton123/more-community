@@ -106,8 +106,8 @@ export async function POST(req) {
       return Boolean(comm?.stripe_account_id && comm.stripe_account_id === event.account);
     };
 
-    // 1. Checkout Session Completed
-    if (event.type === 'checkout.session.completed') {
+    // 1. Checkout Session Completed (and delayed async payment settled)
+    if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
       const session = event.data.object;
 
       // Security check: Only fulfill if payment has actually settled as 'paid'
@@ -220,6 +220,52 @@ export async function POST(req) {
             stripe_account_id: account.id,
           }).eq('id', communityId);
           if (error) throw new Error(`Failed to update Connect account: ${error.message}`);
+        }
+      }
+    }
+
+    // 4. Charge Refunded (syncs refunds issued from Stripe Dashboard back to event_rsvps)
+    if (event.type === 'charge.refunded') {
+      const charge = event.data.object;
+      const paymentIntentId = typeof charge?.payment_intent === 'string'
+        ? charge.payment_intent
+        : charge?.payment_intent?.id;
+      if (paymentIntentId) {
+        try {
+          const listOpts = isConnectEvent && event.account ? { stripeAccount: event.account } : undefined;
+          const sessions = await stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 3 }, listOpts);
+          for (const sess of sessions?.data || []) {
+            if (!sess?.id) continue;
+            const { data: rsvpRow } = await supabaseAdmin
+              .from('event_rsvps')
+              .select('event_id, user_id')
+              .eq('stripe_session_id', sess.id)
+              .maybeSingle();
+            if (!rsvpRow) continue;
+            if (isConnectEvent) {
+              const { data: evRow } = await supabaseAdmin
+                .from('events')
+                .select('community_id')
+                .eq('id', rsvpRow.event_id)
+                .maybeSingle();
+              const ownsEventComm = await verifyConnectOwnsCommunity(evRow?.community_id);
+              if (!ownsEventComm) continue;
+            }
+            const isFullRefund = Number(charge.amount_refunded || 0) >= Number(charge.amount || 0);
+            const { error: refundUpdateErr } = await supabaseAdmin
+              .from('event_rsvps')
+              .update({
+                payment_status: 'refunded',
+                ...(isFullRefund ? { status: 'declined' } : {}),
+              })
+              .eq('stripe_session_id', sess.id);
+            if (refundUpdateErr) {
+              throw new Error(`Failed to sync refunded RSVP: ${refundUpdateErr.message}`);
+            }
+          }
+        } catch (refundSyncErr) {
+          console.error('charge.refunded sync error:', refundSyncErr);
+          throw refundSyncErr;
         }
       }
     }

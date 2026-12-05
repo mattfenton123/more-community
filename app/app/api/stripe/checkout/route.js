@@ -171,13 +171,17 @@ export async function POST(req) {
       }
 
       if (eventData.max_capacity && Number(eventData.max_capacity) > 0) {
-        const { count: currentGoingCount } = await supabase
+        const { data: goingRows } = await supabase
           .from('event_rsvps')
-          .select('user_id', { count: 'exact', head: true })
+          .select('user_id, guest_name')
           .eq('event_id', eventId)
           .in('status', ['going', 'checked_in'])
           .neq('user_id', userId);
-        if ((currentGoingCount || 0) + ticketQuantity > Number(eventData.max_capacity)) {
+        const usedSeats = (goingRows || []).reduce(
+          (sum, r) => sum + (r.guest_name && String(r.guest_name).trim() ? 2 : 1),
+          0
+        );
+        if (usedSeats + ticketQuantity > Number(eventData.max_capacity)) {
           return NextResponse.json({ error: 'Not enough spots remaining for this event' }, { status: 409 });
         }
       }

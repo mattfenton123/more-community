@@ -45,11 +45,13 @@ export async function GET(req) {
     const isSociableDaytime = ukHour >= 9 && ukHour < 21; // 09:00–20:59 UK time (never wake anyone up)
     const isStartingSoonWindow = ukHour >= 7 && ukHour < 22;
 
-    // Fetch active upcoming events
+    // Fetch active events within a safe +/- 30-day window (covers reminder windows + "Next up" lookup without full historical table scan)
+    const windowStartIso = new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const { data: events, error: eventErr } = await supabase
       .from('events')
-      .select('*')
-      .neq('status', 'cancelled');
+      .select('id, title, date, time, location, meeting_point, community_id, ticket_price, status')
+      .neq('status', 'cancelled')
+      .gte('date', windowStartIso);
 
     if (eventErr) throw eventErr;
 
@@ -142,30 +144,33 @@ export async function GET(req) {
         }
       }
 
-      const dedupePatterns =
+      const dedupeNeedles =
         reminderType === 'reminder_2h'
-          ? ['%Starting Soon%']
+          ? ['starting soon']
           : reminderType === 'afterglow_3h'
-            ? ['%How was%', '%Great seeing you%', '%Thanks for coming%']
-            : ['%Tomorrow%'];
+            ? ['how was', 'great seeing you', 'thanks for coming']
+            : ['tomorrow'];
+
+      // Batch-fetch existing reminder notifications for this event (eliminates per-attendee N+1 queries)
+      const attendeeIdsForDedupe = attendees.map((a) => a.user_id).filter(Boolean);
+      const { data: existingEventNotifs } = attendeeIdsForDedupe.length > 0
+        ? await supabase
+            .from('notifications')
+            .select('user_id, title')
+            .in('user_id', attendeeIdsForDedupe)
+            .ilike('link', `/events/${event.id}%`)
+        : { data: [] };
+
+      const alreadyNotifiedUsers = new Set();
+      (existingEventNotifs || []).forEach((n) => {
+        const lowerTitle = String(n?.title || '').toLowerCase();
+        if (dedupeNeedles.some((needle) => lowerTitle.includes(needle))) {
+          alreadyNotifiedUsers.add(n.user_id);
+        }
+      });
 
       for (const attendee of attendees) {
-        // Prevent duplicate reminders for the same tier
-        let alreadyNotified = false;
-        for (const pattern of dedupePatterns) {
-          const { data: existing } = await supabase
-            .from('notifications')
-            .select('id')
-            .eq('user_id', attendee.user_id)
-            .ilike('link', `/events/${event.id}%`)
-            .ilike('title', pattern)
-            .limit(1);
-          if (existing && existing.length > 0) {
-            alreadyNotified = true;
-            break;
-          }
-        }
-        if (alreadyNotified) continue;
+        if (alreadyNotifiedUsers.has(attendee.user_id)) continue;
 
         let reminderTitle = '';
         let reminderMessage = '';

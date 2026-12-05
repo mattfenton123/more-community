@@ -956,47 +956,84 @@ export async function flagCommunityAction(communityId, reason, token) {
 
 async function handleWaitlistBackfillAfterSpotFreed(eventId) {
   try {
-    const { data: ev } = await supabaseAdmin
-      .from('events')
-      .select('id, title, date, time, max_capacity, ticket_price, status')
-      .eq('id', eventId)
-      .maybeSingle();
-    if (!ev || ev.status === 'cancelled' || ev.status === 'proposed') return null;
+    // Try atomic Postgres RPC (FOR UPDATE SKIP LOCKED + +1 seat count) first to prevent double-promotions
+    let promotedUserId = null;
+    let actionTaken = null;
+    let evMeta = null;
 
-    const maxCap = Number(ev.max_capacity || 0);
-    if (maxCap <= 0) return null;
+    if (hasValidServiceKey) {
+      const { data: rpcRows, error: rpcErr } = await supabaseAdmin.rpc('promote_next_waitlist_attendee', {
+        p_event_id: eventId,
+      });
+      if (!rpcErr) {
+        const firstRow = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
+        if (!firstRow?.promoted_user_id) return null;
+        promotedUserId = firstRow.promoted_user_id;
+        actionTaken = firstRow.action_taken;
+        evMeta = {
+          title: firstRow.event_title,
+          date: firstRow.event_date,
+          time: firstRow.event_time,
+          ticket_price: firstRow.ticket_price,
+        };
+      }
+    }
 
-    const { data: allRsvps } = await supabaseAdmin
-      .from('event_rsvps')
-      .select('user_id, status, created_at')
-      .eq('event_id', eventId);
+    // Fallback when running without service_role or before RPC exists
+    if (!promotedUserId) {
+      const { data: ev } = await supabaseAdmin
+        .from('events')
+        .select('id, title, date, time, max_capacity, ticket_price, status')
+        .eq('id', eventId)
+        .maybeSingle();
+      if (!ev || ev.status === 'cancelled' || ev.status === 'proposed') return null;
 
-    const goingCount = (allRsvps || []).filter(
-      (r) => r.status === 'going' || r.status === 'checked_in'
-    ).length;
-    if (goingCount >= maxCap) return null;
+      const maxCap = Number(ev.max_capacity || 0);
+      if (maxCap <= 0) return null;
 
-    const waitlisted = (allRsvps || [])
-      .filter((r) => r.status === 'waitlist' && r.user_id)
-      .sort((a, b) => new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime());
-
-    const nextPerson = waitlisted[0];
-    if (!nextPerson?.user_id) return null;
-
-    const isPaid = Number(ev.ticket_price || 0) > 0;
-    if (!isPaid) {
-      // Auto-promote #1 on waitlist straight to confirmed Going!
-      await supabaseAdmin
+      const { data: allRsvps } = await supabaseAdmin
         .from('event_rsvps')
-        .update({ status: 'going' })
-        .match({ event_id: eventId, user_id: nextPerson.user_id });
+        .select('user_id, status, guest_name, created_at')
+        .eq('event_id', eventId);
 
-      const title = `🎉 You're In! Spot Opened for ${ev.title}`;
-      const message = `A spot opened up and you've been automatically moved off the waitlist for ${ev.title} (${ev.date || 'upcoming'}). Your Event Pass is ready!`;
+      const usedSeats = (allRsvps || [])
+        .filter((r) => r.status === 'going' || r.status === 'checked_in')
+        .reduce((sum, r) => sum + (r.guest_name && String(r.guest_name).trim() ? 2 : 1), 0);
+      const freeSeats = maxCap - usedSeats;
+      if (freeSeats <= 0) return null;
+
+      const waitlisted = (allRsvps || [])
+        .filter((r) => {
+          if (r.status !== 'waitlist' || !r.user_id) return false;
+          const partySeats = r.guest_name && String(r.guest_name).trim() ? 2 : 1;
+          return partySeats <= freeSeats;
+        })
+        .sort((a, b) => new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime());
+
+      const nextPerson = waitlisted[0];
+      if (!nextPerson?.user_id) return null;
+
+      promotedUserId = nextPerson.user_id;
+      evMeta = ev;
+      const isPaid = Number(ev.ticket_price || 0) > 0;
+      if (!isPaid) {
+        await supabaseAdmin
+          .from('event_rsvps')
+          .update({ status: 'going' })
+          .match({ event_id: eventId, user_id: promotedUserId });
+        actionTaken = 'promoted';
+      } else {
+        actionTaken = 'spot_opened_paid';
+      }
+    }
+
+    if (actionTaken === 'promoted') {
+      const title = `🎉 You're In! Spot Opened for ${evMeta.title}`;
+      const message = `A spot opened up and you've been automatically moved off the waitlist for ${evMeta.title} (${evMeta.date || 'upcoming'}). Your Event Pass is ready!`;
       const link = `/events/${eventId}?prompt=pass`;
 
       await supabaseAdmin.from('notifications').insert({
-        user_id: nextPerson.user_id,
+        user_id: promotedUserId,
         type: 'rsvp',
         title,
         message,
@@ -1004,7 +1041,7 @@ async function handleWaitlistBackfillAfterSpotFreed(eventId) {
         is_read: false,
       });
       await sendPushNotificationToUser(
-        nextPerson.user_id,
+        promotedUserId,
         {
           title,
           body: message,
@@ -1021,15 +1058,14 @@ async function handleWaitlistBackfillAfterSpotFreed(eventId) {
         },
         'reminders'
       );
-      return { promotedUserId: nextPerson.user_id, autoConfirmed: true };
+      return { promotedUserId, autoConfirmed: true };
     } else {
-      // Paid event: alert #1 on waitlist to claim the open spot
-      const title = `⚡ Spot Opened for ${ev.title}!`;
-      const message = `You're #1 on the waitlist and a spot just opened for ${ev.title}. Tap now to claim your ticket!`;
+      const title = `⚡ Spot Opened for ${evMeta.title}!`;
+      const message = `You're #1 on the waitlist and a spot just opened for ${evMeta.title}. Tap now to claim your ticket!`;
       const link = `/events/${eventId}`;
 
       await supabaseAdmin.from('notifications').insert({
-        user_id: nextPerson.user_id,
+        user_id: promotedUserId,
         type: 'rsvp',
         title,
         message,
@@ -1037,7 +1073,7 @@ async function handleWaitlistBackfillAfterSpotFreed(eventId) {
         is_read: false,
       });
       await sendPushNotificationToUser(
-        nextPerson.user_id,
+        promotedUserId,
         {
           title,
           body: message,
@@ -1046,7 +1082,7 @@ async function handleWaitlistBackfillAfterSpotFreed(eventId) {
         },
         'reminders'
       );
-      return { promotedUserId: nextPerson.user_id, autoConfirmed: false };
+      return { promotedUserId, autoConfirmed: false };
     }
   } catch (err) {
     console.warn('Waitlist backfill skipped:', err?.message || err);
@@ -1143,13 +1179,18 @@ export async function rsvpToEventAction(userId, eventId, status, ticketType, ref
     }
 
     if (ev.max_capacity && Number(ev.max_capacity) > 0 && effectiveStatus === 'going' && !wasGoing) {
-      const { count: currentGoingCount } = await supabaseAdmin
+      const { data: goingRows } = await supabaseAdmin
         .from('event_rsvps')
-        .select('user_id', { count: 'exact', head: true })
+        .select('user_id, guest_name')
         .eq('event_id', eventId)
         .in('status', ['going', 'checked_in'])
         .neq('user_id', userId);
-      if ((currentGoingCount || 0) >= Number(ev.max_capacity)) {
+      const usedSeats = (goingRows || []).reduce(
+        (sum, r) => sum + (r.guest_name && String(r.guest_name).trim() ? 2 : 1),
+        0
+      );
+      const requestedSeats = metadata?.guestName && String(metadata.guestName).trim() ? 2 : 1;
+      if (usedSeats + requestedSeats > Number(ev.max_capacity)) {
         effectiveStatus = 'waitlist';
       }
     }
@@ -1391,6 +1432,63 @@ export async function updateAttendeeStatusAction(eventId, attendeeUserId, newSta
   }
 
   return true;
+}
+
+export async function checkInAttendeeAction(eventId, targetUserId, checkedIn = true, token, options = {}) {
+  if (!eventId || !targetUserId) throw new Error("Missing event or attendee ID");
+  const caller = await verifyUser(token);
+  const collectCash = Boolean(options?.collectCash);
+
+  const { data: event } = await supabaseAdmin
+    .from('events')
+    .select('id, community_id, host_id, cohost_community_ids, ticket_price')
+    .eq('id', eventId)
+    .maybeSingle();
+  if (!event) throw new Error("Event not found");
+
+  const isSelfCheckIn = caller.id === targetUserId && !collectCash;
+  let isManager = false;
+  try {
+    await verifyEventManager(token, event, { allowCoHost: true });
+    isManager = true;
+  } catch {
+    isManager = false;
+  }
+
+  if (!isManager && !isSelfCheckIn) {
+    throw new Error("Forbidden: Only event hosts or approved co-host leaders can check in other attendees or record cash payments.");
+  }
+
+  if (!isManager && isSelfCheckIn) {
+    const { data: existing } = await supabaseAdmin
+      .from('event_rsvps')
+      .select('status, payment_status, ticket_type')
+      .match({ event_id: eventId, user_id: targetUserId })
+      .maybeSingle();
+    const ticketPrice = Number(event.ticket_price || 0);
+    const hasPaidOrCash = existing?.payment_status === 'paid' || existing?.ticket_type === 'cash_on_arrival';
+    if (ticketPrice > 0 && !hasPaidOrCash) {
+      throw new Error("Please complete your ticket booking before checking in.");
+    }
+    if (existing?.status === 'pending_approval' || existing?.status === 'waitlist') {
+      throw new Error("Your RSVP must be confirmed before checking in.");
+    }
+  }
+
+  const payload = {
+    event_id: eventId,
+    user_id: targetUserId,
+    status: 'going',
+    checked_in: Boolean(checkedIn),
+    ...(collectCash && isManager ? { payment_status: 'paid', ticket_type: 'paid' } : {}),
+  };
+
+  const { error } = await supabaseAdmin
+    .from('event_rsvps')
+    .upsert([payload], { onConflict: 'event_id,user_id' });
+
+  if (error) throw new Error(error.message);
+  return { success: true, checkedIn: Boolean(checkedIn), collectCash: Boolean(collectCash && isManager) };
 }
 
 const ALLOWED_IMAGE_EXT_MIME = {
