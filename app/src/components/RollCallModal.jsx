@@ -50,6 +50,7 @@ export default function RollCallModal({ event, onClose }) {
   const { toast } = useToast();
   const [searchQuery, setSearchQuery] = useState('');
   const [activeMode, setActiveMode] = useState('registered'); // 'registered' | 'walkin'
+  const [showFirstTimersOnly, setShowFirstTimersOnly] = useState(false);
   const [showBeaconComposer, setShowBeaconComposer] = useState(false);
   const [beaconText, setBeaconText] = useState('');
   const [attachBeaconGps, setAttachBeaconGps] = useState(true);
@@ -128,11 +129,16 @@ export default function RollCallModal({ event, onClose }) {
             rsvp.userId &&
             isCommunityFirstTimer(rsvp.userId, event.communityId, event.id, events, eventRsvps)
         );
+        const isBuddy = Boolean(
+          Array.isArray(u?.vibes) &&
+            u.vibes.some((v) => String(v).toLowerCase().includes('buddy'))
+        );
         return {
           ...rsvp,
           name: u?.name || rsvp.guestName || 'Community Member',
           avatar: resolveUserAvatar(u || { name: rsvp.guestName || 'Community Member' }),
           isFirstTimer,
+          isBuddy,
         };
       })
       .sort((a, b) => {
@@ -143,8 +149,13 @@ export default function RollCallModal({ event, onClose }) {
       });
   }, [rawAttendees, users, event?.communityId, event?.id, events, eventRsvps]);
 
-  const firstTimerCount = useMemo(
-    () => attendees.filter((a) => a.isFirstTimer).length,
+  const firstTimersList = useMemo(
+    () => attendees.filter((a) => a.isFirstTimer),
+    [attendees]
+  );
+  const firstTimerCount = firstTimersList.length;
+  const buddyCount = useMemo(
+    () => attendees.filter((a) => a.isBuddy && !a.isFirstTimer).length,
     [attendees]
   );
 
@@ -208,14 +219,15 @@ export default function RollCallModal({ event, onClose }) {
   }, [users, communityMemberships, event, registeredUserIds]);
 
   const filteredAttendees = useMemo(() => {
-    if (!searchQuery.trim()) return attendees;
+    let base = showFirstTimersOnly ? attendees.filter((a) => a.isFirstTimer) : attendees;
+    if (!searchQuery.trim()) return base;
     const q = searchQuery.toLowerCase();
-    return attendees.filter(
+    return base.filter(
       (a) =>
         a.name.toLowerCase().includes(q) ||
         (a.guestName && a.guestName.toLowerCase().includes(q))
     );
-  }, [attendees, searchQuery]);
+  }, [attendees, searchQuery, showFirstTimersOnly]);
 
   const filteredWalkIns = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -874,6 +886,50 @@ export default function RollCallModal({ event, onClose }) {
         >
           {activeMode === 'registered' ? (
             <>
+              {firstTimerCount > 0 && (
+                <div
+                  style={{
+                    padding: '11px 13px',
+                    borderRadius: '12px',
+                    background: isLight ? '#FFFBEB' : 'rgba(217, 119, 6, 0.12)',
+                    border: '1px solid rgba(217, 119, 6, 0.34)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 800, color: isLight ? '#B45309' : '#FBBF24' }}>
+                      🌱 {firstTimerCount} First-Timer{firstTimerCount === 1 ? '' : 's'} Coming Today
+                    </div>
+                    <div style={{ fontSize: '0.73rem', color: isLight ? '#78350F' : 'var(--slate-300)', marginTop: '2px', lineHeight: 1.35 }}>
+                      Give {firstTimersList.slice(0, 3).map((f) => f.name.split(' ')[0]).join(', ')}
+                      {firstTimerCount > 3 ? ` +${firstTimerCount - 3} more` : ''} a warm welcome!
+                      {buddyCount > 0 ? ` (${buddyCount} welcoming ${buddyCount === 1 ? 'buddy' : 'buddies'} attending)` : ''}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowFirstTimersOnly((v) => !v)}
+                    className="interactive-press"
+                    style={{
+                      padding: '5px 10px',
+                      borderRadius: '999px',
+                      fontSize: '0.71rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      background: showFirstTimersOnly ? '#D97706' : 'transparent',
+                      color: showFirstTimersOnly ? '#FFFFFF' : (isLight ? '#B45309' : '#FBBF24'),
+                      border: '1px solid rgba(217, 119, 6, 0.45)',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {showFirstTimersOnly ? 'Showing First-Timers ×' : `Filter (${firstTimerCount})`}
+                  </button>
+                </div>
+              )}
               {filteredAttendees.length === 0 ? (
                 <div
                   style={{
@@ -995,7 +1051,24 @@ export default function RollCallModal({ event, onClose }) {
                                 flexShrink: 0,
                               }}
                             >
-                              ✦ First-Timer
+                              🌱 First-Timer
+                            </span>
+                          )}
+                          {!att.isFirstTimer && att.isBuddy && (
+                            <span
+                              title="Happy to buddy up with first-timers"
+                              style={{
+                                fontSize: '0.64rem',
+                                padding: '1px 7px',
+                                borderRadius: '999px',
+                                background: 'rgba(37, 99, 235, 0.14)',
+                                border: '1px solid rgba(37, 99, 235, 0.3)',
+                                color: '#3b82f6',
+                                fontWeight: 800,
+                                flexShrink: 0,
+                              }}
+                            >
+                              👋 Buddy
                             </span>
                           )}
                           {(() => {

@@ -28,7 +28,7 @@ import { parseExperienceMeta, stripExperienceMeta, buildAffiliateUrl } from '../
 import EventDiscussion from '../../../src/components/EventDiscussion';
 import PostMeetupAfterglow from '../../../src/components/PostMeetupAfterglow';
 import ProximityCheckInCard from '../../../src/components/ProximityCheckInCard';
-import { extractVenuePerk, getLatestArrivalBeacon, isCheckedInRsvp } from '../../../src/lib/inPersonGraph';
+import { extractVenuePerk, getLatestArrivalBeacon, isCheckedInRsvp, isCommunityFirstTimer } from '../../../src/lib/inPersonGraph';
 import { resolveUserAvatar } from '../../../src/lib/avatar';
 import { sanitizeUserBio } from '../../../src/lib/profileSanitize';
 import { getCarpoolHandshakeMessage } from '../../../src/lib/carpool';
@@ -313,7 +313,7 @@ function EventLocationMap({ location, event, isLocationShielded = false }) {
 
 export default function EventClient({ id }) {
   const router = useRouter();
-  const { events, communities, user, users, eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat } = useAppContext();
+  const { events, communities, user, users, eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat } = useAppContext();
   const { toast } = useToast();
   const [event, setEvent] = useState(null);
   const [community, setCommunity] = useState(null);
@@ -1434,6 +1434,198 @@ export default function EventClient({ id }) {
             onOpenPass={() => setShowTicket(event)}
           />
         </div>
+
+        {/* Going Member Show-Up Helpers: 1-Tap Calendar, Invite a Friend, Day-Of "On My Way" & First-Timer Welcome */}
+        {isGoing && !isEventPast(event) && (() => {
+          const isViewerFirstTimer = Boolean(
+            user?.id &&
+              event?.communityId &&
+              isCommunityFirstTimer(user.id, event.communityId, event.id, events, eventRsvps)
+          );
+          const buddyNamesCount = confirmedAttendees.filter((att) => {
+            const u = (users || []).find((x) => x.id === att.userId);
+            return Array.isArray(u?.vibes) && u.vibes.some((v) => String(v).toLowerCase().includes('buddy'));
+          }).length;
+          const isToday = isEventToday(event);
+
+          const sendQuickStatus = async (statusMsg) => {
+            if (!event?.id || typeof addEventComment !== 'function') return;
+            try {
+              await addEventComment(event.id, statusMsg);
+              toast.success('Update posted to Event Q&A!', 'The host and group can see you’re on your way.');
+            } catch (err) {
+              toast.error('Could not post update', err?.message || 'Please try again.');
+            }
+          };
+
+          return (
+            <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {isViewerFirstTimer && (
+                <div
+                  style={{
+                    padding: '13px 15px',
+                    borderRadius: '14px',
+                    background: 'rgba(217, 119, 6, 0.09)',
+                    border: '1px solid rgba(217, 119, 6, 0.3)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+                    <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#D97706', marginBottom: '2px' }}>
+                      🌱 First time with {community?.name || 'this group'}? You’re in good hands!
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                      The host gets a heads-up to look out for you
+                      {buddyNamesCount > 0 ? `, and ${buddyNamesCount} friendly ${buddyNamesCount === 1 ? 'member' : 'members'} going love welcoming newcomers.` : ' — most people come solo their first time!'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/chat/event/${event.id}`)}
+                    className="interactive-press"
+                    style={{
+                      padding: '8px 13px',
+                      borderRadius: '999px',
+                      background: 'var(--surface-card)',
+                      border: '1px solid rgba(217, 119, 6, 0.4)',
+                      color: 'var(--ink-primary)',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <MessageCircle size={13} color="#D97706" /> Say Hi in Q&amp;A
+                  </button>
+                </div>
+              )}
+
+              <div
+                style={{
+                  padding: '11px 13px',
+                  borderRadius: '14px',
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                {isToday && !isUserCheckedIn && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => sendQuickStatus('🚶 On my way to the meeting point now!')}
+                      className="interactive-press"
+                      style={{
+                        padding: '7px 12px',
+                        borderRadius: '999px',
+                        background: 'rgba(16, 185, 129, 0.14)',
+                        border: '1px solid rgba(16, 185, 129, 0.35)',
+                        color: '#10b981',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      🚶 On my way
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => sendQuickStatus('⏱️ Running ~5 mins late — see you shortly!')}
+                      className="interactive-press"
+                      style={{
+                        padding: '7px 12px',
+                        borderRadius: '999px',
+                        background: 'rgba(245, 158, 11, 0.14)',
+                        border: '1px solid rgba(245, 158, 11, 0.35)',
+                        color: '#f59e0b',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ⏱️ Running 5m late
+                    </button>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => downloadIcs(event, community?.name || 'More Community')}
+                  className="interactive-press"
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: '999px',
+                    background: 'var(--surface-elevated)',
+                    border: '1px solid var(--hairline-border-strong)',
+                    color: 'var(--ink-primary)',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  <Calendar size={13} color="var(--brand-accent)" /> Add to Calendar
+                </button>
+
+                <a
+                  href={getGoogleCalendarEventUrl(event, community?.name || 'More Community')}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="interactive-press"
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: '999px',
+                    background: 'var(--surface-elevated)',
+                    border: '1px solid var(--hairline-border-strong)',
+                    color: 'var(--ink-primary)',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    textDecoration: 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  Google Cal
+                </a>
+
+                <a
+                  href={getWhatsAppShareUrl(event, community?.name || 'More Community', events)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="interactive-press"
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: '999px',
+                    background: 'rgba(37, 211, 102, 0.12)',
+                    border: '1px solid rgba(37, 211, 102, 0.34)',
+                    color: '#16a34a',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    textDecoration: 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  <Share2 size={13} /> Invite a Friend
+                </a>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Lu.ma Style: Who's Going Attendee Facepile */}
         {confirmedAttendees.length > 0 && (
