@@ -27,15 +27,30 @@ export async function GET(request) {
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
-            backgroundImage: image
-              ? `url(${image})`
-              : 'linear-gradient(135deg, #12100E 0%, #241914 55%, #161412 100%)',
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
+            backgroundImage: 'linear-gradient(135deg, #12100E 0%, #241914 55%, #161412 100%)',
             fontFamily: 'sans-serif',
             position: 'relative',
+            overflow: 'hidden',
           }}
         >
+          {/* Event / Community Cover Photo (rendered as <img> for Satori/next-og compatibility) */}
+          {image && (
+            <img
+              src={image}
+              alt=""
+              width="1200"
+              height="630"
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '1200px',
+                height: '630px',
+                objectFit: 'cover',
+              }}
+            />
+          )}
+
           {/* Rich editorial gradient overlay */}
           <div
             style={{
@@ -45,7 +60,7 @@ export async function GET(request) {
               bottom: 0,
               left: 0,
               backgroundImage:
-                'linear-gradient(to top, rgba(14, 12, 10, 0.96) 0%, rgba(14, 12, 10, 0.72) 52%, rgba(14, 12, 10, 0.42) 100%)',
+                'linear-gradient(to top, rgba(14, 12, 10, 0.94) 0%, rgba(14, 12, 10, 0.62) 52%, rgba(14, 12, 10, 0.32) 100%)',
             }}
           />
 
