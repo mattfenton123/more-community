@@ -1,9 +1,10 @@
 "use client";
 import {
-  BookOpen, Car, Check, ChevronDown, ChevronRight, ChevronUp, Download, Edit3,
-  Eye, EyeOff, Globe, Info, MessageCircle, Plus, Shield, Sparkles, Trash2, Users
+  BookOpen, Car, Check, ChevronDown, ChevronRight, ChevronUp, Copy, Download, Edit3,
+  Eye, EyeOff, Globe, Info, Link2, MessageCircle, Plus, RefreshCw, Shield, Sparkles, Trash2, Users
 } from 'lucide-react';
 import { PREMADE_GUIDELINE_PACKS, QUICK_INSPIRATION_RULES } from '../../lib/guidelinesPacks';
+import { getCommunitySlug } from '../../lib/communityLinks';
 
 export default function SettingsTab({
   activeSisterChapters,
@@ -504,15 +505,66 @@ export default function SettingsTab({
                       toast.info('Visibility updated', `Community is now ${v}`);
                     }} className="interactive-press" style={{
                       flex: 1, padding: '10px 12px', borderRadius: '8px',
-                      background: communityVisibility === v ? 'rgba(235, 87, 56,0.2)' : 'rgba(255,255,255,0.03)',
-                      border: communityVisibility === v ? '1px solid var(--teal-500)' : '1px solid rgba(255,255,255,0.05)',
-                      color: communityVisibility === v ? 'var(--teal-300)' : 'var(--ink-secondary)',
-                      fontFamily: 'var(--font-body)', fontSize: '0.78rem', fontWeight: 600, textTransform: 'capitalize', cursor: 'pointer'
+                      background: communityVisibility === v ? 'rgba(235, 87, 56,0.2)' : 'var(--surface-card)',
+                      border: communityVisibility === v ? '1.5px solid var(--brand-accent)' : '1px solid var(--hairline-border)',
+                      color: communityVisibility === v ? 'var(--brand-accent)' : 'var(--ink-secondary)',
+                      fontFamily: 'var(--font-body)', fontSize: '0.78rem', fontWeight: 700, textTransform: 'capitalize', cursor: 'pointer'
                     }}>
                       {v}
                     </button>
                   ))}
                 </div>
+                <div style={{ marginTop: '10px', fontSize: '0.76rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                  {communityVisibility === 'public' && (
+                    <span>🌍 <strong>Public:</strong> Listed in Discover &amp; Events. Anyone can browse and join{requireApproval ? ' (after your approval)' : ''}.</span>
+                  )}
+                  {communityVisibility === 'private' && (
+                    <span>🔒 <strong>Private:</strong> Listed in Discover so people can request to join, but events, photos, feed, and chat stay hidden until you approve them.</span>
+                  )}
+                  {communityVisibility === 'invite-only' && (
+                    <span>🎟️ <strong>Invite-Only:</strong> Hidden from Discover, Events, and search. Only people with your private invite link below can preview and join.</span>
+                  )}
+                </div>
+                {communityVisibility === 'invite-only' && (
+                  <div style={{ marginTop: '12px', padding: '12px', borderRadius: '11px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--brand-accent)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <Link2 size={13} /> Private Invite Link
+                    </div>
+                    <div style={{ fontSize: '0.77rem', color: 'var(--ink-primary)', fontFamily: 'monospace', wordBreak: 'break-all', padding: '7px 9px', borderRadius: '8px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)' }}>
+                      {community?.invite_code
+                        ? `${typeof window !== 'undefined' ? window.location.origin : 'https://www.morecommunity.app'}/community/${getCommunitySlug(community, [])}?invite=${community.invite_code}`
+                        : 'Generating invite link...'}
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        disabled={!community?.invite_code}
+                        onClick={() => {
+                          if (!community?.invite_code) return;
+                          const url = `${window.location.origin}/community/${getCommunitySlug(community, [])}?invite=${community.invite_code}`;
+                          navigator.clipboard?.writeText(url);
+                          toast.success('Invite Link Copied! 🎟️', 'Share this private link with people you want to invite.');
+                        }}
+                        className="btn btn-primary interactive-press"
+                        style={{ padding: '7px 12px', borderRadius: '9px', fontSize: '0.75rem', fontWeight: 700, color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                      >
+                        <Copy size={12} /> Copy Invite Link
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const newCode = Math.random().toString(36).slice(2, 12);
+                          updateCommunity(community.id, { invite_code: newCode });
+                          toast.info('New Invite Link Created', 'Previous invite links will no longer work.');
+                        }}
+                        className="btn btn-outline interactive-press"
+                        style={{ padding: '7px 11px', borderRadius: '9px', fontSize: '0.75rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                      >
+                        <RefreshCw size={12} /> Regenerate Link
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Member Approval */}

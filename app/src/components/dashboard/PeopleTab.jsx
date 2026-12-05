@@ -1,7 +1,7 @@
 "use client";
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
-import { BarChart3, Crown, MessageSquare, MoreVertical, Search, Trash2, Users } from 'lucide-react';
+import { BarChart3, Check, Crown, MessageSquare, MoreVertical, Search, Trash2, Users, X } from 'lucide-react';
 import { isEventPast } from '../../lib/calendar';
 import { getProfilePath } from '../../lib/profileLinks';
 import { resolveUserAvatar } from '../../lib/avatar';
@@ -14,6 +14,8 @@ export default function PeopleTab({
   user,
   users,
   memberList,
+  pendingJoinRequests = [],
+  onRespondJoinRequest,
   events,
   communityEvents,
   eventRsvps,
@@ -67,6 +69,82 @@ export default function PeopleTab({
       {/* Members sub-tab */}
       {peopleSubTab === 'members' && (
         <div style={{ padding: '0 20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          {pendingJoinRequests.length > 0 && (
+            <div
+              style={{
+                padding: '14px 16px',
+                borderRadius: '14px',
+                background: 'rgba(245, 158, 11, 0.1)',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                marginBottom: '8px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+              }}
+            >
+              <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span>🙋 Pending Join Requests ({pendingJoinRequests.length})</span>
+                <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>Approve to unlock events &amp; chat</span>
+              </div>
+              {pendingJoinRequests.map((req) => {
+                const reqUid = req.userId || req.user_id;
+                const reqUser = (users || []).find((u) => u.id === reqUid) || {};
+                const reqName = reqUser.name || 'Community Member';
+                return (
+                  <div
+                    key={reqUid}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                      flexWrap: 'wrap',
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      background: 'var(--surface-card)',
+                      border: '1px solid var(--hairline-border)',
+                    }}
+                  >
+                    <div
+                      onClick={() => reqUid && router.push(getProfilePath(reqUser.id ? reqUser : { id: reqUid }, users))}
+                      style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', minWidth: 0, flex: 1 }}
+                    >
+                      <img
+                        src={resolveUserAvatar(reqUser, reqName)}
+                        alt={reqName}
+                        style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                      />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--ink-primary)' }}>{reqName}</div>
+                        <div style={{ fontSize: '0.73rem', color: 'var(--ink-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {reqUser.location || 'Requested to join'}
+                        </div>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <button
+                        type="button"
+                        onClick={() => onRespondJoinRequest?.(reqUid, true)}
+                        className="btn btn-primary interactive-press"
+                        style={{ padding: '6px 12px', borderRadius: '8px', fontSize: '0.75rem', fontWeight: 800, color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                      >
+                        <Check size={13} /> Approve
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onRespondJoinRequest?.(reqUid, false)}
+                        className="btn btn-outline interactive-press"
+                        style={{ padding: '6px 10px', borderRadius: '8px', fontSize: '0.75rem', fontWeight: 700, color: '#ef4444', borderColor: 'rgba(239, 68, 68, 0.35)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                      >
+                        <X size={13} /> Decline
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '4px' }}>
             <div style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)' }}>
               <span style={{ color: 'var(--ink-primary)', fontWeight: 700 }}>{memberList.length}</span> members in {community.name}

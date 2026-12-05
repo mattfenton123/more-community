@@ -789,7 +789,7 @@ export default function AiCoverGeneratorModal({
               <div style={{ fontSize: '0.71rem', fontWeight: 800, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '7px' }}>
                 1. Visual Style
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '8px' }}>
                 {STYLE_OPTIONS.map((opt) => {
                   const Icon = opt.icon;
                   const active = style === opt.id;

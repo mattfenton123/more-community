@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from '../components/Toast';
 import { resolveUserAvatar, isPlaceholderAvatar } from '../lib/avatar';
-import { isCommunityPubliclyListed } from '../lib/communityVisibility';
+import { isCommunityPubliclyListed, getCommunityVisibility } from '../lib/communityVisibility';
 import { isCommunityEligibleForUser, isEventEligibleForUser } from '../lib/audienceFilter';
 import { isEventUpcoming, parseEventDateTime } from '../lib/calendar';
 import { cleanLocationName } from '../lib/location';
@@ -133,7 +133,7 @@ export default function OnboardingFlow({ onComplete }) {
     // Filter candidate communities using universal audience eligibility
     const onboardingProfile = { gender, interests, dob };
     const candidates = communities.filter(c => {
-      if (c.is_private || c.isPrivate || c.id === 'more-leaders-network' || !isCommunityPubliclyListed(c)) return false;
+      if (getCommunityVisibility(c) !== 'public' || c.id === 'more-leaders-network' || !isCommunityPubliclyListed(c)) return false;
       return isCommunityEligibleForUser(c, onboardingProfile);
     });
 
@@ -160,7 +160,7 @@ export default function OnboardingFlow({ onComplete }) {
       if (!isEventUpcoming(ev)) return false;
       if (Number(ev.ticketPrice ?? ev.ticket_price ?? 0) > 0) return false; // Keep 1-tap onboarding RSVP free & frictionless
       const comm = (communities || []).find((c) => c.id === ev.communityId);
-      if (!comm || comm.is_private || comm.isPrivate || !isCommunityPubliclyListed(comm)) return false;
+      if (!comm || getCommunityVisibility(comm) !== 'public' || !isCommunityPubliclyListed(comm)) return false;
       return isEventEligibleForUser(ev, comm, onboardingProfile);
     });
     if (eligiblePublicEvents.length === 0) return null;

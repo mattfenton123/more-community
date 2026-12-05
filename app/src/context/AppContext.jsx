@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useAuth } from './AuthContext';
 import { initialExperiences } from '../lib/constants';
 import imageCompression from 'browser-image-compression';
-import { createEventAction, proposeEventAction, createEventsBatchAction, joinCommunityAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction } from '../lib/actions';
+import { createEventAction, proposeEventAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction } from '../lib/actions';
 import { Capacitor } from '@capacitor/core';
 import { cleanLocationName } from '../lib/location';
 import { resolveUserAvatar, getDefaultAvatar, isPlaceholderAvatar } from '../lib/avatar';
@@ -244,7 +244,7 @@ export function AppProvider({ children }) {
   };
   const dbUser = { ...rawDbUser, avatar: resolveUserAvatar(rawDbUser) };
 
-  const user = { ...dbUser, joinedCommunities: [], ledCommunities: [], savedItems: savedItems, isAdmin: false, leaderOf: null };
+  const user = { ...dbUser, joinedCommunities: [], pendingCommunities: [], ledCommunities: [], savedItems: savedItems, isAdmin: false, leaderOf: null };
     if (authUser?.email) {
       const email = authUser.email.toLowerCase();
       const ADMIN_EMAILS = [
@@ -271,9 +271,13 @@ export function AppProvider({ children }) {
       const mems = communityMemberships[communityId];
       const myMem = mems.find(m => m.userId === user.id || m.user_id === user.id);
       if (myMem) {
-        if (!user.joinedCommunities.includes(communityId)) user.joinedCommunities.push(communityId);
-        if (myMem.role === 'Leader' || myMem.role === 'Co-Leader') {
-          if (!user.ledCommunities.includes(communityId)) user.ledCommunities.push(communityId);
+        if (myMem.role === 'Pending') {
+          if (!user.pendingCommunities.includes(communityId)) user.pendingCommunities.push(communityId);
+        } else {
+          if (!user.joinedCommunities.includes(communityId)) user.joinedCommunities.push(communityId);
+          if (myMem.role === 'Leader' || myMem.role === 'Co-Leader') {
+            if (!user.ledCommunities.includes(communityId)) user.ledCommunities.push(communityId);
+          }
         }
       }
     });
@@ -301,6 +305,7 @@ export function AppProvider({ children }) {
           ...impUser,
           isAdmin: false,
           joinedCommunities: [],
+          pendingCommunities: [],
           ledCommunities: [],
           isSimulated: true,
           realAdminEmail: authUser?.email
@@ -309,9 +314,13 @@ export function AppProvider({ children }) {
           const mems = communityMemberships[communityId] || [];
           const myMem = mems.find(m => m.userId === impUser.id || m.user_id === impUser.id);
           if (myMem) {
-            effectiveUser.joinedCommunities.push(communityId);
-            if (myMem.role === 'Leader' || myMem.role === 'Co-Leader') {
-              effectiveUser.ledCommunities.push(communityId);
+            if (myMem.role === 'Pending') {
+              effectiveUser.pendingCommunities.push(communityId);
+            } else {
+              effectiveUser.joinedCommunities.push(communityId);
+              if (myMem.role === 'Leader' || myMem.role === 'Co-Leader') {
+                effectiveUser.ledCommunities.push(communityId);
+              }
             }
           }
         });
@@ -1144,29 +1153,73 @@ export function AppProvider({ children }) {
     }
   };
 
-  const joinCommunity = async (communityId) => {
+  const joinCommunity = async (communityId, options = {}) => {
     if (!user?.id) throw new Error("Please sign in to join a community");
-    if (user.joinedCommunities.includes(communityId)) return;
-    
-    // Optimistic update
-    const tempMem = { userId: user.id, role: 'Member' };
-    setCommunityMemberships(prev => ({
-      ...prev,
-      [communityId]: [...(prev[communityId] || []), tempMem]
-    }));
+    if (user.joinedCommunities.includes(communityId)) return { pending: false };
+
+    const targetComm = communities.find(c => c.id === communityId);
+    const vis = String(targetComm?.visibility || (targetComm?.is_private ? 'private' : 'public')).toLowerCase();
+    const hasInvite = Boolean(
+      options?.inviteCode &&
+      targetComm?.invite_code &&
+      String(options.inviteCode).trim().toLowerCase() === String(targetComm.invite_code).trim().toLowerCase()
+    );
+    const optimisticRole =
+      !user.isAdmin && !hasInvite && (Boolean(targetComm?.require_approval) || vis === 'private')
+        ? 'Pending'
+        : 'Member';
+
+    // Optimistic update (only if not invite-only without invite)
+    const prevMems = communityMemberships[communityId] || [];
+    if (vis !== 'invite-only' || hasInvite || user.isAdmin) {
+      const tempMem = { userId: user.id, user_id: user.id, role: optimisticRole };
+      setCommunityMemberships(prev => ({
+        ...prev,
+        [communityId]: [...(prev[communityId] || []).filter(m => (m.userId || m.user_id) !== user.id), tempMem]
+      }));
+    }
 
     try {
       const { data: { session: freshSession } } = await supabase.auth.getSession();
       const token = freshSession?.access_token || session?.access_token;
-      const result = await joinCommunityAction(user.id, communityId, token);
+      const result = await joinCommunityAction(user.id, communityId, token, options);
       if (result && result.error) throw new Error(result.error);
-    } catch (err) {
-      console.error(err);
-      // Revert on failure
+
+      const finalRole = result?.pending ? 'Pending' : (result?.data?.role || 'Member');
       setCommunityMemberships(prev => ({
         ...prev,
-        [communityId]: (prev[communityId] || []).filter(m => m.userId !== user.id)
+        [communityId]: [
+          ...(prev[communityId] || []).filter(m => (m.userId || m.user_id) !== user.id),
+          { userId: user.id, user_id: user.id, role: finalRole }
+        ]
       }));
+      return { pending: finalRole === 'Pending', data: result?.data };
+    } catch (err) {
+      console.error(err);
+      setCommunityMemberships(prev => ({
+        ...prev,
+        [communityId]: prevMems
+      }));
+      throw err;
+    }
+  };
+
+  const respondCommunityJoinRequest = async (communityId, targetUserId, approve) => {
+    const prevMems = communityMemberships[communityId] || [];
+    setCommunityMemberships(prev => ({
+      ...prev,
+      [communityId]: approve
+        ? (prev[communityId] || []).map(m => (m.userId === targetUserId || m.user_id === targetUserId) ? { ...m, role: 'Member' } : m)
+        : (prev[communityId] || []).filter(m => (m.userId || m.user_id) !== targetUserId)
+    }));
+    try {
+      const { data: { session: freshSession } } = await supabase.auth.getSession();
+      const token = freshSession?.access_token || session?.access_token;
+      const res = await respondCommunityJoinRequestAction(communityId, targetUserId, approve, token);
+      if (res?.error) throw new Error(res.error);
+      return res;
+    } catch (err) {
+      setCommunityMemberships(prev => ({ ...prev, [communityId]: prevMems }));
       throw err;
     }
   };
@@ -2943,7 +2996,10 @@ export function AppProvider({ children }) {
           const { data: sessionData } = await supabase.auth.getSession();
           token = sessionData?.session?.access_token;
         }
-        await updateCommunityAction(communityId, dbUpdates, token);
+        const updatedRow = await updateCommunityAction(communityId, dbUpdates, token);
+        if (updatedRow?.invite_code) {
+          setCommunities(prev => prev.map(c => c.id === communityId ? { ...c, invite_code: updatedRow.invite_code } : c));
+        }
         if (dbUpdates.name || dbUpdates.description || dbUpdates.category || dbUpdates.tags || dbUpdates.location_name) {
           triggerSearchEmbed({ communityId });
         }
@@ -3118,6 +3174,7 @@ export function AppProvider({ children }) {
       votePoll,
       deletePoll,
       joinCommunity,
+      respondCommunityJoinRequest,
       leaveCommunity,
       sendMessage,
       sendDirectMessage,

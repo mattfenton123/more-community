@@ -281,11 +281,11 @@ export default function OperationsMap({ platformStats }) {
               style={{
                 padding: '6px 14px',
                 borderRadius: '99px',
-                background: isSelected ? 'rgba(242, 114, 87, 0.2)' : 'rgba(255, 255, 255, 0.04)',
-                border: isSelected ? '1px solid #F27257' : '1px solid rgba(255, 255, 255, 0.08)',
-                color: isSelected ? '#F27257' : 'var(--slate-300)',
+                background: isSelected ? 'rgba(242, 114, 87, 0.16)' : 'var(--surface-elevated)',
+                border: isSelected ? '1.5px solid #F27257' : '1px solid var(--hairline-border-strong)',
+                color: isSelected ? '#EB5738' : 'var(--ink-secondary)',
                 fontSize: '0.78rem',
-                fontWeight: isSelected ? 700 : 500,
+                fontWeight: isSelected ? 800 : 600,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
                 transition: 'all 0.15s ease'
@@ -429,12 +429,12 @@ export default function OperationsMap({ platformStats }) {
         <div style={{
           position: 'absolute', bottom: '14px', left: '14px', zIndex: 1000,
           background: 'rgba(27, 27, 27, 0.92)', backdropFilter: 'blur(10px)',
-          padding: '6px 14px', borderRadius: '99px', border: '1px solid rgba(255,255,255,0.15)',
+          padding: '6px 14px', borderRadius: '99px', border: '1px solid rgba(255,255,255,0.18)',
           display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem'
         }}>
           <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#F27257', boxShadow: '0 0 10px #F27257' }}></span>
-          <span style={{ color: 'var(--white)', fontWeight: 700 }}>{currentFocus.name}</span>
-          <span style={{ color: 'var(--slate-400)' }}>•</span>
+          <span style={{ color: '#FFFFFF', fontWeight: 700 }}>{currentFocus.name}</span>
+          <span style={{ color: '#94a3b8' }}>•</span>
           <span style={{ color: '#F27257', fontFamily: 'monospace' }}>{currentFocus.lat.toFixed(4)}°, {currentFocus.lng.toFixed(4)}°</span>
         </div>
       </div>

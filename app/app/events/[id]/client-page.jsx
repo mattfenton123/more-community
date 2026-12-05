@@ -36,6 +36,7 @@ import { resolveUserAvatar } from '../../../src/lib/avatar';
 import { sanitizeUserBio } from '../../../src/lib/profileSanitize';
 import { getCarpoolHandshakeMessage } from '../../../src/lib/carpool';
 import { isHostOrPartnerMember, shouldAutoJoinPrimaryOnRsvp } from '../../../src/lib/eventCollaboration';
+import { canViewCommunityContent, isCommunityInviteOnly } from '../../../src/lib/communityVisibility';
 
 function isVideoMediaUrl(url) {
   return /\.(mp4|mov|webm|m4v|ogg)(\?|#|$)/i.test(String(url || ''));
@@ -372,21 +373,36 @@ export default function EventClient({ id }) {
   const [showEarlierSeries, setShowEarlierSeries] = useState(false);
   const photoInputRef = useRef(null);
   const heroImgRef = useRef(null);
+  const heroFrameRef = useRef(null);
   const [heroImgNeedsContain, setHeroImgNeedsContain] = useState(false);
 
   const heroImageUrl = event?.image || community?.cover_image || 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?auto=format&fit=crop&w=1200&q=80';
 
   const evaluateHeroImage = (imgEl) => {
     if (!imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
+    const imgRatio = imgEl.naturalWidth / imgEl.naturalHeight;
     const isPortrait = imgEl.naturalHeight > imgEl.naturalWidth;
     const isSmall = imgEl.naturalWidth < 900;
-    setHeroImgNeedsContain(isPortrait || isSmall);
+    const frameEl = heroFrameRef.current;
+    let ratioMismatch = false;
+    if (frameEl && frameEl.clientWidth > 0 && frameEl.clientHeight > 0) {
+      const frameRatio = frameEl.clientWidth / frameEl.clientHeight;
+      ratioMismatch = Math.abs(imgRatio - frameRatio) / frameRatio > 0.14;
+    }
+    setHeroImgNeedsContain(isPortrait || isSmall || ratioMismatch);
   };
 
   useEffect(() => {
     setHeroImgNeedsContain(false);
-    if (heroImgRef.current?.complete && heroImgRef.current?.naturalWidth > 0) {
-      evaluateHeroImage(heroImgRef.current);
+    const runCheck = () => {
+      if (heroImgRef.current?.complete && heroImgRef.current?.naturalWidth > 0) {
+        evaluateHeroImage(heroImgRef.current);
+      }
+    };
+    runCheck();
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', runCheck);
+      return () => window.removeEventListener('resize', runCheck);
     }
   }, [heroImageUrl]);
 
@@ -1710,6 +1726,56 @@ export default function EventClient({ id }) {
     </div>
   );
 
+  const isActiveEventMember = Boolean(
+    user?.id &&
+      (isLeader ||
+        isHostOrPartnerMember(user, event) ||
+        user?.joinedCommunities?.includes(event?.communityId))
+  );
+  const canViewThisEvent = !community || canViewCommunityContent(community, user, {
+    isMember: isActiveEventMember,
+  });
+
+  if (!canViewThisEvent) {
+    return (
+      <div className="view-events" style={{ minHeight: '100dvh', background: 'var(--surface-canvas)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+        <div style={{ maxWidth: '460px', width: '100%', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '20px', padding: '32px 24px', textAlign: 'center' }}>
+          <div style={{ width: '54px', height: '54px', borderRadius: '50%', background: 'var(--brand-accent-soft)', color: 'var(--brand-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+            <Lock size={26} />
+          </div>
+          <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.45rem', color: 'var(--ink-primary)', margin: '0 0 10px 0' }}>
+            Members-Only Event
+          </h1>
+          <p style={{ color: 'var(--ink-secondary)', fontSize: '0.9rem', lineHeight: 1.55, margin: '0 0 22px 0' }}>
+            {isCommunityInviteOnly(community)
+              ? `This event is hosted by ${community.name}, an invite-only group. Ask the organiser for a private invite link to view details and RSVP.`
+              : `This event is only visible to approved members of ${community.name}. Request to join the group to unlock event details and RSVP.`}
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {!isCommunityInviteOnly(community) && (
+              <button
+                type="button"
+                onClick={() => router.push(`/community/${community.id}`)}
+                className="btn btn-primary interactive-press"
+                style={{ width: '100%', padding: '12px 18px', borderRadius: '12px', fontSize: '0.9rem', fontWeight: 700, color: '#FFFFFF' }}
+              >
+                Visit {community.name} to Request Access
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => router.push('/events')}
+              className="btn btn-outline interactive-press"
+              style={{ width: '100%', padding: '11px 18px', borderRadius: '12px', fontSize: '0.88rem', fontWeight: 600 }}
+            >
+              Browse Public Events
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="view-events" style={{ paddingBottom: '100px', minHeight: '100dvh', background: 'var(--slate-950)' }}>
       {/* Zero-Signal Trail Mode Banner */}
@@ -1740,7 +1806,7 @@ export default function EventClient({ id }) {
 
       {/* Header / Hero Image */}
       <div className="event-hero-shell">
-        <div className={`event-hero-frame${heroImgNeedsContain ? ' is-portrait-hero' : ''}`}>
+        <div ref={heroFrameRef} className={`event-hero-frame${heroImgNeedsContain ? ' is-portrait-hero' : ''}`}>
           {heroImgNeedsContain && (
             <>
               <img

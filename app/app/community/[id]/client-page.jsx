@@ -23,7 +23,7 @@ import { cleanLocationName } from '../../../src/lib/location';
 import { resolveUserAvatar } from '../../../src/lib/avatar';
 import { getEventPath } from '../../../src/lib/eventLinks';
 import { findCommunityByParam, getCommunitySlug } from '../../../src/lib/communityLinks';
-import { isCommunityPendingChapter, isCommunityDeclinedChapter, canViewPendingChapter, isFoundingLeaderOfChapter } from '../../../src/lib/communityVisibility';
+import { isCommunityPendingChapter, isCommunityDeclinedChapter, canViewPendingChapter, isFoundingLeaderOfChapter, getCommunityVisibility, isCommunityInviteOnly, canViewCommunityContent } from '../../../src/lib/communityVisibility';
 
 const VideoUploader = dynamic(() => import('../../../src/components/VideoUploader'), { ssr: false });
 const EmojiPicker = dynamic(() => import('emoji-picker-react'), { ssr: false });
@@ -480,16 +480,20 @@ export default function CommunityProfile() {
         }
       }
 
-      await joinCommunity(community.id);
+      const joinRes = await joinCommunity(community.id, { inviteCode: inviteParam || undefined });
       setShowJoinGuidelinesModal(false);
-      try {
-        confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
-      } catch (e) {}
-      toast.success('Welcome!', community.whatsapp_group 
-        ? `You're in! Tap "Join WhatsApp Group" to chat with members.` 
-        : `You're now a member of ${community.name}`);
+      if (joinRes?.pending) {
+        toast.info('Join Request Sent! 🙋', `The organiser of ${community.name} will review and approve your request shortly.`);
+      } else {
+        try {
+          confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
+        } catch (e) {}
+        toast.success('Welcome!', community.whatsapp_group 
+          ? `You're in! Tap "Join WhatsApp Group" to chat with members.` 
+          : `You're now a member of ${community.name}`);
+      }
     } catch (err) {
-      toast.error('Could not join', 'Something went wrong. Please try again.');
+      toast.error('Could not join', err?.message || 'Something went wrong. Please try again.');
     } finally {
       setIsJoining(false);
     }
@@ -630,6 +634,21 @@ export default function CommunityProfile() {
     setActiveTab('feed');
   };
 
+  const inviteParam = searchParams?.get('invite') || '';
+  const hasValidInviteLink = Boolean(
+    inviteParam &&
+    community?.invite_code &&
+    inviteParam.trim().toLowerCase() === String(community.invite_code).trim().toLowerCase()
+  );
+  const communityVisibilityMode = getCommunityVisibility(community);
+  const isPendingMembership = Boolean(user?.pendingCommunities?.includes(communityId));
+  const requiresJoinApproval = Boolean(
+    !hasValidInviteLink && (community?.require_approval || communityVisibilityMode === 'private')
+  );
+  const canViewInnerContent = canViewCommunityContent(community, user, {
+    isMember,
+    validInvite: hasValidInviteLink,
+  });
   const isPendingChapter = isCommunityPendingChapter(community);
   const isDeclinedChapter = isCommunityDeclinedChapter(community);
   const parentFounderCommunity = community?.parent_community_id
@@ -637,6 +656,32 @@ export default function CommunityProfile() {
     : null;
   const canPreviewUnpublishedChapter = canViewPendingChapter(community, user, communities);
   const canApproveThisChapter = isFoundingLeaderOfChapter(community, user, communities);
+
+  // Strict Invite-Only Gate: hidden from anyone without membership or a valid ?invite= link
+  if (isCommunityInviteOnly(community) && !canViewInnerContent) {
+    return (
+      <div className="view-profile" style={{ background: 'var(--surface-canvas)', minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+        <div style={{ maxWidth: '460px', width: '100%', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '20px', padding: '32px 24px', textAlign: 'center' }}>
+          <div style={{ width: '54px', height: '54px', borderRadius: '50%', background: 'rgba(139, 92, 246, 0.14)', color: '#8b5cf6', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+            <Shield size={26} />
+          </div>
+          <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.45rem', color: 'var(--ink-primary)', margin: '0 0 10px 0' }}>
+            Invite-Only Community
+          </h1>
+          <p style={{ color: 'var(--ink-secondary)', fontSize: '0.9rem', lineHeight: 1.55, margin: '0 0 22px 0' }}>
+            <strong>{community.name}</strong> is a private invite-only group. Ask the organiser for their private invite link to view details and join.
+          </p>
+          <button
+            onClick={() => navigate.push('/discover')}
+            className="btn btn-primary interactive-press"
+            style={{ width: '100%', padding: '12px 18px', borderRadius: '12px', fontSize: '0.9rem', fontWeight: 700, color: '#FFFFFF' }}
+          >
+            Explore Communities
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if ((isPendingChapter || isDeclinedChapter) && !canPreviewUnpublishedChapter) {
     return (
@@ -2372,6 +2417,24 @@ export default function CommunityProfile() {
 
         {/* ===== EVENTS TAB ===== */}
         {activeTab === 'events' && (
+          !canViewInnerContent ? (
+            <div style={{ padding: '36px 24px', textAlign: 'center', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '18px' }}>
+              <Shield size={28} color="var(--brand-accent)" style={{ marginBottom: '10px' }} />
+              <h3 style={{ margin: '0 0 6px', fontFamily: 'var(--font-heading)', fontSize: '1.15rem', color: 'var(--ink-primary)' }}>
+                Members-Only Events
+              </h3>
+              <p style={{ margin: '0 0 16px', fontSize: '0.86rem', color: 'var(--ink-secondary)', maxWidth: '380px', marginInline: 'auto' }}>
+                {isPendingMembership
+                  ? `Your request to join ${community.name} is awaiting approval from the organiser.`
+                  : `Request to join ${community.name} to view upcoming events, exact locations, and group chat.`}
+              </p>
+              {!isPendingMembership && (
+                <button type="button" onClick={handleJoinLeave} className="btn btn-primary interactive-press" style={{ padding: '10px 20px', borderRadius: '999px', color: '#FFFFFF', fontWeight: 700 }}>
+                  Request to Join
+                </button>
+              )}
+            </div>
+          ) : (
           <>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', margin: '0 0 16px 0' }}>
               <h3 style={{ fontSize: '1.3rem', fontFamily: 'var(--font-heading)', color: 'var(--white)', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -2578,10 +2641,11 @@ export default function CommunityProfile() {
               </div>
             )}
           </>
+          )
         )}
 
         {/* ===== PHOTOS SECTION (SHOWN ON FEED & PHOTOS TAB) ===== */}
-        {(activeTab === 'feed' || activeTab === 'photos') && (
+        {(activeTab === 'feed' || activeTab === 'photos') && canViewInnerContent && (
           <div style={{ marginTop: '24px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '18px', padding: '16px', maxWidth: '100%', boxSizing: 'border-box' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '14px' }}>
               <h3 style={{ fontSize: '1.15rem', fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)', margin: 0 }}>
@@ -2628,7 +2692,19 @@ export default function CommunityProfile() {
 
         {/* ===== MEMBERS TAB ===== */}
         {(activeTab === 'members' || activeTab === 'services' || activeTab === 'suggestions') && (
-          <MemberDirectory communityId={communityId} />
+          !canViewInnerContent ? (
+            <div style={{ padding: '36px 24px', textAlign: 'center', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '18px' }}>
+              <Shield size={28} color="var(--brand-accent)" style={{ marginBottom: '10px' }} />
+              <h3 style={{ margin: '0 0 6px', fontFamily: 'var(--font-heading)', fontSize: '1.15rem', color: 'var(--ink-primary)' }}>
+                Members-Only Directory
+              </h3>
+              <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-secondary)' }}>
+                {isPendingMembership ? 'Your join request is awaiting leader approval.' : `Request to join ${community.name} to see fellow members.`}
+              </p>
+            </div>
+          ) : (
+            <MemberDirectory communityId={communityId} />
+          )
         )}
 
         {/* ===== SERVICES TAB ===== */}
@@ -2835,6 +2911,18 @@ export default function CommunityProfile() {
                     Leave Community
                   </button>
                 </div>
+              ) : isPendingMembership ? (
+                <div style={{ marginBottom: '12px' }}>
+                  <div style={{ width: '100%', padding: '13px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.14)', border: '1px solid rgba(245, 158, 11, 0.4)', color: '#d97706', fontSize: '0.9rem', fontWeight: 800, textAlign: 'center', marginBottom: '8px' }}>
+                    ⏳ Join Request Pending Approval
+                  </div>
+                  <button
+                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); confirmLeave(); }}
+                    style={{ background: 'none', border: 'none', color: 'var(--ink-muted)', fontSize: '0.76rem', cursor: 'pointer', textDecoration: 'underline', width: '100%', textAlign: 'center' }}
+                  >
+                    Cancel Request
+                  </button>
+                </div>
               ) : (
                 <div style={{ marginBottom: '12px' }}>
                   <button
@@ -2842,15 +2930,17 @@ export default function CommunityProfile() {
                     className="btn btn-primary interactive-press"
                     style={{ width: '100%', padding: '14px', borderRadius: '12px', fontSize: '1rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', boxShadow: '0 6px 20px rgba(235, 87, 56,0.3)' }}
                   >
-                    {Number(community.subscription_price || 0) > 0
-                      ? (!user?.id ? `Sign In to Join (£${community.subscription_price}/mo)` : `Join Community — £${community.subscription_price}/mo`)
-                      : (!user?.id ? 'Sign In to Join (Free)' : "Join Community — it's free")}
+                    {requiresJoinApproval
+                      ? (!user?.id ? 'Sign In to Request Access' : 'Request to Join')
+                      : Number(community.subscription_price || 0) > 0
+                        ? (!user?.id ? `Sign In to Join (£${community.subscription_price}/mo)` : `Join Community — £${community.subscription_price}/mo`)
+                        : (!user?.id ? 'Sign In to Join (Free)' : "Join Community — it's free")}
                   </button>
                 </div>
               )}
 
               {/* Quick Next Event Widget */}
-              {nextEvent && (
+              {nextEvent && canViewInnerContent && (
                 <div style={{ marginTop: '16px', paddingTop: '16px', borderTop: '1px solid rgba(255,255,255,0.08)' }}>
                   <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--teal-400)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '6px' }}>
                     Next Event
@@ -2964,10 +3054,10 @@ export default function CommunityProfile() {
               ))}
             </div>
 
-            {community.require_approval && (
+            {(community.require_approval || communityVisibilityMode === 'private') && !hasValidInviteLink && (
               <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.25)', color: '#fbbf24', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Info size={16} style={{ flexShrink: 0 }} />
-                <span>This community reviews new members. A join request will be sent to the leader.</span>
+                <span>This community reviews new members. A join request will be sent to the organiser for approval.</span>
               </div>
             )}
 
@@ -2999,7 +3089,7 @@ export default function CommunityProfile() {
                 className="btn btn-primary interactive-press"
                 style={{ flex: 2, padding: '12px', borderRadius: '12px', fontSize: '0.9rem', fontWeight: 700, opacity: (!guidelinesAgreed || isJoining) ? 0.6 : 1, cursor: (!guidelinesAgreed || isJoining) ? 'not-allowed' : 'pointer' }}
               >
-                {isJoining ? 'Joining...' : 'Agree & Join'}
+                {isJoining ? (requiresJoinApproval ? 'Sending Request...' : 'Joining...') : (requiresJoinApproval ? 'Agree & Request to Join' : 'Agree & Join')}
               </button>
             </div>
           </div>
@@ -3202,7 +3292,13 @@ export default function CommunityProfile() {
                 boxShadow: '0 4px 16px rgba(235, 87, 56,0.3)'
               }}
             >
-              {Number(community.subscription_price || 0) > 0 ? `Join — £${community.subscription_price}/mo` : 'Join Community'}
+              {isPendingMembership
+                ? '⏳ Request Pending'
+                : requiresJoinApproval
+                  ? 'Request to Join'
+                  : Number(community.subscription_price || 0) > 0
+                    ? `Join — £${community.subscription_price}/mo`
+                    : 'Join Community'}
             </button>
           )}
         </div>

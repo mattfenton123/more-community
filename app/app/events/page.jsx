@@ -41,7 +41,7 @@ import {
   getLocationSearchRank,
 } from '../../src/lib/location';
 import { getEventPath } from '../../src/lib/eventLinks';
-import { isCommunityPubliclyListed } from '../../src/lib/communityVisibility';
+import { isCommunityPubliclyListed, isCommunityEventsPubliclyListed } from '../../src/lib/communityVisibility';
 import { scoreEventSearch } from '../../src/lib/smartSearch';
 import {
   isEventEligibleForUser,
@@ -193,15 +193,22 @@ export default function EventsHub() {
     }
   }, [user?.id, activeTab]);
 
-  // Publicly listed communities for filtering & dropdowns
+  // Communities whose events are visible to the current viewer on /events
   const publicCommunities = useMemo(
     () =>
-      (communities || []).filter(
-        (c) =>
-          isCommunityPubliclyListed(c) &&
-          (c.id !== 'more-leaders-network' || isAdmin || isLeader)
-      ),
-    [communities, isAdmin, isLeader]
+      (communities || []).filter((c) => {
+        if (c.id === 'more-leaders-network' && !isAdmin && !isLeader) return false;
+        if (isCommunityEventsPubliclyListed(c)) return true;
+        // Members, leaders & admins can still see events from their own private/invite-only groups
+        return Boolean(
+          user?.id &&
+            (isAdmin ||
+              user?.joinedCommunities?.includes(c.id) ||
+              user?.ledCommunities?.includes(c.id) ||
+              c.leader_id === user.id)
+        );
+      }),
+    [communities, isAdmin, isLeader, user]
   );
 
   const publicCommunityIds = useMemo(
@@ -660,7 +667,8 @@ export default function EventsHub() {
         {eventImage && (
           <div
             style={{
-              height: '164px',
+              width: '100%',
+              aspectRatio: '16 / 9',
               background: `var(--surface-elevated) url(${eventImage}) center/cover no-repeat`,
               position: 'relative',
               filter: isArchived ? 'saturate(0.75)' : 'none',

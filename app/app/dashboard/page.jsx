@@ -73,7 +73,7 @@ function stripInternalEventTags(rawDesc) {
 }
 
 export default function LeaderDashboard({ initialCommunityId }) {
-  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, users, communityMemberships, createEvent, createEventsBatch, updateEvent, toggleEventCoHost, respondCoHostInvite, cancelEvent, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus, theme, setTheme } = useAppContext();
+  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, users, communityMemberships, createEvent, createEventsBatch, updateEvent, toggleEventCoHost, respondCoHostInvite, cancelEvent, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, respondCommunityJoinRequest, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus, theme, setTheme } = useAppContext();
     const { messages } = useChat();
   const { toast } = useToast();
   const router = useRouter();
@@ -182,7 +182,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
       window.history.replaceState(null, '', url.pathname + url.search);
     }
   }, [community, communities]);
-  const memberList = community ? (communityMemberships[community.id] || []) : [];
+  const rawMembershipsList = community ? (communityMemberships[community.id] || []) : [];
+  const pendingJoinRequests = rawMembershipsList.filter((m) => m.role === 'Pending');
+  const memberList = rawMembershipsList.filter((m) => m.role !== 'Pending');
   const communityEvents = community ? events.filter(e => e.communityId === community.id || e.collabCommunityIds?.includes(community.id)).sort((a, b) => new Date(a.date) - new Date(b.date)) : [];
   const publishedEvents = communityEvents.filter(e => e.status !== 'cancelled' && e.status !== 'proposed');
   const communityMessages = community ? messages.filter(m => m.communityId === community.id) : [];
@@ -2733,7 +2735,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 isLiveToday: communityEvents.some((e) => e.status !== 'cancelled' && e.status !== 'proposed' && isEventToday(e)),
               },
               { id: 'events', icon: Calendar, label: 'Events', badge: pendingProposedEvents.length + pendingCoHostSignoffs.length + (stats.pendingJoinRequestsCount || 0) },
-              { id: 'people', icon: Users, label: 'People' },
+              { id: 'people', icon: Users, label: 'People', badge: pendingJoinRequests.length },
               { id: 'social hub', icon: Megaphone, label: 'Announcements' },
               { id: 'monetisation', icon: PoundSterling, label: 'Finance' },
               { id: 'settings', icon: Settings, label: 'Settings', badge: pendingChapterApplications.length }
@@ -2939,7 +2941,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               {[
                 { id: 'overview', icon: Activity, label: 'Overview' },
                 { id: 'events', icon: Calendar, label: 'Events', badge: pendingProposedEvents.length + pendingCoHostSignoffs.length + (stats.pendingJoinRequestsCount || 0) },
-                { id: 'people', icon: Users, label: 'People' },
+                { id: 'people', icon: Users, label: 'People', badge: pendingJoinRequests.length },
                 { id: 'social hub', icon: Megaphone, label: 'Announcements' },
                 { id: 'monetisation', icon: PoundSterling, label: 'Finance' },
                 { id: 'settings', icon: Settings, label: 'Settings', badge: pendingChapterApplications.length }
@@ -3153,6 +3155,19 @@ export default function LeaderDashboard({ initialCommunityId }) {
               user={user}
               users={users}
               memberList={memberList}
+              pendingJoinRequests={pendingJoinRequests}
+              onRespondJoinRequest={async (targetUserId, approve) => {
+                if (!community?.id) return;
+                try {
+                  await respondCommunityJoinRequest(community.id, targetUserId, approve);
+                  toast.success(
+                    approve ? 'Member Approved! 🎉' : 'Request Declined',
+                    approve ? 'They now have full access to events, photos & chat.' : 'The join request has been removed.'
+                  );
+                } catch (err) {
+                  toast.error('Action Failed', err?.message || 'Could not update join request.');
+                }
+              }}
               events={events}
               communityEvents={communityEvents}
               eventRsvps={eventRsvps}

@@ -336,29 +336,70 @@ export async function createCommunityAction(communityData, token) {
   return data;
 }
 
-export async function joinCommunityAction(userId, communityId, token) {
+export async function joinCommunityAction(userId, communityId, token, options = {}) {
   try {
     if (!userId || !communityId) return { error: "Missing data" };
-    await verifyUser(token, userId);
+    const authedUser = await verifyUser(token, userId);
+    const isAdmin = isAdminUser(authedUser);
+
+    const { data: comm } = await supabaseAdmin
+      .from('communities')
+      .select('id, name, leader_id, visibility, is_private, require_approval, invite_code')
+      .eq('id', communityId)
+      .maybeSingle();
+
+    if (!comm) return { error: "Community not found" };
+
+    const vis = String(comm.visibility || (comm.is_private ? 'private' : 'public')).toLowerCase().trim();
+    const isLeader = Boolean(isAdmin || comm.leader_id === userId);
+    const providedInvite = String(options?.inviteCode || '').trim();
+    const hasValidInvite = Boolean(
+      providedInvite && comm.invite_code && providedInvite.toLowerCase() === String(comm.invite_code).trim().toLowerCase()
+    );
+
+    if (vis === 'invite-only' && !isLeader && !hasValidInvite) {
+      return { error: "This community is invite-only. Ask the organiser for a private invite link to join." };
+    }
+
+    const { data: existingMem } = await supabaseAdmin
+      .from('community_memberships')
+      .select('user_id, community_id, role')
+      .match({ user_id: userId, community_id: communityId })
+      .maybeSingle();
+
+    const needsApproval = !isLeader && !hasValidInvite && (Boolean(comm.require_approval) || vis === 'private');
+
+    if (existingMem) {
+      if (existingMem.role === 'Pending' && !needsApproval) {
+        const { data: upgraded } = await supabaseAdmin
+          .from('community_memberships')
+          .update({ role: 'Member' })
+          .match({ user_id: userId, community_id: communityId })
+          .select()
+          .single();
+        return { data: upgraded || { ...existingMem, role: 'Member' }, pending: false };
+      }
+      return { data: existingMem, pending: existingMem.role === 'Pending' };
+    }
+
+    const assignedRole = needsApproval ? 'Pending' : 'Member';
 
     const { data, error } = await supabaseAdmin.from('community_memberships').insert({
       user_id: userId,
       community_id: communityId,
-      role: 'Member'
+      role: assignedRole
     }).select().single();
 
     if (error) {
       if (error.code === '23505') {
-        // Unique constraint violation - already joined
-        return { data: { user_id: userId, community_id: communityId, role: 'Member' } };
+        return { data: { user_id: userId, community_id: communityId, role: assignedRole }, pending: assignedRole === 'Pending' };
       }
       return { error: error.message };
     }
 
     // Server-side notification to community leaders & co-leaders
     try {
-      const [{ data: comm }, { data: memberUser }, { data: managers }] = await Promise.all([
-        supabaseAdmin.from('communities').select('id, name, leader_id').eq('id', communityId).maybeSingle(),
+      const [{ data: memberUser }, { data: managers }] = await Promise.all([
         supabaseAdmin.from('users').select('name').eq('id', userId).maybeSingle(),
         supabaseAdmin.from('community_memberships').select('user_id, role').eq('community_id', communityId).in('role', ['Leader', 'Co-Leader']),
       ]);
@@ -369,12 +410,14 @@ export async function joinCommunityAction(userId, communityId, token) {
         recipientIds.delete(userId);
 
         if (recipientIds.size > 0) {
-          const memberName = memberUser?.name || 'A new member';
+          const memberName = memberUser?.name || 'Someone';
           const notifs = Array.from(recipientIds).map(lid => ({
             user_id: lid,
             type: 'member',
-            title: `👋 New Member in ${comm.name}`,
-            message: `${memberName} has joined ${comm.name}!`,
+            title: assignedRole === 'Pending' ? `🙋 Join Request for ${comm.name}` : `👋 New Member in ${comm.name}`,
+            message: assignedRole === 'Pending'
+              ? `${memberName} requested to join ${comm.name}. Approve or decline in your People tab.`
+              : `${memberName} has joined ${comm.name}!`,
             link: `/dashboard?tab=people&community=${communityId}`,
             is_read: false,
           }));
@@ -385,7 +428,56 @@ export async function joinCommunityAction(userId, communityId, token) {
       console.warn('Could not notify leaders on member join:', notifErr?.message || notifErr);
     }
 
-    return { data };
+    return { data, pending: assignedRole === 'Pending' };
+  } catch (err) {
+    return { error: err.message };
+  }
+}
+
+export async function respondCommunityJoinRequestAction(communityId, targetUserId, approve, token) {
+  try {
+    if (!communityId || !targetUserId) return { error: 'Missing community or member ID' };
+    await verifyCommunityManager(token, communityId);
+
+    const { data: comm } = await supabaseAdmin
+      .from('communities')
+      .select('id, name')
+      .eq('id', communityId)
+      .maybeSingle();
+
+    if (approve) {
+      const { error } = await supabaseAdmin
+        .from('community_memberships')
+        .update({ role: 'Member' })
+        .match({ community_id: communityId, user_id: targetUserId });
+      if (error) return { error: error.message };
+
+      await supabaseAdmin.from('notifications').insert({
+        user_id: targetUserId,
+        type: 'member',
+        title: `🎉 Welcome to ${comm?.name || 'the community'}!`,
+        message: `Your request to join ${comm?.name || 'the group'} has been approved — you can now view events, photos, and chat.`,
+        link: `/community/${communityId}`,
+        is_read: false,
+      });
+      return { success: true, status: 'approved' };
+    } else {
+      const { error } = await supabaseAdmin
+        .from('community_memberships')
+        .delete()
+        .match({ community_id: communityId, user_id: targetUserId, role: 'Pending' });
+      if (error) return { error: error.message };
+
+      await supabaseAdmin.from('notifications').insert({
+        user_id: targetUserId,
+        type: 'member',
+        title: `Update on ${comm?.name || 'your join request'}`,
+        message: `Your request to join ${comm?.name || 'this community'} was not approved this time.`,
+        link: '/discover',
+        is_read: false,
+      });
+      return { success: true, status: 'declined' };
+    }
   } catch (err) {
     return { error: err.message };
   }
@@ -1543,7 +1635,21 @@ export async function updateCommunityAction(communityId, updates, token) {
   }
   if (updates.tags !== undefined) dbUpdates.tags = updates.tags;
   if (updates.subscription_price !== undefined) dbUpdates.subscription_price = updates.subscription_price;
-  if (updates.visibility !== undefined) dbUpdates.visibility = updates.visibility;
+  if (updates.visibility !== undefined) {
+    dbUpdates.visibility = updates.visibility;
+    dbUpdates.is_private = updates.visibility !== 'public';
+    if (updates.visibility === 'invite-only' && !updates.invite_code) {
+      const { data: existingComm } = await supabaseAdmin
+        .from('communities')
+        .select('invite_code')
+        .eq('id', communityId)
+        .maybeSingle();
+      if (!existingComm?.invite_code) {
+        dbUpdates.invite_code = crypto.randomBytes(6).toString('base64url').slice(0, 10);
+      }
+    }
+  }
+  if (updates.invite_code !== undefined) dbUpdates.invite_code = updates.invite_code;
   if (updates.require_approval !== undefined) dbUpdates.require_approval = updates.require_approval;
   if (updates.external_links !== undefined) dbUpdates.external_links = updates.external_links;
   if (updates.gallery_photos !== undefined) dbUpdates.gallery_photos = updates.gallery_photos;
