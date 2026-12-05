@@ -814,9 +814,16 @@ export default function EventClient({ id }) {
   const itineraryItems = parseList(event.itinerary);
   const whatToBringItems = event.whatToBring ? event.whatToBring.split(',').map(i => i.trim()).filter(i => i) : [];
 
+  const eventShareRef = user?.name ? String(user.name).trim().split(/\s+/)[0].replace(/[^a-zA-Z0-9'-]/g, '') : undefined;
+  const invitedByRef = (() => {
+    const raw = searchParams?.get('ref') || '';
+    const cleaned = raw.trim().replace(/[^a-zA-Z0-9 '\-]/g, '').trim();
+    return cleaned && cleaned.length <= 28 ? cleaned : '';
+  })();
   const eventShareUrl = getEventUrl(event, {
     allEvents: events,
-    origin: typeof window !== 'undefined' ? window.location.origin : undefined
+    origin: typeof window !== 'undefined' ? window.location.origin : undefined,
+    ref: eventShareRef || undefined,
   });
   const shareLocationLabel = canSeeSecretLocation
     ? formatShareLocation(event.location, 'Tunbridge Wells')
@@ -1409,6 +1416,33 @@ export default function EventClient({ id }) {
           );
         })()}
 
+        {/* Personal Friend Invite Banner (when opened via ?ref=FirstName) */}
+        {invitedByRef && !isGoing && !isEventPast(event) && (
+          <div
+            style={{
+              marginTop: '12px',
+              padding: '12px 15px',
+              borderRadius: '14px',
+              background: 'rgba(16, 185, 129, 0.1)',
+              border: '1px solid rgba(16, 185, 129, 0.34)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ fontSize: '0.84rem', color: 'var(--ink-primary)', lineHeight: 1.4 }}>
+              <strong style={{ color: '#10b981' }}>👋 {invitedByRef} invited you!</strong>{' '}
+              <span style={{ color: 'var(--ink-secondary)' }}>
+                {confirmedAttendees.length >= 3
+                  ? `${confirmedAttendees.length} locals are already going — grab your spot below.`
+                  : 'Tap below to join them for this local meetup.'}
+              </span>
+            </div>
+          </div>
+        )}
+
         {/* Meetup-Day Check-In + Show My Ticket Card (pinned near top so arriving members never hunt for it) */}
         <div style={{ marginTop: '12px' }}>
           <ProximityCheckInCard
@@ -1602,7 +1636,7 @@ export default function EventClient({ id }) {
                 </a>
 
                 <a
-                  href={getWhatsAppShareUrl(event, community?.name || 'More Community', events)}
+                  href={getWhatsAppShareUrl(event, community?.name || 'More Community', events, eventShareRef)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="interactive-press"

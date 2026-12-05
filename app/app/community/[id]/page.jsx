@@ -25,6 +25,19 @@ export async function generateMetadata({ params }) {
     };
   }
   
+  // Live member count with smart social-proof fallback
+  let liveMemberCount = Number(community.members || 0);
+  try {
+    const { count } = await supabase
+      .from('community_memberships')
+      .select('id', { count: 'exact', head: true })
+      .eq('community_id', community.id);
+    if (typeof count === 'number' && count > liveMemberCount) liveMemberCount = count;
+  } catch {}
+  const socialProof = liveMemberCount >= 5
+    ? `👥 ${liveMemberCount} local members`
+    : '✨ New Local Community · Free to Join';
+
   // Construct dynamic OG image URL
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app';
   const ogUrl = new URL(`${baseUrl}/api/og`);
@@ -32,7 +45,7 @@ export async function generateMetadata({ params }) {
   ogUrl.searchParams.set('community', 'More Community');
   ogUrl.searchParams.set('type', 'community');
   if (community.location || community.location_name) ogUrl.searchParams.set('location', cleanLocationName(community.location || community.location_name));
-  if (community.members) ogUrl.searchParams.set('members', `${community.members} members`);
+  ogUrl.searchParams.set('socialProof', socialProof);
   const image = community.image || community.cover_image;
   if (image) {
     ogUrl.searchParams.set('image', image.startsWith('http') ? image : `${baseUrl}${image}`);

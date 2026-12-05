@@ -6,15 +6,17 @@ export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
 
-    // Dynamic values from URL params
     const title = searchParams.get('title') || 'Find Your People, Connect in Real Life';
     const date = searchParams.get('date');
-    const location = searchParams.get('location') || 'Tunbridge Wells';
-    const members = searchParams.get('members');
+    const location = searchParams.get('location') || '';
+    const members = searchParams.get('members') || searchParams.get('socialProof') || '';
     const community = searchParams.get('community') || 'More Community';
+    const invitedBy = searchParams.get('invitedBy') || '';
     const type = searchParams.get('type') || (date ? 'event' : 'community');
     const rawImage = searchParams.get('image');
     const image = (rawImage && !rawImage.includes('1544367567-0f2fcb009e0b')) ? rawImage : null;
+
+    const topRightLabel = location ? location.split(',')[0].trim() : 'morecommunity.app';
 
     return new ImageResponse(
       (
@@ -25,78 +27,91 @@ export async function GET(request) {
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
-            backgroundImage: image ? `url(${image})` : 'linear-gradient(135deg, #090d16 0%, #0d2826 50%, #08141e 100%)',
+            backgroundImage: image
+              ? `url(${image})`
+              : 'linear-gradient(135deg, #12100E 0%, #241914 55%, #161412 100%)',
             backgroundSize: 'cover',
             backgroundPosition: 'center',
             fontFamily: 'sans-serif',
             position: 'relative',
           }}
         >
-          {/* Dark Overlay for contrast and sleek glass effect */}
+          {/* Rich editorial gradient overlay */}
           <div
             style={{
               position: 'absolute',
-              top: 0, right: 0, bottom: 0, left: 0,
-              backgroundImage: 'linear-gradient(to top, rgba(9, 13, 22, 0.96) 0%, rgba(9, 13, 22, 0.75) 50%, rgba(9, 13, 22, 0.45) 100%)',
+              top: 0,
+              right: 0,
+              bottom: 0,
+              left: 0,
+              backgroundImage:
+                'linear-gradient(to top, rgba(14, 12, 10, 0.96) 0%, rgba(14, 12, 10, 0.72) 52%, rgba(14, 12, 10, 0.42) 100%)',
             }}
           />
 
-          {/* Top Header Bar */}
+          {/* Top Bar */}
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              padding: '48px 60px 0 60px',
+              padding: '44px 56px 0 56px',
               zIndex: 10,
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-              <img
-                src="https://www.morecommunity.app/images/logo.png"
-                alt="More Community"
-                height="40"
-                style={{ objectFit: 'contain' }}
-              />
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'baseline',
+                  fontSize: 38,
+                  fontWeight: 900,
+                  color: '#FFFFFF',
+                  letterSpacing: '-0.04em',
+                }}
+              >
+                <span>more</span>
+                <span style={{ color: '#EB5738' }}>.</span>
+              </div>
               <div
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
-                  background: 'rgba(235, 87, 56, 0.15)',
-                  border: '1px solid rgba(235, 87, 56, 0.35)',
+                  background: invitedBy ? 'rgba(16, 185, 129, 0.22)' : 'rgba(235, 87, 56, 0.18)',
+                  border: invitedBy
+                    ? '1px solid rgba(52, 211, 153, 0.45)'
+                    : '1px solid rgba(235, 87, 56, 0.42)',
                   borderRadius: 999,
-                  padding: '6px 16px',
-                  color: '#F27257',
-                  fontSize: 16,
-                  fontWeight: 700,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.08em',
+                  padding: '7px 18px',
+                  color: invitedBy ? '#6EE7B7' : '#F27257',
+                  fontSize: 17,
+                  fontWeight: 800,
+                  letterSpacing: '0.04em',
                 }}
               >
-                <span>●</span>
-                <span>{type === 'event' ? 'Upcoming Event' : 'Local Community'}</span>
+                <span>{invitedBy ? `👋 ${invitedBy} invited you` : type === 'event' ? '● UPCOMING MEETUP' : '● LOCAL COMMUNITY'}</span>
               </div>
             </div>
 
             <div
               style={{
-                color: '#94a3b8',
-                fontSize: 18,
+                color: '#CBD5E1',
+                fontSize: 20,
                 fontWeight: 600,
-                letterSpacing: '0.02em',
+                letterSpacing: '0.01em',
               }}
             >
-              Tunbridge Wells
+              {topRightLabel}
             </div>
           </div>
 
-          {/* Center / Bottom Content Block */}
+          {/* Bottom Content Block */}
           <div
             style={{
               display: 'flex',
               flexDirection: 'column',
-              padding: '0 60px 52px 60px',
+              padding: '0 56px 48px 56px',
               zIndex: 10,
             }}
           >
@@ -105,10 +120,10 @@ export async function GET(request) {
                 style={{
                   color: '#F27257',
                   fontSize: 24,
-                  fontWeight: 700,
+                  fontWeight: 800,
                   textTransform: 'uppercase',
                   letterSpacing: '0.06em',
-                  marginBottom: 12,
+                  marginBottom: 10,
                 }}
               >
                 {community}
@@ -117,33 +132,32 @@ export async function GET(request) {
 
             <div
               style={{
-                color: 'white',
-                fontSize: title.length > 35 ? 56 : 68,
+                color: '#FFFFFF',
+                fontSize: title.length > 42 ? 52 : title.length > 28 ? 60 : 68,
                 fontWeight: 800,
-                lineHeight: 1.12,
+                lineHeight: 1.1,
                 marginBottom: 24,
-                maxWidth: '1050px',
-                letterSpacing: '-0.02em',
+                maxWidth: '1060px',
+                letterSpacing: '-0.025em',
               }}
             >
               {title}
             </div>
 
-            {/* Badges Bar (Date, Location, Members) */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
+            {/* Metadata + Smart Social Proof + CTA */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
               {date && (
                 <div
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
-                    background: 'rgba(255, 255, 255, 0.1)',
-                    backdropFilter: 'blur(10px)',
-                    border: '1px solid rgba(255, 255, 255, 0.15)',
+                    background: 'rgba(255, 255, 255, 0.12)',
+                    border: '1px solid rgba(255, 255, 255, 0.18)',
                     borderRadius: 12,
-                    padding: '8px 18px',
-                    color: '#f8fafc',
-                    fontSize: 22,
+                    padding: '9px 18px',
+                    color: '#F8FAFC',
+                    fontSize: 21,
                     fontWeight: 600,
                   }}
                 >
@@ -158,13 +172,12 @@ export async function GET(request) {
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
-                    background: 'rgba(255, 255, 255, 0.1)',
-                    backdropFilter: 'blur(10px)',
-                    border: '1px solid rgba(255, 255, 255, 0.15)',
+                    background: 'rgba(255, 255, 255, 0.12)',
+                    border: '1px solid rgba(255, 255, 255, 0.18)',
                     borderRadius: 12,
-                    padding: '8px 18px',
-                    color: '#f8fafc',
-                    fontSize: 22,
+                    padding: '9px 18px',
+                    color: '#F8FAFC',
+                    fontSize: 21,
                     fontWeight: 600,
                   }}
                 >
@@ -179,17 +192,15 @@ export async function GET(request) {
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
-                    background: 'rgba(255, 255, 255, 0.1)',
-                    backdropFilter: 'blur(10px)',
-                    border: '1px solid rgba(255, 255, 255, 0.15)',
+                    background: 'rgba(235, 87, 56, 0.22)',
+                    border: '1px solid rgba(242, 114, 87, 0.45)',
                     borderRadius: 12,
-                    padding: '8px 18px',
-                    color: '#f8fafc',
-                    fontSize: 22,
-                    fontWeight: 600,
+                    padding: '9px 18px',
+                    color: '#FFF7ED',
+                    fontSize: 21,
+                    fontWeight: 700,
                   }}
                 >
-                  <span>👥</span>
                   <span>{members}</span>
                 </div>
               )}
@@ -202,13 +213,13 @@ export async function GET(request) {
                   background: 'linear-gradient(135deg, #EB5738, #D94628)',
                   borderRadius: 12,
                   padding: '10px 22px',
-                  color: 'white',
+                  color: '#FFFFFF',
                   fontSize: 20,
-                  fontWeight: 700,
+                  fontWeight: 800,
                   boxShadow: '0 8px 24px rgba(235, 87, 56, 0.35)',
                 }}
               >
-                <span>Join on More Community →</span>
+                <span>{type === 'event' ? 'RSVP on More →' : 'Join on More →'}</span>
               </div>
             </div>
           </div>

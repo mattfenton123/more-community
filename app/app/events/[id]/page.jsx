@@ -40,13 +40,18 @@ async function loadEventWithTimeout(param, timeoutMs = 2500) {
   ]);
 }
 
-export async function generateMetadata({ params }) {
+export async function generateMetadata({ params, searchParams }) {
   const resolvedParams = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
   const { id } = resolvedParams;
+  const rawRef = typeof resolvedSearchParams?.ref === 'string' ? resolvedSearchParams.ref.trim() : '';
+  const invitedBy = rawRef && rawRef.length <= 28 ? rawRef.replace(/[^a-zA-Z0-9 '\-]/g, '').trim() : '';
   
   // 1. Fetch live event and host community from Supabase
   let event = null;
   let communityName = 'More Community';
+  let goingCount = 0;
+  let communityMemberCount = 0;
 
   try {
     const dbEvent = await loadEventWithTimeout(id);
@@ -56,6 +61,29 @@ export async function generateMetadata({ params }) {
       if (dbEvent.communities?.name) {
         communityName = dbEvent.communities.name;
       }
+      // Fetch live RSVP & community counts (fast parallel count queries with 1.5s cap)
+      try {
+        const counts = await Promise.race([
+          Promise.all([
+            supabase
+              .from('event_rsvps')
+              .select('id', { count: 'exact', head: true })
+              .eq('event_id', dbEvent.id)
+              .in('status', ['going', 'checked_in']),
+            dbEvent.community_id
+              ? supabase
+                  .from('community_memberships')
+                  .select('id', { count: 'exact', head: true })
+                  .eq('community_id', dbEvent.community_id)
+              : Promise.resolve({ count: 0 }),
+          ]),
+          new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+        ]);
+        if (counts) {
+          goingCount = counts[0]?.count || 0;
+          communityMemberCount = counts[1]?.count || 0;
+        }
+      } catch {}
     }
   } catch (err) {
     console.error('Error fetching event metadata:', err);
@@ -73,6 +101,21 @@ export async function generateMetadata({ params }) {
     };
   }
 
+  // Smart social-proof badge — NEVER shows awkward "0 going" on newly launched events
+  const ticketPrice = Number(event.ticket_price ?? event.ticketPrice ?? 0);
+  const maxCap = Number(event.max_capacity ?? event.maxCapacity ?? 0);
+  let socialProof = '';
+  if (goingCount >= 3) {
+    const spotsLeft = maxCap > 0 ? Math.max(0, maxCap - goingCount) : null;
+    socialProof = spotsLeft !== null && spotsLeft > 0 && spotsLeft <= 8
+      ? `🔥 ${goingCount} going · ${spotsLeft} spots left`
+      : `🔥 ${goingCount} locals going`;
+  } else if (communityMemberCount >= 5) {
+    socialProof = `✨ ${communityMemberCount} local members`;
+  } else {
+    socialProof = ticketPrice > 0 ? `✨ New Meetup · £${ticketPrice}` : '✨ New Local Meetup · Free';
+  }
+
   // Construct OG image URL
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || SITE_ORIGIN;
   const ogUrl = new URL(`${baseUrl}/api/og`);
@@ -81,6 +124,8 @@ export async function generateMetadata({ params }) {
   ogUrl.searchParams.set('type', 'event');
   ogUrl.searchParams.set('date', event.date ? `${formatEventDate(event.date)}${event.time ? ` at ${event.time}` : ''}` : (event.duration || ''));
   if (event.location) ogUrl.searchParams.set('location', cleanLocationName(event.location));
+  if (socialProof) ogUrl.searchParams.set('socialProof', socialProof);
+  if (invitedBy) ogUrl.searchParams.set('invitedBy', invitedBy);
   const eventImg = event.image || event.communities?.image;
   if (eventImg) {
     ogUrl.searchParams.set('image', eventImg.startsWith('http') ? eventImg : `${baseUrl}${eventImg}`);
@@ -89,13 +134,14 @@ export async function generateMetadata({ params }) {
   const cleanedDesc = stripExperienceMeta(event.description || '');
   const desc = cleanedDesc || `Join us for ${event.title} with ${communityName} on More Community. RSVP, view event details, and connect with your local community in real life.`;
   const canonicalUrl = getEventUrl(event, { origin: baseUrl });
+  const ogTitle = invitedBy ? `${invitedBy} invited you: ${event.title}` : `${event.title} | ${communityName}`;
 
   return {
-    title: `${event.title} | ${communityName}`,
+    title: ogTitle,
     description: desc,
     alternates: { canonical: canonicalUrl },
     openGraph: {
-      title: `${event.title} | ${communityName}`,
+      title: ogTitle,
       description: desc,
       url: canonicalUrl,
       siteName: 'More Community',
@@ -110,7 +156,7 @@ export async function generateMetadata({ params }) {
     },
     twitter: {
       card: 'summary_large_image',
-      title: `${event.title} | More Community`,
+      title: ogTitle,
       description: desc,
       images: [ogUrl.toString()],
     },

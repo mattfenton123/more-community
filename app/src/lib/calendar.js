@@ -93,15 +93,16 @@ export function getGoogleCalendarEventUrl(event, communityName) {
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${startStr}/${endStr}&details=${details}&location=${location}`;
 }
 
-export function getWhatsAppShareUrl(event, communityName, allEvents) {
+export function getWhatsAppShareUrl(event, communityName, allEvents, refName = null) {
   const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
-  const eventUrl = getEventUrl(event, { allEvents, origin });
+  const cleanRef = refName ? String(refName).trim().split(/\s+/)[0].replace(/[^a-zA-Z0-9'-]/g, '') : undefined;
+  const eventUrl = getEventUrl(event, { allEvents, origin, ref: cleanRef || undefined });
   const cleanLoc = formatShareLocation(event.location, 'Tunbridge Wells');
   const text = encodeURIComponent(
-    `Hey everyone! I'm attending ${event.title}${communityName ? ` with ${communityName}` : ''}! 🎉\n\n` +
+    `Hey! I'm going to ${event.title}${communityName ? ` with ${communityName}` : ''} — fancy joining? 🎉\n\n` +
     `📅 ${event.date} at ${event.time || '10:00'}\n` +
     `📍 ${cleanLoc}\n\n` +
-    `Come join me: ${eventUrl}`
+    `Grab your spot here: ${eventUrl}`
   );
   return `https://api.whatsapp.com/send?text=${text}`;
 }
