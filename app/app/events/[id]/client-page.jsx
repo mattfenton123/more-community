@@ -2,7 +2,8 @@
 import { supabase } from '../../../src/lib/supabaseClient';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ChevronLeft, Share2, Car, MapPin, Calendar, Clock, Users, CheckCircle2, Info, List, Activity, Check, Map, Ticket, DollarSign, Copy, ExternalLink, Navigation, Video, AlertTriangle, Image as ImageIcon, ScanLine, Archive, Repeat, MessageCircle, Banknote, CreditCard, Lock, ChevronRight, X, UserCheck, Shield, ChevronDown, Camera, HelpCircle, MessageSquare, Compass, Trees, WifiOff, Radio, Sparkles } from 'lucide-react';
+import { ChevronLeft, Share2, Car, MapPin, Calendar, Clock, Users, CheckCircle2, Info, List, Activity, Check, Map, Ticket, DollarSign, Copy, ExternalLink, Navigation, Video, AlertTriangle, Image as ImageIcon, ScanLine, Archive, Repeat, MessageCircle, Banknote, CreditCard, Lock, ChevronRight, X, UserCheck, Shield, ChevronDown, Camera, HelpCircle, MessageSquare, Compass, Trees, WifiOff, Radio, Sparkles, QrCode } from 'lucide-react';
+import QRCode from 'qrcode';
 import { useAppContext } from '../../../src/context/AppContext';
 import { useToast } from '../../../src/components/Toast';
 import DigitalTicket from '../../../src/components/DigitalTicket';
@@ -20,7 +21,7 @@ import {
   geocodeLocation,
   DEFAULT_TW_CENTER
 } from '../../../src/lib/location';
-import { findEventByParam, getEventPath, getEventUrl } from '../../../src/lib/eventLinks';
+import { findEventByParam, getEventPath, getEventUrl, SITE_ORIGIN } from '../../../src/lib/eventLinks';
 import ShareModal from '../../../src/components/ShareModal';
 import ShareOptions from '../../../src/components/ShareOptions';
 import EventRecapShareCard from '../../../src/components/EventRecapShareCard';
@@ -29,7 +30,7 @@ import EventDiscussion from '../../../src/components/EventDiscussion';
 import PostMeetupAfterglow from '../../../src/components/PostMeetupAfterglow';
 import ProximityCheckInCard from '../../../src/components/ProximityCheckInCard';
 import LiveArrivalRadar from '../../../src/components/LiveArrivalRadar';
-import { extractVenuePerk, getLatestArrivalBeacon, isCheckedInRsvp, isCommunityFirstTimer } from '../../../src/lib/inPersonGraph';
+import { extractVenuePerk, getLatestArrivalBeacon, isCheckedInRsvp, isCommunityFirstTimer, getEventCheckInCode } from '../../../src/lib/inPersonGraph';
 import { resolveUserAvatar } from '../../../src/lib/avatar';
 import { sanitizeUserBio } from '../../../src/lib/profileSanitize';
 import { getCarpoolHandshakeMessage } from '../../../src/lib/carpool';
@@ -324,6 +325,8 @@ export default function EventClient({ id }) {
   const [showTicket, setShowTicket] = useState(null);
   const [showScanner, setShowScanner] = useState(false);
   const [showRollCallModal, setShowRollCallModal] = useState(false);
+  const [showLeaderFullscreenQR, setShowLeaderFullscreenQR] = useState(false);
+  const [leaderQrDataUrl, setLeaderQrDataUrl] = useState('');
   const [showPaymentChoiceModal, setShowPaymentChoiceModal] = useState(false);
   const [showRsvpSuccessModal, setShowRsvpSuccessModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
@@ -379,6 +382,28 @@ export default function EventClient({ id }) {
     user?.ledCommunities?.includes(event?.communityId) ||
     (Array.isArray(event?.collabCommunityIds) && event.collabCommunityIds.some(cid => user?.ledCommunities?.includes(cid)))
   );
+
+  useEffect(() => {
+    if (!showLeaderFullscreenQR || !event?.id) return;
+    let cancelled = false;
+    const origin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : SITE_ORIGIN;
+    const walkInUrl = `${origin}${getEventPath(event, events)}?walkin=1`;
+    QRCode.toDataURL(walkInUrl, {
+      width: 340,
+      margin: 2,
+      color: { dark: '#111111', light: '#FFFFFF' },
+    })
+      .then((url) => {
+        if (!cancelled) setLeaderQrDataUrl(url);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [showLeaderFullscreenQR, event, events]);
 
   const handleScan = async (payload) => {
     let scannedUserId = payload;
@@ -1079,6 +1104,22 @@ export default function EventClient({ id }) {
                     }}
                   >
                     <UserCheck size={16} /> Attendee Check-In &amp; Walk-Ins
+                  </button>
+                )}
+
+                {isLeader && (
+                  <button
+                    type="button"
+                    onClick={() => setShowLeaderFullscreenQR(true)}
+                    className="interactive-press"
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: '8px',
+                      background: 'rgba(235, 87, 56, 0.16)', border: '1px solid rgba(235, 87, 56, 0.42)',
+                      color: '#EB5738', fontWeight: 700, fontSize: '0.88rem',
+                      padding: '11px 16px', borderRadius: '12px', cursor: 'pointer'
+                    }}
+                  >
+                    <QrCode size={16} /> Check-In QR Card
                   </button>
                 )}
 
@@ -3628,6 +3669,119 @@ export default function EventClient({ id }) {
           event={event}
           onClose={() => setShowRollCallModal(false)}
         />
+      )}
+
+      {/* Fullscreen High-Contrast Leader Check-In / Walk-In QR Card */}
+      {showLeaderFullscreenQR && event && (
+        <div
+          onClick={() => setShowLeaderFullscreenQR(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1200,
+            background: '#FFFFFF',
+            color: '#111111',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '24px',
+            textAlign: 'center',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setShowLeaderFullscreenQR(false)}
+            aria-label="Close Check-In QR"
+            style={{
+              position: 'absolute',
+              top: '20px',
+              right: '20px',
+              width: '44px',
+              height: '44px',
+              borderRadius: '50%',
+              background: '#F1F5F9',
+              border: '1px solid #CBD5E1',
+              color: '#0F172A',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+            }}
+          >
+            <X size={22} />
+          </button>
+
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: '380px',
+              width: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '16px',
+            }}
+          >
+            <div style={{ fontSize: '0.82rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: '#EB5738' }}>
+              Scan to Check In or Join
+            </div>
+            <h2 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 900, color: '#0F172A', lineHeight: 1.2 }}>
+              {event.title}
+            </h2>
+            {leaderQrDataUrl ? (
+              <img
+                src={leaderQrDataUrl}
+                alt="Event Check-In QR Code"
+                style={{
+                  width: '270px',
+                  height: '270px',
+                  borderRadius: '18px',
+                  border: '2px solid #E2E8F0',
+                  padding: '8px',
+                  background: '#FFFFFF',
+                }}
+              />
+            ) : (
+              <div style={{ width: '270px', height: '270px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748B', fontWeight: 700 }}>
+                Generating QR…
+              </div>
+            )}
+            <div
+              style={{
+                width: '100%',
+                padding: '14px 18px',
+                borderRadius: '16px',
+                background: '#F8FAFC',
+                border: '1.5px solid #E2E8F0',
+              }}
+            >
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                Or enter 4-Digit Check-In PIN
+              </div>
+              <div style={{ fontSize: '2.2rem', fontWeight: 900, letterSpacing: '0.28em', color: '#0F172A', marginTop: '4px' }}>
+                {getEventCheckInCode(event)}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowLeaderFullscreenQR(false)}
+              style={{
+                marginTop: '4px',
+                padding: '12px 28px',
+                borderRadius: '999px',
+                background: '#0F172A',
+                color: '#FFFFFF',
+                border: 'none',
+                fontWeight: 800,
+                fontSize: '0.9rem',
+                cursor: 'pointer',
+              }}
+            >
+              Done
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Share Modal */}

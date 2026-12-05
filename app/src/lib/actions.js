@@ -1859,6 +1859,132 @@ export async function sendEventReminderAction(eventId, customMessage, token) {
   return { success: true, count: notifications.length };
 }
 
+export async function pingPendingAttendeesAction(eventId, token) {
+  const user = await verifyUser(token);
+  const { data: event, error: eventErr } = await supabaseAdmin
+    .from('events')
+    .select('id, title, community_id')
+    .eq('id', eventId)
+    .single();
+  if (eventErr || !event) throw new Error('Event not found');
+
+  if (!isAdminUser(user)) {
+    const role = await getCommunityRole(user.id, event.community_id);
+    if (role !== 'Leader' && role !== 'Co-Leader') {
+      throw new Error('Forbidden: Only community leaders or admins can ping pending attendees');
+    }
+  }
+
+  const { data: rsvps, error: rsvpErr } = await supabaseAdmin
+    .from('event_rsvps')
+    .select('user_id, status, checked_in')
+    .eq('event_id', eventId);
+  if (rsvpErr) throw new Error('Failed to load attendees: ' + rsvpErr.message);
+
+  const pending = (rsvps || []).filter(
+    (r) =>
+      r.user_id &&
+      r.user_id !== user.id &&
+      (r.status === 'going' || !r.status) &&
+      !r.checked_in &&
+      r.status !== 'checked_in'
+  );
+  if (pending.length === 0) {
+    return { success: true, count: 0, message: 'Everyone registered is already checked in!' };
+  }
+
+  const title = `📍 Gathering now: ${event.title}`;
+  const message = `We’re gathering for ${event.title} — are you still on your way? Tap to check in or let us know in Event Q&A.`;
+  const link = `/events/${event.id}`;
+
+  const notifications = pending.map((r) => ({
+    user_id: r.user_id,
+    type: 'reminder',
+    title,
+    message,
+    link,
+    is_read: false,
+  }));
+
+  const { error: notifErr } = await supabaseAdmin.from('notifications').insert(notifications);
+  if (notifErr) throw new Error('Failed to notify pending attendees: ' + notifErr.message);
+
+  Promise.allSettled(
+    notifications.slice(0, 150).map((n) =>
+      sendPushNotificationAction(
+        n.user_id,
+        { title: n.title, body: n.message, url: n.link, tag: `pending-nudge-${event.id}` },
+        'reminders'
+      )
+    )
+  ).catch(() => {});
+
+  return { success: true, count: notifications.length };
+}
+
+export async function wrapUpEventPhotosAction(eventId, token) {
+  const user = await verifyUser(token);
+  const { data: event, error: eventErr } = await supabaseAdmin
+    .from('events')
+    .select('id, title, community_id')
+    .eq('id', eventId)
+    .single();
+  if (eventErr || !event) throw new Error('Event not found');
+
+  if (!isAdminUser(user)) {
+    const role = await getCommunityRole(user.id, event.community_id);
+    if (role !== 'Leader' && role !== 'Co-Leader') {
+      throw new Error('Forbidden: Only community leaders or admins can wrap up this event');
+    }
+  }
+
+  const { data: rsvps, error: rsvpErr } = await supabaseAdmin
+    .from('event_rsvps')
+    .select('user_id, status, checked_in')
+    .eq('event_id', eventId);
+  if (rsvpErr) throw new Error('Failed to load attendees: ' + rsvpErr.message);
+
+  const checkedIn = (rsvps || []).filter(
+    (r) => r.user_id && r.user_id !== user.id && (r.checked_in || r.status === 'checked_in')
+  );
+  const recipients =
+    checkedIn.length > 0
+      ? checkedIn
+      : (rsvps || []).filter((r) => r.user_id && r.user_id !== user.id && (r.status === 'going' || !r.status));
+
+  if (recipients.length === 0) {
+    return { success: true, count: 0, message: 'No attendees to notify yet.' };
+  }
+
+  const title = `📸 Thanks for coming to ${event.title}!`;
+  const message = `The shared photo album for ${event.title} is open — drop your favourite snaps and say hi to everyone you met!`;
+  const link = `/events/${event.id}#afterglow`;
+
+  const notifications = recipients.map((r) => ({
+    user_id: r.user_id,
+    type: 'event',
+    title,
+    message,
+    link,
+    is_read: false,
+  }));
+
+  const { error: notifErr } = await supabaseAdmin.from('notifications').insert(notifications);
+  if (notifErr) throw new Error('Failed to send photo album prompt: ' + notifErr.message);
+
+  Promise.allSettled(
+    notifications.slice(0, 150).map((n) =>
+      sendPushNotificationAction(
+        n.user_id,
+        { title: n.title, body: n.message, url: n.link, tag: `event-wrapup-${event.id}` },
+        'reminders'
+      )
+    )
+  ).catch(() => {});
+
+  return { success: true, count: notifications.length };
+}
+
 export async function createSelfNotificationAction(notification, token) {
   const user = await verifyUser(token);
   

@@ -19,9 +19,15 @@ import {
   Banknote,
   MapPin,
   Hash,
+  Bell,
+  Camera,
 } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { supabase } from '../lib/supabaseClient';
+import {
+  pingPendingAttendeesAction,
+  wrapUpEventPhotosAction,
+} from '../lib/actions';
 import { useToast } from './Toast';
 import { resolveUserAvatar } from '../lib/avatar';
 import { getEventPath, SITE_ORIGIN } from '../lib/eventLinks';
@@ -68,7 +74,83 @@ export default function RollCallModal({ event, onClose }) {
   );
   const [queuedCount, setQueuedCount] = useState(0);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isPingingPending, setIsPingingPending] = useState(false);
+  const [isWrappingUp, setIsWrappingUp] = useState(false);
+  const [helperIds, setHelperIds] = useState([]);
   const isLight = theme === 'light';
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !event?.id) return;
+    try {
+      const saved = localStorage.getItem(`more_event_helpers_${event.id}`);
+      const parsed = saved ? JSON.parse(saved) : [];
+      setHelperIds(Array.isArray(parsed) ? parsed : []);
+    } catch {
+      setHelperIds([]);
+    }
+  }, [event?.id]);
+
+  const toggleEventHelper = (memberId, memberName) => {
+    if (!event?.id || !memberId) return;
+    setHelperIds((prev) => {
+      const exists = prev.includes(memberId);
+      const next = exists ? prev.filter((id) => id !== memberId) : [...prev, memberId];
+      try {
+        localStorage.setItem(`more_event_helpers_${event.id}`, JSON.stringify(next));
+      } catch {}
+      toast.info(
+        exists ? 'Helper tag removed' : `🤝 ${memberName.split(' ')[0]} tagged as Helper`,
+        exists
+          ? 'Removed from today’s helper list.'
+          : 'Great for door greeters, table hosts, or back markers.'
+      );
+      return next;
+    });
+  };
+
+  const handlePingPending = async () => {
+    if (!event?.id || isPingingPending) return;
+    setIsPingingPending(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await pingPendingAttendeesAction(event.id, session?.access_token);
+      if (res?.error) {
+        toast.error('Could not ping pending attendees', res.error);
+      } else if (res?.count === 0) {
+        toast.info('Everyone is checked in!', 'No pending attendees left to nudge.');
+      } else {
+        toast.success(
+          `Nudged ${res.count} pending attendee${res.count === 1 ? '' : 's'}! 🔔`,
+          'Only people who haven’t checked in yet were pinged.'
+        );
+      }
+    } catch (err) {
+      toast.error('Ping failed', err?.message || 'Please try again.');
+    } finally {
+      setIsPingingPending(false);
+    }
+  };
+
+  const handleWrapUpPhotos = async () => {
+    if (!event?.id || isWrappingUp) return;
+    setIsWrappingUp(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await wrapUpEventPhotosAction(event.id, session?.access_token);
+      if (res?.error) {
+        toast.error('Could not send photo album invite', res.error);
+      } else {
+        toast.success(
+          `Photo album invite sent! 📸`,
+          `Notified ${res.count} attendee${res.count === 1 ? '' : 's'} to drop their snaps into the Afterglow album.`
+        );
+      }
+    } catch (err) {
+      toast.error('Wrap-up failed', err?.message || 'Please try again.');
+    } finally {
+      setIsWrappingUp(false);
+    }
+  };
 
   const refreshQueueCount = () => {
     if (typeof window === 'undefined') return;
@@ -716,24 +798,74 @@ export default function RollCallModal({ event, onClose }) {
               <span style={{ color: '#10b981' }}>{checkedInCount}</span> /{' '}
               {totalCount} ({percentCheckedIn}%)
             </div>
-            {checkedInCount < totalCount && totalCount > 0 && (
-              <button
-                type="button"
-                onClick={handleCheckInAll}
-                className="btn btn-outline interactive-press"
-                style={{
-                  padding: '4px 10px',
-                  borderRadius: '8px',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  color: '#10b981',
-                  borderColor: 'rgba(16,185,129,0.3)',
-                  cursor: 'pointer',
-                }}
-              >
-                ✓ Check In All ({totalCount - checkedInCount})
-              </button>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+              {checkedInCount < totalCount && totalCount > 0 && (
+                <>
+                  <button
+                    type="button"
+                    disabled={isPingingPending}
+                    onClick={handlePingPending}
+                    className="btn btn-outline interactive-press"
+                    title="Send a gentle push notification ONLY to people who haven't checked in yet"
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '8px',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      color: '#f59e0b',
+                      borderColor: 'rgba(245,158,11,0.35)',
+                      background: 'rgba(245,158,11,0.1)',
+                      cursor: isPingingPending ? 'wait' : 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                    }}
+                  >
+                    <Bell size={12} /> {isPingingPending ? 'Pinging...' : `Ping ${totalCount - checkedInCount} Pending`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCheckInAll}
+                    className="btn btn-outline interactive-press"
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '8px',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      color: '#10b981',
+                      borderColor: 'rgba(16,185,129,0.3)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ✓ Check In All ({totalCount - checkedInCount})
+                  </button>
+                </>
+              )}
+              {totalCount > 0 && (
+                <button
+                  type="button"
+                  disabled={isWrappingUp}
+                  onClick={handleWrapUpPhotos}
+                  className="btn btn-outline interactive-press"
+                  title="Wrap up the session and invite attendees to drop photos in the Afterglow album"
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '8px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    color: '#EB5738',
+                    borderColor: 'rgba(235,87,56,0.35)',
+                    background: 'rgba(235,87,56,0.1)',
+                    cursor: isWrappingUp ? 'wait' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                  }}
+                >
+                  <Camera size={12} /> {isWrappingUp ? 'Sending...' : 'Wrap Up & Photos'}
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Progress track */}
@@ -1054,6 +1186,23 @@ export default function RollCallModal({ event, onClose }) {
                               🌱 First-Timer
                             </span>
                           )}
+                          {helperIds.includes(att.userId) && (
+                            <span
+                              title="Tagged as today's Helper (Door Greeter, Table Host, Back Marker, etc.)"
+                              style={{
+                                fontSize: '0.64rem',
+                                padding: '1px 7px',
+                                borderRadius: '999px',
+                                background: 'rgba(139, 92, 246, 0.16)',
+                                border: '1px solid rgba(139, 92, 246, 0.35)',
+                                color: '#8b5cf6',
+                                fontWeight: 800,
+                                flexShrink: 0,
+                              }}
+                            >
+                              🤝 Helper
+                            </span>
+                          )}
                           {!att.isFirstTimer && att.isBuddy && (
                             <span
                               title="Happy to buddy up with first-timers"
@@ -1144,6 +1293,35 @@ export default function RollCallModal({ event, onClose }) {
                       </div>
                     </div>
 
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        onClick={() => toggleEventHelper(att.userId, att.name)}
+                        title={helperIds.includes(att.userId) ? 'Remove Helper tag' : 'Tag as today’s Helper (greeter, host, back marker)'}
+                        className="interactive-press"
+                        style={{
+                          padding: '6px 8px',
+                          borderRadius: '8px',
+                          border: helperIds.includes(att.userId)
+                            ? '1px solid rgba(139, 92, 246, 0.45)'
+                            : isLight
+                              ? '1px solid #e2e8f0'
+                              : '1px solid rgba(255,255,255,0.1)',
+                          background: helperIds.includes(att.userId)
+                            ? 'rgba(139, 92, 246, 0.14)'
+                            : 'transparent',
+                          color: helperIds.includes(att.userId)
+                            ? '#8b5cf6'
+                            : isLight
+                              ? '#64748b'
+                              : 'var(--slate-400)',
+                          fontSize: '0.75rem',
+                          cursor: 'pointer',
+                          lineHeight: 1,
+                        }}
+                      >
+                        🤝
+                      </button>
                     {(() => {
                       const price = Number(event?.ticketPrice ?? event?.ticket_price ?? 0);
                       const isPaid =
@@ -1211,6 +1389,7 @@ export default function RollCallModal({ event, onClose }) {
                         </button>
                       );
                     })()}
+                    </div>
                   </div>
                 ))
               )}

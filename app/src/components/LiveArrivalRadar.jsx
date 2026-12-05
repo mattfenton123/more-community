@@ -240,6 +240,26 @@ export default function LiveArrivalRadar({
     }
   };
 
+  const handleLeaderStarted = async () => {
+    if (isHoldingSending) return;
+    setIsHoldingSending(true);
+    const msg = `🚀 We’ve kicked off! Still welcome to join us — check in when you arrive.`;
+    try {
+      channelRef.current?.send({
+        type: 'broadcast',
+        event: 'leader_hold',
+        payload: { message: msg, untilMs: null, started: true },
+      });
+      setHoldingBanner({ message: msg, untilMs: null, started: true, at: Date.now() });
+      if (typeof onLeaderHoldMessage === 'function') {
+        await onLeaderHoldMessage(msg);
+      }
+      toast.success('Session marked as Started! 🚀', 'Latecomers on the radar & Event Q&A now see you’ve kicked off.');
+    } catch {} finally {
+      setIsHoldingSending(false);
+    }
+  };
+
   const peerList = useMemo(
     () =>
       Object.values(livePeers).sort(
@@ -427,48 +447,73 @@ export default function LiveArrivalRadar({
           )}
 
           {isLeader && (
-            <div
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                padding: '3px 6px 3px 9px',
-                borderRadius: '999px',
-                background: 'rgba(245, 158, 11, 0.12)',
-                border: '1px solid rgba(245, 158, 11, 0.34)',
-              }}
-            >
-              <Clock size={12} color="#f59e0b" />
-              <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#f59e0b', marginRight: '2px' }}>
-                Hold:
-              </span>
-              {[5, 10, 15].map((mins) => (
-                <button
-                  key={mins}
-                  type="button"
-                  disabled={isHoldingSending}
-                  onClick={() => handleLeaderHold(mins)}
-                  className="interactive-press"
-                  style={{
-                    padding: '4px 8px',
-                    borderRadius: '999px',
-                    background: 'rgba(245, 158, 11, 0.2)',
-                    border: 'none',
-                    color: '#f59e0b',
-                    fontSize: '0.72rem',
-                    fontWeight: 800,
-                    cursor: isHoldingSending ? 'wait' : 'pointer',
-                  }}
-                >
-                  {mins}m
-                </button>
-              ))}
-            </div>
+            <>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '3px 6px 3px 9px',
+                  borderRadius: '999px',
+                  background: 'rgba(245, 158, 11, 0.12)',
+                  border: '1px solid rgba(245, 158, 11, 0.34)',
+                }}
+              >
+                <Clock size={12} color="#f59e0b" />
+                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#f59e0b', marginRight: '2px' }}>
+                  Hold:
+                </span>
+                {[5, 10, 15].map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    disabled={isHoldingSending}
+                    onClick={() => handleLeaderHold(mins)}
+                    className="interactive-press"
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: '999px',
+                      background: 'rgba(245, 158, 11, 0.2)',
+                      border: 'none',
+                      color: '#f59e0b',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      cursor: isHoldingSending ? 'wait' : 'pointer',
+                    }}
+                  >
+                    {mins}m
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                disabled={isHoldingSending}
+                onClick={handleLeaderStarted}
+                className="interactive-press"
+                title="Let everyone know the session has kicked off (still welcome to join)"
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: '999px',
+                  background: 'rgba(16, 185, 129, 0.14)',
+                  border: '1px solid rgba(16, 185, 129, 0.36)',
+                  color: '#10b981',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  cursor: isHoldingSending ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                }}
+              >
+                🚀 Started
+              </button>
+            </>
           )}
         </div>
       </div>
 
       {holdingBanner && (() => {
+        const isStartedMsg = Boolean(holdingBanner.started || String(holdingBanner.message || '').startsWith('🚀'));
         const minsLeft = holdingBanner.untilMs
           ? Math.max(0, Math.ceil((holdingBanner.untilMs - nowTick) / 60000))
           : null;
@@ -477,11 +522,11 @@ export default function LiveArrivalRadar({
             style={{
               padding: '9px 12px',
               borderRadius: '10px',
-              background: 'rgba(245, 158, 11, 0.12)',
-              border: '1px solid rgba(245, 158, 11, 0.35)',
+              background: isStartedMsg ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
+              border: isStartedMsg ? '1px solid rgba(16, 185, 129, 0.36)' : '1px solid rgba(245, 158, 11, 0.35)',
               fontSize: '0.78rem',
               fontWeight: 700,
-              color: '#f59e0b',
+              color: isStartedMsg ? '#10b981' : '#f59e0b',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
