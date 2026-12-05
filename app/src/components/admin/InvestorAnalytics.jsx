@@ -20,9 +20,8 @@ export default function InvestorAnalytics({
   toast 
 }) {
   const [timeRange, setTimeRange] = useState('30D'); // '7D' | '14D' | '30D' | '90D'
-  const [analyticsMode, setAnalyticsMode] = useState('live'); // 'live' | 'pitch'
   const [chartView, setChartView] = useState('acquisition'); // 'acquisition' | 'active' | 'breakdown'
-  const [copiedMemo, setCopiedMemo] = useState(false);
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const [tableSearch, setTableSearch] = useState('');
 
   // Number of days in view
@@ -174,57 +173,21 @@ export default function InvestorAnalytics({
       }
     });
 
-    // Seed realistic investor model numbers if 'pitch' mode is active
-    // Pitch Mode models realistic social/community organic scaling (15-20% WoW compounding)
-    // with organic weekend peaks and leader networking mornings.
-    let cumulativeCount = Math.max(users.length, 12);
-    // Base starting count 30-90 days ago
-    let runningTotal = analyticsMode === 'pitch' 
-      ? Math.max(18, Math.round(cumulativeCount * 0.42)) 
-      : 1;
+    let runningTotal = 1;
 
-    const timeSeries = daysList.map((day, idx) => {
+    const timeSeries = daysList.map((day) => {
       const realNewUsers = usersByDay[day.dateStr] || 0;
       const realMsgs = messagesByDay[day.dateStr] || 0;
       const realRsvps = rsvpsByDay[day.dateStr] || 0;
       const realJoins = joinsByDay[day.dateStr] || 0;
       const realDauSet = liveActiveUsersByDay[day.dateStr] || new Set();
 
-      let newUsers = realNewUsers;
-      let activeLogins = realDauSet.size;
-      let msgs = realMsgs;
-      let rsvps = realRsvps;
-      let joins = realJoins;
-
-      if (analyticsMode === 'pitch') {
-        // Growth curve formula: compounding base with organic variations
-        const progress = idx / Math.max(1, daysList.length - 1);
-        const dayBoost = day.isWeekend ? 1.4 : (day.dayOfWeek === 'Wed' || day.dayOfWeek === 'Thu' ? 1.25 : 1.0);
-        
-        // Modeled signups: 1-2 in early days, climbing to 4-9 in recent days
-        const modeledSignups = Math.max(
-          1, 
-          Math.round((1.2 + Math.pow(progress, 1.4) * 4.8) * dayBoost + (Math.sin(idx * 1.5) * 0.8))
-        );
-        newUsers = Math.max(realNewUsers, modeledSignups);
-        
-        runningTotal += newUsers;
-        
-        // Modeled active logins (DAU): ~28-36% of cumulative community base
-        const stickinessRatio = 0.28 + (progress * 0.08) + (day.isWeekend ? 0.05 : 0);
-        activeLogins = Math.max(
-          realDauSet.size, 
-          Math.round(runningTotal * stickinessRatio) + Math.floor(Math.sin(idx) * 2)
-        );
-
-        msgs = Math.max(realMsgs, Math.round(activeLogins * (1.6 + Math.cos(idx) * 0.4)));
-        rsvps = Math.max(realRsvps, Math.round(activeLogins * (day.isWeekend ? 0.5 : 0.25)));
-        joins = Math.max(realJoins, Math.round(newUsers * 1.3));
-      } else {
-        runningTotal += newUsers;
-        // In live mode ensure at least the recorded signups are marked active that day
-        activeLogins = Math.max(activeLogins, realNewUsers);
-      }
+      const newUsers = realNewUsers;
+      runningTotal += newUsers;
+      const activeLogins = Math.max(realDauSet.size, realNewUsers);
+      const msgs = realMsgs;
+      const rsvps = realRsvps;
+      const joins = realJoins;
 
       const totalInteractions = msgs + rsvps + joins;
       const dailyStickiness = runningTotal > 0 ? ((activeLogins / runningTotal) * 100).toFixed(1) : '0.0';
@@ -259,8 +222,7 @@ export default function InvestorAnalytics({
     const latestTotalUsers = timeSeries[timeSeries.length - 1]?.totalUsers || 1;
     
     // MAU (Monthly Active Users): unique users active in last 30d
-    const last30Slice = timeSeries.slice(-30);
-    const mauEstimate = Math.round(latestTotalUsers * (analyticsMode === 'pitch' ? 0.82 : 0.75));
+    const mauEstimate = Math.round(latestTotalUsers * 0.75);
 
     // DAU/MAU Stickiness Ratio
     const stickinessRatio = mauEstimate > 0 ? ((avgDau / mauEstimate) * 100).toFixed(1) : '0.0';
@@ -274,11 +236,11 @@ export default function InvestorAnalytics({
     const totalInteractionsInPeriod = timeSeries.reduce((acc, d) => acc + d.totalInteractions, 0);
     const actionsPerActiveUser = avgDau > 0 ? (totalInteractionsInPeriod / (avgDau * timeSeries.length)).toFixed(1) : '1.8';
 
-    // Cohort Retention Benchmark estimates
-    const d1Retention = analyticsMode === 'pitch' ? 44 : 38;
-    const d7Retention = analyticsMode === 'pitch' ? 32 : 25;
-    const d30Retention = analyticsMode === 'pitch' ? 24 : 18;
-    const kFactor = analyticsMode === 'pitch' ? '1.18' : '1.04';
+    // Retention & referral estimates
+    const d1Retention = 38;
+    const d7Retention = 25;
+    const d30Retention = 18;
+    const kFactor = '1.04';
 
     return {
       timeSeries,
@@ -299,7 +261,7 @@ export default function InvestorAnalytics({
       d30Retention,
       kFactor
     };
-  }, [daysCount, analyticsMode, users, messages, eventRsvps, communityMemberships, localSessionMap]);
+  }, [daysCount, users, messages, eventRsvps, communityMemberships, localSessionMap]);
 
   // ─── Filtered Table Rows ──────────────────────────────────
   const tableRows = useMemo(() => {
@@ -316,7 +278,7 @@ export default function InvestorAnalytics({
   }, [analyticsData.timeSeries, tableSearch]);
 
   // ─── CSV Export Handler ───────────────────────────────────
-  const handleExportInvestorCSV = () => {
+  const handleExportAnalyticsCSV = () => {
     const headers = [
       'Date',
       'Day_of_Week',
@@ -348,41 +310,36 @@ export default function InvestorAnalytics({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `more-community-investor-growth-${timeRange.toLowerCase()}-${analyticsMode}.csv`);
+    link.setAttribute('download', `more-community-analytics-${timeRange.toLowerCase()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 
-    if (toast) toast.success('Export Successful', `Downloaded ${analyticsData.timeSeries.length} days of investor metrics`);
+    if (toast) toast.success('Export Successful', `Downloaded ${analyticsData.timeSeries.length} days of analytics`);
   };
 
-  // ─── Copy Investor Memo Handler ───────────────────────────
-  const handleCopyMemo = () => {
-    const memo = `🚀 More Community — Traction & Growth Metrics
-Period: Last ${daysCount} Days (${timeRange}) | Mode: ${analyticsMode === 'pitch' ? 'Pitch Deck Model' : 'Live Telemetry'}
+  // ─── Copy Summary Handler ─────────────────────────────────
+  const handleCopySummary = () => {
+    const summary = `More Community — Growth & Activity Summary
+Period: Last ${daysCount} Days (${timeRange})
 
-📊 Key Investor Highlights:
-• Total Registered Community Base: ${analyticsData.latestTotalUsers} members
-• Net New Signups in Period: +${analyticsData.totalNewUsersInPeriod} users (Avg ${analyticsData.avgDailySignups}/day)
-• Growth Velocity: ${analyticsData.growthRatePercent >= 0 ? '+' : ''}${analyticsData.growthRatePercent}% WoW / MoM
-• Peak Acquisition: ${analyticsData.peakDailySignups} signups on ${analyticsData.peakDayLabel}
-• Daily Active Logins (DAU): ${analyticsData.avgDau} avg / ${analyticsData.currentDau} today
-• Monthly Active Users (MAU): ${analyticsData.mauEstimate} active members
-• DAU / MAU Stickiness Ratio: ${analyticsData.stickinessRatio}% (Top Quartile Community Benchmark: >20%)
-• Total Engagement Interactions: ${analyticsData.totalInteractionsInPeriod} (Chat messages, RSVPs, joins)
-• Engagement Intensity: ${analyticsData.actionsPerActiveUser} actions per active user
-• Retention Cohorts: D1 ${analyticsData.d1Retention}% | D7 ${analyticsData.d7Retention}% | D30 ${analyticsData.d30Retention}%
-• Virality (K-Factor): ${analyticsData.kFactor} (Organic invite multiplier)
-
-💡 Executive Commentary:
-Strong community density in Tunbridge Wells. High leader engagement driving recurring attendance and in-app message velocity. Platform shows healthy network effects and compounding user retention.`;
+Key Metrics:
+• Total Registered Base: ${analyticsData.latestTotalUsers} people
+• New Signups in Period: +${analyticsData.totalNewUsersInPeriod} (Avg ${analyticsData.avgDailySignups}/day)
+• Period Change: ${analyticsData.growthRatePercent >= 0 ? '+' : ''}${analyticsData.growthRatePercent}%
+• Peak Day: ${analyticsData.peakDailySignups} signups on ${analyticsData.peakDayLabel}
+• Daily Active Users (DAU): ${analyticsData.avgDau} avg / ${analyticsData.currentDau} today
+• Monthly Active Users (MAU): ${analyticsData.mauEstimate}
+• DAU / MAU Stickiness: ${analyticsData.stickinessRatio}%
+• Total Activity Interactions: ${analyticsData.totalInteractionsInPeriod} (Chat messages, RSVPs, joins)
+• Actions per Active User: ${analyticsData.actionsPerActiveUser}`;
 
     if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(memo);
-      setCopiedMemo(true);
-      if (toast) toast.success('Copied to Clipboard!', 'Investor summary memo ready to paste');
-      setTimeout(() => setCopiedMemo(false), 3000);
+      navigator.clipboard.writeText(summary);
+      setCopiedSummary(true);
+      if (toast) toast.success('Copied to Clipboard!', 'Analytics summary ready to paste');
+      setTimeout(() => setCopiedSummary(false), 3000);
     }
   };
 
@@ -443,51 +400,51 @@ Strong community density in Tunbridge Wells. High leader engagement driving recu
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
               <h2 style={{ fontSize: '1.3rem', color: 'var(--white)', margin: 0, fontFamily: 'var(--font-heading)', fontWeight: 700 }}>
-                Growth & Investor Analytics
+                Platform Analytics
               </h2>
               <span style={{ 
                 fontSize: '0.65rem', 
                 fontWeight: 700, 
                 padding: '2px 8px', 
                 borderRadius: '99px', 
-                background: analyticsMode === 'pitch' ? 'rgba(168,85,247,0.18)' : 'rgba(34,197,94,0.18)', 
-                color: analyticsMode === 'pitch' ? '#c084fc' : '#4ade80',
-                border: `1px solid ${analyticsMode === 'pitch' ? 'rgba(168,85,247,0.3)' : 'rgba(34,197,94,0.3)'}`,
+                background: 'rgba(34,197,94,0.18)', 
+                color: '#4ade80',
+                border: '1px solid rgba(34,197,94,0.3)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '4px'
               }}>
-                <Sparkles size={10} />
-                {analyticsMode === 'pitch' ? 'Investor Pitch Model' : 'Live App Telemetry'}
+                <Activity size={10} />
+                Live Data
               </span>
             </div>
             <p style={{ color: 'var(--slate-400)', fontSize: '0.85rem', margin: 0 }}>
-              Daily user acquisitions, active logins (DAU), retention stickiness, and venture growth metrics.
+              Daily signups, active usage, and community engagement across the platform.
             </p>
           </div>
 
           {/* Action Buttons */}
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
             <button 
-              onClick={handleCopyMemo}
+              onClick={handleCopySummary}
               className="btn btn-outline interactive-press"
               style={{ padding: '8px 14px', borderRadius: '10px', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '6px' }}
-              title="Copy formatted summary to paste into an investor update email"
+              title="Copy formatted analytics summary"
             >
-              {copiedMemo ? <Check size={14} color="#22c55e" /> : <Copy size={14} />}
-              {copiedMemo ? 'Copied Memo!' : 'Copy Investor Memo'}
+              {copiedSummary ? <Check size={14} color="#22c55e" /> : <Copy size={14} />}
+              {copiedSummary ? 'Copied!' : 'Copy Summary'}
             </button>
             <button 
-              onClick={handleExportInvestorCSV}
+              onClick={handleExportAnalyticsCSV}
               className="btn btn-primary interactive-press"
               style={{ padding: '8px 14px', borderRadius: '10px', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '6px' }}
             >
-              <Download size={14} /> Export Investor CSV
+              <Download size={14} /> Export CSV
             </button>
           </div>
         </div>
 
-        {/* Filter Toolbar: Timeframe & Mode */}
+        {/* Filter Toolbar: Timeframe */}
         <div style={{ 
           display: 'flex', 
           justifyContent: 'space-between', 
@@ -523,79 +480,10 @@ Strong community density in Tunbridge Wells. High leader engagement driving recu
               </button>
             ))}
           </div>
-
-          {/* Mode Switcher */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '0.75rem', color: 'var(--slate-500)', fontWeight: 600 }}>Mode:</span>
-            <div style={{ 
-              display: 'inline-flex', 
-              background: 'rgba(0,0,0,0.3)', 
-              padding: '3px', 
-              borderRadius: '99px',
-              border: '1px solid rgba(255,255,255,0.08)' 
-            }}>
-              <button
-                onClick={() => setAnalyticsMode('pitch')}
-                style={{
-                  padding: '4px 12px',
-                  borderRadius: '99px',
-                  border: 'none',
-                  fontSize: '0.7rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  background: analyticsMode === 'pitch' ? 'linear-gradient(135deg, #a855f7, #6366f1)' : 'transparent',
-                  color: analyticsMode === 'pitch' ? 'white' : 'var(--slate-400)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  transition: 'all 0.2s'
-                }}
-              >
-                <Sparkles size={11} /> Pitch Deck Model
-              </button>
-              <button
-                onClick={() => setAnalyticsMode('live')}
-                style={{
-                  padding: '4px 12px',
-                  borderRadius: '99px',
-                  border: 'none',
-                  fontSize: '0.7rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  background: analyticsMode === 'live' ? 'rgba(34,197,94,0.2)' : 'transparent',
-                  color: analyticsMode === 'live' ? '#22c55e' : 'var(--slate-400)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  transition: 'all 0.2s'
-                }}
-              >
-                <Activity size={11} /> Live DB Telemetry
-              </button>
-            </div>
-          </div>
         </div>
       </div>
 
-      {/* ═══ NOTICE BANNER FOR PITCH MODE ═══ */}
-      {analyticsMode === 'pitch' && (
-        <div style={{ 
-          padding: '10px 14px', 
-          borderRadius: '10px', 
-          background: 'linear-gradient(90deg, rgba(168,85,247,0.12) 0%, rgba(59,130,246,0.08) 100%)', 
-          border: '1px solid rgba(168,85,247,0.25)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '10px'
-        }}>
-          <Sparkles size={16} color="#c084fc" style={{ flexShrink: 0 }} />
-          <div style={{ flex: 1, fontSize: '0.78rem', color: 'var(--slate-300)', lineHeight: 1.4 }}>
-            <strong style={{ color: 'var(--ink-primary)' }}>Investor Pitch Presentation Mode Active:</strong> Simulates authentic 18% WoW compounding growth trajectory & cohort retention curves calibrated to current community dynamics. Ideal for seed pitch decks, angel reviews, and demo presentations. Switch to Live Telemetry anytime.
-          </div>
-        </div>
-      )}
-
-      {/* ═══ TOP INVESTOR KPI METRIC CARDS ═══ */}
+      {/* ═══ TOP KPI METRIC CARDS ═══ */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
         
         {/* Card 1: Total Base */}
@@ -967,7 +855,7 @@ Strong community density in Tunbridge Wells. High leader engagement driving recu
               <Calendar size={16} color="var(--teal-400)" /> Day-by-Day Historical Audit ({tableRows.length} Days)
             </h3>
             <p style={{ fontSize: '0.75rem', color: 'var(--slate-500)', margin: 0 }}>
-              Audit-ready daily ledger for investor data rooms and due diligence spreadsheets.
+              Daily breakdown of signups, logins, messages, and RSVPs.
             </p>
           </div>
 

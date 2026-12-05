@@ -633,7 +633,7 @@ const ADMIN_EMAILS = [
     {
       heading: 'Growth & Revenue',
       items: [
-        { key: 'analytics', label: 'Investor Analytics', icon: TrendingUp, subtitle: 'Live signups, DAU/MAU stickiness, and retention cohorts' },
+        { key: 'analytics', label: 'Analytics', icon: TrendingUp, subtitle: 'Live signups, daily activity, and engagement trends' },
         { key: 'crm', label: 'Leader CRM', icon: UserCheck, subtitle: 'Shared team pipeline for prospective group organisers' },
         { key: 'revenue', label: 'Revenue & Sponsors', icon: PoundSterling, subtitle: 'Ticket volume, 5%/2% take-rate, sponsors, and payouts' },
         { key: 'map', label: 'Group Map', icon: Map, subtitle: 'Regional footprint across active groups and hubs' },
@@ -1428,7 +1428,7 @@ const ADMIN_EMAILS = [
                   className="interactive-press"
                   style={{ background: 'none', border: 'none', color: '#3A8E76', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
                 >
-                  <TrendingUp size={13} /> Full Investor Grade Analytics →
+                  <TrendingUp size={13} /> View Full Analytics →
                 </button>
               </div>
               <div style={{ display: 'flex', alignItems: 'flex-end', gap: '8px', height: '90px' }}>
@@ -2325,7 +2325,7 @@ const ADMIN_EMAILS = [
         )}
 
         {/* ═══════════════════════════════════════════════════ */}
-        {/* TAB: INVESTOR ANALYTICS                             */}
+        {/* TAB: ANALYTICS                                      */}
         {/* ═══════════════════════════════════════════════════ */}
         {activeTab === 'analytics' && (
           <InvestorAnalytics
