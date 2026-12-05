@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { initialExperiences } from '../../../../src/lib/constants';
-import { parseEventDateTime } from '../../../../src/lib/calendar';
+import { parseEventDateTime, parseEventEndDateTime } from '../../../../src/lib/calendar';
 import { cleanLocationName } from '../../../../src/lib/location';
 import { getEventUrl } from '../../../../src/lib/eventLinks';
 
@@ -42,26 +42,29 @@ export async function GET(request, { params }) {
   const communityName = community?.name || 'More Community';
   const communityDesc = community?.description || '';
 
-  // Fetch published events
+  // Fetch published (and cancelled, so subscribed calendars auto-remove cancelled events)
   let events = [];
   const { data: dbEvents } = await supabase
     .from('events')
     .select('*')
     .eq('community_id', communityId)
-    .neq('status', 'cancelled')
     .order('date', { ascending: true });
 
   if (dbEvents && dbEvents.length > 0) {
-    events = dbEvents.map(e => ({
-      id: e.id,
-      title: e.title,
-      description: e.description,
-      date: e.date,
-      time: e.time,
-      location: e.location,
-      ticketPrice: e.ticket_price || 0,
-      image: e.image
-    }));
+    events = dbEvents
+      .filter(e => e.status !== 'proposed' && e.status !== 'draft')
+      .map(e => ({
+        id: e.id,
+        title: e.title,
+        description: e.description,
+        date: e.date,
+        time: e.time,
+        location: e.location,
+        meetingPoint: e.meeting_point || '',
+        status: e.status || 'published',
+        ticketPrice: e.ticket_price || 0,
+        image: e.image
+      }));
   } else {
     events = initialExperiences.filter(e => e.communityId === communityId);
   }
@@ -84,18 +87,22 @@ export async function GET(request, { params }) {
 
   events.forEach(event => {
     const startTime = parseEventDateTime(event.date, event.time) || new Date(event.date);
-    // Default duration 2 hours
-    const endTime = new Date(startTime.getTime() + 2 * 60 * 60 * 1000);
+    if (!startTime || isNaN(startTime.getTime())) return;
+    const endTime = parseEventEndDateTime(event.date, event.time, startTime);
     const eventUrl = getEventUrl(event, { allEvents: events, origin: baseUrl });
+    const isCancelled = event.status === 'cancelled';
 
     lines.push('BEGIN:VEVENT');
     lines.push(`UID:more-${event.id}@morecommunity.app`);
     lines.push(`DTSTAMP:${formatIcsDate(now)}`);
     lines.push(`DTSTART:${formatIcsDate(startTime)}`);
     lines.push(`DTEND:${formatIcsDate(endTime)}`);
-    lines.push(`SUMMARY:${escapeIcsText(event.title)}`);
+    lines.push(`SUMMARY:${escapeIcsText(`${isCancelled ? '[Cancelled] ' : ''}${event.title}`)}`);
     
     let desc = `${event.description || ''}\n\n`;
+    if (event.meetingPoint) {
+      desc += `Meeting Point: ${event.meetingPoint}\n`;
+    }
     if (event.ticketPrice > 0) {
       desc += `Ticket Price: £${event.ticketPrice}\n`;
     }
@@ -107,7 +114,7 @@ export async function GET(request, { params }) {
       lines.push(`LOCATION:${escapeIcsText(cleanLocationName(event.location))}`);
     }
     lines.push(`URL:${eventUrl}`);
-    lines.push('STATUS:CONFIRMED');
+    lines.push(`STATUS:${isCancelled ? 'CANCELLED' : 'CONFIRMED'}`);
     lines.push('END:VEVENT');
   });
 

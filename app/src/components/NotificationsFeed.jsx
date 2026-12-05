@@ -129,6 +129,15 @@ function getNotificationAction(n) {
     return `${pathAndQuery}${sep}prompt=${promptName}${hash ? `#${hash}` : ''}`;
   };
 
+  if (title.includes('are you free for')) {
+    return { label: "📅 Reply Going / Can't Go", url: rawLink, accent: '#EB5738' };
+  }
+  if (title.includes('spot opened') && rawLink.includes('prompt=pass')) {
+    return { label: '🎟️ My Event Pass', url: rawLink, accent: '#16a34a' };
+  }
+  if (title.includes('spot opened')) {
+    return { label: '⚡ Claim Spot', url: rawLink, accent: '#d97706' };
+  }
   if (title.includes('safety report') || rawLink.includes('/admin?tab=moderation')) {
     return { label: '🚩 Review Report', url: rawLink, accent: '#dc2626' };
   }

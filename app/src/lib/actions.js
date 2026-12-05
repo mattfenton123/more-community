@@ -825,15 +825,126 @@ export async function flagCommunityAction(communityId, reason, token) {
   return true;
 }
 
+async function handleWaitlistBackfillAfterSpotFreed(eventId) {
+  try {
+    const { data: ev } = await supabaseAdmin
+      .from('events')
+      .select('id, title, date, time, max_capacity, ticket_price, status')
+      .eq('id', eventId)
+      .maybeSingle();
+    if (!ev || ev.status === 'cancelled' || ev.status === 'proposed') return null;
+
+    const maxCap = Number(ev.max_capacity || 0);
+    if (maxCap <= 0) return null;
+
+    const { data: allRsvps } = await supabaseAdmin
+      .from('event_rsvps')
+      .select('user_id, status, created_at')
+      .eq('event_id', eventId);
+
+    const goingCount = (allRsvps || []).filter(
+      (r) => r.status === 'going' || r.status === 'checked_in'
+    ).length;
+    if (goingCount >= maxCap) return null;
+
+    const waitlisted = (allRsvps || [])
+      .filter((r) => r.status === 'waitlist' && r.user_id)
+      .sort((a, b) => new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime());
+
+    const nextPerson = waitlisted[0];
+    if (!nextPerson?.user_id) return null;
+
+    const isPaid = Number(ev.ticket_price || 0) > 0;
+    if (!isPaid) {
+      // Auto-promote #1 on waitlist straight to confirmed Going!
+      await supabaseAdmin
+        .from('event_rsvps')
+        .update({ status: 'going' })
+        .match({ event_id: eventId, user_id: nextPerson.user_id });
+
+      const title = `🎉 You're In! Spot Opened for ${ev.title}`;
+      const message = `A spot opened up and you've been automatically moved off the waitlist for ${ev.title} (${ev.date || 'upcoming'}). Your Event Pass is ready!`;
+      const link = `/events/${eventId}?prompt=pass`;
+
+      await supabaseAdmin.from('notifications').insert({
+        user_id: nextPerson.user_id,
+        type: 'rsvp',
+        title,
+        message,
+        link,
+        is_read: false,
+      });
+      await sendPushNotificationAction(
+        nextPerson.user_id,
+        {
+          title,
+          body: message,
+          url: link,
+          tag: `waitlist-promoted-${eventId}`,
+          actions: [
+            { action: 'pass', title: '🎟️ My Event Pass' },
+            { action: 'open', title: 'View Event' },
+          ],
+          actionUrls: {
+            pass: link,
+            open: `/events/${eventId}`,
+          },
+        },
+        'reminders'
+      );
+      return { promotedUserId: nextPerson.user_id, autoConfirmed: true };
+    } else {
+      // Paid event: alert #1 on waitlist to claim the open spot
+      const title = `⚡ Spot Opened for ${ev.title}!`;
+      const message = `You're #1 on the waitlist and a spot just opened for ${ev.title}. Tap now to claim your ticket!`;
+      const link = `/events/${eventId}`;
+
+      await supabaseAdmin.from('notifications').insert({
+        user_id: nextPerson.user_id,
+        type: 'rsvp',
+        title,
+        message,
+        link,
+        is_read: false,
+      });
+      await sendPushNotificationAction(
+        nextPerson.user_id,
+        {
+          title,
+          body: message,
+          url: link,
+          tag: `waitlist-open-${eventId}`,
+        },
+        'reminders'
+      );
+      return { promotedUserId: nextPerson.user_id, autoConfirmed: false };
+    }
+  } catch (err) {
+    console.warn('Waitlist backfill skipped:', err?.message || err);
+    return null;
+  }
+}
+
 export async function rsvpToEventAction(userId, eventId, status, ticketType, referredBy, token, metadata = {}) {
   if (!userId || !eventId) throw new Error("Missing data");
   await verifyUser(token, userId);
+
+  // Check prior status so we know if a confirmed spot is being freed for automatic waitlist backfill
+  const { data: prevRsvp } = await supabaseAdmin
+    .from('event_rsvps')
+    .select('status')
+    .match({ user_id: userId, event_id: eventId })
+    .maybeSingle();
+  const wasGoing = prevRsvp?.status === 'going' || prevRsvp?.status === 'checked_in';
 
   if (status === 'not_going') {
     const { error } = await supabaseAdmin.from('event_rsvps')
       .delete()
       .match({ user_id: userId, event_id: eventId });
     if (error) throw new Error(error.message);
+    if (wasGoing) {
+      await handleWaitlistBackfillAfterSpotFreed(eventId);
+    }
   } else {
     const rsvpData = {
       user_id: userId,
@@ -866,6 +977,17 @@ export async function rsvpToEventAction(userId, eventId, status, ticketType, ref
       if (retry.error) throw new Error(retry.error.message);
     } else if (error) {
       throw new Error(error.message);
+    }
+
+    // If someone switched from Going -> Declined ("Can't Go"), backfill waitlist automatically!
+    if (wasGoing && status === 'declined') {
+      await handleWaitlistBackfillAfterSpotFreed(eventId);
+      return true;
+    }
+
+    // Don't send a "New RSVP" leader notification when someone simply taps "Can't Go"
+    if (status === 'declined') {
+      return true;
     }
 
     // Server-side notification to event community leaders on positive RSVP / approval request
@@ -1963,6 +2085,105 @@ export async function pingPendingAttendeesAction(eventId, token) {
             open: `/events/${event.id}`,
           },
         },
+        'reminders'
+      )
+    )
+  ).catch(() => {});
+
+  return { success: true, count: notifications.length };
+}
+
+export async function nudgeNonRespondersAction(eventId, token) {
+  const user = await verifyUser(token);
+  const { data: event, error: eventErr } = await supabaseAdmin
+    .from('events')
+    .select('id, title, date, time, community_id, cohost_community_ids')
+    .eq('id', eventId)
+    .single();
+  if (eventErr || !event) throw new Error('Event not found');
+
+  if (!isAdminUser(user)) {
+    const role = await getCommunityRole(user.id, event.community_id);
+    if (role !== 'Leader' && role !== 'Co-Leader') {
+      throw new Error('Forbidden: Only community leaders or admins can nudge non-responders');
+    }
+  }
+
+  const commIds = [
+    event.community_id,
+    ...(Array.isArray(event.cohost_community_ids) ? event.cohost_community_ids : []),
+  ].filter(Boolean);
+
+  const [{ data: members }, { data: rsvps }, { data: hostRow }] = await Promise.all([
+    supabaseAdmin
+      .from('community_memberships')
+      .select('user_id')
+      .in('community_id', commIds),
+    supabaseAdmin
+      .from('event_rsvps')
+      .select('user_id, status')
+      .eq('event_id', eventId),
+    supabaseAdmin
+      .from('users')
+      .select('name')
+      .eq('id', user.id)
+      .maybeSingle(),
+  ]);
+
+  const respondedIds = new Set((rsvps || []).map((r) => r.user_id).filter(Boolean));
+  const goingCount = (rsvps || []).filter(
+    (r) => r.status === 'going' || r.status === 'checked_in'
+  ).length;
+
+  const memberIds = Array.from(
+    new Set(
+      (members || [])
+        .map((m) => m.user_id)
+        .filter((uid) => uid && uid !== user.id && !respondedIds.has(uid))
+    )
+  );
+
+  if (memberIds.length === 0) {
+    return { success: true, count: 0, message: 'Everyone in the group has already replied!' };
+  }
+
+  // Dedupe: skip anyone already nudged for this event
+  const { data: existingNudges } = await supabaseAdmin
+    .from('notifications')
+    .select('user_id')
+    .ilike('link', `/events/${event.id}%`)
+    .ilike('title', '%Are you free for%')
+    .in('user_id', memberIds);
+  const alreadyNudged = new Set((existingNudges || []).map((n) => n.user_id));
+
+  const targetIds = memberIds.filter((uid) => !alreadyNudged.has(uid));
+  if (targetIds.length === 0) {
+    return { success: true, count: 0, message: 'All non-responders have already been nudged.' };
+  }
+
+  const hostFirst = String(hostRow?.name || 'the host').trim().split(/\s+/)[0];
+  const title = `📅 Are you free for ${event.title}?`;
+  const countStr = goingCount > 0 ? `${goingCount} ${goingCount === 1 ? 'person is' : 'people are'} going` : 'Spaces are open';
+  const message = `${countStr} on ${event.date || 'this date'}${event.time ? ' at ' + event.time : ''}. Tap Going or Can't Go so ${hostFirst} knows numbers!`;
+  const link = `/events/${event.id}`;
+
+  const notifications = targetIds.map((uid) => ({
+    user_id: uid,
+    type: 'reminder',
+    title,
+    message,
+    link,
+    is_read: false,
+  }));
+
+  const { error: insertErr } = await supabaseAdmin.from('notifications').insert(notifications);
+  if (insertErr) throw new Error('Failed to nudge non-responders: ' + insertErr.message);
+
+  Promise.allSettled(
+    notifications.slice(0, 150).map((n) =>
+      sendPushNotificationAction(
+        n.user_id,
+        { title: n.title, body: n.message, url: n.link, tag: `rsvp-nudge-${event.id}` },
         'reminders'
       )
     )

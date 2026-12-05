@@ -1464,7 +1464,8 @@ export function AppProvider({ children }) {
           ticketType,
           referredBy,
           guestName: metadata.guestName || null,
-          answer: metadata.answer || null
+          answer: metadata.answer || null,
+          createdAt: new Date().toISOString()
         });
       }
       return { ...prev, [eventId]: updatedList };

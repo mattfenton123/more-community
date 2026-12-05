@@ -17,6 +17,8 @@ import {
   RotateCcw,
   Clock,
   Layers,
+  Copy,
+  ExternalLink,
 } from 'lucide-react';
 import { useAppContext } from '../../src/context/AppContext';
 import { SkeletonList, SkeletonEvent } from '../../src/components/SkeletonCard';
@@ -29,6 +31,7 @@ import {
   isEventPast,
   isEventToday,
   parseEventDateTime,
+  getUserCalendarFeedUrls,
 } from '../../src/lib/calendar';
 import {
   cleanLocationName,
@@ -118,6 +121,7 @@ export default function EventsHub() {
   const isAdmin = Boolean(user?.isAdmin);
 
   const [activeTab, setActiveTab] = useState('All Upcoming');
+  const [showCalendarSyncModal, setShowCalendarSyncModal] = useState(false);
   const [showTicket, setShowTicket] = useState(null);
   const [showSwipe, setShowSwipe] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -1815,9 +1819,9 @@ export default function EventsHub() {
           )}
         </div>
 
-        {/* Standard Segmented Tab Control */}
-        <div style={{ marginBottom: '20px' }}>
-          <div className="segmented-control">
+        {/* Standard Segmented Tab Control + Live Calendar Sync */}
+        <div style={{ marginBottom: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+          <div className="segmented-control" style={{ flex: '1 1 auto' }}>
             {(user?.id
               ? [
                   { id: 'All Upcoming', label: `All Upcoming (${upcomingAllEvents.length})` },
@@ -1835,7 +1839,131 @@ export default function EventsHub() {
               </button>
             ))}
           </div>
+          {user?.id && (
+            <button
+              type="button"
+              onClick={() => setShowCalendarSyncModal(true)}
+              className="interactive-press"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '9px 13px',
+                borderRadius: '12px',
+                background: 'var(--surface-card)',
+                border: '1px solid var(--hairline-border-strong)',
+                color: 'var(--ink-primary)',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <CalIcon size={14} color="var(--brand-accent)" /> Sync Calendar
+            </button>
+          )}
         </div>
+
+        {/* Live Calendar Sync Modal */}
+        {showCalendarSyncModal && user?.id && (() => {
+          const feeds = getUserCalendarFeedUrls(user.id);
+          return (
+            <div
+              className="modal-overlay"
+              onClick={() => setShowCalendarSyncModal(false)}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                zIndex: 100050,
+                background: 'rgba(12, 12, 12, 0.72)',
+                backdropFilter: 'blur(8px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '18px',
+              }}
+            >
+              <div
+                className="modal-content"
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  width: '100%',
+                  maxWidth: '420px',
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border-strong)',
+                  borderRadius: '22px',
+                  padding: '22px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '14px',
+                  boxShadow: '0 24px 60px rgba(0,0,0,0.42)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ width: '32px', height: '32px', borderRadius: '10px', background: 'var(--brand-accent-soft)', color: 'var(--brand-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <CalIcon size={17} />
+                    </div>
+                    <div>
+                      <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '1.02rem', color: 'var(--ink-primary)' }}>
+                        Auto-Updating Calendar
+                      </div>
+                      <div style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
+                        Every meetup you RSVP to syncs automatically
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowCalendarSyncModal(false)}
+                    aria-label="Close"
+                    style={{ width: '30px', height: '30px', borderRadius: '50%', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+
+                <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.48 }}>
+                  Subscribe once to your personal More Community calendar. New RSVPs, time changes, and cancellations update automatically in Apple Calendar, Google Calendar, or Outlook.
+                </p>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <a
+                    href={feeds.webcal}
+                    className="btn btn-primary interactive-press"
+                    style={{ padding: '11px 14px', borderRadius: '12px', fontSize: '0.85rem', fontWeight: 800, color: '#FFFFFF', textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}
+                  >
+                    <CalIcon size={15} /> Subscribe in Apple / Outlook
+                  </a>
+                  <a
+                    href={feeds.google}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="interactive-press"
+                    style={{ padding: '11px 14px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-primary)', fontSize: '0.84rem', fontWeight: 700, textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}
+                  >
+                    <ExternalLink size={14} color="var(--brand-accent)" /> Subscribe in Google Calendar
+                  </a>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(feeds.http);
+                        toast.success('Calendar URL Copied!', 'Paste into any calendar app under "Subscribe to Calendar".');
+                      } catch {
+                        toast.error('Copy failed', 'Could not copy calendar URL.');
+                      }
+                    }}
+                    className="interactive-press"
+                    style={{ padding: '10px 14px', borderRadius: '12px', background: 'transparent', border: '1px dashed var(--hairline-border-strong)', color: 'var(--ink-secondary)', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                  >
+                    <Copy size={13} /> Copy Live Calendar URL (.ics)
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* ================= TAB CONTENT ================= */}
         {activeTab === 'My Schedule' ? (

@@ -79,6 +79,16 @@ export function getCalendarFeedUrls(communityId) {
   return { webcal: webcalUrl, google: googleUrl, http: httpUrl };
 }
 
+export function getUserCalendarFeedUrls(userId) {
+  if (typeof window === 'undefined' || !userId) return { webcal: '', google: '', http: '' };
+  const origin = window.location.origin;
+  const host = window.location.host;
+  const httpUrl = `${origin}/api/calendar/user/${encodeURIComponent(userId)}`;
+  const webcalUrl = `webcal://${host}/api/calendar/user/${encodeURIComponent(userId)}`;
+  const googleUrl = `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(webcalUrl)}`;
+  return { webcal: webcalUrl, google: googleUrl, http: httpUrl };
+}
+
 export function getGoogleCalendarEventUrl(event, communityName) {
   const startTime = parseEventDateTime(event.date, event.time) || new Date();
   const endTime = parseEventEndDateTime(event.date, event.time, startTime);

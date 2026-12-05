@@ -11,7 +11,7 @@ import GuestRsvpModal from '../../../src/components/GuestRsvpModal';
 import CarpoolHub from '../../../src/components/CarpoolHub';
 import QRScanner from '../../../src/components/QRScanner';
 import RollCallModal from '../../../src/components/RollCallModal';
-import { isEventPast, isEventUpcoming, isEventToday, parseEventDateTime, downloadIcs, getGoogleCalendarEventUrl, getWhatsAppShareUrl } from '../../../src/lib/calendar';
+import { isEventPast, isEventUpcoming, isEventToday, parseEventDateTime, downloadIcs, getGoogleCalendarEventUrl, getWhatsAppShareUrl, getCalendarFeedUrls, getUserCalendarFeedUrls } from '../../../src/lib/calendar';
 import { formatEventDate } from '../../../src/lib/recurrence';
 import {
   findKnownLocation,
@@ -320,7 +320,7 @@ function EventLocationMap({ location, event, isLocationShielded = false }) {
 
 export default function EventClient({ id }) {
   const router = useRouter();
-  const { events, communities, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat, subscribeToPushNotifications } = useAppContext();
+  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat, subscribeToPushNotifications } = useAppContext();
   const { toast } = useToast();
   const [event, setEvent] = useState(null);
   const [community, setCommunity] = useState(null);
@@ -335,6 +335,8 @@ export default function EventClient({ id }) {
   const [showPinCheckInCard, setShowPinCheckInCard] = useState(false);
   const [checkInTriggerCount, setCheckInTriggerCount] = useState(0);
   const [showPostMeetupReviewModal, setShowPostMeetupReviewModal] = useState(false);
+  const [showDeclineReasons, setShowDeclineReasons] = useState(false);
+  const [isNudgingNonResponders, setIsNudgingNonResponders] = useState(false);
   const handledPromptRef = useRef('');
   const [pushOptedInLocally, setPushOptedInLocally] = useState(false);
   const [showPaymentChoiceModal, setShowPaymentChoiceModal] = useState(false);
@@ -646,9 +648,62 @@ export default function EventClient({ id }) {
 
   const myRsvp = rsvps.find(r => r.userId === user?.id);
   const isGoing = myRsvp?.status === 'going';
+  const isDeclined = myRsvp?.status === 'declined';
   const isPendingApproval = myRsvp?.status === 'pending_approval';
   const isWaitlisted = myRsvp?.status === 'waitlist';
   const waitlist = rsvps.filter(r => r.status === 'waitlist');
+  const declinedAttendees = rsvps.filter(r => r.status === 'declined');
+  const respondedUserIds = new Set(rsvps.map(r => r.userId).filter(Boolean));
+  const groupMemberIds = (() => {
+    const ids = new Set();
+    const commIds = [event.communityId, ...(Array.isArray(event.collabCommunityIds) ? event.collabCommunityIds : [])].filter(Boolean);
+    commIds.forEach((cid) => {
+      (communityMemberships?.[cid] || []).forEach((m) => {
+        if (m?.userId && m.userId !== user?.id) ids.add(m.userId);
+      });
+    });
+    return Array.from(ids);
+  })();
+  const nonResponderCount = groupMemberIds.filter((uid) => !respondedUserIds.has(uid)).length;
+
+  const handleDeclineRsvp = async (reason = '') => {
+    if (!user?.id) {
+      router.push(`/login?redirect=/events/${id}`);
+      return;
+    }
+    try {
+      await rsvpToEvent(event.id, 'declined', 'free', null, { answer: reason || '' });
+      setShowDeclineReasons(false);
+      toast.info(
+        "Marked as Can't Go",
+        reason ? `Reason saved: ${reason}. You can switch to Going anytime.` : 'Thanks for letting the host know! You can switch to Going anytime.'
+      );
+    } catch (err) {
+      toast.error('Could not update response', err?.message || 'Please try again.');
+    }
+  };
+
+  const handleNudgeNonResponders = async () => {
+    if (isNudgingNonResponders || nonResponderCount === 0) return;
+    if (!window.confirm(`Send a friendly RSVP nudge to ${nonResponderCount} ${nonResponderCount === 1 ? 'person' : 'people'} who haven't replied yet?`)) return;
+    setIsNudgingNonResponders(true);
+    try {
+      const [{ nudgeNonRespondersAction }, { data: sessionData }] = await Promise.all([
+        import('../../../src/lib/actions'),
+        supabase.auth.getSession(),
+      ]);
+      const res = await nudgeNonRespondersAction(event.id, sessionData?.session?.access_token);
+      if (res?.count > 0) {
+        toast.success('Nudge Sent! 📅', `Reminded ${res.count} ${res.count === 1 ? 'person' : 'people'} who hadn't replied yet.`);
+      } else {
+        toast.info('All Caught Up', res?.message || 'Everyone has already replied or been nudged.');
+      }
+    } catch (err) {
+      toast.error('Nudge Failed', err?.message || 'Could not send RSVP nudge.');
+    } finally {
+      setIsNudgingNonResponders(false);
+    }
+  };
   const myWaitlistPos = isWaitlisted ? waitlist.findIndex(r => r.userId === user?.id) + 1 : 0;
   const isCashAttendee = myRsvp?.ticketType === 'cash_on_arrival';
   const spotsLeft = event.maxCapacity ? Math.max(0, event.maxCapacity - rsvps.filter(r => r.status === 'going').length) : null;
@@ -2257,7 +2312,7 @@ export default function EventClient({ id }) {
                       justifyContent: 'space-between',
                     }}
                   >
-                    <span>🎫 View My Digital Pass &amp; QR</span>
+                    <span>🎫 My Event Pass</span>
                     <span style={{ color: 'var(--brand-accent)', fontWeight: 800 }}>Open</span>
                   </button>
                 ) : null}
@@ -2310,7 +2365,7 @@ export default function EventClient({ id }) {
                 </div>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--brand-accent)', marginBottom: '2px' }}>
-                    Live Arrival Beacon · Host Is Here
+                    Host Is Here · Exact Spot
                   </div>
                   <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--ink-primary)', lineHeight: 1.4 }}>
                     {beacon.message}
@@ -2583,6 +2638,64 @@ export default function EventClient({ id }) {
             </div>
           )}
 
+          {/* Spond-Style 3-State RSVP Breakdown & Nudge Non-Responders (Leaders on upcoming events) */}
+          {isLeader && !isEventPast(event) && (
+            <div
+              style={{
+                marginTop: '12px',
+                padding: '12px 14px',
+                borderRadius: '14px',
+                background: 'var(--surface-card)',
+                border: '1px solid var(--hairline-border-strong)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '10px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '0.76rem', fontWeight: 700 }}>
+                <span style={{ padding: '4px 9px', borderRadius: '999px', background: 'rgba(22, 163, 74, 0.12)', color: '#16a34a' }}>
+                  ✓ Going ({confirmedAttendees.length})
+                </span>
+                <span style={{ padding: '4px 9px', borderRadius: '999px', background: 'rgba(100, 116, 139, 0.14)', color: 'var(--ink-secondary)' }}>
+                  ✕ Can&apos;t Go ({declinedAttendees.length})
+                </span>
+                <span style={{ padding: '4px 9px', borderRadius: '999px', background: 'rgba(245, 158, 11, 0.14)', color: '#d97706' }}>
+                  ⏳ No Reply ({nonResponderCount})
+                </span>
+                {waitlist.length > 0 && (
+                  <span style={{ padding: '4px 9px', borderRadius: '999px', background: 'rgba(139, 92, 246, 0.14)', color: '#7c3aed' }}>
+                    📋 Waitlist ({waitlist.length})
+                  </span>
+                )}
+              </div>
+              {nonResponderCount > 0 && (
+                <button
+                  type="button"
+                  disabled={isNudgingNonResponders}
+                  onClick={handleNudgeNonResponders}
+                  className="interactive-press"
+                  style={{
+                    padding: '6px 12px',
+                    borderRadius: '999px',
+                    background: 'rgba(235, 87, 56, 0.14)',
+                    border: '1px solid rgba(235, 87, 56, 0.36)',
+                    color: '#EB5738',
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                    cursor: isNudgingNonResponders ? 'wait' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  <Bell size={12} /> {isNudgingNonResponders ? 'Sending...' : `Nudge Non-Responders (${nonResponderCount})`}
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Familiar Faces Social Proof Nudge */}
           {familiarFaces.length > 0 && !isGoing && (
             <div style={{
@@ -2750,7 +2863,7 @@ export default function EventClient({ id }) {
                       gap: '6px'
                     }}
                   >
-                    <UserCheck size={15} color="#10b981" /> Open Check-In &amp; Walk-Ins
+                    <UserCheck size={15} color="#10b981" /> Open Guest List &amp; Walk-Ins
                   </button>
                 )}
               </div>
@@ -2796,8 +2909,62 @@ export default function EventClient({ id }) {
                       display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer'
                     }}
                   >
-                    <Ticket size={16} /> View Digital Pass & QR
+                    <Ticket size={16} /> My Event Pass
                   </button>
+                )}
+
+                {user?.id && !isGoing && !isPendingApproval && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setShowDeclineReasons((v) => !v)}
+                      className="interactive-press"
+                      style={{
+                        width: '100%',
+                        padding: '10px 14px',
+                        borderRadius: '12px',
+                        background: isDeclined ? 'rgba(100, 116, 139, 0.16)' : 'var(--surface-elevated)',
+                        border: isDeclined ? '1px solid rgba(100, 116, 139, 0.4)' : '1px solid var(--hairline-border)',
+                        color: isDeclined ? 'var(--ink-primary)' : 'var(--ink-secondary)',
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {isDeclined
+                        ? `Marked: Can't Go${myRsvp?.answer ? ` (${myRsvp.answer})` : ''} · Update`
+                        : "Can't Make This One"}
+                    </button>
+                    {showDeclineReasons && (
+                      <div style={{ padding: '10px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>
+                          Optional quick reason for the host:
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                          {['Busy', 'Away', 'Working', 'Next time!'].map((reason) => (
+                            <button
+                              key={reason}
+                              type="button"
+                              onClick={() => handleDeclineRsvp(reason)}
+                              className="interactive-press"
+                              style={{
+                                padding: '5px 10px',
+                                borderRadius: '999px',
+                                background: 'var(--surface-card)',
+                                border: '1px solid var(--hairline-border-strong)',
+                                color: 'var(--ink-primary)',
+                                fontSize: '0.74rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              {reason}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 )}
               </>
             )}
@@ -2838,6 +3005,48 @@ export default function EventClient({ id }) {
               >
                 <ExternalLink size={14} color="#3b82f6" /> Google Cal
               </a>
+            </div>
+            <div style={{ marginTop: '8px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              {community?.id && (
+                <a
+                  href={getCalendarFeedUrls(community.id).webcal}
+                  style={{
+                    flex: 1,
+                    minWidth: '120px',
+                    padding: '7px 10px',
+                    borderRadius: '9px',
+                    background: 'rgba(235, 87, 56, 0.08)',
+                    border: '1px solid rgba(235, 87, 56, 0.24)',
+                    color: 'var(--brand-accent)',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    textDecoration: 'none',
+                    textAlign: 'center',
+                  }}
+                >
+                  ↻ Sync All Group Events
+                </a>
+              )}
+              {user?.id && (
+                <a
+                  href={getUserCalendarFeedUrls(user.id).webcal}
+                  style={{
+                    flex: 1,
+                    minWidth: '120px',
+                    padding: '7px 10px',
+                    borderRadius: '9px',
+                    background: 'var(--surface-elevated)',
+                    border: '1px solid var(--hairline-border)',
+                    color: 'var(--ink-secondary)',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    textDecoration: 'none',
+                    textAlign: 'center',
+                  }}
+                >
+                  ↻ Sync My RSVPs
+                </a>
+              )}
             </div>
           </div>
 
@@ -3082,6 +3291,22 @@ export default function EventClient({ id }) {
                           <Ticket size={14} /> My Event Pass
                         </button>
                       )}
+                      {user?.id && !isGoing && !isPendingApproval && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeclineRsvp(isDeclined ? '' : "Can't make it")}
+                          className="interactive-press"
+                          style={{
+                            background: isDeclined ? 'rgba(100, 116, 139, 0.2)' : 'var(--surface-elevated)',
+                            color: isDeclined ? 'var(--ink-primary)' : 'var(--ink-secondary)',
+                            border: '1px solid var(--hairline-border-strong)',
+                            padding: '10px 12px', borderRadius: '99px', fontSize: '0.78rem', fontWeight: 700,
+                            cursor: 'pointer', whiteSpace: 'nowrap'
+                          }}
+                        >
+                          {isDeclined ? "Can't Go ✓" : "Can't Go"}
+                        </button>
+                      )}
                       <button  
                         onClick={!user?.id ? () => setShowGuestRsvpModal(true) : (isGoing || isPendingApproval ? handleRSVP : () => setShowRsvpPromptModal(true))}
                         disabled={checkoutState === 'processing'}
@@ -3126,7 +3351,7 @@ export default function EventClient({ id }) {
                     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px',
                   }}
                 >
-                  <UserCheck size={15} /> Check-In &amp; Scan QR
+                  <UserCheck size={15} /> Guest List &amp; Walk-Ins
                 </button>
               )}
             </>
