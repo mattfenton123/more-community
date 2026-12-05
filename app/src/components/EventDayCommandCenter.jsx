@@ -179,9 +179,9 @@ export default function EventDayCommandCenter({
         const isFirstTimer = isCommunityFirstTimer(
           uid,
           selectedEvent.communityId,
+          selectedEvent.id,
           events,
-          eventRsvps,
-          selectedEvent.id
+          eventRsvps
         );
         const membership = commMembers.find((m) => (m.user_id || m.userId) === uid);
         const isBuddy = Boolean(

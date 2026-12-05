@@ -97,8 +97,8 @@ export function getFamiliarFacesGoing(viewerId, eventId, events = [], eventRsvps
  * Returns true if userId has 0 prior attended events in communityId (excluding currentEventId).
  */
 export function isCommunityFirstTimer(userId, communityId, currentEventId, events = [], eventRsvps = {}) {
-  if (!userId || !communityId) return false;
-  for (const ev of events || []) {
+  if (!userId || !communityId || !Array.isArray(events)) return false;
+  for (const ev of events) {
     if (!ev?.id || ev.id === currentEventId) continue;
     if (ev.communityId !== communityId || ev.status === 'cancelled' || ev.status === 'proposed') continue;
     const rsvps = eventRsvps?.[ev.id] || [];
