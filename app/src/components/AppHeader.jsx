@@ -1,7 +1,7 @@
 "use client";
 import { useRouter as useNavigate, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Activity, Compass, Calendar, Sparkles, MessageCircle, Shield, Crown, ChevronLeft, Bell, Sun, Moon, Monitor, X, QrCode } from 'lucide-react';
+import { Activity, Compass, Calendar, Sparkles, MessageCircle, Shield, Crown, ChevronLeft, Bell, Sun, Moon, Monitor, X, QrCode, MoreVertical, Plus } from 'lucide-react';
 import { useChat } from '../context/ChatContext';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -14,6 +14,7 @@ import { getProfilePath } from '../lib/profileLinks';
 export default function AppHeader({ title, subtitle, rightElement, showBack = false, onBack, avatar, onAvatarClick }) {
   const [showNotificationsModal, setShowNotificationsModal] = useState(false);
   const [showConnectQR, setShowConnectQR] = useState(false);
+  const [showMobileOverflowMenu, setShowMobileOverflowMenu] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
 
@@ -79,75 +80,55 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
   };
 
   const defaultRightElement = (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-      <button
-        onClick={() => navigate.push('/create-community')}
-        className="interactive-press"
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '4px',
-          padding: '5px 10px',
-          borderRadius: '999px',
-          background: 'rgba(235, 87, 56, 0.15)',
-          border: '1px solid rgba(235, 87, 56, 0.4)',
-          color: 'var(--teal-300)',
-          fontSize: '0.78rem',
-          fontWeight: 700,
-          cursor: 'pointer',
-          whiteSpace: 'nowrap',
-          flexShrink: 0
-        }}
-        title="Start a Community"
-        aria-label="Start a Community"
-      >
-        <span style={{ fontSize: '1rem', lineHeight: 1, fontWeight: 800 }}>+</span>
-        <span className="header-start-text">Start Group</span>
-      </button>
-      {user?.isAdmin && !isDesktop && (
+    <div style={{ display: 'flex', alignItems: 'center', gap: isDesktop ? '8px' : '4px', flexShrink: 0 }}>
+      {isDesktop && (
         <button
-          type="button"
-          onClick={() => navigate.push('/admin')}
+          onClick={() => navigate.push('/create-community')}
           className="interactive-press"
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            width: '30px',
-            height: '30px',
-            borderRadius: '50%',
-            background: currentPath?.startsWith('/admin') ? 'rgba(59, 130, 246, 0.22)' : 'var(--surface-elevated)',
-            border: currentPath?.startsWith('/admin') ? '1px solid rgba(59, 130, 246, 0.6)' : '1px solid var(--hairline-border-strong)',
-            color: currentPath?.startsWith('/admin') ? '#3b82f6' : 'var(--ink-secondary)',
+            gap: '4px',
+            padding: '5px 10px',
+            borderRadius: '999px',
+            background: 'rgba(235, 87, 56, 0.15)',
+            border: '1px solid rgba(235, 87, 56, 0.4)',
+            color: 'var(--teal-300)',
+            fontSize: '0.78rem',
+            fontWeight: 700,
             cursor: 'pointer',
+            whiteSpace: 'nowrap',
             flexShrink: 0
           }}
-          title="Platform Admin"
-          aria-label="Platform Admin"
+          title="Start a Community"
+          aria-label="Start a Community"
         >
-          <Shield size={15} />
+          <span style={{ fontSize: '1rem', lineHeight: 1, fontWeight: 800 }}>+</span>
+          <span className="header-start-text">Start Group</span>
+        </button>
+      )}
+      {isDesktop && (
+        <button
+          type="button"
+          className="interactive-press"
+          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          style={{ background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-secondary)', minWidth: '34px', minHeight: '34px', padding: '5px', borderRadius: '10px', flexShrink: 0 }}
+          title="Toggle Theme"
+          aria-label="Toggle Theme"
+        >
+          {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
         </button>
       )}
       <button
         type="button"
         className="interactive-press"
-        onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-        style={{ background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-secondary)', minWidth: '34px', minHeight: '34px', padding: '5px', borderRadius: '10px', flexShrink: 0 }}
-        title="Toggle Theme"
-        aria-label="Toggle Theme"
-      >
-        {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
-      </button>
-      <button
-        type="button"
-        className="interactive-press"
         onClick={handleBellClick}
-        style={{ position: 'relative', background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '34px', minHeight: '34px', padding: '5px', borderRadius: '10px', flexShrink: 0 }}
+        style={{ position: 'relative', background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '32px', minHeight: '32px', padding: '4px', borderRadius: '10px', flexShrink: 0 }}
         title="Notifications"
         aria-label="Notifications"
       >
-        <Bell size={20} color={theme === 'light' ? '#4A433B' : 'var(--slate-300)'} />
+        <Bell size={19} color={theme === 'light' ? '#4A433B' : 'var(--slate-300)'} />
         {unreadCount > 0 && (
           <div
             className="notification-badge"
@@ -171,11 +152,23 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
           type="button"
           className="interactive-press"
           onClick={() => setShowConnectQR(true)}
-          style={{ position: 'relative', background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '34px', minHeight: '34px', padding: '5px', borderRadius: '10px', flexShrink: 0 }}
+          style={{ position: 'relative', background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '32px', minHeight: '32px', padding: '4px', borderRadius: '10px', flexShrink: 0 }}
           title="Meetup Connect QR"
           aria-label="Meetup Connect QR"
         >
-          <QrCode size={19} color={theme === 'light' ? '#4A433B' : 'var(--slate-300)'} />
+          <QrCode size={18} color={theme === 'light' ? '#4A433B' : 'var(--slate-300)'} />
+        </button>
+      )}
+      {!isDesktop && (
+        <button
+          type="button"
+          className="interactive-press"
+          onClick={() => setShowMobileOverflowMenu((v) => !v)}
+          style={{ background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '32px', minHeight: '32px', padding: '4px', borderRadius: '10px', color: theme === 'light' ? '#4A433B' : 'var(--slate-300)', flexShrink: 0 }}
+          title="More Actions"
+          aria-label="More Actions"
+        >
+          <MoreVertical size={18} />
         </button>
       )}
       {user?.id ? (
@@ -187,7 +180,7 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
           title="Profile"
           aria-label="Profile"
         >
-          <img src={resolveUserAvatar(user)} alt={user.name || 'User'} style={{ width: '30px', height: '30px', borderRadius: '50%', border: '2px solid var(--hairline-border-strong)', objectFit: 'cover' }} />
+          <img src={resolveUserAvatar(user)} alt={user.name || 'User'} style={{ width: '28px', height: '28px', borderRadius: '50%', border: '2px solid var(--hairline-border-strong)', objectFit: 'cover' }} />
         </button>
       ) : (
         <button
@@ -295,6 +288,110 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
         {rightElement !== undefined ? rightElement : defaultRightElement}
       </div>
+
+      {isMounted && showMobileOverflowMenu && !isDesktop && createPortal(
+        <div
+          onClick={() => setShowMobileOverflowMenu(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 100001,
+            background: 'rgba(0,0,0,0.28)',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'fixed',
+              top: '58px',
+              right: '12px',
+              width: '220px',
+              borderRadius: '14px',
+              background: 'var(--surface-card)',
+              border: '1px solid var(--hairline-border-strong)',
+              boxShadow: '0 14px 36px rgba(0,0,0,0.32)',
+              padding: '6px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '2px',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobileOverflowMenu(false);
+                navigate.push('/create-community');
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                padding: '10px 12px',
+                borderRadius: '10px',
+                background: 'rgba(235, 87, 56, 0.12)',
+                border: 'none',
+                color: '#EB5738',
+                fontSize: '0.84rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <Plus size={16} /> Start a Group
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTheme(theme === 'dark' ? 'light' : 'dark');
+                setShowMobileOverflowMenu(false);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+                padding: '10px 12px',
+                borderRadius: '10px',
+                background: 'transparent',
+                border: 'none',
+                color: 'var(--ink-primary)',
+                fontSize: '0.84rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+              {theme === 'light' ? 'Dark Mode' : 'Light Mode'}
+            </button>
+            {user?.isAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileOverflowMenu(false);
+                  navigate.push('/admin');
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  background: currentPath?.startsWith('/admin') ? 'rgba(59, 130, 246, 0.14)' : 'transparent',
+                  border: 'none',
+                  color: currentPath?.startsWith('/admin') ? '#3b82f6' : 'var(--ink-primary)',
+                  fontSize: '0.84rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                }}
+              >
+                <Shield size={16} /> Platform Admin
+              </button>
+            )}
+          </div>
+        </div>,
+        document.body
+      )}
 
       {isMounted && showNotificationsModal && createPortal(
         <div 
