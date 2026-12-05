@@ -500,6 +500,20 @@ export default function EventClient({ id }) {
     return communities.filter(c => event.collabCommunityIds.includes(c.id));
   }, [event, communities]);
 
+  const myCoHostPartner = useMemo(() => {
+    if (!partnerCommunities.length || !user) return null;
+    const myIds = new Set([
+      ...(user.joinedCommunities || []),
+      ...(user.ledCommunities || []),
+    ]);
+    return partnerCommunities.find(c => myIds.has(c.id)) || null;
+  }, [partnerCommunities, user]);
+
+  const isMyPrimaryCommunity = Boolean(
+    community?.id &&
+    (user?.joinedCommunities?.includes(community.id) || user?.ledCommunities?.includes(community.id))
+  );
+
   const seriesEvents = useMemo(() => {
     if (!event || !events) return [];
     const targetTitle = event.title?.trim().toLowerCase();
@@ -1256,39 +1270,82 @@ export default function EventClient({ id }) {
 
   const coHostDiscoveryEl = partnerCommunities.length > 0 && (
     <div style={{
-      background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.10) 0%, rgba(58, 142, 118, 0.08) 100%)',
-      border: '1px solid rgba(56,189,248,0.2)',
+      background: 'var(--surface-card)',
+      border: '1.5px solid rgba(235, 87, 56, 0.32)',
       borderRadius: '16px',
       padding: '18px 20px',
       marginBottom: '28px'
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-        <span style={{ fontSize: '1.1rem' }}>🤝</span>
-        <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#7dd3fc', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-          Joint Community Collaboration
-        </span>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <span style={{ fontSize: '1.1rem' }}>🤝</span>
+          <span style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--brand-accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            {myCoHostPartner
+              ? `Co-Hosting with ${myCoHostPartner.name}`
+              : isMyPrimaryCommunity
+                ? `Co-Hosting with ${partnerCommunities.map(p => p.name).join(' & ')}`
+                : 'Co-Hosted Community Event'}
+          </span>
+        </div>
+        {(myCoHostPartner || isMyPrimaryCommunity) && (
+          <span style={{
+            fontSize: '0.7rem',
+            fontWeight: 700,
+            padding: '3px 9px',
+            borderRadius: '99px',
+            background: 'var(--brand-accent-soft)',
+            color: 'var(--brand-accent)',
+            border: '1px solid rgba(235, 87, 56, 0.28)'
+          }}>
+            Your Community
+          </span>
+        )}
       </div>
-      <div style={{ fontSize: '0.88rem', color: 'var(--slate-200)', lineHeight: 1.5, marginBottom: '14px' }}>
-        This event is proudly co-hosted by <strong>{community.name}</strong> alongside {partnerCommunities.map(p => p.name).join(' & ')}. Members from either community can RSVP directly without switching groups and chat together in the shared Event Discussion below.
+      <div style={{ fontSize: '0.88rem', color: 'var(--ink-secondary)', lineHeight: 1.55, marginBottom: '14px' }}>
+        {myCoHostPartner ? (
+          <>Hosted by <strong style={{ color: 'var(--ink-primary)' }}>{community.name}</strong> in partnership with your community, <strong style={{ color: 'var(--ink-primary)' }}>{myCoHostPartner.name}</strong>{partnerCommunities.length > 1 ? ` (and ${partnerCommunities.filter(p => p.id !== myCoHostPartner.id).map(p => p.name).join(' & ')})` : ''}. Members from both groups can RSVP directly and chat together below.</>
+        ) : (
+          <>Proudly co-hosted by <strong style={{ color: 'var(--ink-primary)' }}>{community.name}</strong> alongside <strong style={{ color: 'var(--ink-primary)' }}>{partnerCommunities.map(p => p.name).join(' & ')}</strong>. Members from either community can RSVP directly without switching groups and chat together in the shared Event Discussion below.</>
+        )}
       </div>
       <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
-        {partnerCommunities.map(pc => (
-          <div 
-            key={pc.id}
-            onClick={() => router.push(`/community/${pc.id}`)}
-            className="interactive-press"
-            style={{
-              display: 'flex', alignItems: 'center', gap: '10px',
-              padding: '8px 14px', borderRadius: '12px',
-              background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
-              cursor: 'pointer'
-            }}
-          >
-            {pc.image && <img src={pc.image} alt="" style={{ width: '22px', height: '22px', borderRadius: '50%', objectFit: 'cover' }} />}
-            <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--white)' }}>{pc.name}</span>
-            <span style={{ fontSize: '0.75rem', color: 'var(--teal-400)', fontWeight: 700 }}>Explore →</span>
-          </div>
-        ))}
+        <div
+          onClick={() => router.push(`/community/${community.id}`)}
+          className="interactive-press"
+          style={{
+            display: 'flex', alignItems: 'center', gap: '8px',
+            padding: '8px 13px', borderRadius: '12px',
+            background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
+            cursor: 'pointer'
+          }}
+        >
+          {community.image && <img src={community.image} alt="" style={{ width: '22px', height: '22px', borderRadius: '50%', objectFit: 'cover' }} />}
+          <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-primary)' }}>{community.name}</span>
+          <span style={{ fontSize: '0.68rem', color: 'var(--ink-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Host</span>
+        </div>
+        {partnerCommunities.map(pc => {
+          const isUsersPartner = myCoHostPartner?.id === pc.id;
+          return (
+            <div 
+              key={pc.id}
+              onClick={() => router.push(`/community/${pc.id}`)}
+              className="interactive-press"
+              style={{
+                display: 'flex', alignItems: 'center', gap: '8px',
+                padding: '8px 13px', borderRadius: '12px',
+                background: isUsersPartner ? 'var(--brand-accent-soft)' : 'var(--surface-elevated)',
+                border: isUsersPartner ? '1px solid rgba(235, 87, 56, 0.35)' : '1px solid var(--hairline-border-strong)',
+                cursor: 'pointer'
+              }}
+            >
+              {pc.image && <img src={pc.image} alt="" style={{ width: '22px', height: '22px', borderRadius: '50%', objectFit: 'cover' }} />}
+              <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-primary)' }}>{pc.name}</span>
+              <span style={{ fontSize: '0.72rem', color: 'var(--brand-accent)', fontWeight: 700 }}>
+                {isUsersPartner ? 'Your Group →' : 'Co-Host →'}
+              </span>
+            </div>
+          );
+        })}
         <button
           type="button"
           onClick={scrollToDiscussion}
@@ -1296,8 +1353,8 @@ export default function EventClient({ id }) {
           style={{
             display: 'inline-flex', alignItems: 'center', gap: '6px',
             padding: '8px 14px', borderRadius: '12px',
-            background: 'rgba(235, 87, 56,0.14)', border: '1px solid rgba(242, 114, 87,0.35)',
-            color: 'var(--teal-300)', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer'
+            background: 'var(--brand-accent-soft)', border: '1px solid rgba(235, 87, 56, 0.32)',
+            color: 'var(--brand-accent)', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer'
           }}
         >
           <MessageSquare size={14} /> Open Event Discussion
@@ -1927,6 +1984,16 @@ export default function EventClient({ id }) {
                 <CheckCircle2 size={14} /> {isEventPast(event) ? 'YOU ATTENDED' : "YOU'RE GOING"}
               </div>
             )}
+            {partnerCommunities.length > 0 && (
+              <div style={{ background: 'rgba(20, 18, 15, 0.84)', color: '#FFFFFF', padding: '6px 12px', borderRadius: '99px', fontSize: '0.78rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.22)', boxShadow: '0 4px 12px rgba(0,0,0,0.25)' }}>
+                <span>🤝</span>
+                <span>
+                  {myCoHostPartner
+                    ? `Co-hosting with ${myCoHostPartner.name}`
+                    : `Co-hosted with ${partnerCommunities.map(p => p.name).join(' & ')}`}
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -2037,7 +2104,7 @@ export default function EventClient({ id }) {
                 <>
                   <span style={{ color: 'var(--ink-muted)', fontSize: '0.85rem' }}>•</span>
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', padding: '4px 11px', background: 'var(--brand-accent-soft)', border: '1px solid rgba(235, 87, 56, 0.32)', borderRadius: '99px', fontSize: '0.78rem', color: 'var(--brand-accent)', fontWeight: 700 }}>
-                    <span>🤝 Co-hosted with</span>
+                    <span>🤝 {myCoHostPartner ? 'Co-hosting with' : 'Co-hosted with'}</span>
                     {partnerCommunities.map((pc, idx) => (
                       <span
                         key={pc.id}
@@ -2045,7 +2112,7 @@ export default function EventClient({ id }) {
                         className="interactive-press"
                         style={{ cursor: 'pointer', textDecoration: 'underline', color: 'var(--ink-primary)', fontWeight: 700 }}
                       >
-                        {pc.name}{idx < partnerCommunities.length - 1 ? ', ' : ''}
+                        {pc.name}{myCoHostPartner?.id === pc.id ? ' (Your Community)' : ''}{idx < partnerCommunities.length - 1 ? ', ' : ''}
                       </span>
                     ))}
                   </div>

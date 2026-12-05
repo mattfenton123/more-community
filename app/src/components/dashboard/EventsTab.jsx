@@ -133,26 +133,42 @@ export default function EventsTab({
                   {pendingCoHostSignoffs.map((item) => {
                     const ev = item.event;
                     const otherName = item.otherCommunity?.name || 'Partner Community';
+                    const ticketPrice = Number(ev.ticketPrice || ev.ticket_price || 0);
+                    const primaryHostName = communities.find(c => c.id === ev.communityId)?.name || 'the primary host';
+                    const notifyLabel = item.direction === 'host_invite'
+                      ? 'Accept & Notify Members'
+                      : `Accept & Notify ${otherName}`;
                     return (
                       <div key={item.key} style={{ padding: '14px', background: 'var(--surface-elevated)', borderRadius: '12px', border: '1px solid var(--hairline-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-                        <div style={{ minWidth: 0, flex: '1 1 220px' }}>
+                        <div style={{ minWidth: 0, flex: '1 1 240px' }}>
                           <div style={{ fontWeight: 700, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>{ev.title}</div>
                           <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '3px' }}>
                             {item.direction === 'host_invite'
                               ? <><strong>{otherName}</strong> invited <strong>{community?.name}</strong> to co-host</>
-                              : <><strong>{otherName}</strong> requested to co-host your event</>}
+                              : <><strong>{otherName}</strong> requested to co-host with <strong>{community?.name}</strong></>}
                           </div>
                           <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', marginTop: '3px' }}>
                             📅 {ev.date}{ev.time ? ` at ${ev.time}` : ''}{ev.location ? ` • 📍 ${cleanLocationName(ev.location)}` : ''}
                           </div>
+                          {ticketPrice > 0 && (
+                            <div style={{ fontSize: '0.73rem', color: '#d97706', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.28)', borderRadius: '8px', padding: '5px 9px', marginTop: '7px', fontWeight: 600, display: 'inline-block' }}>
+                              💷 Paid event (£{ticketPrice.toFixed(2)}): Ticket payouts go to {primaryHostName}&apos;s Stripe account.
+                            </div>
+                          )}
                         </div>
-                        <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', flexShrink: 0 }}>
                           <button
                             type="button"
                             onClick={async () => {
                               try {
-                                await respondCoHostInvite(ev.id, item.partnerCommunityId, true);
-                                toast.success('Co-Host Approved! 🤝', `"${ev.title}" is now live on both calendars.`);
+                                const res = await respondCoHostInvite(ev.id, item.partnerCommunityId, true, { notifyPartnerMembers: true });
+                                const notified = Number(res?.notifiedMembersCount || 0);
+                                toast.success(
+                                  'Co-Host Approved! 🤝',
+                                  notified > 0
+                                    ? `"${ev.title}" is live on both calendars and ${notified} ${notified === 1 ? 'member was' : 'members were'} notified.`
+                                    : `"${ev.title}" is now live on both calendars.`
+                                );
                               } catch (err) {
                                 toast.error('Error', err?.message || 'Could not approve co-host.');
                               }
@@ -160,7 +176,22 @@ export default function EventsTab({
                             className="btn btn-primary interactive-press"
                             style={{ padding: '7px 14px', borderRadius: '99px', fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF' }}
                           >
-                            ✓ Accept &amp; Co-Host
+                            ✓ {notifyLabel}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await respondCoHostInvite(ev.id, item.partnerCommunityId, true, { notifyPartnerMembers: false });
+                                toast.success('Co-Host Approved! 🤝', `"${ev.title}" is now live on both calendars (members not notified).`);
+                              } catch (err) {
+                                toast.error('Error', err?.message || 'Could not approve co-host.');
+                              }
+                            }}
+                            className="btn btn-outline interactive-press"
+                            style={{ padding: '7px 12px', borderRadius: '99px', fontSize: '0.78rem', fontWeight: 600 }}
+                          >
+                            Accept Quietly
                           </button>
                           <button
                             type="button"
@@ -936,9 +967,14 @@ export default function EventsTab({
                             )}
                           </div>
 
-                          <div style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.5, marginBottom: '14px' }}>
+                          <div style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.5, marginBottom: (event.ticketPrice || event.ticket_price) > 0 ? '8px' : '14px' }}>
                             {event.description}
                           </div>
+                          {(event.ticketPrice || event.ticket_price) > 0 && (
+                            <div style={{ fontSize: '0.74rem', color: '#d97706', fontWeight: 600, marginBottom: '12px' }}>
+                              💷 Paid event ({priceLabel}): Ticket payouts go to {sourceCommunity?.name || 'the primary host'}&apos;s Stripe account.
+                            </div>
+                          )}
                           
                           {/* Action Buttons */}
                           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px' }}>

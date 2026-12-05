@@ -2321,9 +2321,9 @@ export function AppProvider({ children }) {
     return res;
   };
 
-  const respondCoHostInvite = async (eventId, partnerCommunityId, accept) => {
+  const respondCoHostInvite = async (eventId, partnerCommunityId, accept, options = {}) => {
     const token = await getActiveToken();
-    const res = await respondCoHostInviteAction(eventId, partnerCommunityId, accept, token);
+    const res = await respondCoHostInviteAction(eventId, partnerCommunityId, accept, token, options);
     const nextIds = Array.isArray(res?.cohost_community_ids) ? res.cohost_community_ids : [];
     const nextPending = Array.isArray(res?.pending_cohost_community_ids) ? res.pending_cohost_community_ids : [];
     setEvents(prev => prev.map(e => e.id === eventId ? { ...e, collabCommunityIds: nextIds, pendingCollabCommunityIds: nextPending } : e));

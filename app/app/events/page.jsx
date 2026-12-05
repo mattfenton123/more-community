@@ -641,6 +641,15 @@ export default function EventsHub() {
       ? getFamiliarFacesGoing(user?.id, event.id, events, eventRsvps, users, metInPersonMap)
       : [];
 
+    const partnerCommunities = (event.collabCommunityIds || [])
+      .map((cid) => (communities || []).find((c) => c.id === cid))
+      .filter(Boolean);
+    const userCommunityIds = new Set([
+      ...(user?.joinedCommunities || []),
+      ...(user?.ledCommunities || []),
+    ]);
+    const myPartnerCommunity = partnerCommunities.find((c) => userCommunityIds.has(c.id));
+
     const sponsorAssignment = (sponsorshipAssignments || []).find(
       (a) => a.target_id === event.communityId && a.target_type === 'community'
     );
@@ -809,21 +818,36 @@ export default function EventsHub() {
               >
                 {community?.name || 'Community Event'}
               </span>
-              {event.collabCommunityIds?.length > 0 && (
+              {partnerCommunities.length > 0 && (
                 <span
                   style={{
-                    fontSize: '0.65rem',
-                    background: isLight ? 'rgba(29, 78, 216, 0.10)' : 'rgba(96, 165, 250, 0.16)',
-                    color: isLight ? '#1D4ED8' : '#93C5FD',
-                    border: isLight
-                      ? '1px solid rgba(29, 78, 216, 0.24)'
-                      : '1px solid rgba(147, 197, 253, 0.28)',
-                    padding: '2px 7px',
+                    fontSize: '0.66rem',
+                    background: myPartnerCommunity
+                      ? 'var(--brand-accent-soft)'
+                      : isLight
+                        ? 'rgba(29, 78, 216, 0.10)'
+                        : 'rgba(96, 165, 250, 0.16)',
+                    color: myPartnerCommunity
+                      ? 'var(--brand-accent)'
+                      : isLight
+                        ? '#1D4ED8'
+                        : '#93C5FD',
+                    border: myPartnerCommunity
+                      ? '1px solid rgba(235, 87, 56, 0.34)'
+                      : isLight
+                        ? '1px solid rgba(29, 78, 216, 0.24)'
+                        : '1px solid rgba(147, 197, 253, 0.28)',
+                    padding: '2px 8px',
                     borderRadius: '99px',
                     fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
                   }}
                 >
-                  Co-Host
+                  🤝 {myPartnerCommunity
+                    ? `Co-hosting with ${myPartnerCommunity.name}`
+                    : `Co-hosted with ${partnerCommunities.map((p) => p.name).join(' & ')}`}
                 </span>
               )}
             </div>

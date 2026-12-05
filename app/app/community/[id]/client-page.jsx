@@ -187,6 +187,19 @@ export default function CommunityProfile() {
   const pastEvents = communityEvents
     .filter(e => isEventPast(e) && e.status !== 'cancelled' && e.status !== 'proposed')
     .sort((a, b) => (parseEventDateTime(b.date, b.time) || 0) - (parseEventDateTime(a.date, a.time) || 0));
+
+  const getCoHostOtherNames = (evt) => {
+    if (!evt) return '';
+    const otherIds = evt.communityId !== communityId
+      ? [evt.communityId, ...(evt.collabCommunityIds || []).filter((cid) => cid !== communityId)]
+      : (evt.collabCommunityIds || []).filter((cid) => cid !== communityId);
+    const uniqueIds = Array.from(new Set(otherIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return '';
+    const names = uniqueIds
+      .map((cid) => communities.find((c) => c.id === cid)?.name)
+      .filter(Boolean);
+    return names.length > 0 ? names.join(' & ') : 'Partner Community';
+  };
   const leaderUser = users.find(u => u.id === community.leader_id);
   const memberList = (communityMemberships[communityId] || []).map(m => users.find(u => u.id === m.userId || u.id === m.user_id)).filter(Boolean);
   
@@ -1727,6 +1740,13 @@ export default function CommunityProfile() {
                 <h3 className="featured-event-title" style={{ margin: '0 0 10px 0', fontSize: '1.35rem', fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)', fontWeight: 700, lineHeight: 1.2 }}>
                   {nextEvent.title}
                 </h3>
+                {getCoHostOtherNames(nextEvent) && (
+                  <div style={{ marginBottom: '10px' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.73rem', fontWeight: 700, padding: '3px 10px', borderRadius: '99px', background: 'var(--brand-accent-soft)', color: 'var(--brand-accent)', border: '1px solid rgba(235, 87, 56, 0.3)' }}>
+                      🤝 Co-hosting with {getCoHostOtherNames(nextEvent)}
+                    </span>
+                  </div>
+                )}
 
                 <div className="featured-event-meta" style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 18px', fontSize: '0.85rem', color: 'var(--ink-secondary)', marginBottom: '16px' }}>
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
@@ -2046,9 +2066,13 @@ export default function CommunityProfile() {
                         <div style={{ fontSize: '0.76rem', color: 'var(--teal-300)', fontWeight: 700, marginBottom: '4px' }}>
                           {evt.date} · {evt.time}
                         </div>
-                        <div className="event-title" style={{ fontWeight: 700, fontSize: '0.98rem', color: 'var(--ink-primary)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <div className="event-title" style={{ fontWeight: 700, fontSize: '0.98rem', color: 'var(--ink-primary)', marginBottom: '4px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                           {evt.title}
-                          {evt.communityId !== communityId && <span style={{ fontSize: '0.62rem', background: 'var(--teal-500)', color: '#FFFFFF', padding: '2px 6px', borderRadius: '6px', fontWeight: 700, textTransform: 'uppercase' }}>Collab</span>}
+                          {getCoHostOtherNames(evt) && (
+                            <span style={{ fontSize: '0.68rem', background: 'var(--brand-accent-soft)', color: 'var(--brand-accent)', border: '1px solid rgba(235, 87, 56, 0.3)', padding: '2px 8px', borderRadius: '99px', fontWeight: 700 }}>
+                              🤝 Co-hosting with {getCoHostOtherNames(evt)}
+                            </span>
+                          )}
                         </div>
                         <div className="event-meta" style={{ fontSize: '0.82rem', color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}><MapPin size={13} /> {cleanLocationName(evt.location)}</div>
                       </div>
@@ -2483,9 +2507,13 @@ export default function CommunityProfile() {
                         </div>
                       )}
                       <div style={{ padding: '16px' }}>
-                        <div style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--white)', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <div style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--ink-primary)', marginBottom: '6px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                           {event.title}
-                          {event.communityId !== communityId && <span style={{ fontSize: '0.65rem', background: 'var(--teal-500)', color: '#FFFFFF', padding: '2px 6px', borderRadius: '6px', fontWeight: 700, textTransform: 'uppercase' }}>Collab</span>}
+                          {getCoHostOtherNames(event) && (
+                            <span style={{ fontSize: '0.7rem', background: 'var(--brand-accent-soft)', color: 'var(--brand-accent)', border: '1px solid rgba(235, 87, 56, 0.3)', padding: '2px 9px', borderRadius: '99px', fontWeight: 700 }}>
+                              🤝 Co-hosting with {getCoHostOtherNames(event)}
+                            </span>
+                          )}
                         </div>
                         <div style={{ display: 'flex', gap: '16px', fontSize: '0.8rem', color: 'var(--slate-400)', marginBottom: '8px' }}>
                           <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><Clock size={14} /> {event.time}</span>
@@ -2564,9 +2592,13 @@ export default function CommunityProfile() {
                         )}
                         <div style={{ padding: '16px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
-                            <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--slate-200)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                               {event.title}
-                              {event.communityId !== communityId && <span style={{ fontSize: '0.65rem', background: 'rgba(235, 87, 56,0.3)', color: 'var(--teal-300)', padding: '2px 6px', borderRadius: '6px', fontWeight: 700, textTransform: 'uppercase' }}>Collab</span>}
+                              {getCoHostOtherNames(event) && (
+                                <span style={{ fontSize: '0.68rem', background: 'var(--brand-accent-soft)', color: 'var(--brand-accent)', border: '1px solid rgba(235, 87, 56, 0.28)', padding: '2px 8px', borderRadius: '99px', fontWeight: 700 }}>
+                                  🤝 Co-hosted with {getCoHostOtherNames(event)}
+                                </span>
+                              )}
                             </div>
                             {!event.image && (
                               <span style={{ fontSize: '0.65rem', background: 'rgba(51,65,85,0.6)', color: 'var(--slate-400)', padding: '2px 6px', borderRadius: '4px', fontWeight: 600, textTransform: 'uppercase' }}>Past Event</span>

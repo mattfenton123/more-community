@@ -1182,16 +1182,44 @@ export async function addEventPhotoAction(eventId, photoUrlOrUrls, token) {
   return updatedGallery;
 }
 
+/**
+ * Verify caller is a Platform Admin, Primary Host Leader/Co-Leader, OR Approved Co-Host Partner Leader/Co-Leader.
+ */
+async function verifyEventManager(token, event, { allowCoHost = true } = {}) {
+  const user = await verifyUser(token);
+  const isAdmin = isAdminUser(user);
+  if (isAdmin) return { user, isAdmin: true, isPrimaryHost: true, isCoHost: false };
+
+  const primaryRole = await getCommunityRole(user.id, event.community_id, supabaseAdmin);
+  if (primaryRole === 'Leader' || primaryRole === 'Co-Leader' || event.host_id === user.id) {
+    return { user, isAdmin: false, isPrimaryHost: true, isCoHost: false };
+  }
+
+  if (allowCoHost && Array.isArray(event.cohost_community_ids) && event.cohost_community_ids.length > 0) {
+    for (const partnerCid of event.cohost_community_ids) {
+      if (!partnerCid) continue;
+      const partnerRole = await getCommunityRole(user.id, partnerCid, supabaseAdmin);
+      if (partnerRole === 'Leader' || partnerRole === 'Co-Leader') {
+        return { user, isAdmin: false, isPrimaryHost: false, isCoHost: true };
+      }
+    }
+  }
+
+  throw new Error("Forbidden: Only event hosts, approved co-host leaders, or admins can perform this action");
+}
+
 export async function updateAttendeeStatusAction(eventId, attendeeUserId, newStatus, token) {
   if (!eventId || !attendeeUserId || !newStatus) throw new Error("Missing parameters");
-  const hostUser = await verifyUser(token);
 
-  const { data: event } = await supabaseAdmin.from('events').select('id, title, community_id, host_id').eq('id', eventId).maybeSingle();
-  if (event) {
-    const role = await getCommunityRole(hostUser.id, event.community_id, supabaseAdmin);
-    const isAllowed = role === 'Leader' || role === 'Co-Leader' || event.host_id === hostUser.id || isAdminUser(hostUser);
-    if (!isAllowed) throw new Error("Unauthorized: Only hosts can manage attendee approvals");
-  }
+  const { data: event } = await supabaseAdmin
+    .from('events')
+    .select('id, title, community_id, host_id, cohost_community_ids')
+    .eq('id', eventId)
+    .maybeSingle();
+
+  const { user: hostUser } = event
+    ? await verifyEventManager(token, event, { allowCoHost: true })
+    : { user: await verifyUser(token) };
 
   const { error } = await supabaseAdmin
     .from('event_rsvps')
@@ -1308,14 +1336,23 @@ export async function uploadVideoAction(formData, token) {
 
 export async function updateEventAction(eventId, updates, token) {
   const db = getSupabaseClient(token);
-  const { data: existingEvent } = await db
+  const { data: existingEvent } = await supabaseAdmin
     .from('events')
-    .select('community_id, status, title, date, description, cohost_community_ids, pending_cohost_community_ids')
+    .select('community_id, host_id, status, title, date, description, cohost_community_ids, pending_cohost_community_ids')
     .eq('id', eventId)
     .maybeSingle();
   if (!existingEvent) throw new Error("Event not found");
-  const { user, isAdmin } = await verifyCommunityManager(token, existingEvent.community_id);
-  await ensureRlsManagerMembership(db, user?.id, existingEvent.community_id, isAdmin);
+  const isCancellingOrChangingCohosts =
+    updates.status === 'cancelled' ||
+    updates.collabCommunityIds !== undefined ||
+    updates.cohost_community_ids !== undefined;
+  const { user, isAdmin, isPrimaryHost } = await verifyEventManager(token, existingEvent, {
+    allowCoHost: !isCancellingOrChangingCohosts,
+  });
+  if (isPrimaryHost) {
+    await ensureRlsManagerMembership(db, user?.id, existingEvent.community_id, isAdmin);
+  }
+  const writer = !isPrimaryHost && hasValidServiceKey ? supabaseAdmin : db;
   
   const dbUpdates = {};
   if (updates.title !== undefined) dbUpdates.title = updates.title;
@@ -1362,7 +1399,7 @@ export async function updateEventAction(eventId, updates, token) {
       savedEvent = { id: eventId, ...dbUpdates };
       break;
     }
-    const { data, error } = await db.from('events').update(payload).eq('id', eventId).select().maybeSingle();
+    const { data, error } = await writer.from('events').update(payload).eq('id', eventId).select().maybeSingle();
     if (!error) {
       if (!data && !hasValidServiceKey) {
         throw new Error('Could not update event (database permission check returned 0 rows). Please sign out and back in or contact support.');
@@ -1518,7 +1555,7 @@ export async function toggleEventCoHostAction(eventId, partnerCommunityId, shoul
  * Accept or decline a pending co-host sign-off (handles both host-invited partner sign-off
  * and partner-requested primary-host sign-off).
  */
-export async function respondCoHostInviteAction(eventId, partnerCommunityId, accept, token) {
+export async function respondCoHostInviteAction(eventId, partnerCommunityId, accept, token, options = {}) {
   if (!eventId || !partnerCommunityId) {
     throw new Error('Missing event or partner community ID.');
   }
@@ -1541,7 +1578,7 @@ export async function respondCoHostInviteAction(eventId, partnerCommunityId, acc
 
   // Verify the caller manages the community that needs to sign off
   const approverCommunityId = isPartnerRequest ? existingEvent.community_id : partnerCommunityId;
-  await verifyCommunityManager(token, approverCommunityId);
+  const { user: approverUser } = await verifyCommunityManager(token, approverCommunityId);
 
   const nextPending = currentPending.filter((entry) => entry !== partnerCommunityId && entry !== reqToken);
   const nextApproved = accept
@@ -1564,8 +1601,13 @@ export async function respondCoHostInviteAction(eventId, partnerCommunityId, acc
 
   // Notify the requesting community of the outcome
   const notifyTargetCommId = isPartnerRequest ? partnerCommunityId : existingEvent.community_id;
+  const [{ data: approverComm }, { data: partnerComm }, { data: hostComm }] = await Promise.all([
+    supabaseAdmin.from('communities').select('name').eq('id', approverCommunityId).maybeSingle(),
+    supabaseAdmin.from('communities').select('name').eq('id', partnerCommunityId).maybeSingle(),
+    supabaseAdmin.from('communities').select('name').eq('id', existingEvent.community_id).maybeSingle(),
+  ]);
+
   if (isPartnerRequest || isHostInvite) {
-    const { data: approverComm } = await supabaseAdmin.from('communities').select('name').eq('id', approverCommunityId).maybeSingle();
     const approverName = approverComm?.name || 'The partner community';
     await notifyCommunityManagers(notifyTargetCommId, {
       type: accept ? 'cohost_accepted' : 'cohost_declined',
@@ -1577,10 +1619,45 @@ export async function respondCoHostInviteAction(eventId, partnerCommunityId, acc
     });
   }
 
+  // Optional 1-tap notification to partner community members when co-host is approved
+  let notifiedMembersCount = 0;
+  if (accept && options?.notifyPartnerMembers) {
+    try {
+      const { data: partnerMembers } = await supabaseAdmin
+        .from('community_memberships')
+        .select('user_id, role')
+        .eq('community_id', partnerCommunityId);
+      const memberIds = Array.from(
+        new Set(
+          (partnerMembers || [])
+            .filter((m) => m?.user_id && m.role !== 'Pending' && m.user_id !== approverUser?.id)
+            .map((m) => m.user_id)
+        )
+      );
+      if (memberIds.length > 0) {
+        const pName = partnerComm?.name || 'Your community';
+        const hName = hostComm?.name || 'a partner community';
+        const rows = memberIds.map((uid) => ({
+          user_id: uid,
+          type: 'event',
+          title: `🤝 Co-Hosting with ${pName}: ${existingEvent.title}`,
+          message: `${pName} is co-hosting "${existingEvent.title}" with ${hName}${existingEvent.date ? ` on ${existingEvent.date}` : ''}! Tap to view details & RSVP.`,
+          link: `/events/${eventId}`,
+          is_read: false,
+        }));
+        await supabaseAdmin.from('notifications').insert(rows);
+        notifiedMembersCount = memberIds.length;
+      }
+    } catch (memberNotifErr) {
+      console.warn('[CoHostNotifyMembers] Non-fatal error:', memberNotifErr?.message || memberNotifErr);
+    }
+  }
+
   return {
     id: eventId,
     cohost_community_ids: Array.isArray(updated?.cohost_community_ids) ? updated.cohost_community_ids : nextApproved,
     pending_cohost_community_ids: Array.isArray(updated?.pending_cohost_community_ids) ? updated.pending_cohost_community_ids : nextPending,
+    notifiedMembersCount,
   };
 }
 
@@ -2071,12 +2148,7 @@ export async function sendEventReminderAction(eventId, customMessage, token) {
     throw new Error("This event was cancelled — reminders are disabled.");
   }
 
-  if (!isAdminUser(user)) {
-    const role = await getCommunityRole(user.id, event.community_id);
-    if (role !== 'Leader' && role !== 'Co-Leader') {
-      throw new Error("Forbidden: Only community leaders or admins can send event reminders");
-    }
-  }
+  await verifyEventManager(token, event, { allowCoHost: true });
 
   const { data: rsvps, error: rsvpErr } = await supabaseAdmin
     .from('event_rsvps')
@@ -2129,13 +2201,13 @@ export async function sendEventReminderAction(eventId, customMessage, token) {
 }
 
 export async function pingPendingAttendeesAction(eventId, token) {
-  const user = await verifyUser(token);
   const { data: event, error: eventErr } = await supabaseAdmin
     .from('events')
-    .select('id, title, date, time, status, community_id')
+    .select('id, title, date, time, status, community_id, host_id, cohost_community_ids')
     .eq('id', eventId)
     .single();
   if (eventErr || !event) throw new Error('Event not found');
+  const { user } = await verifyEventManager(token, event, { allowCoHost: true });
   if (event.status === 'cancelled') {
     return { error: 'This event was cancelled.' };
   }
@@ -2148,13 +2220,6 @@ export async function pingPendingAttendeesAction(eventId, token) {
     }
     if (nowMs > dayEndUtc) {
       return { error: 'This event has already finished.' };
-    }
-  }
-
-  if (!isAdminUser(user)) {
-    const role = await getCommunityRole(user.id, event.community_id);
-    if (role !== 'Leader' && role !== 'Co-Leader') {
-      throw new Error('Forbidden: Only community leaders or admins can ping pending attendees');
     }
   }
 
@@ -2219,13 +2284,13 @@ export async function pingPendingAttendeesAction(eventId, token) {
 }
 
 export async function nudgeNonRespondersAction(eventId, token) {
-  const user = await verifyUser(token);
   const { data: event, error: eventErr } = await supabaseAdmin
     .from('events')
-    .select('id, title, date, time, status, community_id, cohost_community_ids')
+    .select('id, title, date, time, status, community_id, host_id, cohost_community_ids')
     .eq('id', eventId)
     .single();
   if (eventErr || !event) throw new Error('Event not found');
+  const { user } = await verifyEventManager(token, event, { allowCoHost: true });
   if (event.status === 'cancelled') {
     return { error: 'This event was cancelled.' };
   }
@@ -2233,13 +2298,6 @@ export async function nudgeNonRespondersAction(eventId, token) {
     const dayEndUtc = new Date(`${String(event.date).slice(0, 10)}T23:59:59Z`).getTime() + 2 * 60 * 60 * 1000;
     if (Date.now() > dayEndUtc) {
       return { error: 'This event has already passed.' };
-    }
-  }
-
-  if (!isAdminUser(user)) {
-    const role = await getCommunityRole(user.id, event.community_id);
-    if (role !== 'Leader' && role !== 'Co-Leader') {
-      throw new Error('Forbidden: Only community leaders or admins can nudge non-responders');
     }
   }
 
@@ -2327,13 +2385,13 @@ export async function nudgeNonRespondersAction(eventId, token) {
 }
 
 export async function wrapUpEventPhotosAction(eventId, token) {
-  const user = await verifyUser(token);
   const { data: event, error: eventErr } = await supabaseAdmin
     .from('events')
-    .select('id, title, date, time, status, community_id')
+    .select('id, title, date, time, status, community_id, host_id, cohost_community_ids')
     .eq('id', eventId)
     .single();
   if (eventErr || !event) throw new Error('Event not found');
+  const { user } = await verifyEventManager(token, event, { allowCoHost: true });
   if (event.status === 'cancelled') {
     return { error: 'This event was cancelled.' };
   }
@@ -2342,13 +2400,6 @@ export async function wrapUpEventPhotosAction(eventId, token) {
     const eventDayStartUtc = new Date(`${String(event.date).slice(0, 10)}T00:00:00Z`).getTime() - 60 * 60 * 1000;
     if (Date.now() < eventDayStartUtc) {
       return { error: 'You can only ask attendees for photos & reviews starting on the day of the event.' };
-    }
-  }
-
-  if (!isAdminUser(user)) {
-    const role = await getCommunityRole(user.id, event.community_id);
-    if (role !== 'Leader' && role !== 'Co-Leader') {
-      throw new Error('Forbidden: Only community leaders or admins can wrap up this event');
     }
   }
 
