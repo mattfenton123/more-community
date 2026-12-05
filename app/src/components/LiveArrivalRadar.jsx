@@ -46,6 +46,7 @@ export default function LiveArrivalRadar({
   isLeader = false,
   isCheckedIn = false,
   alwaysActive = false,
+  eventComments = [],
   onPeersChange,
   onLeaderHoldMessage,
   onQuickCheckIn,
@@ -103,6 +104,36 @@ export default function LiveArrivalRadar({
     }
   }, [livePeers, onPeersChange]);
 
+  // Hydrate persistent leader status banner ("Delay start" / "The event has started") from Event Q&A
+  useEffect(() => {
+    if (holdingBanner || !Array.isArray(eventComments) || eventComments.length === 0) return;
+    const fourHoursAgo = Date.now() - 4 * 60 * 60 * 1000;
+    const sorted = [...eventComments].sort(
+      (a, b) => new Date(b.created_at || b.createdAt || 0).getTime() - new Date(a.created_at || a.createdAt || 0).getTime()
+    );
+    const match = sorted.find((c) => {
+      const text = String(c.content || c.text || '').trim();
+      const ts = new Date(c.created_at || c.createdAt || 0).getTime();
+      if (ts && ts < fourHoursAgo) return false;
+      return (
+        text.startsWith('⏳ Start delayed') ||
+        text.startsWith('⏳ Holding') ||
+        text.startsWith('🚀 The event has started') ||
+        text.startsWith('🚀 We’ve kicked off')
+      );
+    });
+    if (match) {
+      const msg = String(match.content || match.text || '').trim();
+      const isStarted = msg.startsWith('🚀');
+      setHoldingBanner({
+        message: msg,
+        untilMs: null,
+        started: isStarted,
+        at: new Date(match.created_at || match.createdAt || Date.now()).getTime(),
+      });
+    }
+  }, [eventComments, holdingBanner]);
+
   // Subscribe to ephemeral Supabase Realtime Broadcast channel (zero DB writes)
   useEffect(() => {
     if (!isActiveWindow || !event?.id) return;
@@ -139,9 +170,10 @@ export default function LiveArrivalRadar({
     ch.subscribe();
     channelRef.current = ch;
 
-    // Prune stale dots (no ping for > 90s)
+    // Keep last-seen ETA for up to 10 minutes (handles locked phone screens while driving)
     const pruneInterval = setInterval(() => {
-      const cutoff = Date.now() - 90 * 1000;
+      const cutoff = Date.now() - 10 * 60 * 1000;
+      setNowTick(Date.now());
       setLivePeers((prev) => {
         let changed = false;
         const next = {};
@@ -151,7 +183,7 @@ export default function LiveArrivalRadar({
         });
         return changed ? next : prev;
       });
-    }, 15000);
+    }, 30000);
 
     return () => {
       clearInterval(pruneInterval);
@@ -685,6 +717,8 @@ export default function LiveArrivalRadar({
           {peerList.map((peer) => {
             const distText = formatDistanceLabel(peer.distanceMeters);
             const etaText = formatEtaLabel(peer.etaMins);
+            const ageMins = peer.updatedAt ? Math.floor((nowTick - peer.updatedAt) / 60000) : 0;
+            const isStale = ageMins >= 2;
             return (
               <div
                 key={peer.userId}
@@ -699,6 +733,7 @@ export default function LiveArrivalRadar({
                   fontSize: '0.74rem',
                   fontWeight: 700,
                   color: 'var(--ink-primary)',
+                  opacity: isStale ? 0.78 : 1,
                 }}
               >
                 <img
@@ -714,6 +749,11 @@ export default function LiveArrivalRadar({
                       ? `${etaText} (${distText})`
                       : etaText || distText || 'On the way'}
                 </span>
+                {isStale && (
+                  <span style={{ fontSize: '0.66rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                    · {ageMins}m ago
+                  </span>
+                )}
               </div>
             );
           })}

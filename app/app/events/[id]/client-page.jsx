@@ -327,6 +327,7 @@ export default function EventClient({ id }) {
   const [showRollCallModal, setShowRollCallModal] = useState(false);
   const [showLeaderFullscreenQR, setShowLeaderFullscreenQR] = useState(false);
   const [leaderQrDataUrl, setLeaderQrDataUrl] = useState('');
+  const [showPinCheckInCard, setShowPinCheckInCard] = useState(false);
   const [showPaymentChoiceModal, setShowPaymentChoiceModal] = useState(false);
   const [showRsvpSuccessModal, setShowRsvpSuccessModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
@@ -1028,7 +1029,7 @@ export default function EventClient({ id }) {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <span className="live-radar-dot" />
                   <span style={{ fontSize: '0.82rem', fontWeight: 800, color: '#4ade80', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-                    {isEventPast(event) ? 'Post-Meetup Pub & Late Check-In Open (36h Window)' : 'Live Meetup Radar • Happening Today'}
+                    {isEventPast(event) ? 'Late Check-In Open (36h Window)' : 'Event Day • Happening Today'}
                   </span>
                   {searchParams?.get('live') === 'true' && (
                     <span style={{ fontSize: '0.68rem', background: 'rgba(255,255,255,0.1)', color: 'var(--slate-300)', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>
@@ -1037,7 +1038,7 @@ export default function EventClient({ id }) {
                   )}
                 </div>
                 <div style={{ fontSize: '0.82rem', color: '#86efac', fontWeight: 700 }}>
-                  ⏰ {isEventPast(event) ? 'Had no signal on the trail? Check in below!' : `Gathering at ${event.time || '10:00 AM'}`}
+                  ⏰ {isEventPast(event) ? 'Forgot to check in or had no signal? Check in below!' : `Gathering at ${event.time || '10:00 AM'}`}
                 </div>
               </div>
 
@@ -1104,6 +1105,22 @@ export default function EventClient({ id }) {
                     }}
                   >
                     <UserCheck size={16} /> Attendee Check-In &amp; Walk-Ins
+                  </button>
+                )}
+
+                {isLeader && (
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/dashboard?community=${event.communityId}&tab=event-day`)}
+                    className="interactive-press"
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: '8px',
+                      background: 'rgba(16, 185, 129, 0.16)', border: '1px solid rgba(16, 185, 129, 0.42)',
+                      color: '#34d399', fontWeight: 800, fontSize: '0.88rem',
+                      padding: '11px 16px', borderRadius: '12px', cursor: 'pointer'
+                    }}
+                  >
+                    <Radio size={16} /> Event Day Cockpit →
                   </button>
                 )}
 
@@ -1485,36 +1502,62 @@ export default function EventClient({ id }) {
           </div>
         )}
 
-        {/* Meetup-Day Check-In + Show My Ticket Card (pinned near top so arriving members never hunt for it) */}
+        {/* Meetup-Day Check-In + Arrival Radar (deduplicated so participants aren't hit with 3 stacked check-in cards) */}
         <div style={{ marginTop: '12px' }}>
-          <ProximityCheckInCard
-            event={event}
-            user={user}
-            userRsvp={(eventRsvps?.[event.id] || []).find((r) => (r.userId || r.user_id) === user?.id) || null}
-            isCheckedIn={isUserCheckedIn}
-            arrivalBeacon={getLatestArrivalBeacon(eventComments?.[event.id] || [])}
-            allowLateGraceCode={Boolean(isEventPast(event) && isWithinCheckInGraceWindow)}
-            onVerifiedCheckIn={async (note) => {
-              if (!user?.id || !event?.id) return;
-              setHasCheckedInLocally(true);
-              if (!isMember && event?.communityId) {
-                try {
-                  await joinCommunity(event.communityId);
-                } catch {}
-              }
-              if (typeof checkInMember === 'function') {
-                await checkInMember(event.id, user.id, true);
-              }
-              toast.success('Checked In! ✓', note || `Welcome to ${event.title}.`);
-            }}
-            onOpenPass={() => setShowTicket(event)}
-          />
+          {(!isLive || isEventPast(event) || isUserCheckedIn || showPinCheckInCard) ? (
+            <ProximityCheckInCard
+              event={event}
+              user={user}
+              userRsvp={(eventRsvps?.[event.id] || []).find((r) => (r.userId || r.user_id) === user?.id) || null}
+              isCheckedIn={isUserCheckedIn}
+              arrivalBeacon={getLatestArrivalBeacon(eventComments?.[event.id] || [])}
+              allowLateGraceCode={Boolean(isEventPast(event) && isWithinCheckInGraceWindow)}
+              onVerifiedCheckIn={async (note) => {
+                if (!user?.id || !event?.id) return;
+                setHasCheckedInLocally(true);
+                if (!isMember && event?.communityId) {
+                  try {
+                    await joinCommunity(event.communityId);
+                  } catch {}
+                }
+                if (typeof checkInMember === 'function') {
+                  await checkInMember(event.id, user.id, true);
+                }
+                toast.success('Checked In! ✓', note || `Welcome to ${event.title}.`);
+              }}
+              onOpenPass={() => setShowTicket(event)}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setShowPinCheckInCard(true)}
+              className="interactive-press"
+              style={{
+                width: '100%',
+                padding: '9px 14px',
+                borderRadius: '12px',
+                background: 'var(--surface-card)',
+                border: '1px solid var(--hairline-border)',
+                color: 'var(--ink-secondary)',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <span>🔑 Have a 4-digit Check-In PIN or want your Digital Pass?</span>
+              <span style={{ color: 'var(--brand-accent)', fontWeight: 800 }}>Open</span>
+            </button>
+          )}
           <LiveArrivalRadar
             event={event}
             user={user}
             isGoing={isGoing}
             isLeader={isLeader}
             isCheckedIn={isUserCheckedIn}
+            eventComments={eventComments?.[event.id] || []}
             onLeaderHoldMessage={async (msg) => {
               if (event?.id && typeof addEventComment === 'function') {
                 await addEventComment(event.id, msg);

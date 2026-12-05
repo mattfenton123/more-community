@@ -17,6 +17,7 @@ import {
   X,
   Navigation,
   Sparkles,
+  Send,
 } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
@@ -34,6 +35,7 @@ import {
   isCheckedInRsvp,
   isCommunityFirstTimer,
   getEventCheckInCode,
+  formatArrivalBeaconComment,
 } from '../lib/inPersonGraph';
 
 function formatPeerDistance(distanceMeters) {
@@ -55,9 +57,11 @@ export default function EventDayCommandCenter({
     users = [],
     events = [],
     eventRsvps = {},
+    eventComments = {},
     communityMemberships = {},
     checkInMember,
     addEventComment,
+    sendEventReminder,
     theme,
   } = useAppContext();
   const { toast } = useToast();
@@ -100,6 +104,10 @@ export default function EventDayCommandCenter({
   const [isWrappingUp, setIsWrappingUp] = useState(false);
   const [showFullscreenQR, setShowFullscreenQR] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
+  const [showBeaconBar, setShowBeaconBar] = useState(false);
+  const [beaconText, setBeaconText] = useState('');
+  const [attachBeaconGps, setAttachBeaconGps] = useState(true);
+  const [isSendingBeacon, setIsSendingBeacon] = useState(false);
 
   // Keep selectedEventId synced when switching communities
   useEffect(() => {
@@ -592,6 +600,28 @@ export default function EventDayCommandCenter({
 
           <button
             type="button"
+            onClick={() => setShowBeaconBar((v) => !v)}
+            className="interactive-press"
+            style={{
+              padding: '10px 12px',
+              borderRadius: '12px',
+              background: showBeaconBar ? '#EB5738' : 'rgba(235, 87, 56, 0.1)',
+              border: '1px solid rgba(235, 87, 56, 0.36)',
+              color: showBeaconBar ? '#FFFFFF' : '#EB5738',
+              fontSize: '0.78rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+            }}
+          >
+            <Radio size={15} /> We&apos;re Here Pin
+          </button>
+
+          <button
+            type="button"
             disabled={isWrappingUp || totalCount === 0}
             onClick={handleWrapUpPhotos}
             className="interactive-press"
@@ -614,6 +644,105 @@ export default function EventDayCommandCenter({
             <Camera size={15} /> {isWrappingUp ? 'Sending...' : 'Wrap Up & Photos'}
           </button>
         </div>
+
+        {/* Inline 1-Tap "We're Here" Arrival Beacon Composer */}
+        {showBeaconBar && (
+          <div
+            style={{
+              padding: '12px',
+              borderRadius: '12px',
+              background: isLight ? '#FFF7F4' : 'rgba(235, 87, 56, 0.08)',
+              border: '1px solid rgba(235, 87, 56, 0.28)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+            }}
+          >
+            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#EB5738' }}>
+              📍 Drop &ldquo;We&apos;re Here&rdquo; Pin (pins on Event Page + alerts Going attendees)
+            </div>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <input
+                type="text"
+                value={beaconText}
+                onChange={(e) => setBeaconText(e.target.value)}
+                placeholder="e.g. Back table by the window — wearing a green jacket!"
+                style={{
+                  flex: 1,
+                  padding: '8px 12px',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(235, 87, 56, 0.32)',
+                  background: isLight ? '#FFFFFF' : 'rgba(0,0,0,0.28)',
+                  color: 'var(--ink-primary)',
+                  fontSize: '0.82rem',
+                  outline: 'none',
+                }}
+              />
+              <button
+                type="button"
+                disabled={isSendingBeacon || !beaconText.trim()}
+                onClick={async () => {
+                  const msg = beaconText.trim();
+                  if (!msg || !selectedEvent?.id) return;
+                  setIsSendingBeacon(true);
+                  try {
+                    let liveCoords = null;
+                    if (attachBeaconGps && typeof navigator !== 'undefined' && navigator.geolocation) {
+                      liveCoords = await new Promise((resolve) => {
+                        navigator.geolocation.getCurrentPosition(
+                          (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+                          () => resolve(null),
+                          { enableHighAccuracy: true, timeout: 4500, maximumAge: 30000 }
+                        );
+                      });
+                    }
+                    if (typeof addEventComment === 'function') {
+                      await addEventComment(selectedEvent.id, formatArrivalBeaconComment(msg, liveCoords));
+                    }
+                    if (typeof sendEventReminder === 'function') {
+                      await sendEventReminder(selectedEvent.id, `📍 We're Here: ${msg}`);
+                    }
+                    toast.success(
+                      'Arrival Beacon Sent! 📍',
+                      liveCoords
+                        ? 'Live GPS pin + message sent to attendees.'
+                        : 'Pinned to the Event Page and sent to attendees.'
+                    );
+                    setBeaconText('');
+                    setShowBeaconBar(false);
+                  } catch (err) {
+                    toast.error('Could not send beacon', err?.message || 'Please try again.');
+                  } finally {
+                    setIsSendingBeacon(false);
+                  }
+                }}
+                className="btn btn-primary interactive-press"
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: '10px',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  color: '#FFFFFF',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  opacity: isSendingBeacon || !beaconText.trim() ? 0.55 : 1,
+                }}
+              >
+                <Send size={13} /> {isSendingBeacon ? 'Sending...' : 'Send'}
+              </button>
+            </div>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', color: 'var(--ink-secondary)', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={attachBeaconGps}
+                onChange={(e) => setAttachBeaconGps(e.target.checked)}
+                style={{ accentColor: '#EB5738' }}
+              />
+              <span>Attach my live GPS pin right where I&apos;m standing</span>
+            </label>
+          </div>
+        )}
       </div>
 
       {/* Embedded Live Arrival Radar (feeds live ETA/distance into the list below) */}
@@ -624,6 +753,7 @@ export default function EventDayCommandCenter({
         isLeader={true}
         isCheckedIn={true}
         alwaysActive={true}
+        eventComments={eventComments?.[selectedEvent.id] || []}
         onPeersChange={setLivePeers}
         onLeaderHoldMessage={async (msg) => {
           if (typeof addEventComment === 'function') {
@@ -809,6 +939,42 @@ export default function EventDayCommandCenter({
                             🤝 Helper
                           </span>
                         )}
+                        {(() => {
+                          const price = Number(selectedEvent?.ticketPrice ?? selectedEvent?.ticket_price ?? 0);
+                          if (price <= 0) return null;
+                          const isPaid =
+                            att.paymentStatus === 'paid' ||
+                            att.payment_status === 'paid' ||
+                            att.ticketType === 'paid' ||
+                            att.ticket_type === 'paid';
+                          return isPaid ? (
+                            <span
+                              style={{
+                                fontSize: '0.64rem',
+                                padding: '1px 6px',
+                                borderRadius: '999px',
+                                background: 'rgba(16, 185, 129, 0.16)',
+                                color: '#10b981',
+                                fontWeight: 800,
+                              }}
+                            >
+                              ✓ Paid
+                            </span>
+                          ) : (
+                            <span
+                              style={{
+                                fontSize: '0.64rem',
+                                padding: '1px 6px',
+                                borderRadius: '999px',
+                                background: 'rgba(245, 158, 11, 0.16)',
+                                color: '#f59e0b',
+                                fontWeight: 800,
+                              }}
+                            >
+                              Cash £{price}
+                            </span>
+                          );
+                        })()}
                         {att.guestName && (
                           <span
                             style={{
