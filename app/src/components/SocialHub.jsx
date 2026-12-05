@@ -931,16 +931,25 @@ ${postText}
 function PlatformToggle({ name, active, onChange, color }) {
   return (
     <button
+      type="button"
       onClick={onChange}
       className="interactive-press"
       style={{
-        padding: '8px 16px', borderRadius: '99px', border: `1.5px solid ${active ? color : 'rgba(255,255,255,0.1)'}`,
-        background: active ? `${color}20` : 'transparent', color: active ? 'white' : 'var(--slate-400)',
-        display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer',
-        transition: 'all 0.2s'
+        padding: '8px 16px',
+        borderRadius: '99px',
+        border: `1.5px solid ${active ? color : 'var(--hairline-border-strong)'}`,
+        background: active ? `color-mix(in srgb, ${color} 14%, var(--surface-card))` : 'var(--surface-elevated)',
+        color: active ? 'var(--ink-primary)' : 'var(--ink-muted)',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '6px',
+        fontSize: '0.85rem',
+        fontWeight: 700,
+        cursor: 'pointer',
+        transition: 'all 0.2s',
       }}
     >
-      <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: active ? color : 'var(--slate-600)' }}></div>
+      <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: active ? color : 'var(--ink-muted)' }} />
       <span>{name}</span>
     </button>
   );
