@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { parseEventDateTime } from '../../../../src/lib/calendar';
+import { parseEventDateTime, parseEventEndDateTime } from '../../../../src/lib/calendar';
 import { cleanLocationName } from '../../../../src/lib/location';
 import { sendPushNotificationAction } from '../../../../src/lib/actions';
 import { sendWalkInFollowUpEmail } from '../../../../src/lib/emailService';
@@ -43,28 +43,31 @@ export async function GET(req) {
     const eventReports = [];
 
     for (const event of events || []) {
+      if (event.status === 'proposed' || event.status === 'draft') continue;
       const dt = parseEventDateTime(event.date, event.time);
       if (!dt) continue;
 
       const eventTime = dt.getTime();
-      const diffHours = (eventTime - now) / (1000 * 60 * 60);
+      const endDt = parseEventEndDateTime(event.date, event.time, dt);
+      const diffHoursToStart = (eventTime - now) / (1000 * 60 * 60);
+      const hoursSinceEnd = (now - endDt.getTime()) / (1000 * 60 * 60);
       const cleanLoc = cleanLocationName(event.location);
 
-      // Determine reminder tier (24h, 2h, or post-meetup afterglow 2.5–7h after start)
+      // Determine reminder tier: 24h before start, 2h before start, or post-meetup afterglow 1–6h AFTER finish time
       let reminderType = null;
       let reminderTitle = '';
       let reminderMessage = '';
       let targetLink = `/events/${event.id}`;
 
-      if (diffHours > 0 && diffHours <= 2.5) {
+      if (diffHoursToStart > 0 && diffHoursToStart <= 2.5) {
         reminderType = 'reminder_2h';
         reminderTitle = `⏳ Starting Soon: ${event.title}`;
         reminderMessage = `${event.title} begins in less than 2 hours! Head to ${cleanLoc || 'the meeting point'}. Looking forward to seeing you.`;
-      } else if (diffHours > 2.5 && diffHours <= 26) {
+      } else if (diffHoursToStart > 2.5 && diffHoursToStart <= 26) {
         reminderType = 'reminder_24h';
         reminderTitle = `⏰ Tomorrow: ${event.title}`;
         reminderMessage = `Reminder: ${event.title} is taking place tomorrow at ${event.time || '10:00'}${cleanLoc ? ' at ' + cleanLoc : ''}. Check your digital pass in the app!`;
-      } else if (diffHours <= -2.5 && diffHours >= -7) {
+      } else if (hoursSinceEnd >= 1 && hoursSinceEnd <= 6) {
         reminderType = 'afterglow_3h';
         reminderTitle = `✨ How was ${event.title}?`;
         reminderMessage = `See who you met at ${event.title}, drop your photos into the shared album, and grab your spot for the next meetup!`;
