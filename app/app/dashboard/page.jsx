@@ -4,7 +4,7 @@ import { useState, useRef, useMemo, useEffect } from 'react';
 import { AlertCircle, Banknote, Copy, Crop, Printer, ExternalLink, HelpCircle, Users, Calendar, Camera, MessageCircle, MessageSquare, TrendingUp, Search, Plus, MapPin, Image as ImageIcon, CreditCard, ChevronRight, ChevronLeft, Download, Activity, Globe, Heart, Crown, Info, X, Map, Zap, Mail, Trash2, UserCheck, Ban, ChevronDown, ChevronUp, Settings, Megaphone, QrCode, BarChart3, Ticket, ScanLine, UserPlus, DollarSign, PoundSterling, MoreVertical, Clock, Edit3, Check, CheckCircle2, Eye, EyeOff, Shield, Star, Sparkles, BookOpen, ListChecks, Bell, Archive, Mic, MicOff, Wand2, Lightbulb, Car, Share2, Radio } from 'lucide-react';
 import AppHeader from '../../src/components/AppHeader';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { isEventUpcoming, isEventPast, isEventToday, parseEventDateTime } from '../../src/lib/calendar';
+import { isEventUpcoming, isEventPast, isEventToday, parseEventDateTime, getWhatsAppShareUrl } from '../../src/lib/calendar';
 import { getEventPath, SITE_ORIGIN } from '../../src/lib/eventLinks';
 import { findCommunityByParam, getCommunityPath, getCommunitySlug } from '../../src/lib/communityLinks';
 import { isCommunityPendingChapter, isCommunityDeclinedChapter } from '../../src/lib/communityVisibility';
@@ -104,6 +104,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const [showSubscriptionInfo, setShowSubscriptionInfo] = useState(false);
   const [showShieldModal, setShowShieldModal] = useState(false);
   const [showClubQRModal, setShowClubQRModal] = useState(false);
+  const [justPublishedEvent, setJustPublishedEvent] = useState(null);
   const [coverCropDraft, setCoverCropDraft] = useState(null); // { src, fileName, directSave, revokeOnClose }
   const [eventSaveError, setEventSaveError] = useState('');
   const [openSettingsGroup, setOpenSettingsGroup] = useState('branding'); // 'branding' | 'messaging' | 'access' | 'advanced' | null
@@ -183,6 +184,22 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const communityEvents = community ? events.filter(e => e.communityId === community.id || e.collabCommunityIds?.includes(community.id)).sort((a, b) => new Date(a.date) - new Date(b.date)) : [];
   const publishedEvents = communityEvents.filter(e => e.status !== 'cancelled' && e.status !== 'proposed');
   const communityMessages = community ? messages.filter(m => m.communityId === community.id) : [];
+
+  // Auto-open Event Day Cockpit when the leader has a live event today (and no explicit ?tab= was requested)
+  const hasAutoOpenedEventDayRef = useRef(false);
+  useEffect(() => {
+    if (hasAutoOpenedEventDayRef.current) return;
+    if (searchParams?.get('tab')) {
+      hasAutoOpenedEventDayRef.current = true;
+      return;
+    }
+    if (!community?.id || publishedEvents.length === 0) return;
+    const hasTodayEvent = publishedEvents.some((e) => isEventToday(e));
+    if (hasTodayEvent) {
+      hasAutoOpenedEventDayRef.current = true;
+      setActiveTab('event-day');
+    }
+  }, [community?.id, publishedEvents, searchParams]);
 
   const isShieldActive = Boolean(
     community?.is_insured || 
@@ -1253,8 +1270,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
         ? `${cleanDesc}${cleanDesc ? '\n' : ''}[Venue Perk: ${eventForm.venuePerk.trim()}]`
         : cleanDesc;
 
+      let publishedObj = null;
       if (dates.length === 1) {
-        await createEvent(community.id, {
+        const createdSingle = await createEvent(community.id, {
           ...eventForm,
           description: descWithPerk,
           location: resolvedLocation,
@@ -1270,6 +1288,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
             whatsappGroup: eventForm.whatsappGroup?.trim() || '',
           image: finalImage
         });
+        publishedObj = createdSingle?.id
+          ? createdSingle
+          : { id: createdSingle, title: eventForm.title, date: dates[0], time: eventForm.time, location: resolvedLocation };
         toast.success('Event created!', `${eventForm.title} has been published`);
       } else {
         const eventsList = dates.map(d => ({
@@ -1291,6 +1312,10 @@ export default function LeaderDashboard({ initialCommunityId }) {
         const created = await createEventsBatch(community.id, eventsList);
         const createdCount = Array.isArray(created) ? created.length : dates.length;
         const skippedCount = dates.length - createdCount;
+        const firstCreated = Array.isArray(created) && created[0] ? created[0] : null;
+        if (firstCreated) {
+          publishedObj = { ...firstCreated, count: createdCount };
+        }
         toast.success(
           `${createdCount} event${createdCount === 1 ? '' : 's'} created!`,
           skippedCount > 0
@@ -1303,6 +1328,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
       setEventStep(0);
       setEventForm(emptyEventForm);
       setImageFile(null);
+      if (publishedObj && publishedObj.title) {
+        setJustPublishedEvent(publishedObj);
+      }
     } catch (e) {
       console.error(e);
       toast.error('Failed to create event', e.message || 'An error occurred while publishing.');
@@ -2925,9 +2953,11 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 community={community}
                 communityEvents={communityEvents}
                 onOpenRollCall={(ev) => setRollCallEvent(ev)}
+                onDuplicateEvent={(ev) => handleDuplicateEvent(ev)}
+                onOpenFinance={() => setActiveTab('monetisation')}
                 onCreateEvent={() => {
                   setEditingEventId(null);
-                  setEventForm(emptyEventForm());
+                  setEventForm(emptyEventForm);
                   setModalType('event');
                 }}
               />
@@ -4852,6 +4882,183 @@ export default function LeaderDashboard({ initialCommunityId }) {
           }}
           onConfirm={handleConfirmCoverCrop}
         />
+      )}
+
+      {justPublishedEvent && (
+        <div
+          onClick={() => setJustPublishedEvent(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 100000,
+            background: 'rgba(18, 18, 18, 0.78)',
+            backdropFilter: 'blur(10px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '18px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              borderRadius: '22px',
+              background: 'var(--surface-card)',
+              border: '1px solid var(--hairline-border-strong)',
+              padding: '24px 22px',
+              boxShadow: '0 24px 60px rgba(0,0,0,0.45)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+              textAlign: 'center',
+            }}
+          >
+            <div style={{ fontSize: '2.2rem', lineHeight: 1 }}>🎉</div>
+            <div>
+              <h3 style={{ margin: '0 0 6px', fontSize: '1.25rem', fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)' }}>
+                {justPublishedEvent.count > 1
+                  ? `${justPublishedEvent.count} Events Are Live!`
+                  : 'Your Event Is Live!'}
+              </h3>
+              <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--brand-accent)' }}>
+                {justPublishedEvent.title}
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', marginTop: '4px' }}>
+                {justPublishedEvent.date}{justPublishedEvent.time ? ` · ${justPublishedEvent.time}` : ''} — share it now while momentum is fresh!
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
+              <a
+                href={getWhatsAppShareUrl(justPublishedEvent, community?.name, events)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="interactive-press"
+                style={{
+                  width: '100%',
+                  padding: '12px 16px',
+                  borderRadius: '12px',
+                  background: '#16a34a',
+                  color: '#FFFFFF',
+                  fontWeight: 800,
+                  fontSize: '0.88rem',
+                  textDecoration: 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  boxSizing: 'border-box',
+                }}
+              >
+                <Share2 size={16} /> Share to WhatsApp
+              </a>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const origin = typeof window !== 'undefined' ? window.location.origin : SITE_ORIGIN;
+                  const url = justPublishedEvent.id
+                    ? `${origin}${getEventPath(justPublishedEvent, events)}`
+                    : `${origin}/community/${getCommunitySlug(community, communities)}`;
+                  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                    navigator.clipboard.writeText(url);
+                    toast.success('Event link copied! 🔗', 'Paste it anywhere to invite people.');
+                  }
+                }}
+                className="interactive-press"
+                style={{
+                  width: '100%',
+                  padding: '11px 16px',
+                  borderRadius: '12px',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--hairline-border-strong)',
+                  color: 'var(--ink-primary)',
+                  fontWeight: 700,
+                  fontSize: '0.85rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                }}
+              >
+                <Copy size={15} /> Copy Event Link
+              </button>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJustPublishedEvent(null);
+                    setActiveTab('social hub');
+                  }}
+                  className="interactive-press"
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '12px',
+                    background: 'rgba(235, 87, 56, 0.12)',
+                    border: '1px solid rgba(235, 87, 56, 0.35)',
+                    color: '#EB5738',
+                    fontWeight: 700,
+                    fontSize: '0.8rem',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <Megaphone size={14} /> Notify Group
+                </button>
+                {justPublishedEvent.id && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const path = getEventPath(justPublishedEvent, events);
+                      setJustPublishedEvent(null);
+                      router.push(path);
+                    }}
+                    className="interactive-press"
+                    style={{
+                      padding: '10px 12px',
+                      borderRadius: '12px',
+                      background: 'var(--surface-elevated)',
+                      border: '1px solid var(--hairline-border-strong)',
+                      color: 'var(--ink-primary)',
+                      fontWeight: 700,
+                      fontSize: '0.8rem',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                    }}
+                  >
+                    <ExternalLink size={14} /> View Event
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setJustPublishedEvent(null)}
+              style={{
+                marginTop: '4px',
+                background: 'none',
+                border: 'none',
+                color: 'var(--ink-muted)',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Done
+            </button>
+          </div>
+        </div>
       )}
 
       {showClubQRModal && (

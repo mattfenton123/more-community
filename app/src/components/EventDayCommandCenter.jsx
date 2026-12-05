@@ -18,6 +18,8 @@ import {
   Navigation,
   Sparkles,
   Send,
+  Copy,
+  PoundSterling,
 } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
@@ -30,7 +32,7 @@ import {
 import { resolveUserAvatar } from '../lib/avatar';
 import { cleanLocationName } from '../lib/location';
 import { getEventPath, SITE_ORIGIN } from '../lib/eventLinks';
-import { isEventToday, isEventUpcoming, parseEventDateTime } from '../lib/calendar';
+import { isEventToday, isEventUpcoming, isEventPast, parseEventDateTime } from '../lib/calendar';
 import {
   isCheckedInRsvp,
   isCommunityFirstTimer,
@@ -49,6 +51,8 @@ export default function EventDayCommandCenter({
   community,
   communityEvents = [],
   onOpenRollCall,
+  onDuplicateEvent,
+  onOpenFinance,
   onCreateEvent,
 }) {
   const router = useRouter();
@@ -345,9 +349,158 @@ export default function EventDayCommandCenter({
   }
 
   const isLiveToday = isEventToday(selectedEvent);
+  const isFinished = isEventPast(selectedEvent);
+  const eventPhotoCount = Array.isArray(selectedEvent.galleryImages) ? selectedEvent.galleryImages.length : 0;
+  const isPaidEvent = Number(selectedEvent.ticketPrice ?? selectedEvent.ticket_price ?? 0) > 0;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {/* Post-Event Wrap-Up 4-Step Loop (shown once the meetup has finished) */}
+      {isFinished && (
+        <div
+          style={{
+            padding: '16px 18px',
+            borderRadius: '18px',
+            background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.1) 0%, rgba(16, 185, 129, 0.08) 100%)',
+            border: '1.5px solid rgba(235, 87, 56, 0.34)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#EB5738' }}>
+                ✨ Post-Event Wrap-Up
+              </div>
+              <div style={{ fontSize: '0.98rem', fontWeight: 800, color: 'var(--ink-primary)', marginTop: '2px' }}>
+                Keep the momentum going after {selectedEvent.title}
+              </div>
+            </div>
+            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-muted)' }}>
+              {checkedInCount} checked in · {eventPhotoCount} photo{eventPhotoCount === 1 ? '' : 's'}
+            </span>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '8px' }}>
+            <button
+              type="button"
+              onClick={() => router.push(`${getEventPath(selectedEvent, events)}#afterglow`)}
+              className="interactive-press"
+              style={{
+                padding: '10px 12px',
+                borderRadius: '12px',
+                background: 'var(--surface-card)',
+                border: '1px solid var(--hairline-border-strong)',
+                color: 'var(--ink-primary)',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+              }}
+            >
+              <Camera size={14} color="#EB5738" /> 1. Add Photos ({eventPhotoCount})
+            </button>
+
+            <button
+              type="button"
+              disabled={isWrappingUp || totalCount === 0}
+              onClick={handleWrapUpPhotos}
+              className="interactive-press"
+              style={{
+                padding: '10px 12px',
+                borderRadius: '12px',
+                background: 'var(--surface-card)',
+                border: '1px solid var(--hairline-border-strong)',
+                color: 'var(--ink-primary)',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                cursor: isWrappingUp || totalCount === 0 ? 'not-allowed' : 'pointer',
+                opacity: totalCount === 0 ? 0.5 : 1,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+              }}
+            >
+              <Bell size={14} color="#f59e0b" /> 2. {isWrappingUp ? 'Sending...' : 'Request Snaps'}
+            </button>
+
+            {typeof onDuplicateEvent === 'function' && (
+              <button
+                type="button"
+                onClick={() => onDuplicateEvent(selectedEvent)}
+                className="interactive-press"
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: '12px',
+                  background: '#16a34a',
+                  border: 'none',
+                  color: '#FFFFFF',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                <Copy size={14} /> 3. Duplicate Next Date
+              </button>
+            )}
+
+            {isPaidEvent && typeof onOpenFinance === 'function' ? (
+              <button
+                type="button"
+                onClick={onOpenFinance}
+                className="interactive-press"
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: '12px',
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border-strong)',
+                  color: 'var(--ink-primary)',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                <PoundSterling size={14} color="#10b981" /> 4. Check Cash &amp; Payouts
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => router.push(`/community/${community?.id || selectedEvent.communityId}`)}
+                className="interactive-press"
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: '12px',
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border-strong)',
+                  color: 'var(--ink-primary)',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                }}
+              >
+                <Sparkles size={14} color="#EB5738" /> 4. FOMO Reel &amp; Feed
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {/* Event Switcher Pills (if more than 1 upcoming event) */}
       {selectableEvents.length > 1 && (
         <div

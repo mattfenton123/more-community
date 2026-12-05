@@ -1,14 +1,16 @@
 "use client";
+import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
-  Activity, BarChart3, Bell, Calendar, Camera, ChevronRight, ChevronUp, Clock,
+  Activity, BarChart3, Bell, Calendar, Camera, ChevronDown, ChevronRight, ChevronUp, Clock,
   Crop, Crown, DollarSign, Download, Edit3, Globe, Heart, MapPin, Megaphone,
-  MessageCircle, Plus, PoundSterling, QrCode, ScanLine, Share2, Shield,
+  MessageCircle, Plus, PoundSterling, QrCode, Radio, ScanLine, Share2, Shield,
   UserCheck, Users
 } from 'lucide-react';
 import InfoExplainer from '../InfoExplainer';
 import LeaderSetupChecklist from '../LeaderSetupChecklist';
 import { SITE_ORIGIN } from '../../lib/eventLinks';
+import { getWhatsAppShareUrl } from '../../lib/calendar';
 import { getCommunityPath, getCommunitySlug } from '../../lib/communityLinks';
 import { getProfilePath } from '../../lib/profileLinks';
 import { cleanLocationName } from '../../lib/location';
@@ -63,6 +65,35 @@ export default function OverviewTab({
   user,
   users
 }) {
+  const [showGrowthAnalytics, setShowGrowthAnalytics] = useState(false);
+
+  const isChecklistIncomplete = !(
+    Boolean(community?.image || community?.cover_image) &&
+    Boolean(community?.description && community.description.trim().length >= 20) &&
+    (communityEvents || []).length > 0 &&
+    Boolean(community?.guidelines && community.guidelines.length > 0) &&
+    Boolean(community?.whatsapp_group || community?.whatsapp || community?.instagram || (community?.members || 0) > 1)
+  );
+
+  const setupChecklistBlock = (
+    <LeaderSetupChecklist
+      community={community}
+      events={communityEvents}
+      onOpenEventModal={() => {
+        setEditingEventId(null);
+        setEventForm(emptyEventForm);
+        setModalType('event');
+      }}
+      onOpenSettings={(section) => {
+        setActiveTab('settings');
+        if (section === 'guidelines') {
+          setOpenSettingsGroup('branding');
+          setIsGuidelinesExpanded(true);
+        }
+      }}
+    />
+  );
+
   return (
             <>
               {/* Community Banner — Clean Cover + Subtle Cover Upload + Single Edit Button */}
@@ -288,16 +319,24 @@ export default function OverviewTab({
                 </div>
               )}
 
+              {/* Brand-New Group Launch Checklist pinned at top until all 4 steps are done */}
+              {isChecklistIncomplete && (
+                <div style={{ padding: '0 20px', marginBottom: '16px' }}>
+                  {setupChecklistBlock}
+                </div>
+              )}
+
               {/* Priority Action #1: Next Upcoming Event Hero Card (with Meetup Day Mode shortcuts) */}
               {stats.nextEvent ? (() => {
                 const nextEventGoingCount = (eventRsvps?.[stats.nextEvent.id] || []).filter(
                   (r) => r.status === 'going' || r.status === 'checked_in'
                 ).length;
                 const isToday = stats.daysToNext === 0;
+                const showLowRsvpNudge = !isToday && stats.daysToNext >= 0 && stats.daysToNext <= 2 && nextEventGoingCount < 4;
                 return (
                 <div style={{ padding: '0 20px', marginBottom: '16px' }}>
                   <div 
-                    onClick={() => setActiveTab('events')}
+                    onClick={() => setActiveTab(isToday ? 'event-day' : 'events')}
                     className="interactive-press stagger-item"
                     style={{
                       background: 'var(--surface-card)',
@@ -313,7 +352,7 @@ export default function OverviewTab({
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ fontSize: '0.68rem', fontWeight: 800, color: isToday ? '#16a34a' : 'var(--brand-accent)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '2px' }}>
-                          {isToday ? '● Today · Meetup Day Mode' : stats.daysToNext === 1 ? '⏰ Tomorrow' : `Next Event · In ${stats.daysToNext} days`}
+                          {isToday ? '● Today · Event Day Live' : stats.daysToNext === 1 ? '⏰ Tomorrow' : `Next Event · In ${stats.daysToNext} days`}
                         </div>
                         <div style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '1.02rem', fontFamily: 'var(--font-heading)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{stats.nextEvent.title}</div>
                         <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '3px' }}>
@@ -325,6 +364,49 @@ export default function OverviewTab({
                       <ChevronRight size={18} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
                     </div>
 
+                    {/* 48h Low-RSVP WhatsApp Nudge */}
+                    {showLowRsvpNudge && (
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                          padding: '10px 12px',
+                          borderRadius: '11px',
+                          background: 'rgba(245, 158, 11, 0.1)',
+                          border: '1px solid rgba(245, 158, 11, 0.32)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div style={{ fontSize: '0.76rem', color: 'var(--ink-primary)', fontWeight: 600 }}>
+                          📣 {nextEventGoingCount === 0 ? 'No RSVPs yet' : `Only ${nextEventGoingCount} going so far`} — drop a quick WhatsApp nudge to fill spots!
+                        </div>
+                        <a
+                          href={getWhatsAppShareUrl(stats.nextEvent, community?.name, events)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="interactive-press"
+                          style={{
+                            padding: '6px 11px',
+                            borderRadius: '999px',
+                            background: '#16a34a',
+                            color: '#FFFFFF',
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            textDecoration: 'none',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            flexShrink: 0,
+                          }}
+                        >
+                          <Share2 size={12} /> Share on WhatsApp
+                        </a>
+                      </div>
+                    )}
+
                     {/* 1-tap Meetup Day actions */}
                     <div
                       onClick={(e) => e.stopPropagation()}
@@ -332,7 +414,7 @@ export default function OverviewTab({
                     >
                       <button
                         type="button"
-                        onClick={() => setRollCallEvent(stats.nextEvent)}
+                        onClick={() => isToday ? setActiveTab('event-day') : setRollCallEvent(stats.nextEvent)}
                         className="interactive-press"
                         style={{
                           padding: '10px 12px',
@@ -350,7 +432,7 @@ export default function OverviewTab({
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        <UserCheck size={15} /> Check-In &amp; QR
+                        {isToday ? <><Radio size={15} /> Event Day Cockpit</> : <><UserCheck size={15} /> Check-In &amp; QR</>}
                       </button>
                       <button
                         type="button"
@@ -805,35 +887,44 @@ export default function OverviewTab({
                 </div>
               )}
 
-              {/* Member Growth Chart (Lazy-Loaded) */}
-              <div style={{ padding: '0 20px', marginBottom: '24px' }}>
-                <div className="glass-panel stagger-item" style={{ padding: '20px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-                    <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--ink-primary)' }}>Member Growth</div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>Last 7 weeks</div>
-                  </div>
-                  <LeaderGrowthChart weeks={growthData.weeks} />
+              {/* Collapsible Member Growth & Analytics Drawer (keeps Overview crisp above the fold) */}
+              <div style={{ padding: '0 20px', marginBottom: '18px' }}>
+                <div className="glass-panel stagger-item" style={{ padding: '14px 18px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowGrowthAnalytics((v) => !v)}
+                    style={{
+                      width: '100%',
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      cursor: 'pointer',
+                      color: 'var(--ink-primary)',
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.86rem', fontWeight: 700 }}>
+                      <BarChart3 size={16} color="var(--brand-accent)" />
+                      Member Growth &amp; 7-Week Trend
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                      {showGrowthAnalytics ? 'Hide' : 'Show'}
+                      {showGrowthAnalytics ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                    </span>
+                  </button>
+                  {showGrowthAnalytics && (
+                    <div style={{ marginTop: '14px' }}>
+                      <LeaderGrowthChart weeks={growthData.weeks} />
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Setup Checklist & Leader Pro Card (tucked cleanly below core ops & metrics) */}
+              {/* Completed Setup Checklist & Leader Pro Card (tucked cleanly below core ops) */}
               <div style={{ padding: '0 20px', marginBottom: '18px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <LeaderSetupChecklist
-                  community={community}
-                  events={communityEvents}
-                  onOpenEventModal={() => {
-                    setEditingEventId(null);
-                    setEventForm(emptyEventForm);
-                    setModalType('event');
-                  }}
-                  onOpenSettings={(section) => {
-                    setActiveTab('settings');
-                    if (section === 'guidelines') {
-                      setOpenSettingsGroup('branding');
-                      setIsGuidelinesExpanded(true);
-                    }
-                  }}
-                />
+                {!isChecklistIncomplete && setupChecklistBlock}
 
                 {(() => {
                   const refCode = community.insurance_policy_number || `MC-SAFE-2026-${community.id.slice(0, 6).toUpperCase()}`;
