@@ -1040,8 +1040,10 @@ export async function rsvpToEventAction(userId, eventId, status, ticketType, ref
   return true;
 }
 
-export async function addEventPhotoAction(eventId, photoUrl, token) {
-  if (!eventId || !photoUrl) throw new Error("Missing parameters");
+export async function addEventPhotoAction(eventId, photoUrlOrUrls, token) {
+  const incomingUrls = (Array.isArray(photoUrlOrUrls) ? photoUrlOrUrls : [photoUrlOrUrls])
+    .filter((u) => typeof u === 'string' && u.trim().length > 0);
+  if (!eventId || incomingUrls.length === 0) throw new Error("Missing parameters");
   const authUser = await verifyUser(token);
   const db = hasValidServiceKey ? supabaseAdmin : getSupabaseClient(token);
 
@@ -1054,7 +1056,7 @@ export async function addEventPhotoAction(eventId, photoUrl, token) {
   if (fetchErr) throw new Error(fetchErr.message);
   if (!event) throw new Error("Event not found");
 
-  // Enforce: Only confirmed attendees (going / checked_in) or Leaders / Co-Leaders / Admins can upload event photos
+  // Enforce: Only confirmed attendees (going / checked_in) or Leaders / Co-Leaders / Admins can upload event media
   if (!isAdminUser(authUser)) {
     const commIds = [
       event.community_id,
@@ -1071,13 +1073,13 @@ export async function addEventPhotoAction(eventId, photoUrl, token) {
         .maybeSingle();
       const didAttend = Boolean(rsvp && (rsvp.status === 'going' || rsvp.status === 'checked_in' || rsvp.checked_in));
       if (!didAttend) {
-        throw new Error("Only confirmed event attendees and community leaders can add photos to this event.");
+        throw new Error("Only confirmed event attendees and group leaders can add photos or videos to this event.");
       }
     }
   }
 
   const currentGallery = Array.isArray(event.gallery_images) ? event.gallery_images : [];
-  const updatedGallery = [...currentGallery, photoUrl];
+  const updatedGallery = [...currentGallery, ...incomingUrls];
 
   const { error } = await db
     .from('events')

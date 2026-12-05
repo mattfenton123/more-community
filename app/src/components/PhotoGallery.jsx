@@ -1,12 +1,16 @@
 "use client";
 import { useState, useRef } from 'react';
-import { Plus, X, Image as ImageIcon } from 'lucide-react';
+import { Plus, X, Play } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
 
+function isVideoUrl(url) {
+  return /\.(mp4|mov|webm|m4v|ogg)(\?|#|$)/i.test(String(url || ''));
+}
+
 /**
- * Community Photo Gallery with masonry-style grid and lightbox.
+ * Community Photo & Video Gallery with grid and lightbox.
  * Props:
  *  - photos: [{ id, url, caption, uploaded_by }]
  *  - communityId: string
@@ -20,26 +24,34 @@ export default function PhotoGallery({ photos = [], communityId, canUpload = tru
   const { toast } = useToast();
 
   const handleUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []).slice(0, 12);
+    if (files.length === 0) return;
 
     setIsUploading(true);
     try {
-      const url = await uploadImage(file);
-      
-      // Save photo reference to DB
-      const { error } = await supabase.from('community_photos').insert([{
-        community_id: communityId,
-        url,
-        caption: '',
-        uploaded_by: user.id
-      }]);
-      
-      if (error) throw error;
+      const rows = [];
+      for (const file of files) {
+        const url = await uploadImage(file);
+        if (url) {
+          rows.push({
+            community_id: communityId,
+            url,
+            caption: '',
+            uploaded_by: user.id
+          });
+        }
+      }
 
-      toast.success('Photo uploaded!', 'Added to the gallery');
+      if (rows.length > 0) {
+        const { error } = await supabase.from('community_photos').insert(rows);
+        if (error) throw error;
+        toast.success(
+          rows.length > 1 ? `${rows.length} items uploaded!` : 'Uploaded!',
+          'Added to the gallery'
+        );
+      }
     } catch (err) {
-      toast.error('Upload failed', 'Could not upload photo');
+      toast.error('Upload failed', err?.message || 'Could not upload media');
     }
     setIsUploading(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -57,23 +69,37 @@ export default function PhotoGallery({ photos = [], communityId, canUpload = tru
         borderRadius: 'var(--radius-md)',
         overflow: 'hidden',
       }}>
-        {photos.map((photo, i) => (
-          <div
-            key={photo.id}
-            onClick={() => setLightboxIndex(i)}
-            className="stagger-item"
-            style={{
-              aspectRatio: '1',
-              background: `url(${photo.url})`,
-              backgroundSize: 'cover',
-              backgroundPosition: 'center',
-              cursor: 'pointer',
-              transition: 'opacity 0.2s',
-            }}
-            onMouseOver={e => e.currentTarget.style.opacity = '0.8'}
-            onMouseOut={e => e.currentTarget.style.opacity = '1'}
-          />
-        ))}
+        {photos.map((photo, i) => {
+          const isVid = isVideoUrl(photo.url);
+          return (
+            <div
+              key={photo.id}
+              onClick={() => setLightboxIndex(i)}
+              className="stagger-item"
+              style={{
+                aspectRatio: '1',
+                background: isVid ? '#000' : `url(${photo.url})`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+                cursor: 'pointer',
+                transition: 'opacity 0.2s',
+                position: 'relative',
+                overflow: 'hidden',
+              }}
+              onMouseOver={e => e.currentTarget.style.opacity = '0.8'}
+              onMouseOut={e => e.currentTarget.style.opacity = '1'}
+            >
+              {isVid && (
+                <>
+                  <video src={photo.url} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none' }} />
+                  <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.28)', pointerEvents: 'none' }}>
+                    <Play size={22} color="#FFFFFF" fill="#FFFFFF" />
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        })}
 
         {/* Upload tile */}
         {canUpload && (
@@ -109,7 +135,8 @@ export default function PhotoGallery({ photos = [], communityId, canUpload = tru
 
       <input
         type="file"
-        accept="image/*"
+        accept="image/*,video/*"
+        multiple
         ref={fileInputRef}
         onChange={handleUpload}
         style={{ display: 'none' }}
@@ -117,7 +144,7 @@ export default function PhotoGallery({ photos = [], communityId, canUpload = tru
 
       {photos.length === 0 && !canUpload && (
         <p style={{ color: 'var(--slate-500)', fontSize: '0.85rem', textAlign: 'center', padding: '20px 0' }}>
-          No photos yet.
+          No photos or videos yet.
         </p>
       )}
 
@@ -148,18 +175,36 @@ export default function PhotoGallery({ photos = [], communityId, canUpload = tru
             <X size={20} />
           </button>
 
-          <img
-            src={photos[lightboxIndex].url}
-            alt={photos[lightboxIndex].caption || 'Community photo'}
-            onClick={e => e.stopPropagation()}
-            className="modal-content"
-            style={{
-              maxWidth: '100%',
-              maxHeight: '80vh',
-              borderRadius: '12px',
-              objectFit: 'contain',
-            }}
-          />
+          {isVideoUrl(photos[lightboxIndex].url) ? (
+            <video
+              key={photos[lightboxIndex].url}
+              src={photos[lightboxIndex].url}
+              controls
+              autoPlay
+              playsInline
+              onClick={e => e.stopPropagation()}
+              className="modal-content"
+              style={{
+                maxWidth: '100%',
+                maxHeight: '80vh',
+                borderRadius: '12px',
+                background: '#000',
+              }}
+            />
+          ) : (
+            <img
+              src={photos[lightboxIndex].url}
+              alt={photos[lightboxIndex].caption || 'Community photo'}
+              onClick={e => e.stopPropagation()}
+              className="modal-content"
+              style={{
+                maxWidth: '100%',
+                maxHeight: '80vh',
+                borderRadius: '12px',
+                objectFit: 'contain',
+              }}
+            />
+          )}
 
           {photos[lightboxIndex].caption && (
             <div style={{

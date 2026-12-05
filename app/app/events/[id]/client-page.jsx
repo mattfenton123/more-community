@@ -355,6 +355,7 @@ export default function EventClient({ id }) {
   const [rsvpHasGuest, setRsvpHasGuest] = useState(false);
   const [rsvpAnswer, setRsvpAnswer] = useState('');
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+  const [uploadProgressText, setUploadProgressText] = useState('');
   const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
 
   useEffect(() => {
@@ -768,21 +769,29 @@ export default function EventClient({ id }) {
 
 
   const handlePhotoUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const isVideo = Boolean(file.type?.startsWith('video/') || isVideoMediaUrl(file.name));
+    const selectedFiles = Array.from(e.target.files || []).slice(0, 12);
+    if (selectedFiles.length === 0) return;
     setIsUploadingPhoto(true);
+    setUploadProgressText(selectedFiles.length > 1 ? `1/${selectedFiles.length}` : '');
     try {
-      await addEventPhoto(event.id, file);
-      toast.success(
-        isVideo ? 'Video Shared! 🎬' : 'Photo Shared! 📸',
-        'Added to communal event memories.'
-      );
+      await addEventPhoto(event.id, selectedFiles, (done, total) => {
+        if (total > 1) setUploadProgressText(`${done}/${total}`);
+      });
+      if (selectedFiles.length > 1) {
+        toast.success(`${selectedFiles.length} Memories Shared! 📸`, 'Added to communal event photos & videos.');
+      } else {
+        const isVideo = Boolean(selectedFiles[0].type?.startsWith('video/') || isVideoMediaUrl(selectedFiles[0].name));
+        toast.success(
+          isVideo ? 'Video Shared! 🎬' : 'Photo Shared! 📸',
+          'Added to communal event memories.'
+        );
+      }
     } catch (err) {
       console.error(err);
-      toast.error('Upload Failed', err?.message || `Could not upload ${isVideo ? 'video' : 'photo'}. Please try again.`);
+      toast.error('Upload Failed', err?.message || 'Could not upload media. Please try again.');
     } finally {
       setIsUploadingPhoto(false);
+      setUploadProgressText('');
       if (photoInputRef.current) photoInputRef.current.value = '';
     }
   };
@@ -1403,6 +1412,7 @@ export default function EventClient({ id }) {
               <input
                 type="file"
                 accept="image/*,video/*"
+                multiple
                 ref={photoInputRef}
                 onChange={handlePhotoUpload}
                 style={{ display: 'none' }}
@@ -1419,7 +1429,7 @@ export default function EventClient({ id }) {
                   cursor: isUploadingPhoto ? 'wait' : 'pointer'
                 }}
               >
-                <Camera size={14} /> {isUploadingPhoto ? 'Uploading...' : '+ Add Photo / Video'}
+                <Camera size={14} /> {isUploadingPhoto ? (uploadProgressText ? `Uploading ${uploadProgressText}...` : 'Uploading...') : '+ Add Photos / Videos'}
               </button>
             </div>
           )}
@@ -1562,7 +1572,7 @@ export default function EventClient({ id }) {
                 color: 'var(--slate-200)', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer'
               }}
             >
-              <Camera size={14} /> Add First Photo or Video
+              <Camera size={14} /> Add Photos or Videos
             </button>
           </div>
         )}
@@ -4254,8 +4264,12 @@ export default function EventClient({ id }) {
         </div>
       )}
 
-      {/* Lightbox Photo / Video Modal */}
+      {/* Lightbox Photo / Video Modal with Prev / Next Navigation */}
       {activePhotoModal && (() => {
+        const galleryList = Array.isArray(event?.galleryImages) ? event.galleryImages : [];
+        const currentIdx = galleryList.indexOf(activePhotoModal);
+        const hasPrev = currentIdx > 0;
+        const hasNext = currentIdx >= 0 && currentIdx < galleryList.length - 1;
         const isActiveVideo = isVideoMediaUrl(activePhotoModal);
         return (
         <div
@@ -4269,16 +4283,42 @@ export default function EventClient({ id }) {
           <div onClick={e => e.stopPropagation()} style={{ maxWidth: '90vw', maxHeight: '90vh', position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
             {isActiveVideo ? (
               <video
+                key={activePhotoModal}
                 src={activePhotoModal}
                 controls
                 autoPlay
                 playsInline
-                style={{ maxWidth: '100%', maxHeight: '80vh', borderRadius: '16px', background: '#000000' }}
+                style={{ maxWidth: '100%', maxHeight: '78vh', borderRadius: '16px', background: '#000000' }}
               />
             ) : (
-              <img src={activePhotoModal} alt="Event memory" style={{ maxWidth: '100%', maxHeight: '80vh', objectFit: 'contain', borderRadius: '16px' }} />
+              <img src={activePhotoModal} alt="Event memory" style={{ maxWidth: '100%', maxHeight: '78vh', objectFit: 'contain', borderRadius: '16px' }} />
             )}
-            <div style={{ display: 'flex', gap: '12px', marginTop: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '14px', flexWrap: 'wrap', justifyContent: 'center' }}>
+              {galleryList.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    disabled={!hasPrev}
+                    onClick={() => hasPrev && setActivePhotoModal(galleryList[currentIdx - 1])}
+                    aria-label="Previous memory"
+                    style={{ width: '36px', height: '36px', borderRadius: '50%', background: 'rgba(255,255,255,0.16)', color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.25)', opacity: hasPrev ? 1 : 0.35, cursor: hasPrev ? 'pointer' : 'default', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <ChevronLeft size={18} />
+                  </button>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'rgba(255,255,255,0.8)' }}>
+                    {currentIdx + 1} / {galleryList.length}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={!hasNext}
+                    onClick={() => hasNext && setActivePhotoModal(galleryList[currentIdx + 1])}
+                    aria-label="Next memory"
+                    style={{ width: '36px', height: '36px', borderRadius: '50%', background: 'rgba(255,255,255,0.16)', color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.25)', opacity: hasNext ? 1 : 0.35, cursor: hasNext ? 'pointer' : 'default', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                </>
+              )}
               <a
                 href={activePhotoModal}
                 download={isActiveVideo ? 'event-memory.mp4' : 'event-memory.jpg'}

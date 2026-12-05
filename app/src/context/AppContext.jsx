@@ -1483,23 +1483,40 @@ export function AppProvider({ children }) {
     }
   };
 
-  const addEventPhoto = async (eventId, photoFile) => {
+  const addEventPhoto = async (eventId, photoFileOrFiles, onProgress = null) => {
     try {
-      const photoUrl = await uploadImage(photoFile, 'events');
+      const fileList = Array.isArray(photoFileOrFiles)
+        ? photoFileOrFiles
+        : photoFileOrFiles instanceof FileList
+          ? Array.from(photoFileOrFiles)
+          : photoFileOrFiles
+            ? [photoFileOrFiles]
+            : [];
+      if (fileList.length === 0) return [];
+
       let token = session?.access_token;
       if (!token) {
         const { data: sessionData } = await supabase.auth.getSession();
         token = sessionData?.session?.access_token;
       }
-      await addEventPhotoAction(eventId, photoUrl, token);
+
+      const uploadedUrls = [];
+      for (let i = 0; i < fileList.length; i++) {
+        if (typeof onProgress === 'function') onProgress(i + 1, fileList.length);
+        const url = await uploadImage(fileList[i], 'events');
+        if (url) uploadedUrls.push(url);
+      }
+      if (uploadedUrls.length === 0) return [];
+
+      await addEventPhotoAction(eventId, uploadedUrls, token);
       setEvents(prev => prev.map(e => {
         if (e.id === eventId) {
           const gallery = Array.isArray(e.galleryImages) ? e.galleryImages : [];
-          return { ...e, galleryImages: [...gallery, photoUrl] };
+          return { ...e, galleryImages: [...gallery, ...uploadedUrls] };
         }
         return e;
       }));
-      return photoUrl;
+      return fileList.length === 1 ? uploadedUrls[0] : uploadedUrls;
     } catch (err) {
       console.error('addEventPhoto error:', err);
       throw err;

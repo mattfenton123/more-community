@@ -111,7 +111,8 @@ export default function CommunityProfile() {
   }, [tabParam]);
   const [expandedComments, setExpandedComments] = useState({});
   const [newPostText, setNewPostText] = useState('');
-  const [newPostImage, setNewPostImage] = useState(null);
+  const [newPostMedia, setNewPostMedia] = useState([]);
+  const [isPublishingPost, setIsPublishingPost] = useState(false);
   const [isAnnouncement, setIsAnnouncement] = useState(false);
   const [isPinned, setIsPinned] = useState(false);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
@@ -375,32 +376,52 @@ export default function CommunityProfile() {
     }
   };
 
+  const isVideoUrl = (url) => /\.(mp4|mov|webm|m4v|ogg)(\?|#|$)/i.test(String(url || ''));
+
   const handleCreatePost = async (overrideText = null) => {
     const textToPost = overrideText !== null ? overrideText : newPostText;
-    if (!textToPost.trim() && !newPostImage) return;
-    
-    let mediaUrl = null;
-    if (newPostImage) {
+    const filesToUpload = overrideText === null ? newPostMedia : [];
+    if (!textToPost.trim() && filesToUpload.length === 0) return;
+    if (isPublishingPost) return;
+
+    setIsPublishingPost(true);
+    let mediaPayload = null;
+    if (filesToUpload.length > 0) {
       try {
-        toast.info('Uploading image...', 'Please wait');
-        mediaUrl = await uploadImage(newPostImage);
+        toast.info(
+          filesToUpload.length > 1 ? `Uploading ${filesToUpload.length} files...` : 'Uploading media...',
+          'Please wait'
+        );
+        const uploadedUrls = [];
+        for (const f of filesToUpload) {
+          const url = await uploadImage(f);
+          if (url) uploadedUrls.push(url);
+        }
+        if (uploadedUrls.length === 1) {
+          mediaPayload = uploadedUrls[0];
+        } else if (uploadedUrls.length > 1) {
+          mediaPayload = JSON.stringify(uploadedUrls);
+        }
       } catch (err) {
-        toast.error('Upload failed', 'Could not upload image');
+        toast.error('Upload failed', err?.message || 'Could not upload media');
+        setIsPublishingPost(false);
         return;
       }
     }
     
     try {
-      await createFeedPost(communityId, textToPost, mediaUrl, isAnnouncement, isPinned);
+      await createFeedPost(communityId, textToPost, mediaPayload, isAnnouncement, isPinned);
       if (overrideText === null) {
         setNewPostText('');
-        setNewPostImage(null);
+        setNewPostMedia([]);
         setIsAnnouncement(false);
         setIsPinned(false);
       }
       toast.success('Posted!', 'Your update is now live.');
     } catch (err) {
       toast.error('Post failed', 'Could not publish your post. Please try again.');
+    } finally {
+      setIsPublishingPost(false);
     }
   };
 
@@ -485,34 +506,48 @@ export default function CommunityProfile() {
   };
 
   const handleUploadPhoto = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []).slice(0, 12);
+    if (files.length === 0) return;
     setIsUploadingPhoto(true);
     try {
-      toast.info('Uploading photo...', 'Please wait');
-      const url = await uploadImage(file);
-      const newPhoto = { url, uploaderId: user?.id };
-      const currentGallery = community?.gallery_photos || [];
-      await updateCommunity(community.id, { gallery_photos: [newPhoto, ...currentGallery] });
-      toast.success('Photo added!', 'Your photo is now in the gallery.');
+      toast.info(
+        files.length > 1 ? `Uploading ${files.length} files...` : 'Uploading media...',
+        'Please wait'
+      );
+      const uploadedItems = [];
+      for (const file of files) {
+        const url = await uploadImage(file);
+        if (url) uploadedItems.push({ url, uploaderId: user?.id });
+      }
+      if (uploadedItems.length > 0) {
+        const currentGallery = community?.gallery_photos || [];
+        await updateCommunity(community.id, { gallery_photos: [...uploadedItems, ...currentGallery] });
+        toast.success(
+          uploadedItems.length > 1 ? `${uploadedItems.length} items added! 📸` : 'Added to gallery! 📸',
+          'Your photos & videos are now live.'
+        );
+      }
     } catch (err) {
-      toast.error('Upload failed', 'Could not upload photo');
+      toast.error('Upload failed', err?.message || 'Could not upload media');
     }
     setIsUploadingPhoto(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleUploadPastEventPhoto = async (e) => {
-    const file = e.target.files?.[0];
+    const files = Array.from(e.target.files || []).slice(0, 12);
     const targetId = targetPastEventId;
     if (pastEventPhotoInputRef.current) pastEventPhotoInputRef.current.value = '';
-    if (!file || !targetId) return;
+    if (files.length === 0 || !targetId) return;
     setUploadingPastEventId(targetId);
     try {
-      await addEventPhoto(targetId, file);
-      toast.success('Photo added! 📸', 'Uploaded to this past event’s memories.');
+      await addEventPhoto(targetId, files);
+      toast.success(
+        files.length > 1 ? `${files.length} memories added! 📸` : 'Memory added! 📸',
+        'Uploaded to this past event’s album.'
+      );
     } catch (err) {
-      toast.error('Upload failed', err?.message || 'Could not upload photo');
+      toast.error('Upload failed', err?.message || 'Could not upload media');
     } finally {
       setUploadingPastEventId(null);
       setTargetPastEventId(null);
@@ -579,7 +614,7 @@ export default function CommunityProfile() {
     try {
       await createFeedPost(communityId, text, mediaUrl);
       setNewPostText('');
-      setNewPostImage(null);
+      setNewPostMedia([]);
       toast.success('Post created!', 'Your post has been added to the feed.');
     } catch (err) {
       toast.error('Failed to post', err.message);
@@ -1101,22 +1136,45 @@ export default function CommunityProfile() {
                   </div>
                 </div>
 
-                {newPostImage && (
-                  <div style={{ position: 'relative', marginTop: '8px', display: 'inline-block' }}>
-                    {newPostImage.type.startsWith('video/') ? (
-                      <video src={URL.createObjectURL(newPostImage)} style={{ height: '80px', borderRadius: '8px', objectFit: 'cover' }} />
-                    ) : (
-                      <img src={URL.createObjectURL(newPostImage)} alt="Preview" style={{ height: '80px', borderRadius: '8px' }} />
-                    )}
-                    <button onClick={() => setNewPostImage(null)} style={{ position: 'absolute', top: '-8px', right: '-8px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-primary)', width: '22px', height: '22px', borderRadius: '50%', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>×</button>
+                {newPostMedia.length > 0 && (
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' }}>
+                    {newPostMedia.map((file, idx) => (
+                      <div key={`${file.name}-${idx}`} style={{ position: 'relative', display: 'inline-block' }}>
+                        {file.type.startsWith('video/') ? (
+                          <video src={URL.createObjectURL(file)} muted playsInline style={{ width: '76px', height: '76px', borderRadius: '10px', objectFit: 'cover', background: '#000' }} />
+                        ) : (
+                          <img src={URL.createObjectURL(file)} alt={`Preview ${idx + 1}`} style={{ width: '76px', height: '76px', borderRadius: '10px', objectFit: 'cover' }} />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setNewPostMedia((prev) => prev.filter((_, i) => i !== idx))}
+                          aria-label="Remove item"
+                          style={{ position: 'absolute', top: '-6px', right: '-6px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-primary)', width: '21px', height: '21px', borderRadius: '50%', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.8rem', fontWeight: 700 }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
                   </div>
                 )}
 
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--hairline-border)' }}>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center', minWidth: 0, flex: '1 1 auto' }}>
                     <label className="interactive-press" style={{ cursor: 'pointer', color: 'var(--ink-secondary)', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', padding: '6px 10px', borderRadius: '99px', display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', fontWeight: 600, whiteSpace: 'nowrap' }}>
-                      <input type="file" accept="image/*,video/*" style={{ display: 'none' }} onChange={e => setNewPostImage(e.target.files[0])} />
-                      <ImageIcon size={14} /> Media
+                      <input
+                        type="file"
+                        accept="image/*,video/*"
+                        multiple
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const picked = Array.from(e.target.files || []);
+                          if (picked.length > 0) {
+                            setNewPostMedia((prev) => [...prev, ...picked].slice(0, 10));
+                          }
+                          e.target.value = '';
+                        }}
+                      />
+                      <ImageIcon size={14} /> {newPostMedia.length > 0 ? `Media (${newPostMedia.length})` : 'Photos / Videos'}
                     </label>
                     <div style={{ position: 'relative', display: 'inline-flex' }}>
                       <button type="button" onClick={() => setShowPostEmojiPicker(!showPostEmojiPicker)} className="interactive-press" style={{ background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', padding: '6px 10px', borderRadius: '99px', color: showPostEmojiPicker ? 'var(--brand-accent)' : 'var(--ink-secondary)', display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>
@@ -1143,8 +1201,8 @@ export default function CommunityProfile() {
                       </>
                     )}
                   </div>
-                  <button onClick={() => handleCreatePost()} disabled={!newPostText.trim() && !newPostImage} className="btn btn-primary" style={{ padding: '7px 18px', fontSize: '0.82rem', fontWeight: 700, borderRadius: '99px', marginLeft: 'auto', flexShrink: 0 }}>
-                    Post
+                  <button onClick={() => handleCreatePost()} disabled={isPublishingPost || (!newPostText.trim() && newPostMedia.length === 0)} className="btn btn-primary" style={{ padding: '7px 18px', fontSize: '0.82rem', fontWeight: 700, borderRadius: '99px', marginLeft: 'auto', flexShrink: 0, opacity: isPublishingPost ? 0.65 : 1 }}>
+                    {isPublishingPost ? 'Posting...' : 'Post'}
                   </button>
                 </div>
               </div>
@@ -1314,39 +1372,27 @@ export default function CommunityProfile() {
                         // Not JSON, assume it's a single URL
                       }
                       
-                      if (mediaArr.length >= 4) {
+                      const renderMediaTile = (url, altLabel, tileStyle) => (
+                        isVideoUrl(url) ? (
+                          <video src={url} controls playsInline style={{ ...tileStyle, background: '#000' }} />
+                        ) : (
+                          <img src={url} alt={altLabel} style={tileStyle} />
+                        )
+                      );
+
+                      if (mediaArr.length > 1) {
                         return (
-                          <div style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2px', background: 'var(--slate-950)' }}>
-                            <div style={{ height: '300px' }}>
-                              <img src={mediaArr[0]} alt="Post media 1" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                            </div>
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr', gap: '2px', height: '300px' }}>
-                              <img src={mediaArr[1]} alt="Post media 2" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                              <img src={mediaArr[2]} alt="Post media 3" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                              <img src={mediaArr[3]} alt="Post media 4" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                              {mediaArr[4] ? (
-                                <img src={mediaArr[4]} alt="Post media 5" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                              ) : (
-                                <div style={{ width: '100%', height: '100%', background: 'var(--slate-800)' }}></div>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      } else if (mediaArr.length > 1) {
-                        // Render Collage (3 images)
-                        return (
-                          <div style={{ width: '100%', display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '2px', background: 'var(--slate-950)' }}>
-                            <div style={{ height: '300px' }}>
-                              <img src={mediaArr[0]} alt="Post media 1" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                            </div>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', height: '300px' }}>
-                              <img src={mediaArr[1]} alt="Post media 2" style={{ width: '100%', height: '50%', objectFit: 'cover' }} />
-                              {mediaArr[2] ? (
-                                <img src={mediaArr[2]} alt="Post media 3" style={{ width: '100%', height: '50%', objectFit: 'cover' }} />
-                              ) : (
-                                <div style={{ width: '100%', height: '50%', background: 'var(--slate-800)' }}></div>
-                              )}
-                            </div>
+                          <div style={{ width: '100%', display: 'grid', gridTemplateColumns: mediaArr.length === 2 ? '1fr 1fr' : 'repeat(auto-fill, minmax(150px, 1fr))', gap: '4px', background: 'var(--slate-950)', padding: '2px' }}>
+                            {mediaArr.slice(0, 6).map((mUrl, mIdx) => (
+                              <div key={mIdx} style={{ position: 'relative', height: mediaArr.length === 2 ? '240px' : '170px', overflow: 'hidden', borderRadius: '6px' }}>
+                                {renderMediaTile(mUrl, `Post media ${mIdx + 1}`, { width: '100%', height: '100%', objectFit: 'cover', display: 'block' })}
+                                {mIdx === 5 && mediaArr.length > 6 && (
+                                  <div style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.58)', color: '#FFFFFF', fontSize: '1.1rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
+                                    +{mediaArr.length - 6}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
                           </div>
                         );
                       }
@@ -2425,7 +2471,8 @@ export default function CommunityProfile() {
               <div style={{ marginTop: '28px', paddingTop: '20px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/*,video/*"
+                  multiple
                   ref={pastEventPhotoInputRef}
                   onChange={handleUploadPastEventPhoto}
                   style={{ display: 'none' }}
@@ -2542,9 +2589,9 @@ export default function CommunityProfile() {
               </h3>
               {(isMember || isLeader) && (
                 <>
-                  <input type="file" ref={fileInputRef} accept="image/*" style={{ display: 'none' }} onChange={handleUploadPhoto} />
+                  <input type="file" ref={fileInputRef} accept="image/*,video/*" multiple style={{ display: 'none' }} onChange={handleUploadPhoto} />
                   <button onClick={() => !isUploadingPhoto && fileInputRef.current?.click()} disabled={isUploadingPhoto} className="btn btn-outline interactive-press" style={{ padding: '7px 12px', borderRadius: '99px', fontSize: '0.78rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                    <Camera size={14} /> {isUploadingPhoto ? 'Uploading...' : '+ Upload Photo'}
+                    <Camera size={14} /> {isUploadingPhoto ? 'Uploading...' : '+ Add Photos / Videos'}
                   </button>
                 </>
               )}
@@ -2552,8 +2599,12 @@ export default function CommunityProfile() {
             {galleryPhotos.length > 0 ? (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px', width: '100%' }}>
                 {galleryPhotos.map((photo, idx) => (
-                  <div key={idx} style={{ borderRadius: '12px', overflow: 'hidden', aspectRatio: idx === 0 ? '16/10' : '1/1', gridColumn: idx === 0 ? 'span 2' : 'span 1', position: 'relative', minWidth: 0 }}>
-                    <img src={photo.url} alt={`Gallery ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                  <div key={idx} style={{ borderRadius: '12px', overflow: 'hidden', aspectRatio: idx === 0 ? '16/10' : '1/1', gridColumn: idx === 0 ? 'span 2' : 'span 1', position: 'relative', minWidth: 0, background: '#000' }}>
+                    {isVideoUrl(photo.url) ? (
+                      <video src={photo.url} controls playsInline style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    ) : (
+                      <img src={photo.url} alt={`Gallery ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                    )}
                     {photo.uploaderId !== 'stock' && (isLeader || photo.uploaderId === user?.id) && (
                       <button 
                         onClick={(e) => handleDeletePhoto(idx, e)}
