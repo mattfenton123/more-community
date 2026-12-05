@@ -139,12 +139,15 @@ export function parseEventDateTime(dateStr, timeStr) {
   }
 }
 
+const POST_EVENT_GRACE_MS = 2 * 60 * 60 * 1000; // Keep events live & open for check-in until 2 hours after end time
+
 export function isEventUpcoming(eventOrDate, optionalTime) {
   const dateStr = typeof eventOrDate === 'string' ? eventOrDate : eventOrDate?.date;
   const timeStr = optionalTime || (typeof eventOrDate === 'object' ? eventOrDate?.time : null);
-  const dt = parseEventDateTime(dateStr, timeStr);
-  if (!dt) return false;
-  return dt >= new Date();
+  const startDt = parseEventDateTime(dateStr, timeStr);
+  if (!startDt) return false;
+  const endDt = parseEventEndDateTime(dateStr, timeStr, startDt);
+  return endDt.getTime() + POST_EVENT_GRACE_MS >= Date.now();
 }
 
 export function isEventPast(eventOrDate, optionalTime) {

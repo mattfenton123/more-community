@@ -1,4 +1,4 @@
-import { isEventPast, parseEventDateTime } from './calendar';
+import { isEventPast, parseEventDateTime, parseEventEndDateTime } from './calendar';
 import { resolveUserAvatar } from './avatar';
 
 /**
@@ -215,15 +215,19 @@ export function getEventCheckInCode(event) {
 
 /**
  * Returns true when an event is within its active GPS proximity check-in window
- * (from 90 minutes before start until 5 hours after start, or whenever the host
+ * (from 90 minutes before start until 2 hours after event end time, or whenever the host
  * has posted an active live "We're Here" arrival beacon).
  */
 export function isWithinProximityCheckInWindow(event, hasLiveBeacon = false) {
   if (!event?.date || event.status === 'cancelled' || event.status === 'proposed') return false;
-  const dt = parseEventDateTime(event.date, event.time);
-  if (!dt || Number.isNaN(dt.getTime())) return false;
-  const now = new Date();
-  const diffHours = (now.getTime() - dt.getTime()) / (1000 * 60 * 60);
-  if (hasLiveBeacon && diffHours >= -6 && diffHours <= 8) return true;
-  return diffHours >= -1.5 && diffHours <= 5;
+  const startDt = parseEventDateTime(event.date, event.time);
+  if (!startDt || Number.isNaN(startDt.getTime())) return false;
+  const endDt = parseEventEndDateTime(event.date, event.time, startDt);
+  const nowMs = Date.now();
+  const windowStartMs = startDt.getTime() - 1.5 * 60 * 60 * 1000;
+  const windowEndMs = endDt.getTime() + 2 * 60 * 60 * 1000;
+  if (hasLiveBeacon && nowMs >= startDt.getTime() - 6 * 60 * 60 * 1000 && nowMs <= endDt.getTime() + 6 * 60 * 60 * 1000) {
+    return true;
+  }
+  return nowMs >= windowStartMs && nowMs <= windowEndMs;
 }

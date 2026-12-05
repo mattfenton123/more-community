@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Send,
   ChevronLeft,
@@ -46,6 +46,10 @@ export default function DirectMessage() {
   const [activeThreadId, setActiveThreadId] = useState(null);
   const [selectedLinkAnalysis, setSelectedLinkAnalysis] = useState(null);
   const [showTrustModal, setShowTrustModal] = useState(false);
+  const [showShieldBanner, setShowShieldBanner] = useState(() => {
+    if (typeof window === 'undefined') return true;
+    return localStorage.getItem('more_dm_shield_dismissed') !== '1';
+  });
 
   const messagesEndRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -143,9 +147,12 @@ export default function DirectMessage() {
       setIsUploading(true);
       try {
         imageUrl = await uploadImage(imageFile);
+        if (!imageUrl) throw new Error('Upload returned empty URL');
       } catch (e) {
         console.error(e);
-        toast.error('Upload failed', 'Could not upload attachment.');
+        toast.error('Upload failed', 'Could not upload attachment. Your draft was kept so you can retry.');
+        setIsUploading(false);
+        return;
       }
       setIsUploading(false);
       setImageFile(null);
@@ -421,25 +428,41 @@ export default function DirectMessage() {
           </div>
         )}
 
-        {/* Shield Harbor Safety Notice */}
-        <div
-          style={{
-            background: 'var(--surface-elevated)',
-            borderBottom: '1px solid var(--hairline-border)',
-            padding: '9px 18px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            fontSize: '0.76rem',
-            color: 'var(--ink-secondary)',
-          }}
-        >
-          <Shield size={15} color="var(--brand-accent)" style={{ flexShrink: 0 }} />
-          <span>
-            <strong style={{ color: 'var(--ink-primary)' }}>Shield Harbor:</strong> Keep all ticket
-            payments and bookings on More Community. Never send money directly.
-          </span>
-        </div>
+        {/* Shield Harbor Safety Notice (dismissible) */}
+        {showShieldBanner && (
+          <div
+            style={{
+              background: 'var(--surface-elevated)',
+              borderBottom: '1px solid var(--hairline-border)',
+              padding: '8px 14px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+              fontSize: '0.75rem',
+              color: 'var(--ink-secondary)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+              <Shield size={14} color="var(--brand-accent)" style={{ flexShrink: 0 }} />
+              <span>
+                <strong style={{ color: 'var(--ink-primary)' }}>Shield Harbor:</strong> Keep all ticket
+                payments and bookings on More Community. Never send money directly.
+              </span>
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss safety notice"
+              onClick={() => {
+                setShowShieldBanner(false);
+                try { localStorage.setItem('more_dm_shield_dismissed', '1'); } catch {}
+              }}
+              style={{ background: 'none', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer', padding: '2px', display: 'flex', flexShrink: 0 }}
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
 
         <div style={{ flex: 1, display: 'flex', overflow: 'hidden', flexDirection: 'row', position: 'relative' }}>
           <div style={{ flex: 1, display: 'flex', overflow: 'hidden', flexDirection: 'column', minWidth: 0 }}>
@@ -477,16 +500,38 @@ export default function DirectMessage() {
 
                 const showActions = hoveredMsgId === msg.id || selectedMsgId === msg.id;
 
+                const msgDate = new Date(msg.createdAt || msg.created_at || 0);
+                const prevDmMsg = i > 0 ? mainMessages[i - 1] : null;
+                const prevDate = prevDmMsg ? new Date(prevDmMsg.createdAt || prevDmMsg.created_at || 0) : null;
+                const showDateDivider =
+                  !Number.isNaN(msgDate.getTime()) &&
+                  (!prevDate || Number.isNaN(prevDate.getTime()) || msgDate.toDateString() !== prevDate.toDateString());
+                const formatDayLabel = (d) => {
+                  const now = new Date();
+                  if (d.toDateString() === now.toDateString()) return 'Today';
+                  const yest = new Date(now);
+                  yest.setDate(now.getDate() - 1);
+                  if (d.toDateString() === yest.toDateString()) return 'Yesterday';
+                  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+                };
+
                 return (
-                  <div
-                    key={msg.id || i}
-                    style={{
-                      display: 'flex',
-                      gap: '8px',
-                      justifyContent: isOwn ? 'flex-end' : 'flex-start',
-                      alignItems: 'flex-end',
-                      marginTop: isConsecutive ? '2px' : '10px',
-                    }}
+                  <React.Fragment key={msg.id || i}>
+                    {showDateDivider && (
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '12px 0 6px' }}>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--ink-muted)', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', padding: '3px 10px', borderRadius: '999px' }}>
+                          {formatDayLabel(msgDate)}
+                        </span>
+                      </div>
+                    )}
+                    <div
+                      style={{
+                        display: 'flex',
+                        gap: '8px',
+                        justifyContent: isOwn ? 'flex-end' : 'flex-start',
+                        alignItems: 'flex-end',
+                        marginTop: isConsecutive && !showDateDivider ? '2px' : '10px',
+                      }}
                     onMouseEnter={() => setHoveredMsgId(msg.id)}
                     onMouseLeave={() => setHoveredMsgId(null)}
                     onClick={(e) => {
@@ -732,65 +777,16 @@ export default function DirectMessage() {
                       </div>
                     </div>
                   </div>
+                  </React.Fragment>
                 );
               })}
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Theme-Aware Quick Emoji Bar */}
-            <div
-              className="hide-scrollbar"
-              style={{
-                padding: '6px 14px',
-                background: 'var(--surface-elevated)',
-                borderTop: '1px solid var(--hairline-border)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                overflowX: 'auto',
-              }}
-            >
-              <span
-                style={{
-                  fontSize: '0.66rem',
-                  color: 'var(--ink-muted)',
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.06em',
-                  fontWeight: 700,
-                  flexShrink: 0,
-                  marginRight: '4px',
-                }}
-              >
-                Quick
-              </span>
-              {QUICK_EMOJIS.map((em) => (
-                <button
-                  key={em}
-                  type="button"
-                  onClick={() => setInputText((prev) => prev + em)}
-                  className="interactive-press"
-                  style={{
-                    background: 'var(--surface-card)',
-                    border: '1px solid var(--hairline-border)',
-                    borderRadius: '8px',
-                    fontSize: '0.95rem',
-                    padding: '3px 7px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                  title={`Insert ${em}`}
-                >
-                  {em}
-                </button>
-              ))}
-            </div>
-
             {/* Composer */}
             <div
               style={{
-                padding: '12px 16px',
+                padding: '12px 16px calc(12px + env(safe-area-inset-bottom, 0px))',
                 borderTop: '1px solid var(--hairline-border)',
                 background: 'var(--surface-card)',
                 display: 'flex',

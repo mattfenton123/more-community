@@ -142,10 +142,17 @@ export function ChatProvider({ children }) {
             reactions: []
           }];
         });
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, payload => {
+        setMessages(prev => prev.map(m => m.id === payload.new.id ? { ...m, text: payload.new.text, image: payload.new.image } : m));
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, payload => {
+        setMessages(prev => prev.filter(m => m.id !== payload.old.id));
       }).subscribe();
 
     const subDMs = supabase.channel('chat:direct_messages')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'direct_messages' }, payload => {
+        if (payload.new.sender_id !== authUser.id && payload.new.receiver_id !== authUser.id) return;
         setDirectMessages(prev => {
           if (prev.find(m => m.id === payload.new.id)) return prev;
           return [...prev, {
@@ -161,11 +168,27 @@ export function ChatProvider({ children }) {
             reactions: []
           }];
         });
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'direct_messages' }, payload => {
+        if (payload.new.sender_id !== authUser.id && payload.new.receiver_id !== authUser.id) return;
+        setDirectMessages(prev => prev.map(m => m.id === payload.new.id ? { ...m, text: payload.new.text, image: payload.new.image } : m));
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'direct_messages' }, payload => {
+        setDirectMessages(prev => prev.filter(m => m.id !== payload.old.id));
       }).subscribe();
+
+    const mergeReactionInsert = (existingList = [], incoming) => {
+      if (!incoming) return existingList;
+      if (existingList.some(r => r.id === incoming.id)) return existingList;
+      const withoutTempOrDup = existingList.filter(
+        r => !(r.user_id === incoming.user_id && r.emoji === incoming.emoji)
+      );
+      return [...withoutTempOrDup, incoming];
+    };
 
     const subMsgReactions = supabase.channel('chat:message_reactions')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'message_reactions' }, payload => {
-        setMessages(prev => prev.map(m => m.id === payload.new.message_id ? { ...m, reactions: [...(m.reactions || []), payload.new] } : m));
+        setMessages(prev => prev.map(m => m.id === payload.new.message_id ? { ...m, reactions: mergeReactionInsert(m.reactions, payload.new) } : m));
       })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'message_reactions' }, payload => {
         setMessages(prev => prev.map(m => m.id === payload.old.message_id ? { ...m, reactions: (m.reactions || []).filter(r => r.id !== payload.old.id) } : m));
@@ -173,7 +196,7 @@ export function ChatProvider({ children }) {
 
     const subDMReactions = supabase.channel('chat:dm_reactions')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'direct_message_reactions' }, payload => {
-        setDirectMessages(prev => prev.map(m => m.id === payload.new.message_id ? { ...m, reactions: [...(m.reactions || []), payload.new] } : m));
+        setDirectMessages(prev => prev.map(m => m.id === payload.new.message_id ? { ...m, reactions: mergeReactionInsert(m.reactions, payload.new) } : m));
       })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'direct_message_reactions' }, payload => {
         setDirectMessages(prev => prev.map(m => m.id === payload.old.message_id ? { ...m, reactions: (m.reactions || []).filter(r => r.id !== payload.old.id) } : m));

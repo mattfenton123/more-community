@@ -296,6 +296,7 @@ export default function ChatIndex() {
         let latestMsg = null;
         let matchedMsg = null;
         let hasUnread = false;
+        let unreadCount = 0;
 
         if (item.type === 'dm') {
           itemMessages = (directMessages || []).filter(
@@ -325,13 +326,13 @@ export default function ChatIndex() {
           const dmLastReadMs = (chatReadReceipts || [])
             .filter((r) => !r.community_id && r.channel_id === item.id)
             .reduce((max, r) => Math.max(max, new Date(r.last_read_at || 0).getTime()), 0);
-          hasUnread = Boolean(
-            latestMsg &&
-              latestMsg.senderId !== user?.id &&
+          unreadCount = itemMessages.filter(
+            (m) =>
+              m.senderId !== user?.id &&
               (!dmLastReadMs ||
-                dmLastReadMs <
-                  new Date(latestMsg.createdAt || latestMsg.created_at || new Date().toISOString()).getTime())
-          );
+                dmLastReadMs < new Date(m.createdAt || m.created_at || 0).getTime())
+          ).length;
+          hasUnread = unreadCount > 0;
         } else if (item.type === 'event_qna') {
           itemMessages = (eventComments?.[item.id] || []).map((c) => ({
             id: c.id,
@@ -355,13 +356,13 @@ export default function ChatIndex() {
           const evLastReadMs = (chatReadReceipts || [])
             .filter((r) => r.community_id === 'event_qna' && r.channel_id === item.id)
             .reduce((max, r) => Math.max(max, new Date(r.last_read_at || 0).getTime()), 0);
-          hasUnread = Boolean(
-            latestMsg &&
-              latestMsg.authorId !== user?.id &&
+          unreadCount = itemMessages.filter(
+            (m) =>
+              m.authorId !== user?.id &&
               (!evLastReadMs ||
-                evLastReadMs <
-                  new Date(latestMsg.createdAt || latestMsg.created_at || new Date().toISOString()).getTime())
-          );
+                evLastReadMs < new Date(m.createdAt || m.created_at || 0).getTime())
+          ).length;
+          hasUnread = unreadCount > 0;
         } else {
           itemMessages = (messages || []).filter(
             (m) =>
@@ -388,14 +389,14 @@ export default function ChatIndex() {
           const commLastReadMs = (chatReadReceipts || [])
             .filter((r) => r.community_id === item.comm.id && r.channel_id === item.id)
             .reduce((max, r) => Math.max(max, new Date(r.last_read_at || 0).getTime()), 0);
-          hasUnread = Boolean(
-            latestMsg &&
-              latestMsg.authorId !== user?.id &&
-              latestMsg.senderId !== user?.id &&
+          unreadCount = itemMessages.filter(
+            (m) =>
+              m.authorId !== user?.id &&
+              m.senderId !== user?.id &&
               (!commLastReadMs ||
-                commLastReadMs <
-                  new Date(latestMsg.createdAt || latestMsg.created_at || new Date().toISOString()).getTime())
-          );
+                commLastReadMs < new Date(m.createdAt || m.created_at || 0).getTime())
+          ).length;
+          hasUnread = unreadCount > 0;
         }
 
         const rawTitle =
@@ -443,6 +444,7 @@ export default function ChatIndex() {
           matchedMsg,
           previewMsg,
           hasUnread,
+          unreadCount,
           sortTime: previewMsg?.createdAt
             ? new Date(previewMsg.createdAt).getTime()
             : previewMsg?.created_at
@@ -1203,15 +1205,24 @@ export default function ChatIndex() {
                           </div>
                           {item.hasUnread && (
                             <span
-                              aria-label="Unread messages"
+                              aria-label={`${item.unreadCount || 1} unread messages`}
                               style={{
-                                width: '9px',
-                                height: '9px',
-                                borderRadius: '50%',
+                                minWidth: '19px',
+                                height: '19px',
+                                padding: '0 6px',
+                                borderRadius: '999px',
                                 background: 'var(--brand-accent)',
+                                color: '#FFFFFF',
+                                fontSize: '0.66rem',
+                                fontWeight: 800,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
                                 flexShrink: 0,
                               }}
-                            />
+                            >
+                              {(item.unreadCount || 1) > 9 ? '9+' : (item.unreadCount || 1)}
+                            </span>
                           )}
                         </div>
                       </div>

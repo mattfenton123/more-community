@@ -212,6 +212,30 @@ export async function sendMessageAction(messageData, token) {
   }).select().single();
   
   if (error) throw new Error(error.message);
+
+  // Thread reply push notification (fire-and-forget)
+  if (messageData.parentId) {
+    (async () => {
+      try {
+        const [{ data: parentMsg }, { data: sender }] = await Promise.all([
+          supabaseAdmin.from('messages').select('author_id').eq('id', messageData.parentId).maybeSingle(),
+          supabaseAdmin.from('users').select('name').eq('id', messageData.authorId).maybeSingle(),
+        ]);
+        if (parentMsg?.author_id && parentMsg.author_id !== messageData.authorId) {
+          await sendPushNotificationAction(
+            parentMsg.author_id,
+            {
+              title: `${sender?.name || 'Someone'} replied to your thread`,
+              body: messageData.text || (messageData.image ? 'Sent an image' : 'Replied in chat'),
+              url: `/chat/${messageData.communityId}/${messageData.channel}`,
+              tag: `thread-${messageData.parentId}`,
+            },
+            'messages'
+          );
+        }
+      } catch {}
+    })();
+  }
   
   // --- WhatsApp Broadcast (Outbound Sync) ---
   try {
@@ -1994,20 +2018,35 @@ export async function removeMemberAction(communityId, memberId, token) {
 
 
 export async function sendDirectMessageAction(senderId, receiverId, text, image, parentId, token) {
-  await verifyUser(token, senderId);
+  const caller = await verifyUser(token, senderId);
+  if (!isAdminUser(caller)) {
+    const { data: receiver } = await supabaseAdmin
+      .from('users')
+      .select('privacy_dms')
+      .eq('id', receiverId)
+      .maybeSingle();
+    if (receiver?.privacy_dms === 'nobody') {
+      throw new Error('This member has disabled direct messages in their privacy settings.');
+    }
+  }
   const { data, error } = await supabaseAdmin.from('direct_messages').insert([{
     sender_id: senderId, receiver_id: receiverId, text, image, parent_id: parentId || null
   }]).select().single();
   
   if (error) throw new Error(error.message);
   
-  // Send push notification
-  const { data: sender } = await supabaseAdmin.from('users').select('name').eq('id', senderId).single();
-  await sendPushNotificationAction(receiverId, {
-    title: `New message from ${sender?.name || 'someone'}`,
-    body: text || (image ? 'Sent an image' : 'Sent a message'),
-    url: `/chat/dm/${senderId}`
-  });
+  // Send push notification respecting 'messages' category preference
+  const { data: sender } = await supabaseAdmin.from('users').select('name').eq('id', senderId).maybeSingle();
+  sendPushNotificationAction(
+    receiverId,
+    {
+      title: `New message from ${sender?.name || 'someone'}`,
+      body: text || (image ? 'Sent an image' : 'Sent a message'),
+      url: `/chat/dm/${senderId}`,
+      tag: `dm-${senderId}`,
+    },
+    'messages'
+  ).catch(() => {});
 
   return data;
 }

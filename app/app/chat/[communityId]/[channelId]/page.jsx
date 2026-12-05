@@ -308,10 +308,13 @@ export default function Chat() {
       try {
         for (const file of imageFiles) {
           const url = await uploadImage(file);
-          if (url) imageUrls.push(url);
+          if (!url) throw new Error('Upload failed');
+          imageUrls.push(url);
         }
       } catch {
-        toast.error('Upload failed', 'Could not upload image');
+        toast.error('Upload failed', 'Could not upload image. Your draft was kept so you can retry.');
+        setIsUploading(false);
+        return;
       }
     }
 

@@ -19,6 +19,8 @@ import { useAppContext } from '../../../../src/context/AppContext';
 import { useChat } from '../../../../src/context/ChatContext';
 import { useToast } from '../../../../src/components/Toast';
 import { getEventPath } from '../../../../src/lib/eventLinks';
+import { getProfilePath } from '../../../../src/lib/profileLinks';
+import { checkRateLimit } from '../../../../src/lib/rateLimit';
 import { resolveUserAvatar } from '../../../../src/lib/avatar';
 import { cleanLocationName } from '../../../../src/lib/location';
 import {
@@ -26,6 +28,7 @@ import {
   isEventHostOrCohostLeader,
 } from '../../../../src/lib/eventCollaboration';
 import SafeChatText from '../../../../src/components/SafeChatText';
+import LinkSafetyModal from '../../../../src/components/LinkSafetyModal';
 
 function formatMessageTime(iso) {
   if (!iso) return '';
@@ -63,6 +66,7 @@ export default function EventChatPage() {
   const [draft, setDraft] = useState('');
   const [isPosting, setIsPosting] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const [selectedLinkAnalysis, setSelectedLinkAnalysis] = useState(null);
   const bottomRef = useRef(null);
 
   const event = useMemo(
@@ -115,6 +119,11 @@ export default function EventChatPage() {
     }
     const text = draft.trim();
     if (!text || isPosting) return;
+    const rateCheck = checkRateLimit(user?.id);
+    if (!rateCheck.allowed) {
+      toast.error('Slow down a moment', rateCheck.message || 'Please wait a few seconds before sending again.');
+      return;
+    }
 
     setIsPosting(true);
     try {
@@ -209,7 +218,7 @@ export default function EventChatPage() {
           flexShrink: 0,
           background: 'var(--surface-card)',
           borderBottom: '1px solid var(--hairline-border)',
-          padding: '12px 16px calc(12px + env(safe-area-inset-bottom, 0px))',
+          padding: '12px 16px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -483,9 +492,15 @@ export default function EventChatPage() {
                       padding: '0 4px',
                     }}
                   >
-                    <span style={{ fontWeight: 700, color: 'var(--ink-secondary)' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (authorUser) router.push(getProfilePath(authorUser, users));
+                      }}
+                      style={{ background: 'none', border: 'none', padding: 0, fontWeight: 700, color: 'var(--ink-secondary)', cursor: authorUser ? 'pointer' : 'default', fontSize: 'inherit' }}
+                    >
                       {isMe ? 'You' : authorName}
-                    </span>
+                    </button>
                     {affiliation?.label && (
                       <span
                         style={{
@@ -548,7 +563,11 @@ export default function EventChatPage() {
                       wordBreak: 'break-word',
                     }}
                   >
-                    <SafeChatText text={comment.text || comment.content || ''} isOwn={isMe} />
+                    <SafeChatText
+                      text={comment.text || comment.content || ''}
+                      isOwn={isMe}
+                      onLinkClick={(analysis) => setSelectedLinkAnalysis(analysis)}
+                    />
                   </div>
                 </div>
               </div>
@@ -620,6 +639,13 @@ export default function EventChatPage() {
           </button>
         </div>
       </form>
+
+      {selectedLinkAnalysis && (
+        <LinkSafetyModal
+          analysis={selectedLinkAnalysis}
+          onClose={() => setSelectedLinkAnalysis(null)}
+        />
+      )}
     </div>
   );
 }
