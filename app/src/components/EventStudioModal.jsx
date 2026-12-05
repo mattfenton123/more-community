@@ -40,6 +40,7 @@ import { cleanLocationName } from '../lib/location';
 const LocationPicker = dynamic(() => import('./LocationPicker'), { ssr: false });
 const ImageCropModal = dynamic(() => import('./ImageCropModal'), { ssr: false });
 const AiCoverGeneratorModal = dynamic(() => import('./AiCoverGeneratorModal'), { ssr: false });
+const VoiceMicButton = dynamic(() => import('./VoiceMicButton'), { ssr: false });
 
 function formatDateLocal(d) {
   const yr = d.getFullYear();
@@ -108,6 +109,8 @@ export default function EventStudioModal({
   editingEventId = null,
   community,
   communities = [],
+  communityEvents = [],
+  onSaveBrandKit,
   eventForm,
   setEventForm,
   imageFile,
@@ -219,6 +222,25 @@ export default function EventStudioModal({
   // Safe local preview URL for newly uploaded cover photo
   const [localFilePreviewUrl, setLocalFilePreviewUrl] = useState(null);
   const [showAiCoverModal, setShowAiCoverModal] = useState(false);
+  const [undoAiSnapshot, setUndoAiSnapshot] = useState(null); // { label, prevForm }
+
+  const handleRunAiFill = () => {
+    if (typeof onAIGenerateEvent !== 'function') return;
+    setUndoAiSnapshot({ label: 'Undo AI Fill', prevForm: { ...eventForm } });
+    onAIGenerateEvent();
+  };
+
+  const handleRunExpandDescription = () => {
+    if (typeof onExpandDescription !== 'function') return;
+    setUndoAiSnapshot({ label: 'Undo AI Polish', prevForm: { ...eventForm } });
+    onExpandDescription();
+  };
+
+  const handleUndoAiChange = () => {
+    if (!undoAiSnapshot?.prevForm) return;
+    setEventForm(undoAiSnapshot.prevForm);
+    setUndoAiSnapshot(null);
+  };
   useEffect(() => {
     if (!imageFile) {
       setLocalFilePreviewUrl(null);
@@ -839,21 +861,15 @@ export default function EventStudioModal({
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' && aiPrompt.trim() && !isGenerating) {
                         e.preventDefault();
-                        onAIGenerateEvent();
+                        handleRunAiFill();
                       }
                     }}
-                    placeholder={
-                      isListening
-                        ? 'Listening... speak your event idea...'
-                        : 'Optional: speak or describe your idea & AI fills the form...'
-                    }
+                    placeholder="Optional: speak or describe your idea & AI fills the form..."
                     style={{
                       flex: 1,
                       minWidth: 0,
                       background: 'var(--surface-card)',
-                      border: isListening
-                        ? '1.5px solid #ef4444'
-                        : '1px solid var(--hairline-border-strong)',
+                      border: '1px solid var(--hairline-border-strong)',
                       borderRadius: '10px',
                       padding: '8px 11px',
                       color: 'var(--ink-primary)',
@@ -861,36 +877,17 @@ export default function EventStudioModal({
                       outline: 'none',
                     }}
                   />
-                  {speechSupported && typeof onToggleSpeech === 'function' && (
-                    <button
-                      type="button"
-                      onClick={onToggleSpeech}
-                      title={isListening ? 'Stop voice input' : 'Speak your event idea'}
-                      className="interactive-press"
-                      style={{
-                        width: '36px',
-                        height: '36px',
-                        borderRadius: '10px',
-                        border: isListening
-                          ? '1.5px solid #ef4444'
-                          : '1px solid rgba(139, 92, 246, 0.35)',
-                        background: isListening ? 'rgba(239, 68, 68, 0.16)' : 'var(--surface-card)',
-                        color: isListening ? '#ef4444' : '#8b5cf6',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        cursor: 'pointer',
-                        flexShrink: 0,
-                        animation: isListening ? 'eventStudioPulse 1.2s infinite' : 'none',
-                      }}
-                    >
-                      {isListening ? <MicOff size={15} /> : <Mic size={15} />}
-                    </button>
-                  )}
+                  <VoiceMicButton
+                    size="sm"
+                    contextHint={`${community?.name || ''} in ${cleanLocationName(community?.location_name) || ''}`}
+                    onTranscript={(spoken) => {
+                      setAiPrompt?.((prev) => (prev ? `${prev} ${spoken}`.trim() : spoken));
+                    }}
+                  />
                   <button
                     type="button"
                     disabled={isGenerating || !aiPrompt.trim()}
-                    onClick={() => onAIGenerateEvent()}
+                    onClick={handleRunAiFill}
                     className="interactive-press"
                     style={{
                       padding: '8px 13px',
@@ -935,10 +932,24 @@ export default function EventStudioModal({
                     {showIdeaChips ? 'Hide quick ideas' : 'Need inspiration? 1-tap ideas'}
                     {showIdeaChips ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                   </button>
-                  {isListening && (
-                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#ef4444' }}>
-                      🎙️ Listening — tap Mic when done
-                    </span>
+                  {undoAiSnapshot && (
+                    <button
+                      type="button"
+                      onClick={handleUndoAiChange}
+                      className="interactive-press"
+                      style={{
+                        padding: '3px 9px',
+                        borderRadius: '999px',
+                        background: 'rgba(245, 158, 11, 0.14)',
+                        border: '1px solid rgba(245, 158, 11, 0.4)',
+                        color: '#d97706',
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ↩ {undoAiSnapshot.label}
+                    </button>
                   )}
                 </div>
 
@@ -1240,36 +1251,23 @@ export default function EventStudioModal({
                     Description &amp; What to Expect
                   </label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    {speechSupported && typeof onToggleDictateDescription === 'function' && (
-                      <button
-                        type="button"
-                        onClick={onToggleDictateDescription}
-                        className="interactive-press"
-                        style={{
-                          padding: '4px 10px',
-                          borderRadius: '99px',
-                          border: isDictatingDescription
-                            ? '1px solid #ef4444'
-                            : '1px solid var(--hairline-border-strong)',
-                          background: isDictatingDescription ? 'rgba(239, 68, 68, 0.16)' : 'var(--surface-card)',
-                          color: isDictatingDescription ? '#ef4444' : 'var(--ink-primary)',
-                          fontSize: '0.72rem',
-                          fontWeight: 700,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        {isDictatingDescription ? <MicOff size={12} /> : <Mic size={12} />}
-                        {isDictatingDescription ? 'Stop' : 'Dictate'}
-                      </button>
-                    )}
+                    <VoiceMicButton
+                      size="sm"
+                      label="Dictate"
+                      contextHint={`${community?.name || ''} ${eventForm?.title || ''}`}
+                      onTranscript={(spoken) => {
+                        setEventForm((prev) => {
+                          const existing = (prev?.description || '').trim();
+                          const sep = existing ? '\n' : '';
+                          return { ...prev, description: `${existing}${sep}• ${spoken}` };
+                        });
+                      }}
+                    />
                     {typeof onExpandDescription === 'function' && (
                       <button
                         type="button"
                         disabled={isExpandingDescription || !(eventForm?.description || '').trim()}
-                        onClick={onExpandDescription}
+                        onClick={handleRunExpandDescription}
                         className="interactive-press"
                         style={{
                           padding: '4px 10px',
@@ -1288,6 +1286,25 @@ export default function EventStudioModal({
                       >
                         {isExpandingDescription ? <Loader2 size={12} className="spin" /> : <Sparkles size={12} />}
                         {isExpandingDescription ? 'Polishing...' : 'Polish with AI'}
+                      </button>
+                    )}
+                    {undoAiSnapshot?.label === 'Undo AI Polish' && (
+                      <button
+                        type="button"
+                        onClick={handleUndoAiChange}
+                        className="interactive-press"
+                        style={{
+                          padding: '4px 9px',
+                          borderRadius: '99px',
+                          background: 'rgba(245, 158, 11, 0.14)',
+                          border: '1px solid rgba(245, 158, 11, 0.4)',
+                          color: '#d97706',
+                          fontSize: '0.7rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        ↩ Undo
                       </button>
                     )}
                   </div>
@@ -2593,7 +2610,11 @@ export default function EventStudioModal({
           isOpen={true}
           onClose={() => setShowAiCoverModal(false)}
           eventForm={eventForm}
+          community={community}
           communityName={community?.name || ''}
+          communityEvents={communityEvents}
+          currentEventImage={eventForm?.image || ''}
+          onSaveBrandKit={onSaveBrandKit}
           onApplyCover={(generatedUrl) => {
             setImageFile(null);
             setEventForm((prev) => ({ ...prev, image: generatedUrl }));

@@ -1,7 +1,8 @@
 "use client";
 import React, { useState } from 'react';
-import { Bell, Calendar, Clock, MapPin, X } from 'lucide-react';
+import { Bell, Calendar, Clock, MapPin, X, AlertTriangle } from 'lucide-react';
 import { formatShareLocation } from '../lib/location';
+import { getEventCommGuards } from '../lib/calendar';
 
 export default function EventReminderModal({
   event,
@@ -21,29 +22,31 @@ export default function EventReminderModal({
 
   if (!event) return null;
 
+  const commGuards = getEventCommGuards(event);
   const confirmedAttendees = (eventRsvps[event.id] || []).filter(r => r.status === 'going' || !r.status);
 
   const handleSend = async () => {
+    if (!commGuards.canSendReminder) {
+      toast?.info?.('Reminder unavailable', commGuards.sendReminderReason || 'This event is no longer active.');
+      return;
+    }
     try {
       setIsSending(true);
       const res = await sendEventReminder(event.id, customMessage);
-      if (toast) {
-        toast({
-          title: 'Reminder Broadcasted! ⏰',
-          description: res.count > 0 
-            ? `Notification successfully delivered to ${res.count} attendee${res.count > 1 ? 's' : ''}.`
-            : 'No registered attendees to notify yet.',
-        });
+      const count = Number(res?.count || 0);
+      if (typeof toast?.success === 'function') {
+        toast.success(
+          'Reminder Sent! ⏰',
+          count > 0
+            ? `Delivered to ${count} confirmed attendee${count === 1 ? '' : 's'}.`
+            : 'No registered attendees to notify yet.'
+        );
       }
       onClose();
     } catch (err) {
       console.error('Failed to send reminder:', err);
-      if (toast) {
-        toast({
-          title: 'Failed to Send Reminder',
-          description: err.message || 'Please try again later.',
-          variant: 'destructive'
-        });
+      if (typeof toast?.error === 'function') {
+        toast.error('Failed to Send Reminder', err.message || 'Please try again later.');
       }
     } finally {
       setIsSending(false);
@@ -102,6 +105,20 @@ export default function EventReminderModal({
               </span>
             </div>
           </div>
+
+          {!commGuards.canSendReminder && (
+            <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'rgba(220, 38, 38, 0.12)', border: '1px solid rgba(220, 38, 38, 0.35)', color: '#f87171', fontSize: '0.78rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+              <span>{commGuards.sendReminderReason || 'Reminders are closed for this event.'}</span>
+            </div>
+          )}
+
+          {commGuards.sendReminderEarlyWarning && (
+            <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.35)', color: '#f59e0b', fontSize: '0.78rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', lineHeight: 1.4 }}>
+              <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+              <span>{commGuards.sendReminderEarlyWarning}</span>
+            </div>
+          )}
 
           {/* Message Input */}
           <div>
@@ -173,9 +190,9 @@ export default function EventReminderModal({
           </button>
           <button 
             onClick={handleSend}
-            disabled={isSending || !customMessage.trim()}
+            disabled={isSending || !customMessage.trim() || !commGuards.canSendReminder}
             className="btn btn-primary interactive-press"
-            style={{ padding: '10px 20px', fontSize: '0.85rem', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '8px', background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)', borderColor: '#0284c7' }}
+            style={{ padding: '10px 20px', fontSize: '0.85rem', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '8px', background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)', borderColor: '#0284c7', opacity: !commGuards.canSendReminder ? 0.45 : 1, cursor: !commGuards.canSendReminder ? 'not-allowed' : 'pointer' }}
           >
             <Bell size={15} />
             {isSending ? 'Sending Broadcast...' : 'Send Reminder'}

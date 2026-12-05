@@ -11,7 +11,7 @@ import GuestRsvpModal from '../../../src/components/GuestRsvpModal';
 import CarpoolHub from '../../../src/components/CarpoolHub';
 import QRScanner from '../../../src/components/QRScanner';
 import RollCallModal from '../../../src/components/RollCallModal';
-import { isEventPast, isEventUpcoming, isEventToday, parseEventDateTime, downloadIcs, getGoogleCalendarEventUrl, getWhatsAppShareUrl, getCalendarFeedUrls, getUserCalendarFeedUrls } from '../../../src/lib/calendar';
+import { isEventPast, isEventUpcoming, isEventToday, parseEventDateTime, getEventCommGuards, downloadIcs, getGoogleCalendarEventUrl, getWhatsAppShareUrl, getCalendarFeedUrls, getUserCalendarFeedUrls } from '../../../src/lib/calendar';
 import { formatEventDate } from '../../../src/lib/recurrence';
 import {
   findKnownLocation,
@@ -2710,7 +2710,7 @@ export default function EventClient({ id }) {
                   </span>
                 )}
               </div>
-              {nonResponderCount > 0 && (
+              {nonResponderCount > 0 && getEventCommGuards(event).canNudgeNonResponders && (
                 <button
                   type="button"
                   disabled={isNudgingNonResponders}

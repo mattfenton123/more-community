@@ -414,7 +414,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
 
     try {
       const recognition = new SpeechRecognition();
-      recognition.lang = 'en-US';
+      recognition.lang = 'en-GB';
       recognition.continuous = true;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
@@ -499,8 +499,8 @@ export default function LeaderDashboard({ initialCommunityId }) {
           );
         } else {
           toast.success(
-            '✨ Polished by Gemini 2.0 Flash!',
-            'Your notes have been expanded into an engaging community description.'
+            '✨ Description Polished!',
+            'Your notes have been expanded into an engaging event description.'
           );
         }
       } else {
@@ -538,7 +538,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
 
     try {
       const recognition = new SpeechRecognition();
-      recognition.lang = 'en-US';
+      recognition.lang = 'en-GB';
       recognition.continuous = true;
       recognition.interimResults = true;
       recognition.maxAlternatives = 1;
@@ -579,9 +579,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const AI_IDEA_CHIPS = [
     { emoji: '☕', label: 'Coffee & Conversation', prompt: 'Morning coffee social at a local independent cafe with relaxed conversation' },
     { emoji: '🎨', label: 'Creative Workshop', prompt: 'Hands-on creative workshop for beginners with materials included' },
-    { emoji: '☕', label: 'Morning Stroll & Chat', prompt: 'Gentle morning stroll and community conversation for all fitness levels' },
+    { emoji: '☀️', label: 'Morning Stroll & Chat', prompt: 'Gentle morning stroll and community conversation for all fitness levels' },
     { emoji: '🥾', label: 'Outdoor Walk & Social', prompt: 'Scenic countryside walk followed by refreshments at a local cafe or pub' },
-    { emoji: '🤝', label: 'Evening Networking', prompt: 'Friendly evening networking and community mixer at a local venue' }
+    { emoji: '🤝', label: 'Evening Social', prompt: 'Friendly evening social and community mixer at a local venue' }
   ];
 
   const handleSelectChip = (chipPrompt) => {
@@ -1642,9 +1642,17 @@ export default function LeaderDashboard({ initialCommunityId }) {
     if (!promptToUse.trim()) return;
     setIsGenerating(true);
     try {
+      let authHeaders = { 'Content-Type': 'application/json' };
+      try {
+        const { data: { session: curSession } } = await supabase.auth.getSession();
+        if (curSession?.access_token) {
+          authHeaders['Authorization'] = `Bearer ${curSession.access_token}`;
+        }
+      } catch (e) {}
+
       const res = await fetch('/api/ai/generate-event', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders,
         body: JSON.stringify({
           prompt: promptToUse,
           communityName: community?.name,
@@ -3194,6 +3202,12 @@ export default function LeaderDashboard({ initialCommunityId }) {
           focusSection={eventModalFocusSection}
           community={community}
           communities={communities}
+          communityEvents={communityEvents}
+          onSaveBrandKit={(brandKit) => {
+            if (community?.id) {
+              return updateCommunity(community.id, { cover_brand_kit: brandKit });
+            }
+          }}
           eventForm={eventForm}
           setEventForm={setEventForm}
           imageFile={imageFile}
@@ -4437,7 +4451,15 @@ export default function LeaderDashboard({ initialCommunityId }) {
           isOpen={true}
           onClose={() => setShowAiCoverModal(false)}
           eventForm={eventForm}
+          community={community}
           communityName={community?.name || ''}
+          communityEvents={communityEvents}
+          currentEventImage={eventForm?.image || ''}
+          onSaveBrandKit={(brandKit) => {
+            if (community?.id) {
+              return updateCommunity(community.id, { cover_brand_kit: brandKit });
+            }
+          }}
           onApplyCover={(generatedUrl) => {
             setImageFile(null);
             setEventForm((prev) => ({ ...prev, image: generatedUrl }));

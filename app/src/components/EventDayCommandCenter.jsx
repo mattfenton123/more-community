@@ -32,7 +32,7 @@ import {
 import { resolveUserAvatar } from '../lib/avatar';
 import { cleanLocationName } from '../lib/location';
 import { getEventPath, SITE_ORIGIN } from '../lib/eventLinks';
-import { isEventToday, isEventUpcoming, isEventPast, parseEventDateTime } from '../lib/calendar';
+import { isEventToday, isEventUpcoming, isEventPast, parseEventDateTime, getEventCommGuards } from '../lib/calendar';
 import {
   isCheckedInRsvp,
   isCommunityFirstTimer,
@@ -124,6 +124,11 @@ export default function EventDayCommandCenter({
   const selectedEvent = useMemo(
     () => selectableEvents.find((e) => e.id === selectedEventId) || selectableEvents[0] || null,
     [selectableEvents, selectedEventId]
+  );
+
+  const commGuards = useMemo(
+    () => getEventCommGuards(selectedEvent),
+    [selectedEvent]
   );
 
   // Load persisted helper tags for this event (shared with RollCallModal)
@@ -274,6 +279,10 @@ export default function EventDayCommandCenter({
 
   const handlePingPending = async () => {
     if (!selectedEvent?.id || isPingingPending) return;
+    if (!commGuards.canNudgeNotHereYet) {
+      toast.info('Not available yet', commGuards.nudgeNotHereYetReason || 'Available on the day of the event.');
+      return;
+    }
     setIsPingingPending(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -297,6 +306,10 @@ export default function EventDayCommandCenter({
 
   const handleWrapUpPhotos = async () => {
     if (!selectedEvent?.id || isWrappingUp) return;
+    if (!commGuards.canAskForPhotos) {
+      toast.info('Opens on event day', commGuards.askForPhotosReason || 'You can ask for photos starting on the day of the event.');
+      return;
+    }
     setIsWrappingUp(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -407,8 +420,9 @@ export default function EventDayCommandCenter({
 
             <button
               type="button"
-              disabled={isWrappingUp || totalCount === 0}
+              disabled={isWrappingUp || totalCount === 0 || !commGuards.canAskForPhotos}
               onClick={handleWrapUpPhotos}
+              title={!commGuards.canAskForPhotos ? commGuards.askForPhotosReason : 'Invite attendees to upload photos & leave a review'}
               className="interactive-press"
               style={{
                 padding: '10px 12px',
@@ -418,15 +432,15 @@ export default function EventDayCommandCenter({
                 color: 'var(--ink-primary)',
                 fontSize: '0.78rem',
                 fontWeight: 700,
-                cursor: isWrappingUp || totalCount === 0 ? 'not-allowed' : 'pointer',
-                opacity: totalCount === 0 ? 0.5 : 1,
+                cursor: isWrappingUp || totalCount === 0 || !commGuards.canAskForPhotos ? 'not-allowed' : 'pointer',
+                opacity: totalCount === 0 || !commGuards.canAskForPhotos ? 0.48 : 1,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '6px',
               }}
             >
-              <Bell size={14} color="#f59e0b" /> 2. {isWrappingUp ? 'Sending...' : 'Request Snaps'}
+              <Bell size={14} color="#f59e0b" /> 2. {isWrappingUp ? 'Sending...' : !commGuards.canAskForPhotos ? 'Ask for Photos (Event Day)' : 'Ask for Photos'}
             </button>
 
             {typeof onDuplicateEvent === 'function' && (
@@ -478,7 +492,9 @@ export default function EventDayCommandCenter({
             ) : (
               <button
                 type="button"
+                disabled={!commGuards.canPostRecap}
                 onClick={() => router.push(`/community/${community?.id || selectedEvent.communityId}`)}
+                title={!commGuards.canPostRecap ? commGuards.postRecapReason : 'Share a recap in your community feed'}
                 className="interactive-press"
                 style={{
                   padding: '10px 12px',
@@ -488,7 +504,8 @@ export default function EventDayCommandCenter({
                   color: 'var(--ink-primary)',
                   fontSize: '0.78rem',
                   fontWeight: 700,
-                  cursor: 'pointer',
+                  cursor: !commGuards.canPostRecap ? 'not-allowed' : 'pointer',
+                  opacity: !commGuards.canPostRecap ? 0.48 : 1,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -707,8 +724,9 @@ export default function EventDayCommandCenter({
 
           <button
             type="button"
-            disabled={isPingingPending || pendingCount === 0}
+            disabled={isPingingPending || pendingCount === 0 || !commGuards.canNudgeNotHereYet}
             onClick={handlePingPending}
+            title={!commGuards.canNudgeNotHereYet ? commGuards.nudgeNotHereYetReason : 'Send a gentle reminder to people who have not checked in yet'}
             className="interactive-press"
             style={{
               padding: '10px 12px',
@@ -718,15 +736,23 @@ export default function EventDayCommandCenter({
               color: '#f59e0b',
               fontSize: '0.78rem',
               fontWeight: 800,
-              cursor: isPingingPending || pendingCount === 0 ? 'not-allowed' : 'pointer',
-              opacity: pendingCount === 0 ? 0.5 : 1,
+              cursor: isPingingPending || pendingCount === 0 || !commGuards.canNudgeNotHereYet ? 'not-allowed' : 'pointer',
+              opacity: pendingCount === 0 || !commGuards.canNudgeNotHereYet ? 0.48 : 1,
               display: 'flex',
+              flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '6px',
+              gap: '2px',
             }}
           >
-            <Bell size={15} /> {isPingingPending ? 'Sending...' : `Nudge Not Here Yet (${pendingCount})`}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <Bell size={15} /> {isPingingPending ? 'Sending...' : `Nudge Not Here Yet (${pendingCount})`}
+            </span>
+            {!commGuards.canNudgeNotHereYet && commGuards.nudgeNotHereYetReason && (
+              <span style={{ fontSize: '0.66rem', fontWeight: 600, opacity: 0.9 }}>
+                {commGuards.nudgeNotHereYetReason}
+              </span>
+            )}
           </button>
 
           <button
@@ -753,30 +779,42 @@ export default function EventDayCommandCenter({
 
           <button
             type="button"
+            disabled={!commGuards.canShareExactSpot}
             onClick={() => setShowBeaconBar((v) => !v)}
+            title={!commGuards.canShareExactSpot ? commGuards.shareExactSpotReason : 'Pin your exact meeting spot and notify attendees'}
             className="interactive-press"
             style={{
               padding: '10px 12px',
               borderRadius: '12px',
-              background: showBeaconBar ? '#EB5738' : 'rgba(235, 87, 56, 0.1)',
+              background: showBeaconBar && commGuards.canShareExactSpot ? '#EB5738' : 'rgba(235, 87, 56, 0.1)',
               border: '1px solid rgba(235, 87, 56, 0.36)',
-              color: showBeaconBar ? '#FFFFFF' : '#EB5738',
+              color: showBeaconBar && commGuards.canShareExactSpot ? '#FFFFFF' : '#EB5738',
               fontSize: '0.78rem',
               fontWeight: 800,
-              cursor: 'pointer',
+              cursor: !commGuards.canShareExactSpot ? 'not-allowed' : 'pointer',
+              opacity: !commGuards.canShareExactSpot ? 0.48 : 1,
               display: 'flex',
+              flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '6px',
+              gap: '2px',
             }}
           >
-            <Radio size={15} /> Share Exact Spot
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <Radio size={15} /> Share Exact Spot
+            </span>
+            {!commGuards.canShareExactSpot && commGuards.shareExactSpotReason && (
+              <span style={{ fontSize: '0.66rem', fontWeight: 600, opacity: 0.9 }}>
+                {commGuards.shareExactSpotReason}
+              </span>
+            )}
           </button>
 
           <button
             type="button"
-            disabled={isWrappingUp || totalCount === 0}
+            disabled={isWrappingUp || totalCount === 0 || !commGuards.canAskForPhotos}
             onClick={handleWrapUpPhotos}
+            title={!commGuards.canAskForPhotos ? commGuards.askForPhotosReason : 'Ask attendees to share photos and rate the event'}
             className="interactive-press"
             style={{
               padding: '10px 12px',
@@ -786,20 +824,44 @@ export default function EventDayCommandCenter({
               color: 'var(--ink-primary)',
               fontSize: '0.78rem',
               fontWeight: 800,
-              cursor: isWrappingUp || totalCount === 0 ? 'not-allowed' : 'pointer',
-              opacity: totalCount === 0 ? 0.5 : 1,
+              cursor: isWrappingUp || totalCount === 0 || !commGuards.canAskForPhotos ? 'not-allowed' : 'pointer',
+              opacity: totalCount === 0 || !commGuards.canAskForPhotos ? 0.48 : 1,
               display: 'flex',
+              flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '6px',
+              gap: '2px',
             }}
           >
-            <Camera size={15} /> {isWrappingUp ? 'Sending...' : 'Ask for Photos & Reviews'}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <Camera size={15} /> {isWrappingUp ? 'Sending...' : 'Ask for Photos & Reviews'}
+            </span>
+            {!commGuards.canAskForPhotos && commGuards.askForPhotosReason && (
+              <span style={{ fontSize: '0.66rem', fontWeight: 600, color: 'var(--ink-muted)' }}>
+                {commGuards.askForPhotosReason}
+              </span>
+            )}
           </button>
         </div>
 
+        {commGuards.isBeforeEventDay && (
+          <div
+            style={{
+              padding: '9px 12px',
+              borderRadius: '11px',
+              background: 'var(--surface-elevated)',
+              border: '1px solid var(--hairline-border)',
+              fontSize: '0.74rem',
+              color: 'var(--ink-secondary)',
+              lineHeight: 1.4,
+            }}
+          >
+            📅 <strong>Pre-event safeguard active:</strong> Event-day pings (Share Exact Spot, Nudge Not Here Yet, and Ask for Photos) stay locked until event day so nobody is accidentally messaged early.
+          </div>
+        )}
+
         {/* Inline 1-Tap "We're Here" Arrival Beacon Composer */}
-        {showBeaconBar && (
+        {showBeaconBar && commGuards.canShareExactSpot && (
           <div
             style={{
               padding: '12px',

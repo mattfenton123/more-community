@@ -26,6 +26,7 @@ import { useToast } from '../../src/components/Toast';
 import DigitalTicket from '../../src/components/DigitalTicket';
 import AppHeader from '../../src/components/AppHeader';
 import SwipeDiscovery from '../../src/components/SwipeDiscovery';
+import VoiceMicButton from '../../src/components/VoiceMicButton';
 import {
   isEventUpcoming,
   isEventPast,
@@ -137,8 +138,42 @@ export default function EventsHub() {
   const [showAiDrawer, setShowAiDrawer] = useState(false);
   const [aiPrompt, setAiPrompt] = useState('');
   const [isSearchingAi, setIsSearchingAi] = useState(false);
-  const [isListeningAi, setIsListeningAi] = useState(false);
   const [aiMatches, setAiMatches] = useState(null);
+  const [vectorRanks, setVectorRanks] = useState({});
+
+  // Tier 2: debounced AI vector search (pgvector + Gemini embeddings) for natural-language queries
+  useEffect(() => {
+    const q = searchQuery.trim();
+    if (q.length < 4) {
+      setVectorRanks({});
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/search/semantic', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: q, target: 'events', limit: 15 }),
+        });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled && Array.isArray(data?.matches)) {
+          const map = {};
+          for (const m of data.matches) {
+            if (m?.id) map[m.id] = Math.round((m.similarity || 0) * 60);
+          }
+          setVectorRanks(map);
+        }
+      } catch {
+        // Tier 1 local search still handles everything seamlessly
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery]);
 
   // Propose Event Modal
   const [showProposeModal, setShowProposeModal] = useState(false);
@@ -290,7 +325,15 @@ export default function EventsHub() {
 
     setIsSearchingAi(true);
     try {
-      const upcoming = validPublicEvents.filter((e) => isEventUpcoming(e));
+      const commMap = new Map((communities || []).map((c) => [c.id, c]));
+      const upcoming = validPublicEvents.filter((e) => isEventUpcoming(e)).map((e) => {
+        const comm = commMap.get(e.communityId);
+        return {
+          ...e,
+          communityName: e.communityName || comm?.name || '',
+          category: comm?.category || '',
+        };
+      });
       const res = await fetch('/api/ai/generate-event', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -301,56 +344,25 @@ export default function EventsHub() {
         }),
       });
       const data = await res.json();
-      if (res.ok && data?.recommendations) {
+      if (res.ok && Array.isArray(data?.recommendations)) {
         setAiMatches(data);
         setShowAiDrawer(true);
-        toast.success(
-          'AI Matches Ready!',
-          `Found ${data.recommendations.length} event${data.recommendations.length === 1 ? '' : 's'} tailored to your vibe.`
-        );
+        if (data.recommendations.length > 0) {
+          toast.success(
+            'Event Matches Ready!',
+            `Found ${data.recommendations.length} event${data.recommendations.length === 1 ? '' : 's'} tailored to your search.`
+          );
+        } else {
+          toast.info('No Exact Matches Yet', data.summary || 'Try broadening your search or browse upcoming events below.');
+        }
       } else {
         toast.info('No Matches Found', data?.reason || 'Try searching with different terms.');
       }
     } catch (err) {
       console.error('AI match error:', err);
-      toast.error('Search Failed', 'Could not run AI concierge match.');
+      toast.error('Search Failed', 'Could not run AI event finder.');
     } finally {
       setIsSearchingAi(false);
-    }
-  };
-
-  const toggleAiSpeech = () => {
-    if (typeof window === 'undefined') return;
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) {
-      toast.info('Voice Not Supported', 'Your browser does not support Web Speech.');
-      return;
-    }
-
-    if (isListeningAi) {
-      setIsListeningAi(false);
-      return;
-    }
-
-    try {
-      const recognition = new SpeechRecognition();
-      recognition.continuous = false;
-      recognition.interimResults = false;
-      recognition.lang = 'en-GB';
-
-      recognition.onstart = () => setIsListeningAi(true);
-      recognition.onresult = (event) => {
-        const transcript = event.results?.[0]?.[0]?.transcript;
-        if (transcript) {
-          setAiPrompt(transcript);
-          handleAiSearch(transcript);
-        }
-      };
-      recognition.onerror = () => setIsListeningAi(false);
-      recognition.onend = () => setIsListeningAi(false);
-      recognition.start();
-    } catch {
-      setIsListeningAi(false);
     }
   };
 
@@ -372,8 +384,10 @@ export default function EventsHub() {
           .filter(Boolean)
           .join(' ');
         const rank = scoreEventSearch(e, community, q, { locationText });
-        if (rank > 0) {
-          ranked.push({ item: e, rank });
+        const vecBoost = vectorRanks[e.id] || 0;
+        const combinedRank = rank + vecBoost;
+        if (combinedRank > 0) {
+          ranked.push({ item: e, rank: combinedRank });
         }
       }
       ranked.sort((a, b) => b.rank - a.rank);
@@ -1229,10 +1243,10 @@ export default function EventsHub() {
               )}
             </div>
 
-            <div style={{ position: 'relative', display: 'flex', gap: '8px' }}>
+            <div style={{ position: 'relative', display: 'flex', gap: '8px', alignItems: 'center' }}>
               <input
                 type="text"
-                placeholder="e.g. 'Saturday morning dog walk', 'Gentle breathwork session'..."
+                placeholder="e.g. 'Free creative workshop this weekend', 'Saturday coffee social'..."
                 value={aiPrompt}
                 onChange={(e) => setAiPrompt(e.target.value)}
                 onKeyDown={(e) => {
@@ -1240,7 +1254,7 @@ export default function EventsHub() {
                 }}
                 style={{
                   flex: 1,
-                  padding: '10px 40px 10px 12px',
+                  padding: '10px 12px',
                   borderRadius: '10px',
                   background: 'var(--surface-elevated)',
                   border: '1px solid var(--hairline-border-strong)',
@@ -1250,30 +1264,16 @@ export default function EventsHub() {
                   minWidth: 0,
                 }}
               />
-              <button
-                type="button"
-                onClick={toggleAiSpeech}
-                title={isListeningAi ? 'Stop listening' : 'Speak your search'}
-                aria-label="Voice search"
-                style={{
-                  position: 'absolute',
-                  right: '70px',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  background: isListeningAi ? 'rgba(220, 38, 38, 0.18)' : 'transparent',
-                  border: 'none',
-                  borderRadius: '50%',
-                  width: '28px',
-                  height: '28px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: isListeningAi ? '#DC2626' : 'var(--ink-muted)',
-                  cursor: 'pointer',
-                }}
-              >
-                <Mic size={15} />
-              </button>
+              {user?.id && (
+                <VoiceMicButton
+                  size="sm"
+                  contextHint="Finding upcoming local community events"
+                  onTranscript={(spoken) => {
+                    setAiPrompt(spoken);
+                    handleAiSearch(spoken);
+                  }}
+                />
+              )}
 
               <button
                 onClick={() => handleAiSearch()}
@@ -1307,10 +1307,11 @@ export default function EventsHub() {
               }}
             >
               {[
-                'Dog-friendly walks',
-                'Coffee & stroll',
-                'Saturday morning',
-                'Gentle & beginner',
+                'This weekend',
+                'Free & beginner-friendly',
+                'Coffee & social',
+                'Outdoors & active',
+                'Creative & workshops',
               ].map((chip) => (
                 <button
                   key={chip}

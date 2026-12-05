@@ -686,6 +686,7 @@ export function AppProvider({ children }) {
             parent_community_id: mergedSettings.parent_community_id || c.parent_community_id || null,
             chapter_status: mergedSettings.chapter_status || (mergedSettings.parent_community_id || c.parent_community_id ? 'pending_approval' : 'approved'),
             chapter_royalty: mergedSettings.chapter_royalty !== undefined ? mergedSettings.chapter_royalty : 5,
+            cover_brand_kit: mergedSettings.cover_brand_kit || c.cover_brand_kit || null,
             members: count,
             memberCount: count,
             guidelines: storedGuidelines,
@@ -2874,11 +2875,13 @@ export function AppProvider({ children }) {
         updates.allow_guests !== undefined ||
         updates.allowGuests !== undefined ||
         updates.allow_member_groups !== undefined ||
-        updates.allowMemberGroups !== undefined;
+        updates.allowMemberGroups !== undefined ||
+        updates.cover_brand_kit !== undefined;
 
       const parentId = updates.parent_community_id !== undefined ? updates.parent_community_id : (targetComm.parent_community_id || null);
       const chapterStatus = updates.chapter_status !== undefined ? updates.chapter_status : (targetComm.chapter_status || (parentId ? 'pending_approval' : 'approved'));
       const chapterRoyalty = updates.chapter_royalty !== undefined ? Number(updates.chapter_royalty) : (targetComm.chapter_royalty !== undefined ? Number(targetComm.chapter_royalty) : 5);
+      const nextCoverBrandKit = updates.cover_brand_kit !== undefined ? updates.cover_brand_kit : (targetComm.cover_brand_kit || null);
 
       const nextSettings = {
         __type: 'community_settings',
@@ -2889,7 +2892,8 @@ export function AppProvider({ children }) {
         allow_member_groups: Boolean(updates.allow_member_groups ?? updates.allowMemberGroups ?? targetComm.allow_member_groups ?? true),
         parent_community_id: parentId,
         chapter_status: chapterStatus,
-        chapter_royalty: chapterRoyalty
+        chapter_royalty: chapterRoyalty,
+        ...(nextCoverBrandKit ? { cover_brand_kit: nextCoverBrandKit } : {})
       };
 
       if (hasSettingsUpdate && typeof window !== 'undefined') {
@@ -2927,6 +2931,7 @@ export function AppProvider({ children }) {
       delete dbUpdates.parent_community_id;
       delete dbUpdates.chapter_status;
       delete dbUpdates.chapter_royalty;
+      delete dbUpdates.cover_brand_kit;
       delete dbUpdates.autoWelcomeEnabled;
       delete dbUpdates.autoRemindersEnabled;
       delete dbUpdates.autoFeedbackEnabled;

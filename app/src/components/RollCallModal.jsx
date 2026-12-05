@@ -31,6 +31,7 @@ import {
 import { useToast } from './Toast';
 import { resolveUserAvatar } from '../lib/avatar';
 import { getEventPath, SITE_ORIGIN } from '../lib/eventLinks';
+import { getEventCommGuards } from '../lib/calendar';
 import {
   isCommunityFirstTimer,
   formatArrivalBeaconComment,
@@ -108,8 +109,14 @@ export default function RollCallModal({ event, onClose }) {
     });
   };
 
+  const commGuards = useMemo(() => getEventCommGuards(event), [event]);
+
   const handlePingPending = async () => {
     if (!event?.id || isPingingPending) return;
+    if (!commGuards.canNudgeNotHereYet) {
+      toast.info('Not available yet', commGuards.nudgeNotHereYetReason || 'Opens on the day of the event.');
+      return;
+    }
     setIsPingingPending(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -133,6 +140,10 @@ export default function RollCallModal({ event, onClose }) {
 
   const handleWrapUpPhotos = async () => {
     if (!event?.id || isWrappingUp) return;
+    if (!commGuards.canAskForPhotos) {
+      toast.info('Opens on event day', commGuards.askForPhotosReason || 'You can ask attendees for photos starting on the day of the event.');
+      return;
+    }
     setIsWrappingUp(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -573,9 +584,10 @@ export default function RollCallModal({ event, onClose }) {
             </button>
             <button
               type="button"
+              disabled={!commGuards.canShareExactSpot}
               onClick={() => setShowBeaconComposer((v) => !v)}
               className="interactive-press"
-              title="Drop a live 'We're Here' arrival beacon to everyone Going"
+              title={!commGuards.canShareExactSpot ? commGuards.shareExactSpotReason : "Drop a live 'We're Here' arrival beacon to everyone Going"}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -583,11 +595,12 @@ export default function RollCallModal({ event, onClose }) {
                 padding: '6px 10px',
                 borderRadius: '999px',
                 border: '1px solid rgba(235, 87, 56, 0.38)',
-                background: showBeaconComposer ? '#EB5738' : 'rgba(235, 87, 56, 0.12)',
-                color: showBeaconComposer ? '#FFFFFF' : '#EB5738',
+                background: showBeaconComposer && commGuards.canShareExactSpot ? '#EB5738' : 'rgba(235, 87, 56, 0.12)',
+                color: showBeaconComposer && commGuards.canShareExactSpot ? '#FFFFFF' : '#EB5738',
                 fontSize: '0.74rem',
                 fontWeight: 700,
-                cursor: 'pointer',
+                cursor: !commGuards.canShareExactSpot ? 'not-allowed' : 'pointer',
+                opacity: !commGuards.canShareExactSpot ? 0.45 : 1,
                 whiteSpace: 'nowrap',
               }}
             >
@@ -610,7 +623,7 @@ export default function RollCallModal({ event, onClose }) {
         </div>
 
         {/* 1-Tap "We're Here" Arrival Beacon Bar */}
-        {showBeaconComposer && (
+        {showBeaconComposer && commGuards.canShareExactSpot && (
           <div
             style={{
               padding: '12px 18px',
@@ -803,10 +816,10 @@ export default function RollCallModal({ event, onClose }) {
                 <>
                   <button
                     type="button"
-                    disabled={isPingingPending}
+                    disabled={isPingingPending || !commGuards.canNudgeNotHereYet}
                     onClick={handlePingPending}
                     className="btn btn-outline interactive-press"
-                    title="Send a gentle push notification ONLY to people who haven't checked in yet"
+                    title={!commGuards.canNudgeNotHereYet ? commGuards.nudgeNotHereYetReason : "Send a gentle push notification ONLY to people who haven't checked in yet"}
                     style={{
                       padding: '4px 10px',
                       borderRadius: '8px',
@@ -815,7 +828,8 @@ export default function RollCallModal({ event, onClose }) {
                       color: '#f59e0b',
                       borderColor: 'rgba(245,158,11,0.35)',
                       background: 'rgba(245,158,11,0.1)',
-                      cursor: isPingingPending ? 'wait' : 'pointer',
+                      cursor: isPingingPending || !commGuards.canNudgeNotHereYet ? 'not-allowed' : 'pointer',
+                      opacity: !commGuards.canNudgeNotHereYet ? 0.45 : 1,
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '4px',
@@ -825,7 +839,9 @@ export default function RollCallModal({ event, onClose }) {
                   </button>
                   <button
                     type="button"
+                    disabled={!commGuards.canCheckInAll}
                     onClick={handleCheckInAll}
+                    title={!commGuards.canCheckInAll ? commGuards.checkInAllReason : 'Mark all confirmed attendees as checked in'}
                     className="btn btn-outline interactive-press"
                     style={{
                       padding: '4px 10px',
@@ -834,7 +850,8 @@ export default function RollCallModal({ event, onClose }) {
                       fontWeight: 700,
                       color: '#10b981',
                       borderColor: 'rgba(16,185,129,0.3)',
-                      cursor: 'pointer',
+                      cursor: !commGuards.canCheckInAll ? 'not-allowed' : 'pointer',
+                      opacity: !commGuards.canCheckInAll ? 0.45 : 1,
                     }}
                   >
                     ✓ Check In All ({totalCount - checkedInCount})
@@ -844,10 +861,10 @@ export default function RollCallModal({ event, onClose }) {
               {totalCount > 0 && (
                 <button
                   type="button"
-                  disabled={isWrappingUp}
+                  disabled={isWrappingUp || !commGuards.canAskForPhotos}
                   onClick={handleWrapUpPhotos}
                   className="btn btn-outline interactive-press"
-                  title="Wrap up the session and invite attendees to drop photos in the Afterglow album"
+                  title={!commGuards.canAskForPhotos ? commGuards.askForPhotosReason : 'Wrap up the session and invite attendees to drop photos & reviews'}
                   style={{
                     padding: '4px 10px',
                     borderRadius: '8px',
@@ -856,13 +873,14 @@ export default function RollCallModal({ event, onClose }) {
                     color: '#EB5738',
                     borderColor: 'rgba(235,87,56,0.35)',
                     background: 'rgba(235,87,56,0.1)',
-                    cursor: isWrappingUp ? 'wait' : 'pointer',
+                    cursor: isWrappingUp || !commGuards.canAskForPhotos ? 'not-allowed' : 'pointer',
+                    opacity: !commGuards.canAskForPhotos ? 0.45 : 1,
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '4px',
                   }}
                 >
-                  <Camera size={12} /> {isWrappingUp ? 'Sending...' : 'Ask for Photos & Reviews'}
+                  <Camera size={12} /> {isWrappingUp ? 'Sending...' : !commGuards.canAskForPhotos ? 'Ask for Photos (Event Day)' : 'Ask for Photos & Reviews'}
                 </button>
               )}
             </div>

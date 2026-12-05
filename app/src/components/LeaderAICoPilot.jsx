@@ -1,7 +1,11 @@
 "use client";
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
+import { supabase } from '../lib/supabaseClient';
+
+const AiCoverGeneratorModal = dynamic(() => import('./AiCoverGeneratorModal'), { ssr: false });
 import {
   Sparkles,
   Calendar,
@@ -114,6 +118,7 @@ function normalizeActionCard(card, { community = null, upcomingEvents = [] } = {
           time: ev.time || '10:00',
           location: ev.location || '',
           description: ev.description || '',
+          image: ev.image || '',
           maxCapacity: Number(ev.maxCapacity) || 25,
           ticketPrice: Number(ev.ticketPrice) || 0,
           requireApproval: Boolean(ev.requireApproval),
@@ -481,33 +486,54 @@ export default function LeaderAICoPilot({
   const upcomingEvents = communitySnapshot.upcoming;
   const nextUpcomingEvent = upcomingEvents[0] || communityEvents[0] || null;
 
+  const chatStorageKey = community?.id ? `more_ai_assistant_chat_${community.id}` : null;
+
   const buildInitialMessages = () => {
     const commName = community?.name || 'your community';
     const mb = communitySnapshot.memberBreakdown;
     const nextNote = nextUpcomingEvent
       ? `Next on your calendar: **"${nextUpcomingEvent.title}"** (${nextUpcomingEvent.date || 'soon'}).`
-      : `You currently have **0 upcoming meetups** scheduled — let's put something great on the calendar!`;
+      : `You currently have **0 upcoming events** scheduled — let's put something great on the calendar!`;
 
     return [
       {
         id: 'welcome-msg',
         role: 'assistant',
-        reply: `Hi ${user?.name?.split(' ')[0] || 'there'}! I'm your **${commName}** Co-Pilot — connected to your live club data.\n\n**Live Snapshot:** **${mb.total} members** (${mb.verifiedLocals} Verified Locals, ${mb.quietNeverAttended} quiet newcomers who haven't attended yet). ${nextNote}\n\nType or tap the **microphone** to talk — you can create or edit events, add club rules, tweak any club setting, send attendee reminders, create chat channels, launch polls, or broadcast to members. Everything opens in **Output & Launchpad** so you can review, edit inline, and publish in 1 tap.`,
+        reply: `Hi ${user?.name?.split(' ')[0] || 'there'}! I'm your **${commName}** AI Assistant — connected to your live group data.\n\n**Live Snapshot:** **${mb.total} members** (${mb.verifiedLocals} verified attendees, ${mb.quietNeverAttended} online members who haven't attended yet). ${nextNote}\n\nType or tap the **microphone** to talk — you can draft events, add group rules, tweak settings, send reminders, create chat channels, launch polls, or write announcements. Everything opens in **Draft Preview** so you can review and edit before publishing.`,
         actionCard: null,
         suggestedReplies: [
           '📈 Audit my community & tell me what to do this week',
-          '🚀 Launch a meetup this Sunday at 10am',
-          '📊 Create a poll to vote on our next meetup',
-          '⚙️ Add a new club rule or update settings',
+          '🚀 Launch an event this Sunday at 10am',
+          '📊 Create a poll to vote on our next event',
+          '⚙️ Add a new group rule or update settings',
         ],
       },
     ];
   };
 
-  const [messages, setMessages] = useState(() => buildInitialMessages());
+  const [messages, setMessages] = useState(() => {
+    if (typeof window !== 'undefined' && community?.id) {
+      try {
+        const saved = sessionStorage.getItem(`more_ai_assistant_chat_${community.id}`);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return buildInitialMessages();
+  });
   const [inputValue, setInputValue] = useState('');
   const [isThinking, setIsThinking] = useState(false);
-  const [activeModelLabel, setActiveModelLabel] = useState('Gemini 2.5 Flash');
+  const [activeModelLabel, setActiveModelLabel] = useState('Ready');
+  const [coverModalTarget, setCoverModalTarget] = useState(null); // { msgId, evIdx, ev }
+
+  useEffect(() => {
+    if (!chatStorageKey || typeof window === 'undefined') return;
+    try {
+      sessionStorage.setItem(chatStorageKey, JSON.stringify(messages.slice(-24)));
+    } catch {}
+  }, [messages, chatStorageKey]);
 
   // Active Output & Mobile Tab state
   const [selectedOutputMsgId, setSelectedOutputMsgId] = useState(null);
@@ -658,8 +684,11 @@ export default function LeaderAICoPilot({
           fd.append('audio', blob, `voice.${ext}`);
           fd.append('context', `${community?.name || ''} in ${communityLoc}`);
 
+          const { data: sessionData } = await supabase.auth.getSession();
+          const token = sessionData?.session?.access_token;
           const res = await fetch('/api/ai/transcribe', {
             method: 'POST',
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
             body: fd,
           });
           const data = await res.json();
@@ -776,6 +805,11 @@ export default function LeaderAICoPilot({
 
   const handleResetChat = () => {
     stopListening();
+    if (chatStorageKey && typeof window !== 'undefined') {
+      try {
+        sessionStorage.removeItem(chatStorageKey);
+      } catch {}
+    }
     setMessages(buildInitialMessages());
     setSelectedOutputMsgId(null);
     setMobileView('chat');
@@ -841,9 +875,14 @@ export default function LeaderAICoPilot({
             : m.reply,
       }));
 
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
       const res = await fetch('/api/ai/generate-event', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           mode: 'copilot-chat',
           prompt: text,
@@ -898,10 +937,13 @@ export default function LeaderAICoPilot({
       });
 
       const data = await res.json();
-      if (data?.modelUsed) {
-        setActiveModelLabel(
-          data.modelUsed.replace(/-/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase())
-        );
+      if (!res.ok) {
+        throw new Error(data?.error || 'Could not reach AI Assistant.');
+      }
+      if (data?.fallback) {
+        setActiveModelLabel('Quick Template');
+      } else {
+        setActiveModelLabel('Ready');
       }
       const normalizedCard = normalizeActionCard(data?.actionCard, {
         community,
@@ -913,16 +955,19 @@ export default function LeaderAICoPilot({
         role: 'assistant',
         reply:
           data?.reply ||
-          "I've drafted that in the Output & Launchpad panel. You can edit any detail directly before launching!",
+          "I've drafted that in the Draft Preview panel. You can edit any detail directly before publishing!",
         actionCard: normalizedCard,
         suggestedReplies: Array.isArray(data?.suggestedReplies) ? data.suggestedReplies : [],
       };
       setMessages((prev) => [...prev, assistantMsg]);
       if (normalizedCard) {
         setSelectedOutputMsgId(newMsgId);
-        // Auto-open Output & Launch tab on mobile so leaders never have to ask twice
-        setMobileView('output');
-        setHasUnreadOutput(false);
+        // Keep mobile users on Chat so they can read the explanation, and pulse the Draft Ready tab
+        if (typeof window !== 'undefined' && window.innerWidth < 860) {
+          setHasUnreadOutput(true);
+        } else {
+          setHasUnreadOutput(false);
+        }
       }
     } catch (err) {
       setMessages((prev) => [
@@ -970,6 +1015,7 @@ export default function LeaderAICoPilot({
       const created = await createEvent(community.id, {
         title: ev.title.trim(),
         description: ev.description || '',
+        image: ev.image || '',
         date: ev.date,
         time: ev.time || '10:00',
         location: ev.location || communityLoc,
@@ -1003,6 +1049,7 @@ export default function LeaderAICoPilot({
       const payloads = unpub.map(({ ev }) => ({
         title: (ev.title || 'Community Meetup').trim(),
         description: ev.description || '',
+        image: ev.image || '',
         date: ev.date,
         time: ev.time || '10:00',
         location: ev.location || communityLoc,
@@ -1025,6 +1072,7 @@ export default function LeaderAICoPilot({
           const created = await createEvent(community.id, {
             title: (ev.title || 'Community Meetup').trim(),
             description: ev.description || '',
+            image: ev.image || '',
             date: ev.date,
             time: ev.time || '10:00',
             location: ev.location || communityLoc,
@@ -1545,7 +1593,7 @@ export default function LeaderAICoPilot({
                     textOverflow: 'ellipsis',
                   }}
                 >
-                  More. AI Co-Pilot Studio
+                  AI Assistant
                 </h2>
                 <span
                   style={{
@@ -1553,9 +1601,9 @@ export default function LeaderAICoPilot({
                     borderRadius: '99px',
                     fontSize: '0.62rem',
                     fontWeight: 800,
-                    background: 'rgba(16, 185, 129, 0.14)',
-                    color: '#10b981',
-                    border: '1px solid rgba(16, 185, 129, 0.28)',
+                    background: activeModelLabel === 'Quick Template' ? 'rgba(245, 158, 11, 0.16)' : 'rgba(16, 185, 129, 0.14)',
+                    color: activeModelLabel === 'Quick Template' ? '#d97706' : '#10b981',
+                    border: activeModelLabel === 'Quick Template' ? '1px solid rgba(245, 158, 11, 0.35)' : '1px solid rgba(16, 185, 129, 0.28)',
                     textTransform: 'uppercase',
                   }}
                 >
@@ -1684,7 +1732,7 @@ export default function LeaderAICoPilot({
                       gap: '8px',
                     }}
                   >
-                    <Check size={16} /> Open Co-Pilot Studio
+                    <Check size={16} /> Open AI Assistant
                   </button>
                 </div>
               </div>
@@ -2684,28 +2732,59 @@ export default function LeaderAICoPilot({
                                       </label>
                                     </div>
 
+                                    {ev.image && (
+                                      <div style={{ width: '100%', aspectRatio: '16 / 9', borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--hairline-border-strong)' }}>
+                                        <img src={ev.image} alt={ev.title} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                                      </div>
+                                    )}
+
                                     {!isLaunched && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handlePublishSingleEvent(msgId, ev, idx)}
-                                        className="interactive-press"
-                                        style={{
-                                          padding: '9px 14px',
-                                          borderRadius: '10px',
-                                          border: '1px solid rgba(235, 87, 56, 0.45)',
-                                          background: 'rgba(235, 87, 56, 0.12)',
-                                          color: '#EB5738',
-                                          fontSize: '0.8rem',
-                                          fontWeight: 800,
-                                          cursor: 'pointer',
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          gap: '6px',
-                                        }}
-                                      >
-                                        <Plus size={14} /> Launch This Event Live
-                                      </button>
+                                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                                        <button
+                                          type="button"
+                                          onClick={() => setCoverModalTarget({ msgId, evIdx: idx, ev })}
+                                          className="interactive-press"
+                                          style={{
+                                            padding: '9px 12px',
+                                            borderRadius: '10px',
+                                            border: '1px solid var(--hairline-border-strong)',
+                                            background: 'var(--surface-card)',
+                                            color: 'var(--ink-primary)',
+                                            fontSize: '0.78rem',
+                                            fontWeight: 700,
+                                            cursor: 'pointer',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: '5px',
+                                          }}
+                                        >
+                                          <Sparkles size={13} color="var(--brand-accent)" />
+                                          {ev.image ? 'Regenerate Cover' : 'Create Cover with AI'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handlePublishSingleEvent(msgId, ev, idx)}
+                                          className="interactive-press"
+                                          style={{
+                                            flex: 1,
+                                            padding: '9px 14px',
+                                            borderRadius: '10px',
+                                            border: '1px solid rgba(235, 87, 56, 0.45)',
+                                            background: 'rgba(235, 87, 56, 0.12)',
+                                            color: '#EB5738',
+                                            fontSize: '0.8rem',
+                                            fontWeight: 800,
+                                            cursor: 'pointer',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            gap: '6px',
+                                          }}
+                                        >
+                                          <Plus size={14} /> Launch This Event Live
+                                        </button>
+                                      </div>
                                     )}
                                   </div>
                                 );
@@ -4177,6 +4256,31 @@ export default function LeaderAICoPilot({
           </>
         )}
       </div>
+      {coverModalTarget && (
+        <AiCoverGeneratorModal
+          isOpen={true}
+          onClose={() => setCoverModalTarget(null)}
+          eventForm={coverModalTarget.ev}
+          community={community}
+          communityName={community?.name || ''}
+          communityEvents={communityEvents}
+          currentEventImage={coverModalTarget.ev?.image || ''}
+          onSaveBrandKit={(brandKit) => {
+            if (community?.id && typeof updateCommunity === 'function') {
+              return updateCommunity(community.id, { cover_brand_kit: brandKit });
+            }
+          }}
+          onApplyCover={(generatedUrl) => {
+            const { msgId, evIdx } = coverModalTarget;
+            updateOutputCardData(msgId, (prevData) => ({
+              ...prevData,
+              events: (prevData?.events || []).map((item, i) =>
+                i === evIdx ? { ...item, image: generatedUrl } : item
+              ),
+            }));
+          }}
+        />
+      )}
     </div>
   );
 

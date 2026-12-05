@@ -192,3 +192,137 @@ function parseDateTime(dateStr, timeStr) {
   return parseEventDateTime(dateStr, timeStr) || new Date();
 }
 
+/**
+ * Shared timing guardrails for all leader event-communication actions.
+ * Prevents accidentally asking for photos before event day, nudging "not here yet"
+ * days early/late, or sending RSVP reminders after an event has already started.
+ */
+export function getEventCommGuards(event, nowInput = Date.now()) {
+  const now = typeof nowInput === 'number' ? nowInput : new Date(nowInput).getTime();
+  const isCancelled = event?.status === 'cancelled';
+  const dateStr = event?.date || '';
+  const timeStr = event?.time || '';
+
+  const startDt = parseEventDateTime(dateStr, timeStr);
+  const endDt = startDt ? parseEventEndDateTime(dateStr, timeStr, startDt) : null;
+  const hasExplicitTime = Boolean(timeStr && /\d+:\d+/.test(String(timeStr)));
+
+  const todayDate = new Date(now);
+  const startOfToday = new Date(todayDate.getFullYear(), todayDate.getMonth(), todayDate.getDate()).getTime();
+  const eventDayOnly = dateStr ? parseEventDateTime(dateStr, '00:00') : null;
+  const eventDayStart = eventDayOnly
+    ? new Date(eventDayOnly.getFullYear(), eventDayOnly.getMonth(), eventDayOnly.getDate()).getTime()
+    : null;
+
+  const isToday = eventDayStart !== null ? eventDayStart === startOfToday : false;
+  const isBeforeEventDay = eventDayStart !== null ? startOfToday < eventDayStart : false;
+  const isEventDayOrPast = eventDayStart !== null ? startOfToday >= eventDayStart : false;
+  const daysUntilEvent =
+    eventDayStart !== null ? Math.round((eventDayStart - startOfToday) / (24 * 60 * 60 * 1000)) : 0;
+  const daysSinceEvent =
+    eventDayStart !== null ? Math.round((startOfToday - eventDayStart) / (24 * 60 * 60 * 1000)) : 0;
+
+  const hasStarted = startDt ? (hasExplicitTime ? now >= startDt.getTime() : isEventDayOrPast) : false;
+  const hasEnded = endDt ? now > endDt.getTime() + 30 * 60 * 1000 : false;
+
+  const TWO_HOURS = 2 * 60 * 60 * 1000;
+  const THREE_HOURS = 3 * 60 * 60 * 1000;
+
+  // 1. Ask for Photos & Reviews: Event day & up to 14 days after
+  let canAskForPhotos = !isCancelled && isEventDayOrPast && daysSinceEvent <= 14;
+  let askForPhotosReason = '';
+  if (isCancelled) askForPhotosReason = 'Event was cancelled';
+  else if (isBeforeEventDay) {
+    askForPhotosReason =
+      daysUntilEvent === 1 ? 'Opens tomorrow (event day)' : `Opens on event day (in ${daysUntilEvent} days)`;
+  } else if (daysSinceEvent > 14) {
+    askForPhotosReason = 'Event ended over 2 weeks ago';
+  }
+
+  // 2. Nudge Not Here Yet: Event day, 2h before start until event end (+30m)
+  const inPingWindow = isToday && (!hasExplicitTime || !startDt || (now >= startDt.getTime() - TWO_HOURS && !hasEnded));
+  const canNudgeNotHereYet = !isCancelled && inPingWindow;
+  let nudgeNotHereYetReason = '';
+  if (isCancelled) nudgeNotHereYetReason = 'Event was cancelled';
+  else if (isBeforeEventDay) {
+    nudgeNotHereYetReason =
+      daysUntilEvent === 1 ? 'Opens tomorrow (2h before start)' : `Opens on event day (in ${daysUntilEvent} days)`;
+  } else if (hasEnded || !isToday) {
+    nudgeNotHereYetReason = 'Event has already finished';
+  } else if (hasExplicitTime && startDt && now < startDt.getTime() - TWO_HOURS) {
+    nudgeNotHereYetReason = 'Opens 2 hours before start';
+  }
+
+  // 3. Share Exact Spot (Arrival Beacon): Event day, 3h before start until event end (+30m)
+  const inBeaconWindow = isToday && (!hasExplicitTime || !startDt || (now >= startDt.getTime() - THREE_HOURS && !hasEnded));
+  const canShareExactSpot = !isCancelled && inBeaconWindow;
+  let shareExactSpotReason = '';
+  if (isCancelled) shareExactSpotReason = 'Event was cancelled';
+  else if (isBeforeEventDay) {
+    shareExactSpotReason =
+      daysUntilEvent === 1 ? 'Opens tomorrow (3h before start)' : `Opens on event day (in ${daysUntilEvent} days)`;
+  } else if (hasEnded || !isToday) {
+    shareExactSpotReason = 'Event has already finished';
+  } else if (hasExplicitTime && startDt && now < startDt.getTime() - THREE_HOURS) {
+    shareExactSpotReason = 'Opens 3 hours before start';
+  }
+
+  // 4. Nudge Non-Responders (RSVP chase): Strictly before event starts
+  const canNudgeNonResponders = !isCancelled && !hasEnded && (!hasExplicitTime ? !isEventDayOrPast || isToday : !hasStarted);
+  let nudgeNonRespondersReason = '';
+  if (isCancelled) nudgeNonRespondersReason = 'Event was cancelled';
+  else if (hasStarted || hasEnded) nudgeNonRespondersReason = 'Event has already started';
+
+  // 5. Send Reminder: Before event ends (+ gentle early warning if > 7 days out)
+  const canSendReminder = !isCancelled && !hasEnded;
+  let sendReminderReason = '';
+  if (isCancelled) sendReminderReason = 'Event was cancelled';
+  else if (hasEnded) sendReminderReason = 'Event has already finished';
+  const sendReminderEarlyWarning =
+    canSendReminder && daysUntilEvent > 7
+      ? `Heads up: this event is still ${daysUntilEvent} days away. Most attendees respond best 1–3 days before.`
+      : '';
+
+  // 6. Bulk Check-In All & Post Event Recap: Event day & afterwards
+  const canCheckInAll = !isCancelled && isEventDayOrPast;
+  const checkInAllReason = isCancelled
+    ? 'Event was cancelled'
+    : isBeforeEventDay
+      ? 'Opens on event day'
+      : '';
+
+  const canPostRecap = !isCancelled && isEventDayOrPast;
+  const postRecapReason = isCancelled
+    ? 'Event was cancelled'
+    : isBeforeEventDay
+      ? 'Opens on event day'
+      : '';
+
+  return {
+    isCancelled,
+    isToday,
+    isBeforeEventDay,
+    isEventDayOrPast,
+    hasStarted,
+    hasEnded,
+    daysUntilEvent,
+    daysSinceEvent,
+    canAskForPhotos,
+    askForPhotosReason,
+    canNudgeNotHereYet,
+    nudgeNotHereYetReason,
+    canShareExactSpot,
+    shareExactSpotReason,
+    canNudgeNonResponders,
+    nudgeNonRespondersReason,
+    canSendReminder,
+    sendReminderReason,
+    sendReminderEarlyWarning,
+    canCheckInAll,
+    checkInAllReason,
+    canPostRecap,
+    postRecapReason,
+  };
+}
+
+

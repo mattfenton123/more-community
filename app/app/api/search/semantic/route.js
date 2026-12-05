@@ -116,10 +116,13 @@ export async function PUT(req) {
 
     let embeddedCommunities = 0;
     for (const c of comms || []) {
+      const cleanTags = Array.isArray(c.tags)
+        ? c.tags.filter((t) => typeof t === 'string' && !t.startsWith('__cfg:'))
+        : [];
       const doc = [
         c.name,
         c.category,
-        Array.isArray(c.tags) ? c.tags.join(', ') : '',
+        cleanTags.join(', '),
         c.description,
         c.location_name,
       ]

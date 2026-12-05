@@ -1961,6 +1961,9 @@ export async function sendEventReminderAction(eventId, customMessage, token) {
   if (eventErr || !event) {
     throw new Error("Event not found");
   }
+  if (event.status === 'cancelled') {
+    throw new Error("This event was cancelled — reminders are disabled.");
+  }
 
   if (!isAdminUser(user)) {
     const role = await getCommunityRole(user.id, event.community_id);
@@ -2023,10 +2026,24 @@ export async function pingPendingAttendeesAction(eventId, token) {
   const user = await verifyUser(token);
   const { data: event, error: eventErr } = await supabaseAdmin
     .from('events')
-    .select('id, title, community_id')
+    .select('id, title, date, time, status, community_id')
     .eq('id', eventId)
     .single();
   if (eventErr || !event) throw new Error('Event not found');
+  if (event.status === 'cancelled') {
+    return { error: 'This event was cancelled.' };
+  }
+  if (event.date) {
+    const dayStartUtc = new Date(`${String(event.date).slice(0, 10)}T00:00:00Z`).getTime() - 2 * 60 * 60 * 1000;
+    const dayEndUtc = new Date(`${String(event.date).slice(0, 10)}T23:59:59Z`).getTime() + 4 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+    if (nowMs < dayStartUtc) {
+      return { error: 'Nudge Not Here Yet only opens on the day of the event.' };
+    }
+    if (nowMs > dayEndUtc) {
+      return { error: 'This event has already finished.' };
+    }
+  }
 
   if (!isAdminUser(user)) {
     const role = await getCommunityRole(user.id, event.community_id);
@@ -2099,10 +2116,19 @@ export async function nudgeNonRespondersAction(eventId, token) {
   const user = await verifyUser(token);
   const { data: event, error: eventErr } = await supabaseAdmin
     .from('events')
-    .select('id, title, date, time, community_id, cohost_community_ids')
+    .select('id, title, date, time, status, community_id, cohost_community_ids')
     .eq('id', eventId)
     .single();
   if (eventErr || !event) throw new Error('Event not found');
+  if (event.status === 'cancelled') {
+    return { error: 'This event was cancelled.' };
+  }
+  if (event.date) {
+    const dayEndUtc = new Date(`${String(event.date).slice(0, 10)}T23:59:59Z`).getTime() + 2 * 60 * 60 * 1000;
+    if (Date.now() > dayEndUtc) {
+      return { error: 'This event has already passed.' };
+    }
+  }
 
   if (!isAdminUser(user)) {
     const role = await getCommunityRole(user.id, event.community_id);
@@ -2198,10 +2224,20 @@ export async function wrapUpEventPhotosAction(eventId, token) {
   const user = await verifyUser(token);
   const { data: event, error: eventErr } = await supabaseAdmin
     .from('events')
-    .select('id, title, community_id')
+    .select('id, title, date, time, status, community_id')
     .eq('id', eventId)
     .single();
   if (eventErr || !event) throw new Error('Event not found');
+  if (event.status === 'cancelled') {
+    return { error: 'This event was cancelled.' };
+  }
+  if (event.date) {
+    // Strictly block asking for photos before the day of the event (with 1h BST tolerance)
+    const eventDayStartUtc = new Date(`${String(event.date).slice(0, 10)}T00:00:00Z`).getTime() - 60 * 60 * 1000;
+    if (Date.now() < eventDayStartUtc) {
+      return { error: 'You can only ask attendees for photos & reviews starting on the day of the event.' };
+    }
+  }
 
   if (!isAdminUser(user)) {
     const role = await getCommunityRole(user.id, event.community_id);

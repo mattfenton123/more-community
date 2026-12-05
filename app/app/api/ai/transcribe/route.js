@@ -1,24 +1,39 @@
 import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { checkRateLimit } from '../../../../src/lib/rateLimit';
 
 export const runtime = 'nodejs';
 
-// Simple per-IP sliding window rate limiter (20 requests/min)
-const rateLimitMap = new Map();
-function isRateLimited(identifier, limit = 20, windowMs = 60000) {
-  const now = Date.now();
-  const timestamps = rateLimitMap.get(identifier) || [];
-  const recent = timestamps.filter((t) => now - t < windowMs);
-  if (recent.length >= limit) return true;
-  recent.push(now);
-  rateLimitMap.set(identifier, recent);
-  return false;
-}
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co';
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QMPEXQKfkPDK1XktnEOIDQ_Fhs_p7rQ';
+
+const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey || supabaseAnonKey, {
+  auth: { autoRefreshToken: false, persistSession: false },
+});
 
 export async function POST(request) {
   try {
-    const forwardedFor = request.headers.get('x-forwarded-for') || 'unknown';
-    const clientIp = forwardedFor.split(',')[0].trim();
-    if (isRateLimited(clientIp)) {
+    // Require signed-in session so anonymous traffic cannot exhaust Gemini quota
+    const authHeader = request.headers.get('authorization') || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    if (!token) {
+      return NextResponse.json(
+        { error: 'Please sign in to use voice transcription.' },
+        { status: 401 }
+      );
+    }
+
+    const { data: authData, error: authErr } = await supabaseAdmin.auth.getUser(token);
+    if (authErr || !authData?.user?.id) {
+      return NextResponse.json(
+        { error: 'Session expired. Please refresh and try again.' },
+        { status: 401 }
+      );
+    }
+
+    const rate = checkRateLimit(`ai_transcribe_${authData.user.id}`, 20, 60000);
+    if (!rate.success) {
       return NextResponse.json(
         { error: 'Too many voice requests. Please wait a moment.' },
         { status: 429 }
@@ -62,7 +77,7 @@ Rules:
 - Remove filler stutters only if clearly accidental, keeping the speaker's exact meaning.
 - If the audio is silent or unintelligible, return an empty string.`;
 
-    const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+    const models = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash'];
     let lastError = 'Could not transcribe audio.';
 
     for (const model of models) {
