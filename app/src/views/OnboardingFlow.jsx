@@ -5,6 +5,9 @@ import { useAppContext } from '../context/AppContext';
 import { useToast } from '../components/Toast';
 import { resolveUserAvatar, isPlaceholderAvatar } from '../lib/avatar';
 import { isCommunityPubliclyListed } from '../lib/communityVisibility';
+import { isCommunityEligibleForUser, isEventEligibleForUser } from '../lib/audienceFilter';
+import { isEventUpcoming, parseEventDateTime } from '../lib/calendar';
+import { cleanLocationName } from '../lib/location';
 
 const INTEREST_PILLS = [
   '🏃 Fitness', '🚶 Walking', '🐕 Dog Walking', '🧘 Wellness', '⛰️ Outdoors',
@@ -98,8 +101,10 @@ const calculateMatchScore = (community, selectedInterests) => {
 
 export default function OnboardingFlow({ onComplete }) {
   const { authUser, signOut } = useAuth();
-  const { user, updateUser, uploadImage, communities, joinCommunity, theme, setTheme, highContrast, setHighContrast, largeText, setLargeText, reduceMotion, setReduceMotion } = useAppContext();
+  const { user, updateUser, uploadImage, communities, events = [], joinCommunity, rsvpToEvent, theme, setTheme, highContrast, setHighContrast, largeText, setLargeText, reduceMotion, setReduceMotion } = useAppContext();
   const [step, setStep] = useState(0);
+  const [rsvpedFirstEventId, setRsvpedFirstEventId] = useState(null);
+  const [isRsvpingFirst, setIsRsvpingFirst] = useState(false);
   const [gender, setGender] = useState(user?.gender || '');
   const [name, setName] = useState(user?.name || '');
   const [bio, setBio] = useState('');
@@ -125,34 +130,11 @@ export default function OnboardingFlow({ onComplete }) {
   const matchingCommunities = useMemo(() => {
     if (!communities || communities.length === 0) return [];
 
-    // Filter candidate communities
+    // Filter candidate communities using universal audience eligibility
+    const onboardingProfile = { gender, interests, dob };
     const candidates = communities.filter(c => {
-      // Exclude private groups from public onboarding swipe
       if (c.is_private || c.isPrivate || c.id === 'more-leaders-network' || !isCommunityPubliclyListed(c)) return false;
-
-      const cName = (c.name || '').toLowerCase();
-      const cDesc = (c.description || '').toLowerCase();
-
-      // Gender filters
-      if (gender === 'Male') {
-        if (cName.includes('mum') || cName.includes('women') || cDesc.includes('women only') || cDesc.includes('for mums') || cDesc.includes('mothers')) {
-          return false;
-        }
-      } else if (gender === 'Female') {
-        if (cName.includes('mankind') || cName.includes('men only') || cDesc.includes('for men') || cDesc.includes('men only') || cDesc.includes('groups for men')) {
-          return false;
-        }
-      }
-
-      // Parenting filter: exclude parenting groups if user didn't select Parenting
-      const userWantsParenting = interests.some(i => cleanText(i).includes('parenting'));
-      if (!userWantsParenting) {
-        if (cName.includes('mum') || cName.includes('dad') || cName.includes('parent') || cDesc.includes('parent') || cDesc.includes('mum') || cDesc.includes('dad')) {
-          return false;
-        }
-      }
-
-      return true;
+      return isCommunityEligibleForUser(c, onboardingProfile);
     });
 
     if (candidates.length === 0) return [];
@@ -168,7 +150,29 @@ export default function OnboardingFlow({ onComplete }) {
 
     // Return the ranked communities (guaranteeing that even if a community had 0 direct tag overlap, public communities are still in the deck)
     return scored.map(item => item.community).slice(0, 10);
-  }, [communities, interests, gender]);
+  }, [communities, interests, gender, dob]);
+
+  // Pick a real upcoming meetup for the final Welcome step (prioritizing communities the user liked)
+  const firstMeetupPick = useMemo(() => {
+    const onboardingProfile = { gender, interests, dob };
+    const eligiblePublicEvents = (events || []).filter((ev) => {
+      if (!ev?.id || ev.status === 'cancelled' || ev.status === 'proposed') return false;
+      if (!isEventUpcoming(ev)) return false;
+      if (Number(ev.ticketPrice ?? ev.ticket_price ?? 0) > 0) return false; // Keep 1-tap onboarding RSVP free & frictionless
+      const comm = (communities || []).find((c) => c.id === ev.communityId);
+      if (!comm || comm.is_private || comm.isPrivate || !isCommunityPubliclyListed(comm)) return false;
+      return isEventEligibleForUser(ev, comm, onboardingProfile);
+    });
+    if (eligiblePublicEvents.length === 0) return null;
+
+    const likedSet = new Set(swipedLiked || []);
+    return [...eligiblePublicEvents].sort((a, b) => {
+      const aLiked = likedSet.has(a.communityId) ? 0 : 1;
+      const bLiked = likedSet.has(b.communityId) ? 0 : 1;
+      if (aLiked !== bLiked) return aLiked - bLiked;
+      return (parseEventDateTime(a.date, a.time)?.getTime() || 0) - (parseEventDateTime(b.date, b.time)?.getTime() || 0);
+    })[0] || null;
+  }, [events, communities, swipedLiked, gender, interests, dob]);
 
   const currentSwipeCommunity = matchingCommunities[swipeIndex];
 
@@ -893,6 +897,87 @@ export default function OnboardingFlow({ onComplete }) {
       <p style={{ color: 'var(--slate-400)', fontSize: '0.92rem', margin: 0, lineHeight: 1.5, maxWidth: '340px' }}>
         You are all set! Here is how to get the most out of <strong style={{ color: 'var(--teal-300)' }}>More Community</strong> from day one:
       </p>
+
+      {/* Your First Meetup Pick (1-tap free RSVP right from onboarding) */}
+      {firstMeetupPick && (() => {
+        const pickComm = (communities || []).find((c) => c.id === firstMeetupPick.communityId);
+        const alreadyRsvped = rsvpedFirstEventId === firstMeetupPick.id;
+        return (
+          <div
+            style={{
+              width: '100%',
+              padding: '14px 16px',
+              borderRadius: '16px',
+              background: alreadyRsvped
+                ? 'rgba(16, 185, 129, 0.14)'
+                : 'linear-gradient(135deg, rgba(235, 87, 56, 0.14) 0%, rgba(235, 87, 56, 0.04) 100%)',
+              border: alreadyRsvped
+                ? '1.5px solid rgba(16, 185, 129, 0.45)'
+                : '1.5px solid rgba(235, 87, 56, 0.38)',
+              textAlign: 'left',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '10px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+              <span style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: alreadyRsvped ? '#10b981' : '#EB5738' }}>
+                {alreadyRsvped ? '✓ You’re Going!' : '✨ Your First Meetup Pick'}
+              </span>
+              {pickComm?.name && (
+                <span style={{ fontSize: '0.7rem', color: 'var(--slate-400)', fontWeight: 600 }}>
+                  {pickComm.name}
+                </span>
+              )}
+            </div>
+            <div>
+              <div style={{ fontSize: '0.98rem', fontWeight: 800, color: 'var(--white)', lineHeight: 1.25 }}>
+                {firstMeetupPick.title}
+              </div>
+              <div style={{ fontSize: '0.76rem', color: 'var(--slate-300)', marginTop: '4px' }}>
+                📅 {firstMeetupPick.date} {firstMeetupPick.time ? `· ${firstMeetupPick.time}` : ''}
+                {firstMeetupPick.location ? ` · 📍 ${cleanLocationName(firstMeetupPick.location)}` : ''}
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={isRsvpingFirst || alreadyRsvped}
+              onClick={async () => {
+                if (!firstMeetupPick?.id || isRsvpingFirst) return;
+                setIsRsvpingFirst(true);
+                try {
+                  if (firstMeetupPick.communityId && typeof joinCommunity === 'function') {
+                    await joinCommunity(firstMeetupPick.communityId);
+                  }
+                  if (typeof rsvpToEvent === 'function') {
+                    await rsvpToEvent(firstMeetupPick.id, 'going', 'free');
+                  }
+                  setRsvpedFirstEventId(firstMeetupPick.id);
+                  toast.success('Spot reserved! 🎉', `You’re booked for ${firstMeetupPick.title}.`);
+                } catch (err) {
+                  toast.error('Could not RSVP right now', err?.message || 'You can RSVP on the Home screen.');
+                } finally {
+                  setIsRsvpingFirst(false);
+                }
+              }}
+              className="interactive-press"
+              style={{
+                width: '100%',
+                padding: '10px 14px',
+                borderRadius: '11px',
+                border: 'none',
+                background: alreadyRsvped ? '#10b981' : '#EB5738',
+                color: '#FFFFFF',
+                fontSize: '0.84rem',
+                fontWeight: 800,
+                cursor: alreadyRsvped ? 'default' : 'pointer',
+              }}
+            >
+              {alreadyRsvped ? '✓ Reserved — See You There!' : isRsvpingFirst ? 'Reserving...' : '1-Tap Free RSVP'}
+            </button>
+          </div>
+        );
+      })()}
 
       <div style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', textAlign: 'left' }}>
         <div style={{ padding: '12px', borderRadius: '14px', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--hairline-border-strong)' }}>

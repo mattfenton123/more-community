@@ -22,6 +22,7 @@ import {
   Users,
   Lightbulb,
   LayoutDashboard,
+  Navigation,
 } from 'lucide-react';
 import { SkeletonList, SkeletonCard } from '../../src/components/SkeletonCard';
 import InlineComments from '../../src/components/InlineComments';
@@ -31,8 +32,9 @@ import CreateIdeaModal from '../../src/components/CreateIdeaModal';
 import GettingStarted from '../../src/views/GettingStarted';
 import { useToast } from '../../src/components/Toast';
 import { isEventUpcoming, isEventToday, parseEventDateTime } from '../../src/lib/calendar';
-import { cleanLocationName, getCommunityLocation } from '../../src/lib/location';
+import { cleanLocationName, getCommunityLocation, parseLocationCoords } from '../../src/lib/location';
 import { isCommunityPubliclyListed } from '../../src/lib/communityVisibility';
+import { isEventEligibleForUser } from '../../src/lib/audienceFilter';
 import { getEventPath } from '../../src/lib/eventLinks';
 import { getCommunitySlug } from '../../src/lib/communityLinks';
 import { resolveUserAvatar } from '../../src/lib/avatar';
@@ -189,13 +191,14 @@ export default function HomeFeed() {
     return scored.slice(0, 4);
   }, [platformCommunities, user?.joinedCommunities, user?.location, communityMemberships]);
 
-  // Chronological upcoming public meetups for Sidebar
+  // Chronological upcoming eligible public meetups for Sidebar & Home suggestions
   const upcomingSidebarEvents = useMemo(() => {
     return (events || [])
       .filter((e) => {
-        if (!isEventUpcoming(e)) return false;
+        if (!isEventUpcoming(e) || e.status === 'cancelled' || e.status === 'proposed') return false;
         const comm = (communities || []).find((c) => c.id === e.communityId);
         if (comm && !isCommunityPubliclyListed(comm)) return false;
+        if (!isEventEligibleForUser(e, comm, user)) return false;
         return true;
       })
       .sort((a, b) => {
@@ -204,7 +207,7 @@ export default function HomeFeed() {
         return dtA - dtB;
       })
       .slice(0, 3);
-  }, [events, communities]);
+  }, [events, communities, user]);
 
   // Accurate Daily Briefing: check actual event date (not createdAt)
   const todayEvents = useMemo(() => {
@@ -521,11 +524,17 @@ export default function HomeFeed() {
               </div>
             )}
 
-            {/* Your Next Meetup / Happening Today 1-Tap Hero Card */}
-            {myNextMeetup && (() => {
+            {/* Your Next Meetup / Happening Today 1-Tap Hero Card (or "What's On" picks if nothing booked yet) */}
+            {myNextMeetup ? (() => {
               const isTodayMeetup = isEventToday(myNextMeetup);
               const badge = formatBadgeDate(myNextMeetup.date, myNextMeetup.time);
               const hostComm = (communities || []).find((c) => c.id === myNextMeetup.communityId);
+              const coords = parseLocationCoords(myNextMeetup.location);
+              const mapsUrl = coords
+                ? `https://www.google.com/maps/dir/?api=1&destination=${coords.lat},${coords.lng}`
+                : myNextMeetup.location
+                  ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(cleanLocationName(myNextMeetup.location) + ', UK')}`
+                  : null;
               return (
                 <div
                   onClick={() => router.push(getEventPath(myNextMeetup, events))}
@@ -539,86 +548,210 @@ export default function HomeFeed() {
                     padding: '14px 16px',
                     cursor: 'pointer',
                     display: 'flex',
-                    alignItems: 'center',
-                    gap: '14px',
+                    flexDirection: 'column',
+                    gap: '12px',
                   }}
                 >
-                  <div
-                    style={{
-                      width: '50px',
-                      height: '54px',
-                      borderRadius: '12px',
-                      background: isTodayMeetup ? 'rgba(22, 163, 74, 0.14)' : 'var(--brand-accent-soft)',
-                      border: isTodayMeetup
-                        ? '1px solid rgba(22, 163, 74, 0.35)'
-                        : '1px solid rgba(235, 87, 56, 0.25)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <span style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--ink-primary)', lineHeight: 1 }}>
-                      {badge.day}
-                    </span>
-                    <span style={{ fontSize: '0.62rem', fontWeight: 800, color: isTodayMeetup ? '#16a34a' : 'var(--brand-accent)', marginTop: '2px' }}>
-                      {badge.month}
-                    </span>
-                  </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                     <div
                       style={{
-                        fontSize: '0.68rem',
-                        fontWeight: 800,
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.06em',
-                        color: isTodayMeetup ? '#16a34a' : 'var(--brand-accent)',
-                        marginBottom: '2px',
-                      }}
-                    >
-                      {isTodayMeetup ? '● Happening Today · Check In / Ticket' : 'Your Next Meetup'}
-                    </div>
-                    <div
-                      style={{
-                        fontFamily: 'var(--font-heading)',
-                        fontWeight: 700,
-                        fontSize: '1rem',
-                        color: 'var(--ink-primary)',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
-                    >
-                      {myNextMeetup.title}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: '0.76rem',
-                        color: 'var(--ink-secondary)',
+                        width: '50px',
+                        height: '54px',
+                        borderRadius: '12px',
+                        background: isTodayMeetup ? 'rgba(22, 163, 74, 0.14)' : 'var(--brand-accent-soft)',
+                        border: isTodayMeetup
+                          ? '1px solid rgba(22, 163, 74, 0.35)'
+                          : '1px solid rgba(235, 87, 56, 0.25)',
                         display: 'flex',
-                        gap: '10px',
-                        flexWrap: 'wrap',
-                        marginTop: '3px',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
                       }}
                     >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        <Clock size={12} /> {formatReadableEventDate(myNextMeetup.date, myNextMeetup.time)} · {myNextMeetup.time || 'TBC'}
+                      <span style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--ink-primary)', lineHeight: 1 }}>
+                        {badge.day}
                       </span>
-                      {myNextMeetup.location && (
+                      <span style={{ fontSize: '0.62rem', fontWeight: 800, color: isTodayMeetup ? '#16a34a' : 'var(--brand-accent)', marginTop: '2px' }}>
+                        {badge.month}
+                      </span>
+                    </div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div
+                        style={{
+                          fontSize: '0.68rem',
+                          fontWeight: 800,
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.06em',
+                          color: isTodayMeetup ? '#16a34a' : 'var(--brand-accent)',
+                          marginBottom: '2px',
+                        }}
+                      >
+                        {isTodayMeetup ? '● Happening Today · Check In / Ticket' : 'Your Next Meetup'}
+                      </div>
+                      <div
+                        style={{
+                          fontFamily: 'var(--font-heading)',
+                          fontWeight: 700,
+                          fontSize: '1rem',
+                          color: 'var(--ink-primary)',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
+                        {myNextMeetup.title}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: '0.76rem',
+                          color: 'var(--ink-secondary)',
+                          display: 'flex',
+                          gap: '10px',
+                          flexWrap: 'wrap',
+                          marginTop: '3px',
+                        }}
+                      >
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                          <MapPin size={12} /> {cleanLocationName(myNextMeetup.location)}
+                          <Clock size={12} /> {formatReadableEventDate(myNextMeetup.date, myNextMeetup.time)} · {myNextMeetup.time || 'TBC'}
                         </span>
-                      )}
-                      {hostComm?.name && (
-                        <span style={{ color: 'var(--ink-muted)' }}>{hostComm.name}</span>
+                        {myNextMeetup.location && (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                            <MapPin size={12} /> {cleanLocationName(myNextMeetup.location)}
+                          </span>
+                        )}
+                        {hostComm?.name && (
+                          <span style={{ color: 'var(--ink-muted)' }}>{hostComm.name}</span>
+                        )}
+                      </div>
+                    </div>
+                    <ArrowRight size={17} color={isTodayMeetup ? '#16a34a' : 'var(--brand-accent)'} style={{ flexShrink: 0 }} />
+                  </div>
+
+                  {/* Direct 1-tap Event Day shortcuts right on Home */}
+                  {isTodayMeetup && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: mapsUrl ? '1fr 1fr' : '1fr',
+                        gap: '8px',
+                        borderTop: '1px solid var(--hairline-border)',
+                        paddingTop: '10px',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => router.push(getEventPath(myNextMeetup, events))}
+                        className="interactive-press"
+                        style={{
+                          padding: '9px 12px',
+                          borderRadius: '10px',
+                          background: 'rgba(22, 163, 74, 0.16)',
+                          border: '1px solid rgba(22, 163, 74, 0.4)',
+                          color: '#16a34a',
+                          fontSize: '0.8rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '6px',
+                        }}
+                      >
+                        👋 Check In / Hub
+                      </button>
+                      {mapsUrl && (
+                        <a
+                          href={mapsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="interactive-press"
+                          style={{
+                            padding: '9px 12px',
+                            borderRadius: '10px',
+                            background: 'var(--surface-elevated)',
+                            border: '1px solid var(--hairline-border-strong)',
+                            color: 'var(--ink-primary)',
+                            fontSize: '0.8rem',
+                            fontWeight: 700,
+                            textDecoration: 'none',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '6px',
+                          }}
+                        >
+                          <Navigation size={14} color="var(--teal-400)" /> Directions
+                        </a>
                       )}
                     </div>
-                  </div>
-                  <ArrowRight size={17} color={isTodayMeetup ? '#16a34a' : 'var(--brand-accent)'} style={{ flexShrink: 0 }} />
+                  )}
                 </div>
               );
-            })()}
+            })() : upcomingSidebarEvents.length > 0 ? (
+              <div
+                style={{
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border)',
+                  borderRadius: '16px',
+                  padding: '14px 16px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--ink-primary)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <Sparkles size={14} color="var(--brand-accent)" /> Nothing booked yet? What’s on near you
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => router.push('/events')}
+                    style={{ background: 'none', border: 'none', color: 'var(--brand-accent)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                  >
+                    Browse all →
+                  </button>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {upcomingSidebarEvents.slice(0, 2).map((ev) => {
+                    const badge = formatBadgeDate(ev.date, ev.time);
+                    const hostComm = (communities || []).find((c) => c.id === ev.communityId);
+                    return (
+                      <div
+                        key={ev.id}
+                        onClick={() => router.push(getEventPath(ev, events))}
+                        className="interactive-press"
+                        style={{
+                          padding: '10px 12px',
+                          borderRadius: '12px',
+                          background: 'var(--surface-elevated)',
+                          border: '1px solid var(--hairline-border)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '12px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <div style={{ width: '42px', height: '44px', borderRadius: '10px', background: 'var(--brand-accent-soft)', border: '1px solid rgba(235, 87, 56, 0.25)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          <span style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--ink-primary)', lineHeight: 1 }}>{badge.day}</span>
+                          <span style={{ fontSize: '0.58rem', fontWeight: 800, color: 'var(--brand-accent)', marginTop: '2px' }}>{badge.month}</span>
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--ink-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {ev.title}
+                          </div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {ev.time || 'TBC'}{hostComm?.name ? ` · ${hostComm.name}` : ''}
+                          </div>
+                        </div>
+                        <ArrowRight size={15} color="var(--brand-accent)" style={{ flexShrink: 0 }} />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
 
             {/* PWA Install Banner */}
             {installPrompt && showInstallBanner && (

@@ -2,7 +2,7 @@
 import { supabase } from '../../../src/lib/supabaseClient';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ChevronLeft, Share2, Car, MapPin, Calendar, Clock, Users, CheckCircle2, Info, List, Activity, Check, Map, Ticket, DollarSign, Copy, ExternalLink, Navigation, Video, AlertTriangle, Image as ImageIcon, ScanLine, Archive, Repeat, MessageCircle, Banknote, CreditCard, Lock, ChevronRight, X, UserCheck, Shield, ChevronDown, Camera, HelpCircle, MessageSquare, Compass, Trees, WifiOff, Radio, Sparkles, QrCode } from 'lucide-react';
+import { ChevronLeft, Share2, Car, MapPin, Calendar, Clock, Users, CheckCircle2, Info, List, Activity, Check, Map, Ticket, DollarSign, Copy, ExternalLink, Navigation, Video, AlertTriangle, Image as ImageIcon, ScanLine, Archive, Repeat, MessageCircle, Banknote, CreditCard, Lock, ChevronRight, X, UserCheck, Shield, ChevronDown, Camera, HelpCircle, MessageSquare, Compass, Trees, WifiOff, Radio, Sparkles, QrCode, Bell } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useAppContext } from '../../../src/context/AppContext';
 import { useToast } from '../../../src/components/Toast';
@@ -315,7 +315,7 @@ function EventLocationMap({ location, event, isLocationShielded = false }) {
 
 export default function EventClient({ id }) {
   const router = useRouter();
-  const { events, communities, user, users, eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat } = useAppContext();
+  const { events, communities, user, users, eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat, subscribeToPushNotifications } = useAppContext();
   const { toast } = useToast();
   const [event, setEvent] = useState(null);
   const [community, setCommunity] = useState(null);
@@ -329,6 +329,7 @@ export default function EventClient({ id }) {
   const [leaderQrDataUrl, setLeaderQrDataUrl] = useState('');
   const [showPinCheckInCard, setShowPinCheckInCard] = useState(false);
   const [checkInTriggerCount, setCheckInTriggerCount] = useState(0);
+  const [pushOptedInLocally, setPushOptedInLocally] = useState(false);
   const [showPaymentChoiceModal, setShowPaymentChoiceModal] = useState(false);
   const [showRsvpSuccessModal, setShowRsvpSuccessModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
@@ -1722,6 +1723,25 @@ export default function EventClient({ id }) {
             </div>
           )}
 
+          {/* On Past Events: surface Post-Meetup Afterglow right at the top (Who You Met + Photos + Next Meetup) */}
+          {isEventPast(event) && (
+            <div style={{ marginBottom: '20px' }}>
+              <PostMeetupAfterglow
+                event={event}
+                community={community}
+                events={events}
+                users={users}
+                eventRsvps={eventRsvps}
+                currentUser={user}
+                onUploadPhoto={
+                  canAccessEventPhotos
+                    ? () => photoInputRef.current?.click()
+                    : undefined
+                }
+              />
+            </div>
+          )}
+
           {/* Title & Host (Always cleanly at the top — series strip moves below Hub on Event Day) */}
           <div style={{ marginBottom: isLive ? '18px' : '24px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
@@ -2506,21 +2526,6 @@ export default function EventClient({ id }) {
               {locationAndCarpoolEl}
               {coHostDiscoveryEl}
               {venuePerkEl}
-              {isEventPast(event) && (
-                <PostMeetupAfterglow
-                  event={event}
-                  community={community}
-                  events={events}
-                  users={users}
-                  eventRsvps={eventRsvps}
-                  currentUser={user}
-                  onUploadPhoto={
-                    canAccessEventPhotos
-                      ? () => photoInputRef.current?.click()
-                      : undefined
-                  }
-                />
-              )}
               {discussionEl}
               {deepDiveEl}
             </>
@@ -3474,6 +3479,52 @@ export default function EventClient({ id }) {
                 </div>
               );
             })()}
+
+            {/* High-Intent Push Reminder Opt-In (only if push isn't granted on this device yet) */}
+            {typeof window !== 'undefined' && 'Notification' in window && Notification.permission !== 'granted' && !pushOptedInLocally && (
+              <div
+                style={{
+                  marginBottom: '16px',
+                  padding: '12px 14px',
+                  borderRadius: '14px',
+                  background: 'rgba(235, 87, 56, 0.1)',
+                  border: '1px solid rgba(235, 87, 56, 0.32)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  flexWrap: 'wrap',
+                  textAlign: 'left',
+                }}
+              >
+                <div style={{ flex: '1 1 180px', minWidth: 0 }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#EB5738', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                    <Bell size={13} /> Don’t miss day-of updates
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-300)', marginTop: '2px', lineHeight: 1.35 }}>
+                    Get a 2h reminder, “We’re Here” pins, and any start-time delays.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      if (typeof subscribeToPushNotifications === 'function') {
+                        await subscribeToPushNotifications();
+                      }
+                      setPushOptedInLocally(true);
+                      toast.success('Event reminders enabled! 🔔', 'We’ll ping you 2h before and if the host drops a pin.');
+                    } catch {
+                      toast.info('Check browser notification settings', 'You can enable reminders anytime in Settings.');
+                    }
+                  }}
+                  className="btn btn-primary interactive-press"
+                  style={{ padding: '7px 12px', borderRadius: '999px', fontSize: '0.75rem', fontWeight: 800, color: '#FFFFFF', flexShrink: 0 }}
+                >
+                  Turn On
+                </button>
+              </div>
+            )}
 
             {/* Calendar Sync Options */}
             <div style={{ marginBottom: '20px' }}>
