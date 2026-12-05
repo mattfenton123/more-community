@@ -172,6 +172,8 @@ export default function LiveArrivalRadar({
     }
   }, [isCheckedIn]);
 
+  const sharingStorageKey = event?.id ? `more_live_arrival_${event.id}` : null;
+
   const stopSharing = () => {
     if (watchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.clearWatch(watchIdRef.current);
@@ -180,6 +182,11 @@ export default function LiveArrivalRadar({
     if (autoStopRef.current) {
       clearTimeout(autoStopRef.current);
       autoStopRef.current = null;
+    }
+    if (sharingStorageKey && typeof window !== 'undefined') {
+      try {
+        localStorage.removeItem(sharingStorageKey);
+      } catch {}
     }
     if (channelRef.current && user?.id) {
       channelRef.current.send({
@@ -191,7 +198,7 @@ export default function LiveArrivalRadar({
     setIsSharing(false);
   };
 
-  const startSharing = () => {
+  const startSharing = (remainingMs = AUTO_STOP_MS) => {
     if (!user?.id) {
       toast.info('Sign in required', 'Sign in to share your live arrival.');
       return;
@@ -199,6 +206,17 @@ export default function LiveArrivalRadar({
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       toast.error('GPS unavailable', 'Location sharing is not supported on this device.');
       return;
+    }
+    if (watchIdRef.current !== null) return;
+
+    const durationMs = Math.max(30 * 1000, Number(remainingMs) || AUTO_STOP_MS);
+    if (sharingStorageKey && typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(
+          sharingStorageKey,
+          JSON.stringify({ expiresAt: Date.now() + durationMs })
+        );
+      } catch {}
     }
 
     setIsSharing(true);
@@ -250,8 +268,25 @@ export default function LiveArrivalRadar({
     autoStopRef.current = setTimeout(() => {
       stopSharing();
       toast.info('Live arrival ended', 'Location sharing automatically stopped after 30 minutes.');
-    }, AUTO_STOP_MS);
+    }, durationMs);
   };
+
+  // Auto-resume live arrival sharing after page refresh if still within its 30-min opt-in window
+  useEffect(() => {
+    if (!isActiveWindow || !user?.id || isCheckedIn || isSharing || !sharingStorageKey) return;
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(sharingStorageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      const remaining = (parsed?.expiresAt || 0) - Date.now();
+      if (remaining > 10000) {
+        startSharing(remaining);
+      } else {
+        localStorage.removeItem(sharingStorageKey);
+      }
+    } catch {}
+  }, [isActiveWindow, user?.id, isCheckedIn, sharingStorageKey]);
 
   // Live 30s ticker for holding countdown banner
   useEffect(() => {
@@ -487,7 +522,7 @@ export default function LiveArrivalRadar({
             ) : (
               <button
                 type="button"
-                onClick={startSharing}
+                onClick={() => startSharing()}
                 className="interactive-press"
                 style={{
                   padding: '7px 12px',
