@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useMemo } from 'react';
-import { Shield, CheckCircle2, Ban, Globe, Calendar, Eye, Check, X, Sparkles } from 'lucide-react';
+import { Shield, CheckCircle2, Ban, Globe, Calendar, Eye, Check, X, Sparkles, Flag } from 'lucide-react';
 import { useToast } from '../Toast';
 import { isCommunityPendingChapter } from '../../lib/communityVisibility';
 import { resolveUserAvatar } from '../../lib/avatar';
@@ -9,14 +9,21 @@ export default function ModerationQueue({
   users = [],
   communities = [],
   events = [],
+  safetyReports = [],
+  onResolveReport,
   updateUser,
   approveChapter,
   declineChapter,
   navigate,
 }) {
   const { toast } = useToast();
-  const [filter, setFilter] = useState('all'); // 'all' | 'chapters' | 'suspended' | 'proposals'
+  const [filter, setFilter] = useState('all'); // 'all' | 'reports' | 'chapters' | 'suspended' | 'proposals'
   const [busyId, setBusyId] = useState(null);
+
+  const openReports = useMemo(
+    () => (safetyReports || []).filter((r) => r.status !== 'resolved'),
+    [safetyReports]
+  );
 
   const pendingChapters = useMemo(
     () => (communities || []).filter(c => isCommunityPendingChapter(c)),
@@ -33,14 +40,44 @@ export default function ModerationQueue({
     [events]
   );
 
-  const totalOpenCount = pendingChapters.length + suspendedUsers.length + proposedEvents.length;
+  const totalOpenCount = openReports.length + pendingChapters.length + suspendedUsers.length + proposedEvents.length;
 
   const filterOptions = [
     { id: 'all', label: `All Open (${totalOpenCount})` },
+    { id: 'reports', label: `🚩 Safety Reports (${openReports.length})` },
     { id: 'chapters', label: `Pending Chapters (${pendingChapters.length})` },
     { id: 'suspended', label: `Suspended Users (${suspendedUsers.length})` },
     { id: 'proposals', label: `Event Proposals (${proposedEvents.length})` },
   ];
+
+  const handleResolveReport = async (report, note = 'Reviewed & resolved') => {
+    if (!onResolveReport) return;
+    setBusyId(report.id);
+    try {
+      await onResolveReport(report.id, note);
+      toast.success('Report Resolved', `${report.targetName} report marked resolved.`);
+    } catch (err) {
+      toast.error('Failed', err?.message || 'Could not resolve report.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSuspendFromReport = async (report) => {
+    if (!updateUser || !report?.targetId) return;
+    setBusyId(report.id);
+    try {
+      await updateUser(report.targetId, { is_suspended: true });
+      if (onResolveReport) {
+        await onResolveReport(report.id, 'Member suspended by admin');
+      }
+      toast.success('Member Suspended', `${report.targetName} has been suspended and the report resolved.`);
+    } catch (err) {
+      toast.error('Action Failed', err?.message || 'Could not suspend member.');
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const handleChapterDecision = async (chapter, approve) => {
     setBusyId(chapter.id);
@@ -71,10 +108,11 @@ export default function ModerationQueue({
     }
   };
 
+  const showReports = (filter === 'all' || filter === 'reports') && openReports.length > 0;
   const showChapters = (filter === 'all' || filter === 'chapters') && pendingChapters.length > 0;
   const showSuspended = (filter === 'all' || filter === 'suspended') && suspendedUsers.length > 0;
   const showProposals = (filter === 'all' || filter === 'proposals') && proposedEvents.length > 0;
-  const hasVisibleItems = showChapters || showSuspended || showProposals;
+  const hasVisibleItems = showReports || showChapters || showSuspended || showProposals;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -139,6 +177,94 @@ export default function ModerationQueue({
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {/* Open Safety Reports */}
+          {showReports && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#dc2626', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Flag size={13} /> Open Safety Reports ({openReports.length})
+              </div>
+              {openReports.map((rpt) => (
+                <div
+                  key={rpt.id}
+                  style={{
+                    padding: '16px',
+                    borderRadius: '14px',
+                    background: 'var(--surface-card)',
+                    border: '1px solid rgba(220, 38, 38, 0.28)',
+                    borderLeft: '4px solid #dc2626',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '12px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', minWidth: 0, flex: '1 1 260px' }}>
+                    <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(220, 38, 38, 0.12)', color: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <Flag size={18} />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.94rem' }}>
+                          {rpt.targetName || 'Flagged Item'}
+                        </span>
+                        <span style={{ fontSize: '0.65rem', fontWeight: 800, padding: '2px 7px', borderRadius: '999px', background: 'rgba(220, 38, 38, 0.14)', color: '#dc2626', textTransform: 'uppercase' }}>
+                          {rpt.targetType === 'community' ? 'Group Report' : 'Member Report'}
+                        </span>
+                      </div>
+                      <div style={{ fontSize: '0.82rem', color: 'var(--ink-primary)', marginTop: '4px', lineHeight: 1.4 }}>
+                        &ldquo;{rpt.reason || 'Flagged for review'}&rdquo;
+                      </div>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--ink-secondary)', marginTop: '3px' }}>
+                        Reported by <strong>{rpt.reporterName || 'Member'}</strong>
+                        {rpt.communityName ? ` · in ${rpt.communityName}` : ''}
+                        {rpt.createdAt ? ` · ${new Date(rpt.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    {navigate && rpt.targetId && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate.push(
+                            rpt.targetType === 'community'
+                              ? `/community/${rpt.targetId}`
+                              : `/profile/${rpt.targetId}`
+                          )
+                        }
+                        className="interactive-press"
+                        style={{ padding: '7px 12px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 600, background: 'var(--surface-elevated)', color: 'var(--ink-primary)', border: '1px solid var(--hairline-border-strong)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                      >
+                        <Eye size={13} /> Inspect
+                      </button>
+                    )}
+                    {rpt.targetType === 'member' && updateUser && (
+                      <button
+                        type="button"
+                        disabled={busyId === rpt.id}
+                        onClick={() => handleSuspendFromReport(rpt)}
+                        className="interactive-press"
+                        style={{ padding: '7px 12px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 700, background: 'rgba(220, 38, 38, 0.12)', color: '#dc2626', border: '1px solid rgba(220, 38, 38, 0.3)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                      >
+                        <Ban size={13} /> Suspend Member
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busyId === rpt.id}
+                      onClick={() => handleResolveReport(rpt)}
+                      className="btn btn-primary interactive-press"
+                      style={{ padding: '7px 13px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                    >
+                      <Check size={14} /> Mark Resolved
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* Pending Chapters */}
           {showChapters && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -303,7 +429,7 @@ export default function ModerationQueue({
                         className="interactive-press"
                         style={{ padding: '7px 13px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 700, background: 'var(--brand-accent-soft)', color: 'var(--brand-accent)', border: '1px solid rgba(235, 87, 56, 0.3)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                       >
-                        <Sparkles size={13} /> Open in Leader Events →
+                        <Sparkles size={13} /> Review Proposal →
                       </button>
                     )}
                   </div>

@@ -316,6 +316,23 @@ export async function createCommunityAction(communityData, token) {
     }
   }
 
+  // Notify platform admins of the new group so they can review & verify
+  try {
+    const { data: creatorRow } = communityData.creatorId
+      ? await supabaseAdmin.from('users').select('name').eq('id', communityData.creatorId).maybeSingle()
+      : { data: null };
+    const creatorName = creatorRow?.name || 'A member';
+    await notifyPlatformAdmins({
+      type: 'community',
+      title: `🆕 New Group Created: ${data.name}`,
+      message: `${creatorName} created "${data.name}". Tap to review details and verify the group.`,
+      link: `/admin?tab=communities&filter=unverified`,
+      tag: `admin-new-group-${data.id}`,
+    });
+  } catch (adminNotifErr) {
+    console.warn('Admin new-group notification skipped:', adminNotifErr?.message);
+  }
+
   return data;
 }
 
@@ -779,13 +796,32 @@ export async function flagCommunityAction(communityId, reason, token) {
     flag_reason: reason || 'Flagged by user'
   }).eq('id', communityId);
   
-  if (error) {
-    if (error.message?.includes('column') || error.code === '42703' || error.code === 'PGRST204') {
-      console.warn(`Community ${communityId} flagged by ${user.id} (reason: ${reason || 'Flagged by user'}), but is_flagged column is not migrated yet.`);
-      return true;
-    }
+  if (error && !(error.message?.includes('column') || error.code === '42703' || error.code === 'PGRST204')) {
     throw new Error(error.message);
   }
+
+  // Persist into shared admin safety reports queue & alert platform admins
+  try {
+    const [{ data: comm }, { data: reporter }] = await Promise.all([
+      supabaseAdmin.from('communities').select('id, name').eq('id', communityId).maybeSingle(),
+      supabaseAdmin.from('users').select('id, name').eq('id', user.id).maybeSingle(),
+    ]);
+    await appendSafetyReport(
+      {
+        targetType: 'community',
+        targetId: communityId,
+        targetName: comm?.name || communityId,
+        communityId,
+        reporterId: user.id,
+        reporterName: reporter?.name || user.email || 'Member',
+        reason: reason || 'Flagged by user',
+      },
+      user.id
+    );
+  } catch (reportErr) {
+    console.error('Could not record community safety report:', reportErr);
+  }
+
   return true;
 }
 
@@ -2551,12 +2587,28 @@ export async function deleteCommentAction(commentId, postId, token) {
 }
 
 export async function reportMemberAction(reportedUserId, communityId, reason, token) {
-  await verifyUser(token);
-  
-  // Simply inserting into a 'reports' table or logging it. 
-  // For simplicity, we'll store reports in the 'messages' table under a special channel if a reports table doesn't exist.
-  // Or better, we can just return success and log it for now.
-  console.log(`Member ${reportedUserId} reported in community ${communityId} for: ${reason}`);
+  const reporter = await verifyUser(token);
+  const [{ data: targetUser }, { data: reporterRow }, { data: commRow }] = await Promise.all([
+    supabaseAdmin.from('users').select('id, name').eq('id', reportedUserId).maybeSingle(),
+    supabaseAdmin.from('users').select('id, name').eq('id', reporter.id).maybeSingle(),
+    communityId && communityId !== 'dm'
+      ? supabaseAdmin.from('communities').select('id, name').eq('id', communityId).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+
+  await appendSafetyReport(
+    {
+      targetType: 'member',
+      targetId: reportedUserId,
+      targetName: targetUser?.name || 'Member',
+      communityId: communityId || 'dm',
+      communityName: commRow?.name || (communityId === 'dm' ? 'Direct Message' : ''),
+      reporterId: reporter.id,
+      reporterName: reporterRow?.name || reporter.email || 'Member',
+      reason: reason || 'Reported by member',
+    },
+    reporter.id
+  );
   return true;
 }
 
@@ -3154,5 +3206,151 @@ export async function getAdminUserEmailsAction(token) {
   } catch (err) {
     return { emails: {}, error: err?.message || 'Failed to load user emails' };
   }
+}
+
+// ─── Shared Admin Store & Safety Reports Pipeline ─────────────────────────
+async function getPlatformAdminUserIds() {
+  const ids = new Set();
+  try {
+    if (hasValidServiceKey) {
+      let page = 1;
+      while (page <= 5) {
+        const { data } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 500 });
+        const batch = data?.users || [];
+        batch.forEach((au) => {
+          if (au?.id && au?.email && ADMIN_EMAILS.includes(au.email.toLowerCase())) {
+            ids.add(au.id);
+          }
+        });
+        if (batch.length < 500) break;
+        page += 1;
+      }
+    }
+  } catch (e) {
+    console.warn('getPlatformAdminUserIds fallback:', e?.message);
+  }
+  return Array.from(ids);
+}
+
+async function notifyPlatformAdmins({ type = 'alert', title, message, link = '/admin', tag = 'admin-alert' }) {
+  const adminIds = await getPlatformAdminUserIds();
+  if (adminIds.length === 0) return;
+
+  const rows = adminIds.map((uid) => ({
+    user_id: uid,
+    type,
+    title,
+    message,
+    link,
+    is_read: false,
+  }));
+  await supabaseAdmin.from('notifications').insert(rows);
+  Promise.allSettled(
+    adminIds.map((uid) =>
+      sendPushNotificationAction(uid, { title, body: message, url: link, tag }, 'leader_alerts')
+    )
+  ).catch(() => {});
+}
+
+async function getAdminStoreRecord(storeKey, defaultValue) {
+  const { data } = await supabaseAdmin
+    .from('community_memberships')
+    .select('id, user_id, role')
+    .eq('community_id', storeKey)
+    .limit(1)
+    .maybeSingle();
+  if (!data?.role) return { rowId: data?.id || null, value: defaultValue };
+  try {
+    return { rowId: data.id, value: JSON.parse(data.role) };
+  } catch {
+    return { rowId: data.id, value: defaultValue };
+  }
+}
+
+async function saveAdminStoreRecord(storeKey, value, fallbackUserId) {
+  const serialized = JSON.stringify(value);
+  const { data: existing } = await supabaseAdmin
+    .from('community_memberships')
+    .select('id')
+    .eq('community_id', storeKey)
+    .limit(1)
+    .maybeSingle();
+
+  if (existing?.id) {
+    const { error } = await supabaseAdmin
+      .from('community_memberships')
+      .update({ role: serialized })
+      .eq('id', existing.id);
+    if (error) throw new Error(error.message);
+  } else {
+    const { error } = await supabaseAdmin.from('community_memberships').insert({
+      community_id: storeKey,
+      user_id: fallbackUserId,
+      role: serialized,
+    });
+    if (error) throw new Error(error.message);
+  }
+}
+
+async function appendSafetyReport(reportData, reporterUserId) {
+  const { value: existingList } = await getAdminStoreRecord('_admin_safety_reports_', []);
+  const reports = Array.isArray(existingList) ? existingList : [];
+  const report = {
+    id: `rpt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    ...reportData,
+    status: 'open',
+    createdAt: new Date().toISOString(),
+  };
+  const next = [report, ...reports].slice(0, 200);
+  await saveAdminStoreRecord('_admin_safety_reports_', next, reporterUserId);
+
+  const kindLabel = report.targetType === 'community' ? 'Group' : 'Member';
+  await notifyPlatformAdmins({
+    type: 'alert',
+    title: `🚩 Safety Report: ${kindLabel} Flagged`,
+    message: `${report.reporterName} reported ${report.targetName}${report.reason ? ` — "${report.reason}"` : ''}. Tap to review in Moderation.`,
+    link: '/admin?tab=moderation',
+    tag: `safety-report-${report.id}`,
+  });
+
+  return report;
+}
+
+export async function getSafetyReportsAction(token) {
+  await verifyAdmin(token);
+  const { value } = await getAdminStoreRecord('_admin_safety_reports_', []);
+  return { reports: Array.isArray(value) ? value : [] };
+}
+
+export async function resolveSafetyReportAction(reportId, resolutionNote, token) {
+  const admin = await verifyAdmin(token);
+  const { value } = await getAdminStoreRecord('_admin_safety_reports_', []);
+  const reports = Array.isArray(value) ? value : [];
+  const next = reports.map((r) =>
+    r.id === reportId
+      ? {
+          ...r,
+          status: 'resolved',
+          resolutionNote: resolutionNote || 'Reviewed by admin',
+          resolvedAt: new Date().toISOString(),
+          resolvedBy: admin.email || admin.id,
+        }
+      : r
+  );
+  await saveAdminStoreRecord('_admin_safety_reports_', next, admin.id);
+  return { reports: next };
+}
+
+export async function getLeaderCrmAction(token) {
+  await verifyAdmin(token);
+  const { value } = await getAdminStoreRecord('_admin_leader_crm_', []);
+  return { leads: Array.isArray(value) ? value : [] };
+}
+
+export async function saveLeaderCrmAction(leads, token) {
+  const admin = await verifyAdmin(token);
+  const safeLeads = Array.isArray(leads) ? leads.slice(0, 500) : [];
+  await saveAdminStoreRecord('_admin_leader_crm_', safeLeads, admin.id);
+  return { leads: safeLeads };
 }
 

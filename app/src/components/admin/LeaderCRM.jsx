@@ -1,6 +1,8 @@
 "use client";
-import React, { useState, useEffect } from 'react';
-import { Mail, Calendar, Plus, Search, X, Trash2, UserPlus } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Mail, Calendar, Plus, Search, X, Trash2, UserPlus, CheckCircle2 } from 'lucide-react';
+import { supabase } from '../../lib/supabaseClient';
+import { getLeaderCrmAction, saveLeaderCrmAction } from '../../lib/actions';
 
 const STATUS_COLORS = {
   'Prospect': { bg: 'var(--surface-elevated)', color: 'var(--ink-secondary)' },
@@ -24,6 +26,8 @@ export default function LeaderCRM({ toast }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [filter, setFilter] = useState('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isSynced, setIsSynced] = useState(false);
+  const hasLoadedRemoteRef = useRef(false);
   const [newLead, setNewLead] = useState({
     name: '',
     niche: '',
@@ -31,6 +35,59 @@ export default function LeaderCRM({ toast }) {
     email: '',
     status: 'Prospect'
   });
+
+  // Load shared admin CRM leads from Supabase so Matt & Alex share the same pipeline
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token) return;
+        const res = await getLeaderCrmAction(session.access_token);
+        if (cancelled) return;
+        const remoteLeads = Array.isArray(res?.leads) ? res.leads : [];
+        setLeads((localLeads) => {
+          // Merge any browser-only leads into remote on first sync so nothing is lost
+          const byId = new Map();
+          remoteLeads.forEach((l) => { if (l?.id) byId.set(l.id, l); });
+          let mergedLocal = false;
+          (localLeads || []).forEach((l) => {
+            if (l?.id && !byId.has(l.id)) {
+              byId.set(l.id, l);
+              mergedLocal = true;
+            }
+          });
+          const merged = Array.from(byId.values());
+          if (mergedLocal) {
+            saveLeaderCrmAction(merged, session.access_token).catch(() => {});
+          }
+          return merged;
+        });
+        hasLoadedRemoteRef.current = true;
+        setIsSynced(true);
+      } catch (e) {
+        console.warn('Leader CRM remote sync skipped:', e?.message);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const persistLeads = async (nextLeads) => {
+    if (typeof window !== 'undefined') {
+      try {
+        localStorage.setItem('more_leader_crm_leads_v2', JSON.stringify(nextLeads));
+      } catch {}
+    }
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        await saveLeaderCrmAction(nextLeads, session.access_token);
+        setIsSynced(true);
+      }
+    } catch (err) {
+      console.warn('Could not sync Leader CRM to Supabase:', err?.message);
+    }
+  };
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -64,19 +121,25 @@ export default function LeaderCRM({ toast }) {
       lastContact: new Date().toISOString().split('T')[0]
     };
 
-    setLeads(prev => [lead, ...prev]);
+    const nextLeads = [lead, ...leads];
+    setLeads(nextLeads);
+    persistLeads(nextLeads);
     setIsModalOpen(false);
     setNewLead({ name: '', niche: '', handle: '', email: '', status: 'Prospect' });
-    toast?.success('Lead Added', `${lead.name} added to pipeline`);
+    toast?.success('Lead Added', `${lead.name} saved to shared admin pipeline`);
   };
 
   const handleStatusChange = (id, newStatus) => {
-    setLeads(prev => prev.map(l => l.id === id ? { ...l, status: newStatus, lastContact: new Date().toISOString().split('T')[0] } : l));
+    const nextLeads = leads.map(l => l.id === id ? { ...l, status: newStatus, lastContact: new Date().toISOString().split('T')[0] } : l);
+    setLeads(nextLeads);
+    persistLeads(nextLeads);
     toast?.success('Status Updated', `Lead status updated to ${newStatus}`);
   };
 
   const handleDeleteLead = (id, name) => {
-    setLeads(prev => prev.filter(l => l.id !== id));
+    const nextLeads = leads.filter(l => l.id !== id);
+    setLeads(nextLeads);
+    persistLeads(nextLeads);
     toast?.success('Lead Removed', `${name} removed from CRM`);
   };
 
@@ -84,8 +147,15 @@ export default function LeaderCRM({ toast }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <h2 style={{ fontSize: '1.25rem', color: 'var(--ink-primary)', margin: '0 0 4px 0', fontFamily: 'var(--font-heading)' }}>Leader Prospecting CRM</h2>
-          <p style={{ color: 'var(--ink-secondary)', fontSize: '0.84rem', margin: 0 }}>Track prospective local group organisers from first outreach to active launch.</p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <h2 style={{ fontSize: '1.25rem', color: 'var(--ink-primary)', margin: '0 0 4px 0', fontFamily: 'var(--font-heading)' }}>Leader Prospecting CRM</h2>
+            {isSynced && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 8px', borderRadius: '999px', background: 'rgba(22, 163, 74, 0.12)', color: '#16a34a', fontSize: '0.68rem', fontWeight: 700, marginBottom: '4px' }}>
+                <CheckCircle2 size={11} /> Shared Team Sync
+              </span>
+            )}
+          </div>
+          <p style={{ color: 'var(--ink-secondary)', fontSize: '0.84rem', margin: 0 }}>Track prospective group organisers from first outreach to active launch.</p>
         </div>
         <button
           type="button"

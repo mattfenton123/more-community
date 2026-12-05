@@ -20,8 +20,9 @@ import ModerationQueue from '../../src/components/admin/ModerationQueue';
 import InvestorAnalytics from '../../src/components/admin/InvestorAnalytics';
 import { resolveUserAvatar } from '../../src/lib/avatar';
 import { isCommunityPendingChapter } from '../../src/lib/communityVisibility';
+import { isEventToday, isEventUpcoming, isEventPast } from '../../src/lib/calendar';
 import { supabase } from '../../src/lib/supabaseClient';
-import { getAdminUserEmailsAction } from '../../src/lib/actions';
+import { getAdminUserEmailsAction, getSafetyReportsAction, resolveSafetyReportAction } from '../../src/lib/actions';
 
 // ─── Shared Components ────────────────────────────────────
 const StatCard = ({ value, label, icon: Icon, color, accent, onClick, description }) => (
@@ -163,6 +164,8 @@ export default function AdminDashboard() {
   const [userFilter, setUserFilter] = useState('all');
   const [eventFilter, setEventFilter] = useState('all');
   const [broadcastText, setBroadcastText] = useState('');
+  const [broadcastAudience, setBroadcastAudience] = useState('all'); // 'all' | 'leaders'
+  const [confirmBroadcastStep, setConfirmBroadcastStep] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [verifyingCommunityId, setVerifyingCommunityId] = useState(null);
   const [updatingEventId, setUpdatingEventId] = useState(null);
@@ -170,6 +173,17 @@ export default function AdminDashboard() {
   const [deletingUserId, setDeletingUserId] = useState(null);
   const [simulatedCommunityId, setSimulatedCommunityId] = useState(null);
   const [authEmailMap, setAuthEmailMap] = useState({});
+  const [safetyReports, setSafetyReports] = useState([]);
+
+  // Keep activeTab & communityFilter in sync with deep-linked URL params (?tab=...&filter=...)
+  const urlTabParam = searchParams.get('tab');
+  const urlFilterParam = searchParams.get('filter');
+  React.useEffect(() => {
+    if (urlTabParam) setActiveTab(urlTabParam);
+    if (urlFilterParam && (urlTabParam === 'communities' || !urlTabParam)) {
+      setCommunityFilter(urlFilterParam);
+    }
+  }, [urlTabParam, urlFilterParam]);
 
   React.useEffect(() => {
     const hasAdminAccess = realUser?.isAdmin || user?.isAdmin;
@@ -186,9 +200,15 @@ export default function AdminDashboard() {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (!session?.access_token) return;
-        const res = await getAdminUserEmailsAction(session.access_token);
-        if (!cancelled && res?.emails) {
-          setAuthEmailMap(res.emails);
+        const [emailRes, reportsRes] = await Promise.all([
+          getAdminUserEmailsAction(session.access_token).catch(() => null),
+          getSafetyReportsAction(session.access_token).catch(() => null),
+        ]);
+        if (!cancelled && emailRes?.emails) {
+          setAuthEmailMap(emailRes.emails);
+        }
+        if (!cancelled && Array.isArray(reportsRes?.reports)) {
+          setSafetyReports(reportsRes.reports);
         }
       } catch (e) {
         console.warn('Could not fetch auth user emails:', e);
@@ -346,8 +366,8 @@ const ADMIN_EMAILS = [
       const revenue = (e.ticketPrice || 0) * rsvps.length;
       return { ...e, communityName: community?.name || 'Unknown', rsvpCount: rsvps.length, checkins, revenue, rsvpsList: rsvps };
     });
-    if (eventFilter === 'upcoming') list = list.filter(e => e.status !== 'cancelled' && e.status !== 'proposed' && new Date(e.date + 'T00:00:00') >= new Date());
-    if (eventFilter === 'past') list = list.filter(e => new Date(e.date + 'T00:00:00') < new Date());
+    if (eventFilter === 'upcoming') list = list.filter(e => e.status !== 'cancelled' && e.status !== 'proposed' && isEventUpcoming(e));
+    if (eventFilter === 'past') list = list.filter(e => isEventPast(e));
     if (eventFilter === 'cancelled') list = list.filter(e => e.status === 'cancelled');
     if (searchTerm) list = list.filter(e => e.title?.toLowerCase().includes(searchTerm.toLowerCase()) || e.communityName?.toLowerCase().includes(searchTerm.toLowerCase()));
     return list.sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -454,16 +474,50 @@ const ADMIN_EMAILS = [
     return { weeks, max };
   }, [users]);
 
+  const leaderUserIds = useMemo(() => {
+    const ids = new Set();
+    Object.values(communityMemberships || {}).forEach((mems) => {
+      (mems || []).forEach((m) => {
+        if (m.userId && (m.role === 'Leader' || m.role === 'Co-Leader')) {
+          ids.add(m.userId);
+        }
+      });
+    });
+    (communities || []).forEach((c) => {
+      if (c.leader_id) ids.add(c.leader_id);
+      if (c.leaderId) ids.add(c.leaderId);
+    });
+    return Array.from(ids);
+  }, [communityMemberships, communities]);
+
+  const handleResolveSafetyReport = async (reportId, note) => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) throw new Error('Admin session missing');
+    const res = await resolveSafetyReportAction(reportId, note, session.access_token);
+    if (Array.isArray(res?.reports)) {
+      setSafetyReports(res.reports);
+    }
+  };
+
   // ─── Handlers ─────────────────────────────────────────────
   const handlePlatformBroadcast = async () => {
     if (!broadcastText.trim()) return;
     setIsSending(true);
     try {
-      await platformBroadcast('📢 Platform Announcement', broadcastText);
-      toast.success('Broadcast sent!', `Pushed announcement to ${users.length} users`);
+      const targetIds = broadcastAudience === 'leaders' ? leaderUserIds : null;
+      const title = broadcastAudience === 'leaders'
+        ? '👑 Leader Update from More Community'
+        : '📢 Platform Announcement';
+      const sentCount = await platformBroadcast(title, broadcastText, targetIds);
+      const countLabel = sentCount || (targetIds ? targetIds.length : users.length);
+      toast.success(
+        'Announcement sent!',
+        `Delivered to ${countLabel} ${broadcastAudience === 'leaders' ? 'group leaders' : 'people'}.`
+      );
       setBroadcastText('');
+      setConfirmBroadcastStep(false);
     } catch (err) {
-      toast.error('Broadcast failed', err.message);
+      toast.error('Announcement failed', err.message);
     }
     setIsSending(false);
   };
@@ -536,38 +590,61 @@ const ADMIN_EMAILS = [
   // ═════════════════════════════════════════════════════════
   // TABS CONFIG (Grouped for crisp sidebar navigation)
   // ═════════════════════════════════════════════════════════
+  const openSafetyReportsCount = useMemo(
+    () => (safetyReports || []).filter((r) => r.status !== 'resolved').length,
+    [safetyReports]
+  );
+
   const moderationCount = useMemo(() => {
     const pendingChapters = (communities || []).filter(c => isCommunityPendingChapter(c)).length;
     const suspendedCount = (users || []).filter(u => Boolean(u.is_suspended)).length;
     const proposedCount = (events || []).filter(e => e.status === 'proposed').length;
-    return pendingChapters + suspendedCount + proposedCount;
-  }, [communities, users, events]);
+    return openSafetyReportsCount + pendingChapters + suspendedCount + proposedCount;
+  }, [openSafetyReportsCount, communities, users, events]);
+
+  const todaysLiveEvents = useMemo(() => {
+    return (events || [])
+      .filter((e) => e.status !== 'cancelled' && e.status !== 'proposed' && isEventToday(e))
+      .map((e) => {
+        const comm = communities.find((c) => c.id === e.communityId);
+        const rsvps = (eventRsvps[e.id] || []).filter(
+          (r) => r.status === 'going' || r.status === 'checked_in' || r.checkedIn || r.checked_in
+        );
+        const checkins = rsvps.filter((r) => r.checkedIn || r.checked_in || r.status === 'checked_in').length;
+        const leaderMem = (communityMemberships[e.communityId] || []).find(
+          (m) => m.role === 'Leader' || m.role === 'Co-Leader'
+        );
+        const leaderId = comm?.leader_id || comm?.leaderId || leaderMem?.userId || null;
+        return { ...e, communityName: comm?.name || 'Group', rsvpCount: rsvps.length, checkins, leaderId };
+      })
+      .sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+  }, [events, communities, eventRsvps, communityMemberships]);
 
   const tabGroups = [
     {
       heading: 'Operations',
       items: [
-        { key: 'overview', label: 'Overview', icon: BarChart3, subtitle: 'Live platform health, engagement, and community pulse' },
+        { key: 'overview', label: 'Overview', icon: BarChart3, subtitle: 'Daily triage, live events today, and platform health' },
         { key: 'communities', label: 'Communities', icon: Globe, subtitle: 'Directory, verification, featured placement, and payouts' },
         { key: 'users', label: 'Users', icon: Users, subtitle: 'Member directory, role management, and account moderation' },
-        { key: 'events', label: 'Events & Attendees', icon: Calendar, subtitle: 'Scheduled meetups, rosters, check-ins, and reminders' },
+        { key: 'events', label: 'All Events', icon: Calendar, subtitle: 'Scheduled meetups, guest lists, check-ins, and reminders' },
       ],
     },
     {
       heading: 'Growth & Revenue',
       items: [
         { key: 'analytics', label: 'Investor Analytics', icon: TrendingUp, subtitle: 'Live signups, DAU/MAU stickiness, and retention cohorts' },
-        { key: 'crm', label: 'Leader CRM', icon: UserCheck, subtitle: 'Track and onboard prospective local community organisers' },
-        { key: 'revenue', label: 'Commercials', icon: PoundSterling, subtitle: 'Ticket volume, 5%/2% take-rate, sponsors, and remittances' },
-        { key: 'map', label: 'Ops Map', icon: Map, subtitle: 'Regional footprint across active communities and hubs' },
+        { key: 'crm', label: 'Leader CRM', icon: UserCheck, subtitle: 'Shared team pipeline for prospective group organisers' },
+        { key: 'revenue', label: 'Revenue & Sponsors', icon: PoundSterling, subtitle: 'Ticket volume, 5%/2% take-rate, sponsors, and payouts' },
+        { key: 'map', label: 'Group Map', icon: Map, subtitle: 'Regional footprint across active groups and hubs' },
       ],
     },
     {
       heading: 'Trust & System',
       items: [
-        { key: 'moderation', label: 'Moderation', icon: Shield, badge: moderationCount, subtitle: 'Pending chapter sign-offs, suspended accounts, and proposals' },
-        { key: 'content', label: 'Content & Push', icon: MessageCircle, subtitle: 'Global platform announcements and recent feed posts' },
-        { key: 'config', label: 'Config & Exports', icon: Settings, subtitle: 'Admin access, live database counts, and audit exports' },
+        { key: 'moderation', label: 'Moderation', icon: Shield, badge: moderationCount, subtitle: 'Safety reports, pending chapters, suspended accounts, and proposals' },
+        { key: 'content', label: 'Announcements & Feed', icon: MessageCircle, subtitle: 'Send announcements to everyone or leaders only, plus recent posts' },
+        { key: 'config', label: 'System & Exports', icon: Settings, subtitle: 'Admin team, database counts, AI search index, and CSV exports' },
       ],
     },
   ];
@@ -609,7 +686,8 @@ const ADMIN_EMAILS = [
           <div style={{ display: 'flex', gap: '6px' }}>
             <button 
               onClick={() => {
-                setSimulatedPersona('member');
+                exitSimulator();
+                setSimulatedPersona('admin');
                 navigate.push('/app');
               }}
               className="interactive-press"
@@ -618,9 +696,9 @@ const ADMIN_EMAILS = [
                 background: 'rgba(22, 163, 74, 0.1)', border: '1px solid rgba(22, 163, 74, 0.28)', 
                 color: '#16a34a', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', cursor: 'pointer' 
               }}
-              title="Open Member User View (/app)"
+              title="Open the main app (/app)"
             >
-              <Users size={12} /> Member →
+              <Users size={12} /> Go to App
             </button>
             <button 
               onClick={() => navigate.push('/dashboard')}
@@ -631,7 +709,7 @@ const ADMIN_EMAILS = [
                 color: 'var(--brand-accent)', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px', cursor: 'pointer' 
               }}
             >
-              <Crown size={12} /> Leader →
+              <Crown size={12} /> Leader Hub
             </button>
           </div>
         </div>
@@ -668,10 +746,10 @@ const ADMIN_EMAILS = [
           ))}
         </div>
 
-        {/* Quick Perspective Simulator in Sidebar Footer */}
+        {/* Quick Role Testing in Sidebar Footer */}
         <div style={{ paddingTop: '14px', marginTop: '12px', borderTop: '1px solid var(--hairline-border)' }}>
           <div style={{ fontSize: '0.66rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700, padding: '0 4px 8px', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '5px' }}>
-            <Eye size={11} color="var(--brand-accent)" /> Preview As Role
+            <Eye size={11} color="var(--brand-accent)" /> Test Role View
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
             {[
@@ -780,10 +858,10 @@ const ADMIN_EMAILS = [
                 className="interactive-press"
                 style={{ padding: '6px 10px', borderRadius: '8px', fontSize: '0.72rem', fontWeight: 700, background: 'var(--brand-accent-soft)', border: '1px solid rgba(235, 87, 56, 0.3)', color: 'var(--brand-accent)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
               >
-                <Crown size={12} /> Leader
+                <Crown size={12} /> Leader Hub
               </button>
               <button
-                onClick={() => handleExportCSV('revenue')}
+                onClick={() => handleExportCSV(activeTab === 'users' ? 'users' : activeTab === 'communities' ? 'communities' : activeTab === 'events' ? 'events' : 'revenue')}
                 aria-label="Export CSV"
                 className="interactive-press"
                 style={{ padding: '6px 9px', borderRadius: '8px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-primary)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
@@ -877,7 +955,7 @@ const ADMIN_EMAILS = [
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
                 <div>
                   <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Leader Perspective Preview
+                    Sample Preview (Demo Data) · Leader View
                   </span>
                   <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--ink-primary)', margin: '4px 0 0', fontFamily: 'var(--font-heading)' }}>
                     Leading More Shades of Golden
@@ -937,7 +1015,7 @@ const ADMIN_EMAILS = [
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
                 <div>
                   <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#34d399', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Community Member Perspective Preview
+                    Sample Preview (Demo Data) · Member View
                   </span>
                   <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--ink-primary)', margin: '4px 0 0', fontFamily: 'var(--font-heading)' }}>
                     Attendee & Discover Experience
@@ -1007,7 +1085,7 @@ const ADMIN_EMAILS = [
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
                 <div>
                   <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Local Business Sponsor Perspective Preview
+                    Sample Preview (Demo Data) · Sponsor View
                   </span>
                   <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--ink-primary)', margin: '4px 0 0', fontFamily: 'var(--font-heading)' }}>
                     The Pantiles Coffee Roastery
@@ -1067,7 +1145,7 @@ const ADMIN_EMAILS = [
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
                 <div>
                   <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#4FA88E', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Experience Host / Specialist Perspective Preview
+                    Sample Preview (Demo Data) · Host View
                   </span>
                   <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--ink-primary)', margin: '4px 0 0', fontFamily: 'var(--font-heading)' }}>
                     Peak & Trail Navigation Skills
@@ -1116,6 +1194,161 @@ const ADMIN_EMAILS = [
         {/* ═══════════════════════════════════════════════════ */}
         {activeTab === 'overview' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+            {/* Daily Triage: Needs Attention Today */}
+            {(() => {
+              const pendingChaptersCount = (communities || []).filter(c => isCommunityPendingChapter(c)).length;
+              const unverifiedGroupsCount = (communities || []).filter(c => !c.verified && !isCommunityPendingChapter(c)).length;
+              const missingStripeCount = platformStats.communityHealth.filter(c => {
+                const hasStripe = c.stripe_account_id && !String(c.stripe_account_id).startsWith('acct_payout_');
+                const hasPaid = c.cRevenue > 0 || events.some(e => e.communityId === c.id && (e.ticketPrice || 0) > 0);
+                return !hasStripe && hasPaid;
+              }).length;
+              const dormantCount = platformStats.communityHealth.filter(c => c.health === 'dormant').length;
+              const triageItems = [
+                openSafetyReportsCount > 0 && {
+                  id: 'reports',
+                  label: `${openSafetyReportsCount} Open Safety ${openSafetyReportsCount === 1 ? 'Report' : 'Reports'}`,
+                  cta: 'Review Now →',
+                  color: '#dc2626',
+                  onClick: () => setActiveTab('moderation'),
+                },
+                pendingChaptersCount > 0 && {
+                  id: 'chapters',
+                  label: `${pendingChaptersCount} Pending Chapter ${pendingChaptersCount === 1 ? 'Application' : 'Applications'}`,
+                  cta: 'Review →',
+                  color: '#d97706',
+                  onClick: () => setActiveTab('moderation'),
+                },
+                missingStripeCount > 0 && {
+                  id: 'stripe',
+                  label: `${missingStripeCount} Paid ${missingStripeCount === 1 ? 'Group Needs' : 'Groups Need'} Payout Bank Setup`,
+                  cta: 'Inspect →',
+                  color: '#ea580c',
+                  onClick: () => { setActiveTab('communities'); setCommunityFilter('all'); },
+                },
+                unverifiedGroupsCount > 0 && {
+                  id: 'unverified',
+                  label: `${unverifiedGroupsCount} Unverified ${unverifiedGroupsCount === 1 ? 'Group' : 'Groups'} Awaiting Check`,
+                  cta: 'Verify →',
+                  color: '#2563eb',
+                  onClick: () => { setActiveTab('communities'); setCommunityFilter('unverified'); },
+                },
+                dormantCount > 0 && {
+                  id: 'dormant',
+                  label: `${dormantCount} Dormant ${dormantCount === 1 ? 'Group' : 'Groups'} Need Outreach`,
+                  cta: 'View →',
+                  color: '#64748b',
+                  onClick: () => { setActiveTab('communities'); setCommunityFilter('dormant'); },
+                },
+              ].filter(Boolean);
+
+              if (triageItems.length === 0) return null;
+              return (
+                <div className="glass-panel" style={{ padding: '18px 20px', borderRadius: '16px', border: '1px solid rgba(235, 87, 56, 0.32)', background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.08) 0%, transparent 100%)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '0.78rem', fontWeight: 800, color: 'var(--brand-accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      <Bell size={14} /> Needs Attention Today ({triageItems.length})
+                    </div>
+                    <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>Daily admin checklist</span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '8px' }}>
+                    {triageItems.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={item.onClick}
+                        className="interactive-press"
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          padding: '11px 14px',
+                          borderRadius: '12px',
+                          background: 'var(--surface-card)',
+                          border: `1px solid ${item.color}38`,
+                          borderLeft: `3.5px solid ${item.color}`,
+                          color: 'var(--ink-primary)',
+                          fontSize: '0.82rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          textAlign: 'left',
+                        }}
+                      >
+                        <span>{item.label}</span>
+                        <span style={{ color: item.color, fontSize: '0.74rem', fontWeight: 800, whiteSpace: 'nowrap' }}>{item.cta}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* Live Ops Strip: Happening Today Across More */}
+            {todaysLiveEvents.length > 0 && (
+              <div className="glass-panel" style={{ padding: '18px 20px', borderRadius: '16px', border: '1px solid rgba(22, 163, 74, 0.35)', background: 'linear-gradient(135deg, rgba(22, 163, 74, 0.08) 0%, transparent 100%)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', gap: '8px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.78rem', fontWeight: 800, color: '#16a34a', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    <Radio size={14} /> Happening Today Across More ({todaysLiveEvents.length})
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setActiveTab('events'); setEventFilter('upcoming'); }}
+                    style={{ background: 'none', border: 'none', color: '#16a34a', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    All Upcoming →
+                  </button>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '10px' }}>
+                  {todaysLiveEvents.map((ev) => (
+                    <div
+                      key={ev.id}
+                      style={{
+                        padding: '12px 14px',
+                        borderRadius: '12px',
+                        background: 'var(--surface-card)',
+                        border: '1px solid rgba(22, 163, 74, 0.25)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--ink-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {ev.title}
+                        </div>
+                        <div style={{ fontSize: '0.73rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
+                          {ev.communityName} · {ev.time || 'Today'} · <strong style={{ color: '#16a34a' }}>{ev.checkins}/{ev.rsvpCount} checked in</strong>
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+                        {ev.leaderId && (
+                          <button
+                            type="button"
+                            onClick={() => navigate.push(`/chat/dm/${ev.leaderId}`)}
+                            title="Message Leader"
+                            className="interactive-press"
+                            style={{ padding: '6px 9px', borderRadius: '8px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-primary)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          >
+                            <MessageCircle size={12} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => navigate.push(`/events/${ev.id}`)}
+                          className="interactive-press"
+                          style={{ padding: '6px 10px', borderRadius: '8px', background: 'rgba(22, 163, 74, 0.14)', border: '1px solid rgba(22, 163, 74, 0.32)', color: '#16a34a', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                        >
+                          Open →
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* KPI Grid - Clickable jump-links to respective functional tabs */}
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
@@ -1226,7 +1459,10 @@ const ADMIN_EMAILS = [
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  {platformStats.communityHealth.slice(0, 6).map(c => (
+                  {[...platformStats.communityHealth]
+                    .sort((a, b) => (b.activityScore || 0) - (a.activityScore || 0))
+                    .slice(0, 6)
+                    .map(c => (
                     <div 
                       key={c.id} 
                       onClick={() => navigate.push(`/community/${c.id}`)}
@@ -1304,7 +1540,7 @@ const ADMIN_EMAILS = [
                   {platformStats.communityHealth.filter(c => c.health === 'dormant').map(c => {
                     const leaderMem = (communityMemberships[c.id] || []).find(m => m.role === 'Leader' || m.role === 'Co-Leader');
                     const leaderUser = leaderMem ? users.find(u => u.id === leaderMem.userId) : null;
-                    const leaderEmail = leaderUser?.email || '';
+                    const leaderEmail = extractUserEmail(leaderUser);
 
                     return (
                       <div key={c.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', padding: '12px 14px', background: 'rgba(239,68,68,0.06)', borderRadius: '12px', border: '1px solid rgba(239,68,68,0.15)' }}>
@@ -1430,7 +1666,7 @@ const ADMIN_EMAILS = [
                                 <Crown size={13} color="#f59e0b" />
                               </div>
                               <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)' }}>
-                                {leaderUser?.email || 'No email registered'}
+                                {extractUserEmail(leaderUser) || 'No email registered'}
                               </div>
                             </div>
                           </div>
@@ -1970,7 +2206,7 @@ const ADMIN_EMAILS = [
                             {rsvps.map((r, rIdx) => {
                               const attendeeUser = users.find(u => u.id === (r.userId || r.user_id));
                               const attendeeName = attendeeUser?.name || r.guestName || r.guest_name || 'Guest';
-                              const attendeeEmail = attendeeUser?.email || r.guestEmail || r.guest_email || '';
+                              const attendeeEmail = extractUserEmail(attendeeUser) || r.guestEmail || r.guest_email || '';
                               const isCheckedIn = Boolean(r.checkedIn || r.checked_in || r.status === 'checked_in');
                               const uid = r.userId || r.user_id;
                               return (
@@ -2034,20 +2270,23 @@ const ADMIN_EMAILS = [
                             <ExternalLink size={13} /> View Event Page
                           </button>
 
-                          <button 
-                            onClick={async () => {
-                              try {
-                                await sendEventReminder(e.id);
-                                toast.success('Reminder Dispatched', `Broadcast reminder sent to ${rsvps.length} attendees.`);
-                              } catch (err) {
-                                toast.error('Reminder Failed', err.message || 'Could not send reminder.');
-                              }
-                            }}
-                            className="btn interactive-press"
-                            style={{ flex: 1, minWidth: '140px', padding: '9px', borderRadius: '8px', fontSize: '0.78rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', cursor: 'pointer', background: 'rgba(235, 87, 56,0.15)', border: 'none', color: 'var(--teal-300)', fontWeight: 600 }}
-                          >
-                            <Bell size={13} /> Send Reminder ({rsvps.length})
-                          </button>
+                          {e.status !== 'cancelled' && !isEventPast(e) && (
+                            <button 
+                              onClick={async () => {
+                                if (!window.confirm(`Send a reminder notification to all ${rsvps.length} attendees of "${e.title}"?`)) return;
+                                try {
+                                  await sendEventReminder(e.id);
+                                  toast.success('Reminder Dispatched', `Reminder sent to ${rsvps.length} attendees.`);
+                                } catch (err) {
+                                  toast.error('Reminder Failed', err.message || 'Could not send reminder.');
+                                }
+                              }}
+                              className="btn interactive-press"
+                              style={{ flex: 1, minWidth: '140px', padding: '9px', borderRadius: '8px', fontSize: '0.78rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', cursor: 'pointer', background: 'rgba(235, 87, 56,0.15)', border: 'none', color: 'var(--teal-300)', fontWeight: 600 }}
+                            >
+                              <Bell size={13} /> Send Reminder ({rsvps.length})
+                            </button>
+                          )}
 
                           <button 
                             onClick={async () => {
@@ -2119,6 +2358,8 @@ const ADMIN_EMAILS = [
             users={users}
             communities={communities}
             events={events}
+            safetyReports={safetyReports}
+            onResolveReport={handleResolveSafetyReport}
             updateUser={updateUser}
             approveChapter={approveChapter}
             declineChapter={declineChapter}
@@ -2127,33 +2368,92 @@ const ADMIN_EMAILS = [
         )}
 
         {/* ═══════════════════════════════════════════════════ */}
-        {/* TAB 6: CONTENT & BROADCASTS                         */}
+        {/* TAB 6: ANNOUNCEMENTS & FEED                         */}
         {/* ═══════════════════════════════════════════════════ */}
         {activeTab === 'content' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            {/* Platform Broadcast */}
+            {/* Platform Announcement Composer with Audience Toggle & 2-Step Confirm */}
             <div className="glass-panel" style={{ padding: '22px', borderRadius: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                <Megaphone size={18} color="#f59e0b" />
-                <h3 style={{ margin: 0, fontWeight: 600, color: 'var(--white)', fontSize: '1rem' }}>Global Platform Push Announcement</h3>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Megaphone size={18} color="#f59e0b" />
+                  <h3 style={{ margin: 0, fontWeight: 700, color: 'var(--ink-primary)', fontSize: '1rem' }}>Send Platform Announcement</h3>
+                </div>
+                <div style={{ display: 'inline-flex', padding: '3px', borderRadius: '10px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', gap: '4px' }}>
+                  <button
+                    type="button"
+                    onClick={() => { setBroadcastAudience('all'); setConfirmBroadcastStep(false); }}
+                    style={{
+                      padding: '5px 11px', borderRadius: '7px', border: 'none', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer',
+                      background: broadcastAudience === 'all' ? 'var(--brand-accent)' : 'transparent',
+                      color: broadcastAudience === 'all' ? '#FFFFFF' : 'var(--ink-secondary)',
+                    }}
+                  >
+                    All People ({users.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setBroadcastAudience('leaders'); setConfirmBroadcastStep(false); }}
+                    style={{
+                      padding: '5px 11px', borderRadius: '7px', border: 'none', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer',
+                      background: broadcastAudience === 'leaders' ? 'var(--brand-accent)' : 'transparent',
+                      color: broadcastAudience === 'leaders' ? '#FFFFFF' : 'var(--ink-secondary)',
+                    }}
+                  >
+                    Leaders Only ({leaderUserIds.length})
+                  </button>
+                </div>
               </div>
               <p style={{ fontSize: '0.82rem', color: 'var(--slate-400)', marginBottom: '14px' }}>
-                Dispatch a real-time notification alert to all registered users across all {communities.length} communities on web & mobile.
+                {broadcastAudience === 'leaders'
+                  ? `Send an in-app and push update exclusively to ${leaderUserIds.length} group leaders and co-leaders.`
+                  : `Send an in-app and push announcement to all ${users.length} people across ${communities.length} groups.`}
               </p>
               <textarea 
-                placeholder="Write your platform-wide announcement..." 
+                placeholder={broadcastAudience === 'leaders' ? 'Write an update for group leaders...' : 'Write your platform-wide announcement...'}
                 value={broadcastText} 
-                onChange={e => setBroadcastText(e.target.value)}
-                style={{ width: '100%', padding: '14px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '12px', color: 'var(--white)', minHeight: '110px', fontFamily: 'inherit', resize: 'none', marginBottom: '12px', fontSize: '0.88rem' }} 
+                onChange={e => { setBroadcastText(e.target.value); setConfirmBroadcastStep(false); }}
+                style={{ width: '100%', padding: '14px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: '12px', color: 'var(--ink-primary)', minHeight: '110px', fontFamily: 'inherit', resize: 'none', marginBottom: '12px', fontSize: '0.88rem' }} 
               />
-              <button 
-                onClick={handlePlatformBroadcast} 
-                disabled={isSending || !broadcastText.trim()} 
-                className="btn btn-primary interactive-press"
-                style={{ width: '100%', padding: '12px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: isSending || !broadcastText.trim() ? 'not-allowed' : 'pointer', background: 'var(--teal-500)', border: 'none', color: '#fff', fontWeight: 600, opacity: isSending || !broadcastText.trim() ? 0.5 : 1 }}
-              >
-                <Megaphone size={16} /> {isSending ? 'Sending Announcement...' : `Push Announcement to ${users.length} Users`}
-              </button>
+              {confirmBroadcastStep ? (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', padding: '12px 14px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.4)' }}>
+                  <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                    Confirm push to <strong>{broadcastAudience === 'leaders' ? `${leaderUserIds.length} leaders` : `${users.length} people`}</strong>?
+                  </span>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmBroadcastStep(false)}
+                      className="interactive-press"
+                      style={{ padding: '8px 14px', borderRadius: '9px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-secondary)', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSending}
+                      onClick={handlePlatformBroadcast}
+                      className="btn btn-primary interactive-press"
+                      style={{ padding: '8px 16px', borderRadius: '9px', fontSize: '0.8rem', fontWeight: 800, color: '#FFFFFF', cursor: isSending ? 'wait' : 'pointer' }}
+                    >
+                      {isSending ? 'Sending...' : 'Yes, Send Now'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button 
+                  type="button"
+                  onClick={() => setConfirmBroadcastStep(true)} 
+                  disabled={isSending || !broadcastText.trim()} 
+                  className="btn btn-primary interactive-press"
+                  style={{ width: '100%', padding: '12px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: isSending || !broadcastText.trim() ? 'not-allowed' : 'pointer', background: 'var(--teal-500)', border: 'none', color: '#fff', fontWeight: 700, opacity: isSending || !broadcastText.trim() ? 0.5 : 1 }}
+                >
+                  <Megaphone size={16} />
+                  {broadcastAudience === 'leaders'
+                    ? `Send Announcement to ${leaderUserIds.length} Leaders`
+                    : `Send Announcement to ${users.length} People`}
+                </button>
+              )}
             </div>
 
             {/* Recent Feed Posts */}
@@ -2201,7 +2501,7 @@ const ADMIN_EMAILS = [
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '8px' }}>
                 {ADMIN_EMAILS.map(email => {
-                  const adminUser = users.find(u => u.email?.toLowerCase() === email.toLowerCase());
+                  const adminUser = users.find(u => extractUserEmail(u)?.toLowerCase() === email.toLowerCase());
                   return (
                     <div key={email} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 14px', background: 'rgba(59,130,246,0.05)', border: '1px solid rgba(59,130,246,0.12)', borderRadius: '12px' }}>
                       <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: 'rgba(59,130,246,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -2251,7 +2551,7 @@ const ADMIN_EMAILS = [
                   { type: 'users', label: 'Export Users Directory' },
                   { type: 'communities', label: 'Export Communities List' },
                   { type: 'events', label: 'Export Events Attendance' },
-                  { type: 'revenue', label: 'Export Financial Remittance' },
+                  { type: 'revenue', label: 'Export Revenue & Payouts' },
                 ].map(item => (
                   <button 
                     key={item.type} 
@@ -2272,10 +2572,10 @@ const ADMIN_EMAILS = [
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
                 <div>
                   <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--teal-400)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Sparkles size={13} /> Tier-2 AI Semantic Search (pgvector)
+                    <Sparkles size={13} /> AI Search Index
                   </div>
                   <div style={{ fontSize: '0.82rem', color: 'var(--slate-400)', marginTop: '4px' }}>
-                    Generate Gemini 768-dim vector embeddings for existing communities &amp; events. New or edited items auto-embed automatically.
+                    Keep smart search up to date across all groups and events. New or edited items are indexed automatically.
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -2286,7 +2586,7 @@ const ADMIN_EMAILS = [
                     className="btn btn-primary interactive-press"
                     style={{ padding: '9px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                   >
-                    <Sparkles size={14} /> {isBackfillingSearch ? 'Indexing...' : 'Backfill Missing'}
+                    <Sparkles size={14} /> {isBackfillingSearch ? 'Indexing...' : 'Index New Items'}
                   </button>
                   <button
                     type="button"
@@ -2295,7 +2595,7 @@ const ADMIN_EMAILS = [
                     className="interactive-press"
                     style={{ padding: '9px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)', color: 'var(--white)', cursor: 'pointer' }}
                   >
-                    Re-Index All
+                    Rebuild Index
                   </button>
                 </div>
               </div>

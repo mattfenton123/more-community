@@ -129,6 +129,12 @@ function getNotificationAction(n) {
     return `${pathAndQuery}${sep}prompt=${promptName}${hash ? `#${hash}` : ''}`;
   };
 
+  if (title.includes('safety report') || rawLink.includes('/admin?tab=moderation')) {
+    return { label: '🚩 Review Report', url: rawLink, accent: '#dc2626' };
+  }
+  if (title.includes('new group created') || rawLink.includes('filter=unverified')) {
+    return { label: '✓ Review & Verify', url: rawLink, accent: '#2563eb' };
+  }
   if (title.includes('how was ') || rawLink.includes('prompt=review')) {
     return { label: '⭐ Rate Meetup', url: withPrompt(rawLink, 'review'), accent: '#d97706' };
   }

@@ -603,7 +603,7 @@ export function AppProvider({ children }) {
         const memberCountsMap = {};
         if (memRes?.data) {
           memRes.data.forEach(m => {
-            if (m.community_id) {
+            if (m.community_id && !String(m.community_id).startsWith('_')) {
               memberCountsMap[m.community_id] = (memberCountsMap[m.community_id] || 0) + 1;
             }
           });
@@ -800,6 +800,7 @@ export function AppProvider({ children }) {
       if (memRes.data) {
         const memMap = {};
         memRes.data.forEach(m => {
+          if (!m.community_id || String(m.community_id).startsWith('_')) return;
           if (!memMap[m.community_id]) memMap[m.community_id] = [];
           memMap[m.community_id].push({ userId: m.user_id, role: m.role, joinedAt: m.created_at || m.joined_at || null, createdAt: m.created_at || null });
         });
@@ -1566,20 +1567,24 @@ export function AppProvider({ children }) {
     }
   };
 
-  const platformBroadcast = async (title, message) => {
-    const notifications = users.map(u => ({
+  const platformBroadcast = async (title, message, targetUserIds = null) => {
+    const recipients = Array.isArray(targetUserIds) && targetUserIds.length > 0
+      ? users.filter(u => targetUserIds.includes(u.id))
+      : users;
+    const notifications = recipients.map(u => ({
       user_id: u.id,
       type: 'broadcast',
       title: title,
       message: message,
-      link: '/app',
+      link: Array.isArray(targetUserIds) ? '/dashboard' : '/app',
       is_read: false
     }));
 
-    if (notifications.length === 0) return;
+    if (notifications.length === 0) return 0;
     
     try {
       await broadcastNotificationAction(notifications, session?.access_token);
+      return notifications.length;
     } catch (err) {
       console.error('Platform broadcast failed:', err);
       throw err;
