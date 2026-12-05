@@ -1,5 +1,5 @@
 "use client";
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   MapPin,
   CheckCircle2,
@@ -27,14 +27,20 @@ export default function ProximityCheckInCard({
   isCheckedIn,
   arrivalBeacon = null,
   allowLateGraceCode = false,
+  autoTriggerSignal = 0,
   onVerifiedCheckIn,
   onOpenPass,
 }) {
+  const isLowSignal =
+    typeof navigator !== 'undefined' &&
+    (!navigator.onLine || ['slow-2g', '2g'].includes(navigator.connection?.effectiveType));
+
   const [status, setStatus] = useState('idle'); // 'idle' | 'locating' | 'too_far' | 'gps_error' | 'code_error'
   const [statusMsg, setStatusMsg] = useState('');
   const [verifiedNote, setVerifiedNote] = useState('');
-  const [showCodeInput, setShowCodeInput] = useState(Boolean(allowLateGraceCode));
+  const [showCodeInput, setShowCodeInput] = useState(Boolean(allowLateGraceCode || isLowSignal));
   const [codeValue, setCodeValue] = useState('');
+  const lastTriggerRef = useRef(0);
 
   const eventCoords = useMemo(() => {
     if (!event) return null;
@@ -253,6 +259,20 @@ export default function ProximityCheckInCard({
     );
   };
 
+  // Auto-run 1-tap GPS check-in when triggered from the parent "I am Here!" button
+  useEffect(() => {
+    if (!autoTriggerSignal || autoTriggerSignal === lastTriggerRef.current) return;
+    lastTriggerRef.current = autoTriggerSignal;
+    if (isCheckedIn || isLateCodeOnly) return;
+    if (isLowSignal) {
+      setShowCodeInput(true);
+      setStatus('gps_error');
+      setStatusMsg('Low signal detected — enter the host’s 4-digit check-in code below.');
+      return;
+    }
+    handleGpsCheckIn();
+  }, [autoTriggerSignal]);
+
   const handleCodeSubmit = async (e) => {
     e.preventDefault();
     const entered = codeValue.replace(/\D/g, '').trim();
@@ -310,7 +330,9 @@ export default function ProximityCheckInCard({
             <div style={{ fontSize: '0.77rem', color: 'var(--ink-muted)', marginTop: '2px' }}>
               {isLateCodeOnly
                 ? 'Ask your host for the 4-digit meetup code to record your attendance.'
-                : `Tap below once you’re near the meeting point (within ${PROXIMITY_RADIUS_METERS}m), or use the host’s 4-digit code.`}
+                : isLowSignal
+                  ? 'Low signal detected — use GPS or enter the host’s 4-digit code below.'
+                  : `Tap below once you’re near the meeting point (within ${PROXIMITY_RADIUS_METERS}m) to verify you’re here.`}
             </div>
           </div>
         </div>
@@ -368,26 +390,28 @@ export default function ProximityCheckInCard({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => setShowCodeInput((v) => !v)}
-            className="interactive-press"
-            style={{
-              padding: '8px 12px',
-              borderRadius: '999px',
-              background: 'var(--surface-elevated)',
-              border: '1px solid var(--hairline-border-strong)',
-              color: 'var(--ink-secondary)',
-              fontSize: '0.76rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-            }}
-          >
-            <Hash size={13} /> 4-Digit Code
-          </button>
+          {(isLowSignal || isLateCodeOnly || status === 'gps_error' || status === 'too_far' || status === 'code_error') && (
+            <button
+              type="button"
+              onClick={() => setShowCodeInput((v) => !v)}
+              className="interactive-press"
+              style={{
+                padding: '8px 12px',
+                borderRadius: '999px',
+                background: 'var(--surface-elevated)',
+                border: '1px solid var(--hairline-border-strong)',
+                color: 'var(--ink-secondary)',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+              }}
+            >
+              <Hash size={13} /> Host Code
+            </button>
+          )}
         </div>
       </div>
 

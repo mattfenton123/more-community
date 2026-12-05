@@ -328,6 +328,7 @@ export default function EventClient({ id }) {
   const [showLeaderFullscreenQR, setShowLeaderFullscreenQR] = useState(false);
   const [leaderQrDataUrl, setLeaderQrDataUrl] = useState('');
   const [showPinCheckInCard, setShowPinCheckInCard] = useState(false);
+  const [checkInTriggerCount, setCheckInTriggerCount] = useState(0);
   const [showPaymentChoiceModal, setShowPaymentChoiceModal] = useState(false);
   const [showRsvpSuccessModal, setShowRsvpSuccessModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
@@ -801,19 +802,11 @@ export default function EventClient({ id }) {
       return;
     }
     setShowPinCheckInCard(true);
+    setCheckInTriggerCount((n) => n + 1);
     setTimeout(() => {
       const cardEl = typeof document !== 'undefined' ? document.getElementById('proximity-checkin-card') : null;
       if (cardEl) {
         cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        toast.info(
-          'Verify Your Arrival',
-          'Tap "I’m Here — Check In" within 250m of the meeting point, or enter the host’s 4-digit PIN.'
-        );
-      } else {
-        toast.info(
-          'Check-In Opens Soon',
-          'GPS self check-in unlocks 90 minutes before start when you’re within 250m of the meeting point (or ask your host to check you in).'
-        );
       }
     }, 60);
   };
@@ -2081,7 +2074,7 @@ export default function EventClient({ id }) {
                 {/* Leaders on Event Day: surface pending approval requests right in the top hub */}
                 {isLeader && pendingAttendees.length > 0 && hostApprovalQueueEl}
 
-                {/* Proximity GPS / 4-Digit PIN Self Check-In (clean toggle when not yet checked in) */}
+                {/* GPS Self Check-In (auto-falls back to 4-digit Host Code ONLY in low signal / GPS failure) */}
                 {(!isLive || isEventPast(event) || isUserCheckedIn || showPinCheckInCard) ? (
                   <ProximityCheckInCard
                     event={event}
@@ -2090,6 +2083,7 @@ export default function EventClient({ id }) {
                     isCheckedIn={isUserCheckedIn}
                     arrivalBeacon={beacon}
                     allowLateGraceCode={Boolean(isEventPast(event) && isWithinCheckInGraceWindow)}
+                    autoTriggerSignal={checkInTriggerCount}
                     onVerifiedCheckIn={async (note) => {
                       if (!user?.id || !event?.id) return;
                       setHasCheckedInLocally(true);
@@ -2105,10 +2099,10 @@ export default function EventClient({ id }) {
                     }}
                     onOpenPass={() => setShowTicket(event)}
                   />
-                ) : (
+                ) : isGoing ? (
                   <button
                     type="button"
-                    onClick={() => setShowPinCheckInCard(true)}
+                    onClick={() => setShowTicket({ ...event, isCashOnArrival: isCashAttendee, ticketType: isCashAttendee ? 'cash_on_arrival' : 'paid' })}
                     className="interactive-press"
                     style={{
                       width: '100%',
@@ -2125,10 +2119,10 @@ export default function EventClient({ id }) {
                       justifyContent: 'space-between',
                     }}
                   >
-                    <span>🔑 Enter 4-digit PIN or open Digital Pass</span>
+                    <span>🎫 View My Digital Pass &amp; QR</span>
                     <span style={{ color: 'var(--brand-accent)', fontWeight: 800 }}>Open</span>
                   </button>
-                )}
+                ) : null}
 
                 {/* Live Arrival Radar */}
                 <LiveArrivalRadar
