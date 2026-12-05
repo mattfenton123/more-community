@@ -1,9 +1,9 @@
 "use client";
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Navigation, Radio, Clock, CheckCircle2, MapPin, Square } from 'lucide-react';
+import { Navigation, Radio, Clock, CheckCircle2, MapPin, Square, ExternalLink } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import { supabase } from '../lib/supabaseClient';
-import { parseLocationCoords, findKnownLocation, geocodeLocation } from '../lib/location';
+import { parseLocationCoords, findKnownLocation, geocodeLocation, cleanLocationName } from '../lib/location';
 import { haversineDistanceMeters, isWithinProximityCheckInWindow } from '../lib/inPersonGraph';
 import { isEventToday } from '../lib/calendar';
 import { resolveUserAvatar } from '../lib/avatar';
@@ -38,6 +38,28 @@ function formatDistanceLabel(distanceMeters) {
   return `${(distanceMeters / 1000).toFixed(1)} km`;
 }
 
+async function fetchRoadRoute(fromLat, fromLng, toLat, toLng, isWalking = false) {
+  try {
+    const profile = isWalking ? 'foot' : 'driving';
+    const url = `https://router.project-osrm.org/route/v1/${profile}/${fromLng},${fromLat};${toLng},${toLat}?overview=simplified&geometries=geojson`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const route = data?.routes?.[0];
+    if (!route?.geometry?.coordinates?.length) return null;
+    return {
+      coords: route.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
+      durationMins: Math.max(1, Math.round((route.duration || 0) / 60)),
+      distanceMeters: Math.round(route.distance || 0),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export default function LiveArrivalRadar({
   event,
   user,
@@ -63,6 +85,7 @@ export default function LiveArrivalRadar({
   const leafletMapRef = useRef(null);
   const markersRef = useRef({});
   const linesRef = useRef({});
+  const routeCacheRef = useRef({}); // { [userId]: { lat, lng, at, coords, durationMins, distanceMeters } }
 
   // Resolve meeting point coordinates (direct coords -> known venue -> geocode fallback)
   const syncTargetCoords = useMemo(() => {
@@ -273,9 +296,54 @@ export default function LiveArrivalRadar({
         if (Number.isFinite(accuracy) && accuracy <= 250) hasGoodFix = true;
 
         lastBroadcastMs = now;
-        const dist = targetCoords
+        const straightDist = targetCoords
           ? haversineDistanceMeters(latitude, longitude, targetCoords.lat, targetCoords.lng)
           : null;
+
+        let finalDist = straightDist;
+        let finalEta = straightDist !== null ? estimateEtaMins(straightDist) : null;
+
+        // Fetch real road-following ETA & distance (throttled: every 25s or >150m moved)
+        if (targetCoords && straightDist !== null && straightDist > ARRIVED_RADIUS_METERS) {
+          const cached = routeCacheRef.current[user.id];
+          const movedSinceCache = cached
+            ? haversineDistanceMeters(latitude, longitude, cached.lat, cached.lng)
+            : Infinity;
+          if (!cached || now - cached.at > 25000 || movedSinceCache > 150) {
+            fetchRoadRoute(latitude, longitude, targetCoords.lat, targetCoords.lng, straightDist < 1000)
+              .then((road) => {
+                if (!road) return;
+                routeCacheRef.current[user.id] = {
+                  lat: latitude,
+                  lng: longitude,
+                  at: Date.now(),
+                  ...road,
+                };
+                const updatedPayload = {
+                  userId: user.id,
+                  name: (user.name || 'Member').split(' ')[0],
+                  avatar: resolveUserAvatar(user),
+                  lat: latitude,
+                  lng: longitude,
+                  distanceMeters: road.distanceMeters,
+                  etaMins: road.durationMins,
+                };
+                setLivePeers((prev) => ({
+                  ...prev,
+                  [user.id]: { ...updatedPayload, updatedAt: Date.now() },
+                }));
+                channelRef.current?.send({
+                  type: 'broadcast',
+                  event: 'arrival_ping',
+                  payload: updatedPayload,
+                });
+              })
+              .catch(() => {});
+          } else if (cached.durationMins) {
+            finalDist = cached.distanceMeters;
+            finalEta = cached.durationMins;
+          }
+        }
 
         const peerPayload = {
           userId: user.id,
@@ -283,8 +351,8 @@ export default function LiveArrivalRadar({
           avatar: resolveUserAvatar(user),
           lat: latitude,
           lng: longitude,
-          distanceMeters: dist,
-          etaMins: dist !== null ? estimateEtaMins(dist) : null,
+          distanceMeters: finalDist,
+          etaMins: finalEta,
         };
 
         // Update local state immediately so your own dot appears right away
@@ -453,20 +521,43 @@ export default function LiveArrivalRadar({
           markersRef.current[peer.userId] = L.marker([peer.lat, peer.lng], { icon }).addTo(map);
         }
 
-        // Draw subtle converging dashed line from member dot to meeting pin
-        const latlngs = [
-          [peer.lat, peer.lng],
-          [targetCoords.lat, targetCoords.lng],
-        ];
+        // Draw real road-following route (with dashed fallback while route loads)
+        const cachedRoute = routeCacheRef.current[peer.userId];
+        const hasFreshRoute =
+          cachedRoute?.coords?.length > 1 &&
+          haversineDistanceMeters(peer.lat, peer.lng, cachedRoute.lat, cachedRoute.lng) < 400;
+        const latlngs = hasFreshRoute
+          ? cachedRoute.coords
+          : [
+              [peer.lat, peer.lng],
+              [targetCoords.lat, targetCoords.lng],
+            ];
+        const lineOpts = hasFreshRoute
+          ? { color: '#10B981', weight: 3.5, opacity: 0.85, dashArray: null }
+          : { color: '#10B981', weight: 2.5, opacity: 0.55, dashArray: '6, 6' };
+
         if (linesRef.current[peer.userId]) {
-          linesRef.current[peer.userId].setLatLngs(latlngs);
+          linesRef.current[peer.userId].setLatLngs(latlngs).setStyle(lineOpts);
         } else {
-          linesRef.current[peer.userId] = L.polyline(latlngs, {
-            color: '#10B981',
-            weight: 2.5,
-            opacity: 0.55,
-            dashArray: '6, 6',
-          }).addTo(map);
+          linesRef.current[peer.userId] = L.polyline(latlngs, lineOpts).addTo(map);
+        }
+
+        // For other arriving peers without a cached road route yet, fetch once in background
+        if (!hasFreshRoute && peer.userId !== user?.id && (peer.distanceMeters || 0) > ARRIVED_RADIUS_METERS) {
+          const lastTry = cachedRoute?.at || 0;
+          if (Date.now() - lastTry > 25000) {
+            routeCacheRef.current[peer.userId] = { lat: peer.lat, lng: peer.lng, at: Date.now(), coords: null };
+            fetchRoadRoute(peer.lat, peer.lng, targetCoords.lat, targetCoords.lng, (peer.distanceMeters || 0) < 1000)
+              .then((road) => {
+                if (road && !cancelled && linesRef.current[peer.userId]) {
+                  routeCacheRef.current[peer.userId] = { lat: peer.lat, lng: peer.lng, at: Date.now(), ...road };
+                  linesRef.current[peer.userId]
+                    .setLatLngs(road.coords)
+                    .setStyle({ color: '#10B981', weight: 3.5, opacity: 0.85, dashArray: null });
+                }
+              })
+              .catch(() => {});
+          }
         }
       });
 
@@ -511,6 +602,19 @@ export default function LiveArrivalRadar({
 
   const myPeer = user?.id ? livePeers[user.id] : null;
   const myArrived = Boolean(myPeer && myPeer.distanceMeters !== null && myPeer.distanceMeters <= ARRIVED_RADIUS_METERS);
+
+  const googleMapsDirUrl = targetCoords
+    ? `https://www.google.com/maps/dir/?api=1&destination=${targetCoords.lat},${targetCoords.lng}&travelmode=driving`
+    : event?.location
+      ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(cleanLocationName(event.location) + ', UK')}&travelmode=driving`
+      : null;
+
+  const handleNavigateAndShare = () => {
+    startSharing();
+    if (googleMapsDirUrl && typeof window !== 'undefined') {
+      window.open(googleMapsDirUrl, '_blank', 'noopener,noreferrer');
+    }
+  };
 
   return (
     <div
@@ -557,47 +661,97 @@ export default function LiveArrivalRadar({
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
           {!isCheckedIn && (
             isSharing ? (
-              <button
-                type="button"
-                onClick={stopSharing}
-                className="interactive-press"
-                style={{
-                  padding: '7px 12px',
-                  borderRadius: '999px',
-                  background: 'rgba(220, 38, 38, 0.14)',
-                  border: '1px solid rgba(220, 38, 38, 0.35)',
-                  color: '#ef4444',
-                  fontSize: '0.75rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                }}
-              >
-                <Square size={11} fill="#ef4444" /> Stop Sharing
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={stopSharing}
+                  className="interactive-press"
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: '999px',
+                    background: 'rgba(220, 38, 38, 0.14)',
+                    border: '1px solid rgba(220, 38, 38, 0.35)',
+                    color: '#ef4444',
+                    fontSize: '0.75rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  <Square size={11} fill="#ef4444" /> Stop Sharing
+                </button>
+                {googleMapsDirUrl && (
+                  <a
+                    href={googleMapsDirUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="interactive-press"
+                    style={{
+                      padding: '7px 12px',
+                      borderRadius: '999px',
+                      background: 'rgba(56, 189, 248, 0.14)',
+                      border: '1px solid rgba(56, 189, 248, 0.38)',
+                      color: '#38bdf8',
+                      fontSize: '0.75rem',
+                      fontWeight: 800,
+                      textDecoration: 'none',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                    }}
+                  >
+                    <ExternalLink size={12} /> Google Maps
+                  </a>
+                )}
+              </>
             ) : (
-              <button
-                type="button"
-                onClick={() => startSharing()}
-                className="interactive-press"
-                style={{
-                  padding: '7px 12px',
-                  borderRadius: '999px',
-                  background: 'rgba(16, 185, 129, 0.16)',
-                  border: '1px solid rgba(16, 185, 129, 0.4)',
-                  color: '#10b981',
-                  fontSize: '0.75rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                }}
-              >
-                <Navigation size={13} /> Share Live Arrival
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => startSharing()}
+                  className="interactive-press"
+                  style={{
+                    padding: '7px 12px',
+                    borderRadius: '999px',
+                    background: 'rgba(16, 185, 129, 0.16)',
+                    border: '1px solid rgba(16, 185, 129, 0.4)',
+                    color: '#10b981',
+                    fontSize: '0.75rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  <Navigation size={13} /> Share Live Arrival
+                </button>
+                {googleMapsDirUrl && (
+                  <button
+                    type="button"
+                    onClick={handleNavigateAndShare}
+                    className="interactive-press"
+                    title="Starts Share Live Arrival and opens Google Maps turn-by-turn directions"
+                    style={{
+                      padding: '7px 12px',
+                      borderRadius: '999px',
+                      background: 'rgba(56, 189, 248, 0.14)',
+                      border: '1px solid rgba(56, 189, 248, 0.38)',
+                      color: '#38bdf8',
+                      fontSize: '0.75rem',
+                      fontWeight: 800,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                    }}
+                  >
+                    <ExternalLink size={12} /> Navigate &amp; Share
+                  </button>
+                )}
+              </>
             )
           )}
 
