@@ -2051,6 +2051,48 @@ export async function sendDirectMessageAction(senderId, receiverId, text, image,
   return data;
 }
 
+export async function deleteMessageAction(messageId, token) {
+  const user = await verifyUser(token);
+  const { data: msg } = await supabaseAdmin
+    .from('messages')
+    .select('id, author_id, community_id')
+    .eq('id', messageId)
+    .maybeSingle();
+  if (!msg) return true;
+
+  const isAuthor = msg.author_id === user.id;
+  if (!isAuthor && !isAdminUser(user)) {
+    const role = msg.community_id ? await getCommunityRole(user.id, msg.community_id) : null;
+    if (role !== 'Leader' && role !== 'Co-Leader') {
+      throw new Error('Forbidden: You can only delete your own messages');
+    }
+  }
+
+  await supabaseAdmin.from('message_reactions').delete().eq('message_id', messageId);
+  const { error } = await supabaseAdmin.from('messages').delete().eq('id', messageId);
+  if (error) throw new Error(error.message);
+  return true;
+}
+
+export async function deleteDirectMessageAction(messageId, token) {
+  const user = await verifyUser(token);
+  const { data: msg } = await supabaseAdmin
+    .from('direct_messages')
+    .select('id, sender_id')
+    .eq('id', messageId)
+    .maybeSingle();
+  if (!msg) return true;
+
+  if (msg.sender_id !== user.id && !isAdminUser(user)) {
+    throw new Error('Forbidden: You can only delete your own messages');
+  }
+
+  await supabaseAdmin.from('direct_message_reactions').delete().eq('message_id', messageId);
+  const { error } = await supabaseAdmin.from('direct_messages').delete().eq('id', messageId);
+  if (error) throw new Error(error.message);
+  return true;
+}
+
 export async function createFeedPostAction(communityId, authorId, content, mediaUrl, isAnnouncement = false, isPinned = false, token) {
   try {
     await verifyUser(token, authorId);

@@ -15,6 +15,7 @@ import {
   Hash,
   Lock,
   LogOut,
+  Trash2,
 } from 'lucide-react';
 import { useAppContext } from '../../../../src/context/AppContext';
 import { useChat } from '../../../../src/context/ChatContext';
@@ -74,6 +75,8 @@ export default function Chat() {
     loadChannelMessages,
     sendMessage,
     sendDirectMessage,
+    deleteMessage,
+    deleteDirectMessage,
     markChatRead,
     reactToMessage,
   } = useChat();
@@ -814,6 +817,30 @@ export default function Chat() {
                                 >
                                   <Plus size={14} />
                                 </button>
+                                {(isMe || isLeader || user?.isAdmin) && (
+                                  <button
+                                    onClick={() => {
+                                      setSelectedMsgId(null);
+                                      if (window.confirm('Delete this message?')) {
+                                        if (isDirectMessage) deleteDirectMessage(msg.id);
+                                        else deleteMessage(msg.id);
+                                      }
+                                    }}
+                                    aria-label="Delete message"
+                                    title="Delete message"
+                                    style={{
+                                      background: 'none',
+                                      border: 'none',
+                                      cursor: 'pointer',
+                                      padding: '4px',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      color: '#ef4444',
+                                    }}
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                )}
                               </div>
                             )}
 

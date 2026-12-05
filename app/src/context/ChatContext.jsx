@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useAuth } from './AuthContext';
 import { useAppContext } from './AppContext';
 import { useToast } from '../components/Toast';
-import { sendMessageAction, sendDirectMessageAction, updateMessageAction, addReactionAction, removeReactionAction } from '../lib/actions';
+import { sendMessageAction, sendDirectMessageAction, updateMessageAction, deleteMessageAction, deleteDirectMessageAction, addReactionAction, removeReactionAction } from '../lib/actions';
 
 const ChatContext = createContext({});
 
@@ -449,10 +449,40 @@ export function ChatProvider({ children }) {
     }
   };
 
+  const deleteMessage = async (messageId) => {
+    if (!messageId) return;
+    const prevMessages = messages;
+    setMessages(prev => prev.filter(m => m.id !== messageId && m.parentId !== messageId));
+    try {
+      const sessionResponse = await supabase.auth.getSession();
+      const token = sessionResponse.data.session?.access_token;
+      await deleteMessageAction(messageId, token);
+    } catch (err) {
+      console.error('deleteMessage error:', err);
+      setMessages(prevMessages);
+      toast?.error?.('Could not delete message', err?.message || 'Please try again.');
+    }
+  };
+
+  const deleteDirectMessage = async (messageId) => {
+    if (!messageId) return;
+    const prevDMs = directMessages;
+    setDirectMessages(prev => prev.filter(m => m.id !== messageId && m.parentId !== messageId));
+    try {
+      const sessionResponse = await supabase.auth.getSession();
+      const token = sessionResponse.data.session?.access_token;
+      await deleteDirectMessageAction(messageId, token);
+    } catch (err) {
+      console.error('deleteDirectMessage error:', err);
+      setDirectMessages(prevDMs);
+      toast?.error?.('Could not delete message', err?.message || 'Please try again.');
+    }
+  };
+
   return (
     <ChatContext.Provider value={{
       messages, directMessages, chatReadReceipts, isChatLoading,
-      loadChannelMessages, sendMessage, sendDirectMessage, markChatRead, reactToMessage
+      loadChannelMessages, sendMessage, sendDirectMessage, deleteMessage, deleteDirectMessage, markChatRead, reactToMessage
     }}>
       {children}
     </ChatContext.Provider>

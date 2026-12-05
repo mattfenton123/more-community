@@ -12,6 +12,7 @@ import {
   Users,
   Check,
   Lock,
+  Trash2,
 } from 'lucide-react';
 import { useAppContext } from '../../../../src/context/AppContext';
 import { useChat } from '../../../../src/context/ChatContext';
@@ -64,7 +65,7 @@ export default function DirectMessage() {
     eventRsvps = {},
     theme,
   } = useAppContext();
-  const { directMessages, sendDirectMessage, reactToMessage, markChatRead } = useChat();
+  const { directMessages, sendDirectMessage, deleteDirectMessage, reactToMessage, markChatRead } = useChat();
 
   const isLight = theme === 'light';
   const pickerTheme = isLight ? 'light' : 'dark';
@@ -651,6 +652,29 @@ export default function DirectMessage() {
                             >
                               <Plus size={14} />
                             </button>
+                            {(isOwn || user?.isAdmin) && (
+                              <button
+                                onClick={() => {
+                                  setSelectedMsgId(null);
+                                  if (window.confirm('Delete this message?')) {
+                                    deleteDirectMessage(msg.id);
+                                  }
+                                }}
+                                aria-label="Delete message"
+                                title="Delete message"
+                                style={{
+                                  background: 'none',
+                                  border: 'none',
+                                  cursor: 'pointer',
+                                  padding: '4px',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  color: '#ef4444',
+                                }}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
                           </div>
                         )}
 
