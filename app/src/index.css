@@ -913,11 +913,21 @@ html, body {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   margin: 0 12px;
 }
 
+.desktop-nav-bar::-webkit-scrollbar {
+  display: none;
+}
+
 .desktop-nav-item {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;

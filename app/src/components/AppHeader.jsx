@@ -212,7 +212,7 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
 
   return (
     <div className="app-header">
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1, overflow: 'hidden' }}>
+      <div className="app-header-left" style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: '1 1 0', overflow: 'hidden' }}>
         {showBack ? (
           <button 
             onClick={handleBack}
