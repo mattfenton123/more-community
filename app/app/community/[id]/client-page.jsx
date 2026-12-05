@@ -532,17 +532,29 @@ export default function CommunityProfile() {
     }
   };
 
+  const extractEventPhotoUrls = (event) => {
+    const raw = Array.isArray(event?.galleryImages) ? event.galleryImages : [];
+    return raw
+      .map((item) => (typeof item === 'string' ? item : item?.url || item?.src || ''))
+      .filter((u) => typeof u === 'string' && u.trim().length > 0);
+  };
+
   const handleGenerateFomoReel = async (event) => {
-    toast.info('Generating FOMO Reel...', 'Pulling photos & attendees');
+    const eventPhotos = extractEventPhotoUrls(event);
+    if (eventPhotos.length === 0) {
+      toast.info('Add photos first 📸', 'Upload at least one photo from this event before generating a FOMO Reel.');
+      return;
+    }
+
+    toast.info('Generating FOMO Reel...', 'Pulling event photos & attendees');
     
-    // Pick 5 random photos from the gallery
-    const allPhotos = [...(community?.gallery_photos || [])];
-    const shuffledPhotos = allPhotos.sort(() => 0.5 - Math.random());
+    // Pick up to 5 random photos from this event's gallery
+    const shuffledPhotos = [...eventPhotos].sort(() => 0.5 - Math.random());
     const selectedPhotos = shuffledPhotos.slice(0, 5);
     
     // Pick up to 2 random RSVPs to tag
     const rsvps = eventRsvps[event.id] || [];
-    const attendeesToTag = rsvps
+    const attendeesToTag = [...rsvps]
       .sort(() => 0.5 - Math.random())
       .slice(0, 2)
       .map(r => users.find(u => u.id === r.userId)?.name?.split(' ')[0] || 'Member')
@@ -2500,12 +2512,14 @@ export default function CommunityProfile() {
                                 >
                                   <Copy size={14} /> Duplicate Event
                                 </button>
-                                <button 
-                                  onClick={(e) => { e.stopPropagation(); handleGenerateFomoReel(event); }} 
-                                  className="btn interactive-press" 
-                                  style={{ flex: 1, minWidth: '140px', padding: '9px 12px', borderRadius: '10px', fontSize: '0.82rem', display: 'flex', gap: '6px', justifyContent: 'center', alignItems: 'center', background: 'linear-gradient(135deg, var(--teal-500), var(--teal-600))', color: 'var(--white)', border: 'none', fontWeight: 600 }}>
-                                  <Sparkles size={14} /> Generate FOMO Reel
-                                </button>
+                                {extractEventPhotoUrls(event).length > 0 && (
+                                  <button 
+                                    onClick={(e) => { e.stopPropagation(); handleGenerateFomoReel(event); }} 
+                                    className="btn interactive-press" 
+                                    style={{ flex: 1, minWidth: '140px', padding: '9px 12px', borderRadius: '10px', fontSize: '0.82rem', display: 'flex', gap: '6px', justifyContent: 'center', alignItems: 'center', background: 'linear-gradient(135deg, var(--teal-500), var(--teal-600))', color: 'var(--white)', border: 'none', fontWeight: 600 }}>
+                                    <Sparkles size={14} /> Generate FOMO Reel
+                                  </button>
+                                )}
                               </>
                             )}
                           </div>

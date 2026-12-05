@@ -127,6 +127,7 @@ export default function EventsHub() {
   const [timeOfDayFilter, setTimeOfDayFilter] = useState('all'); // 'all' | 'morning' | 'afternoon' | 'evening'
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [showPastEvents, setShowPastEvents] = useState(false);
 
   // AI Matchmaker (collapsible drawer so events sit right above the fold)
   const [showAiDrawer, setShowAiDrawer] = useState(false);
@@ -1933,38 +1934,46 @@ export default function EventsHub() {
                   borderTop: '1px solid var(--hairline-border)',
                 }}
               >
-                <div
+                <button
+                  type="button"
+                  onClick={() => setShowPastEvents((v) => !v)}
+                  className="interactive-press"
                   style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: '12px',
+                    background: 'var(--surface-card)',
+                    border: '1px solid var(--hairline-border)',
+                    color: 'var(--ink-muted)',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    letterSpacing: '0.06em',
+                    textTransform: 'uppercase',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    marginBottom: '14px',
+                    cursor: 'pointer',
+                    marginBottom: showPastEvents ? '14px' : '0',
                   }}
                 >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <Archive size={14} /> Past Events ({pastUserEvents.length})
+                  </span>
+                  <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--brand-accent)' }}>
+                    {showPastEvents ? 'Hide' : 'Show'}
+                  </span>
+                </button>
+                {showPastEvents && (
                   <div
                     style={{
-                      fontSize: '0.76rem',
-                      color: 'var(--ink-muted)',
-                      fontWeight: 700,
-                      letterSpacing: '0.07em',
-                      textTransform: 'uppercase',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
+                      gap: '18px',
                     }}
                   >
-                    <Archive size={14} /> Past Events ({pastUserEvents.length})
+                    {pastUserEvents.map((e) => renderEventCard(e, true))}
                   </div>
-                </div>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
-                    gap: '18px',
-                  }}
-                >
-                  {pastUserEvents.map((e) => renderEventCard(e, true))}
-                </div>
+                )}
               </div>
             )}
           </>
@@ -2217,30 +2226,46 @@ export default function EventsHub() {
                   borderTop: '1px solid var(--hairline-border)',
                 }}
               >
-                <div
+                <button
+                  type="button"
+                  onClick={() => setShowPastEvents((v) => !v)}
+                  className="interactive-press"
                   style={{
-                    fontSize: '0.76rem',
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: '12px',
+                    background: 'var(--surface-card)',
+                    border: '1px solid var(--hairline-border)',
                     color: 'var(--ink-muted)',
+                    fontSize: '0.78rem',
                     fontWeight: 700,
-                    letterSpacing: '0.07em',
+                    letterSpacing: '0.06em',
                     textTransform: 'uppercase',
-                    marginBottom: '14px',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '6px',
+                    justifyContent: 'space-between',
+                    cursor: 'pointer',
+                    marginBottom: showPastEvents ? '14px' : '0',
                   }}
                 >
-                  <Archive size={14} /> Past Community Events ({pastAllEvents.length})
-                </div>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
-                    gap: '18px',
-                  }}
-                >
-                  {pastAllEvents.map((e) => renderEventCard(e, true))}
-                </div>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <Archive size={14} /> Past Community Events ({pastAllEvents.length})
+                  </span>
+                  <span style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--brand-accent)' }}>
+                    {showPastEvents ? 'Hide' : 'Show'}
+                  </span>
+                </button>
+                {showPastEvents && (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
+                      gap: '18px',
+                    }}
+                  >
+                    {pastAllEvents.map((e) => renderEventCard(e, true))}
+                  </div>
+                )}
               </div>
             )}
           </>

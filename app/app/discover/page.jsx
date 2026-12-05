@@ -1054,7 +1054,7 @@ export default function Discover() {
               border: '1px solid var(--hairline-border-strong)',
             }}
           >
-            <MapView communities={filteredCommunities} events={publicEvents} />
+            <MapView communities={filteredCommunities} events={publicEvents.filter((e) => isEventUpcoming(e))} />
             <div
               style={{
                 position: 'absolute',
