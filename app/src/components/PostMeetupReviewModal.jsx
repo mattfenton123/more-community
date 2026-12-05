@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { Star, X, Camera, Calendar, Users, CheckCircle2, Sparkles, ChevronRight } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
@@ -59,7 +60,7 @@ export default function PostMeetupReviewModal({
     setSubmitted(false);
   }, [isOpen, event?.id]);
 
-  if (!isOpen || !event) return null;
+  if (!isOpen || !event || typeof document === 'undefined') return null;
 
   const toggleTag = (tag) => {
     setSelectedTags((prev) =>
@@ -132,14 +133,14 @@ export default function PostMeetupReviewModal({
 
   const showWrapUpStep = hasExistingReview || submitted;
 
-  return (
+  return createPortal(
     <div
       className="modal-overlay"
       onClick={onClose}
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 100050,
+        zIndex: 100080,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -543,6 +544,7 @@ export default function PostMeetupReviewModal({
           </form>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

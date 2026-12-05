@@ -607,40 +607,70 @@ export default function EventClient({ id }) {
   // Deep-linked notification prompts (?prompt=review | photos | checkin | pass)
   const promptParam = searchParams?.get('prompt');
   useEffect(() => {
-    if (!promptParam || !event?.id || !community?.id) return;
-    const promptKey = `${event.id}:${promptParam}`;
+    if (!event?.id || !community?.id) return;
+
+    let resolvedPrompt = promptParam || '';
+    if (!resolvedPrompt && typeof window !== 'undefined') {
+      try {
+        resolvedPrompt = new URLSearchParams(window.location.search).get('prompt') || '';
+      } catch {}
+    }
+    if (!resolvedPrompt && typeof window !== 'undefined') {
+      try {
+        const rawPending = sessionStorage.getItem('more_pending_prompt');
+        if (rawPending) {
+          const parsed = JSON.parse(rawPending);
+          const isFresh = parsed?.ts && Date.now() - parsed.ts < 30000;
+          const matchesEvent =
+            parsed?.eventParam === event.id ||
+            parsed?.eventParam === id ||
+            getEventPath(event, events).endsWith(`/${parsed?.eventParam}`);
+          if (isFresh && matchesEvent && parsed?.prompt) {
+            resolvedPrompt = parsed.prompt;
+            sessionStorage.removeItem('more_pending_prompt');
+          }
+        }
+      } catch {}
+    }
+
+    if (!resolvedPrompt) return;
+    const promptKey = `${event.id}:${resolvedPrompt}`;
     if (handledPromptRef.current === promptKey) return;
     handledPromptRef.current = promptKey;
 
-    if (promptParam === 'review') {
+    if (resolvedPrompt === 'review') {
       setShowPostMeetupReviewModal(true);
-    } else if (promptParam === 'pass' || promptParam === 'ticket') {
+    } else if (resolvedPrompt === 'pass' || resolvedPrompt === 'ticket') {
       setShowTicket(event);
-    } else if (promptParam === 'checkin') {
+    } else if (resolvedPrompt === 'checkin') {
       setShowPinCheckInCard(true);
       setCheckInTriggerCount((n) => n + 1);
       setTimeout(() => {
         const el = typeof document !== 'undefined' ? document.getElementById('proximity-checkin-card') : null;
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 180);
-    } else if (promptParam === 'photos' || promptParam === 'media') {
+    } else if (resolvedPrompt === 'photos' || resolvedPrompt === 'media') {
       setTimeout(() => {
         const el = typeof document !== 'undefined' ? document.getElementById('event-memories-gallery') : null;
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 180);
     }
 
-    // Strip ?prompt= so page reloads don't repeatedly re-open the modal
+    // Strip ?prompt= slightly after opening so Next.js hydration never cancels the modal open
     if (typeof window !== 'undefined' && window.history?.replaceState) {
-      try {
-        const url = new URL(window.location.href);
-        url.searchParams.delete('prompt');
-        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
-      } catch {
-        // Ignore URL cleanup errors
-      }
+      setTimeout(() => {
+        try {
+          const url = new URL(window.location.href);
+          if (url.searchParams.has('prompt')) {
+            url.searchParams.delete('prompt');
+            window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+          }
+        } catch {
+          // Ignore URL cleanup errors
+        }
+      }, 120);
     }
-  }, [promptParam, event?.id, community?.id]);
+  }, [promptParam, event?.id, community?.id, id, events]);
 
   if (!event || !community) {
     return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100dvh', color: 'var(--slate-400)' }}>Loading event...</div>;
@@ -4273,7 +4303,10 @@ export default function EventClient({ id }) {
 
       <PostMeetupReviewModal
         isOpen={showPostMeetupReviewModal}
-        onClose={() => setShowPostMeetupReviewModal(false)}
+        onClose={() => {
+          setShowPostMeetupReviewModal(false);
+          handledPromptRef.current = '';
+        }}
         event={event}
         community={community}
         events={events}

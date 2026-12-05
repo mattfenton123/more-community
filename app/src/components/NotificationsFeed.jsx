@@ -7,6 +7,9 @@ import {
 } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { useRouter as useNavigate } from 'next/navigation';
+import PostMeetupReviewModal from './PostMeetupReviewModal';
+import { findEventByParam, getEventPath } from '../lib/eventLinks';
+import { isEventUpcoming } from '../lib/calendar';
 
 const TYPE_CONFIG = {
   alert: { icon: Zap, color: '#f59e0b', label: 'Alert' },
@@ -121,12 +124,13 @@ function getNotificationAction(n) {
   const rawLink = normalizeNotificationLink(n?.link, n);
   const type = getNotificationType(n);
 
-  const withPrompt = (baseUrl, promptName) => {
+  const withPrompt = (baseUrl, promptName, keepHash = false) => {
     if (!baseUrl) return null;
     const [pathAndQuery, hash = ''] = baseUrl.split('#');
-    if (/[?&]prompt=/i.test(pathAndQuery)) return baseUrl;
+    const cleanBase = keepHash && hash ? `${pathAndQuery}#${hash}` : pathAndQuery;
+    if (/[?&]prompt=/i.test(pathAndQuery)) return cleanBase;
     const sep = pathAndQuery.includes('?') ? '&' : '?';
-    return `${pathAndQuery}${sep}prompt=${promptName}${hash ? `#${hash}` : ''}`;
+    return `${pathAndQuery}${sep}prompt=${promptName}${keepHash && hash ? `#${hash}` : ''}`;
   };
 
   if (title.includes('are you free for')) {
@@ -145,7 +149,7 @@ function getNotificationAction(n) {
     return { label: '✓ Review & Verify', url: rawLink, accent: '#2563eb' };
   }
   if (title.includes('how was ') || rawLink.includes('prompt=review')) {
-    return { label: '⭐ Rate Meetup', url: withPrompt(rawLink, 'review'), accent: '#d97706' };
+    return { label: '⭐ Rate Meetup', url: withPrompt(rawLink, 'review', false), accent: '#d97706', promptType: 'review' };
   }
   if (
     title.includes('thanks for coming') ||
@@ -448,6 +452,10 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
   const {
     user,
     isLoading,
+    events = [],
+    communities = [],
+    reviews = [],
+    eventRsvps = {},
     notifications = [],
     markNotificationRead,
     markAllNotificationsRead,
@@ -459,6 +467,7 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
   const [activeTab, setActiveTab] = useState('inbox'); // 'inbox' | 'alerts' | 'history'
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [selectedNotification, setSelectedNotification] = useState(null);
+  const [reviewModalTarget, setReviewModalTarget] = useState(null);
 
   const isLight = theme === 'light';
 
@@ -516,11 +525,51 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
   );
   const grouped = useMemo(() => groupByTimeBucket(sorted), [sorted]);
 
-  const handleNotificationClick = (n) => {
+  const tryOpenReviewModalDirectly = (n, url) => {
+    const targetUrl = String(url || n?.link || '');
+    const match = targetUrl.match(/\/events\/([^/?#]+)/i);
+    let matchedEvent = null;
+    if (match?.[1]) {
+      const rawParam = decodeURIComponent(match[1]);
+      matchedEvent = findEventByParam(events, rawParam);
+    }
+    // Fallback: match by event title inside "How was <Title>?" if link used an old/missing ID
+    if (!matchedEvent && n?.title) {
+      const titleMatch = String(n.title).match(/how was\s+(.+?)\??$/i);
+      if (titleMatch?.[1]) {
+        const needle = titleMatch[1].trim().toLowerCase();
+        matchedEvent = (events || []).find((e) => String(e?.title || '').trim().toLowerCase() === needle) || null;
+      }
+    }
+    if (!matchedEvent) return false;
+    const matchedCommunity = (communities || []).find((c) => c.id === matchedEvent.communityId) || null;
     if (!n.is_read) markNotificationRead(n.id);
+    setReviewModalTarget({ event: matchedEvent, community: matchedCommunity });
+    return true;
+  };
+
+  const stashPendingPrompt = (url) => {
+    if (typeof window === 'undefined' || !url) return;
+    try {
+      const m = String(url).match(/\/events\/([^/?#]+).*[?&]prompt=([a-z]+)/i);
+      if (m?.[1] && m?.[2]) {
+        sessionStorage.setItem(
+          'more_pending_prompt',
+          JSON.stringify({ eventParam: decodeURIComponent(m[1]), prompt: m[2].toLowerCase(), ts: Date.now() })
+        );
+      }
+    } catch {}
+  };
+
+  const handleNotificationClick = (n) => {
     const smartAction = getNotificationAction(n);
+    if (smartAction?.promptType === 'review' && tryOpenReviewModalDirectly(n, smartAction.url)) {
+      return;
+    }
+    if (!n.is_read) markNotificationRead(n.id);
     const resolved = smartAction?.url || (n.link ? normalizeNotificationLink(n.link, n) : null);
     if (resolved) {
+      stashPendingPrompt(resolved);
       if (isModal && onClose) onClose();
       navigate.push(resolved);
       return;
@@ -529,9 +578,14 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
   };
 
   const handleOpenLink = (n, targetLink) => {
+    const smartAction = getNotificationAction(n);
+    const resolved = targetLink || smartAction?.url || normalizeNotificationLink(n.link, n);
+    if ((smartAction?.promptType === 'review' || String(resolved || '').includes('prompt=review')) && tryOpenReviewModalDirectly(n, resolved)) {
+      return;
+    }
     if (!n.is_read) markNotificationRead(n.id);
-    const resolved = targetLink || normalizeNotificationLink(n.link, n);
     if (!resolved) return;
+    stashPendingPrompt(resolved);
     if (isModal && onClose) onClose();
     navigate.push(resolved);
   };
@@ -940,6 +994,65 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
           ))
         )}
       </div>
+
+      {/* Inline Post-Meetup Review Modal (opens instantly from Rate Meetup notifications) */}
+      {reviewModalTarget?.event && (() => {
+        const targetEv = reviewModalTarget.event;
+        const targetComm = reviewModalTarget.community;
+        const cid = targetComm?.id || targetEv.communityId;
+        const hasExistingReview = Boolean(
+          user?.id && cid && (reviews || []).some((r) => r.user_id === user.id && r.target_id === cid)
+        );
+        const nextEv = (events || [])
+          .filter(
+            (e) =>
+              e?.id !== targetEv.id &&
+              e.communityId === cid &&
+              e.status !== 'cancelled' &&
+              e.status !== 'proposed' &&
+              isEventUpcoming(e)
+          )
+          .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))[0] || null;
+        const evPath = getEventPath(targetEv, events);
+        const rsvps = eventRsvps?.[targetEv.id] || [];
+        const canAccessMedia = Boolean(
+          user?.id &&
+            (user.isAdmin ||
+              user.ledCommunities?.includes(cid) ||
+              rsvps.some((r) => r.userId === user.id && (r.status === 'going' || r.status === 'checked_in' || r.checkedIn || r.checked_in)))
+        );
+
+        return (
+          <PostMeetupReviewModal
+            isOpen={true}
+            onClose={() => {
+              setReviewModalTarget(null);
+              if (isModal && onClose) onClose();
+            }}
+            event={targetEv}
+            community={targetComm}
+            events={events}
+            nextCommunityEvent={nextEv}
+            hasExistingReview={hasExistingReview}
+            canAccessEventPhotos={canAccessMedia}
+            onUploadMedia={
+              canAccessMedia
+                ? () => {
+                    setReviewModalTarget(null);
+                    if (isModal && onClose) onClose();
+                    stashPendingPrompt(`${evPath}?prompt=photos`);
+                    navigate.push(`${evPath}?prompt=photos`);
+                  }
+                : undefined
+            }
+            onSeeWhoYouMet={() => {
+              setReviewModalTarget(null);
+              if (isModal && onClose) onClose();
+              navigate.push(`${evPath}#afterglow`);
+            }}
+          />
+        );
+      })()}
     </div>
   );
 }
