@@ -32,6 +32,8 @@ export default function LiveArrivalRadar({
   isGoing = false,
   isLeader = false,
   isCheckedIn = false,
+  alwaysActive = false,
+  onPeersChange,
   onLeaderHoldMessage,
   onQuickCheckIn,
 }) {
@@ -62,8 +64,14 @@ export default function LiveArrivalRadar({
   const isActiveWindow = Boolean(
     event?.id &&
       (isGoing || isLeader) &&
-      (isEventToday(event) || isWithinProximityCheckInWindow(event, false))
+      (alwaysActive || isEventToday(event) || isWithinProximityCheckInWindow(event, false))
   );
+
+  useEffect(() => {
+    if (typeof onPeersChange === 'function') {
+      onPeersChange(livePeers);
+    }
+  }, [livePeers, onPeersChange]);
 
   // Subscribe to ephemeral Supabase Realtime Broadcast channel (zero DB writes)
   useEffect(() => {

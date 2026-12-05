@@ -1,10 +1,10 @@
 "use client";
 import { supabase } from '../../src/lib/supabaseClient';
 import { useState, useRef, useMemo, useEffect } from 'react';
-import { AlertCircle, Banknote, Copy, Crop, Printer, ExternalLink, HelpCircle, Users, Calendar, Camera, MessageCircle, MessageSquare, TrendingUp, Search, Plus, MapPin, Image as ImageIcon, CreditCard, ChevronRight, ChevronLeft, Download, Activity, Globe, Heart, Crown, Info, X, Map, Zap, Mail, Trash2, UserCheck, Ban, ChevronDown, ChevronUp, Settings, Megaphone, QrCode, BarChart3, Ticket, ScanLine, UserPlus, DollarSign, PoundSterling, MoreVertical, Clock, Edit3, Check, CheckCircle2, Eye, EyeOff, Shield, Star, Sparkles, BookOpen, ListChecks, Bell, Archive, Mic, MicOff, Wand2, Lightbulb, Car, Share2 } from 'lucide-react';
+import { AlertCircle, Banknote, Copy, Crop, Printer, ExternalLink, HelpCircle, Users, Calendar, Camera, MessageCircle, MessageSquare, TrendingUp, Search, Plus, MapPin, Image as ImageIcon, CreditCard, ChevronRight, ChevronLeft, Download, Activity, Globe, Heart, Crown, Info, X, Map, Zap, Mail, Trash2, UserCheck, Ban, ChevronDown, ChevronUp, Settings, Megaphone, QrCode, BarChart3, Ticket, ScanLine, UserPlus, DollarSign, PoundSterling, MoreVertical, Clock, Edit3, Check, CheckCircle2, Eye, EyeOff, Shield, Star, Sparkles, BookOpen, ListChecks, Bell, Archive, Mic, MicOff, Wand2, Lightbulb, Car, Share2, Radio } from 'lucide-react';
 import AppHeader from '../../src/components/AppHeader';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { isEventUpcoming, isEventPast, parseEventDateTime } from '../../src/lib/calendar';
+import { isEventUpcoming, isEventPast, isEventToday, parseEventDateTime } from '../../src/lib/calendar';
 import { getEventPath, SITE_ORIGIN } from '../../src/lib/eventLinks';
 import { findCommunityByParam, getCommunityPath, getCommunitySlug } from '../../src/lib/communityLinks';
 import { isCommunityPendingChapter, isCommunityDeclinedChapter } from '../../src/lib/communityVisibility';
@@ -24,6 +24,7 @@ const QRScanner = dynamic(() => import('../../src/components/QRScanner'), { ssr:
 const CommunityOnboardingFlow = dynamic(() => import('../../src/views/CommunityOnboardingFlow'), { ssr: false });
 const EventFlyerGenerator = dynamic(() => import('../../src/components/EventFlyerGenerator'), { ssr: false });
 const RollCallModal = dynamic(() => import('../../src/components/RollCallModal'), { ssr: false });
+const EventDayCommandCenter = dynamic(() => import('../../src/components/EventDayCommandCenter'), { ssr: false });
 const LocationPicker = dynamic(() => import('../../src/components/LocationPicker'), { ssr: false });
 const CommunityRegionPicker = dynamic(() => import('../../src/components/CommunityRegionPicker'), { ssr: false });
 const RecurringSchedulePicker = dynamic(() => import('../../src/components/RecurringSchedulePicker'), { ssr: false });
@@ -89,6 +90,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const normalizeDashboardTab = (rawTab) => {
     const t = String(rawTab || '').trim().toLowerCase();
     if (!t || t === 'overview' || t === 'experiences') return 'overview';
+    if (t === 'event-day' || t === 'eventday' || t === 'live') return 'event-day';
     if (t === 'events' || t === 'network') return 'events';
     if (t === 'people' || t === 'members' || t === 'crm') return 'people';
     if (t === 'social hub' || t === 'social' || t === 'broadcast' || t === 'announcements') return 'social hub';
@@ -2678,6 +2680,12 @@ export default function LeaderDashboard({ initialCommunityId }) {
           <div style={{ flex: 1 }}>
             {[
               { id: 'overview', icon: Activity, label: 'Overview' },
+              {
+                id: 'event-day',
+                icon: Radio,
+                label: 'Event Day',
+                isLiveToday: communityEvents.some((e) => e.status !== 'cancelled' && e.status !== 'proposed' && isEventToday(e)),
+              },
               { id: 'events', icon: Calendar, label: 'Events', badge: pendingProposedEvents.length + pendingCoHostSignoffs.length + (stats.pendingJoinRequestsCount || 0) },
               { id: 'people', icon: Users, label: 'People' },
               { id: 'social hub', icon: Megaphone, label: 'Broadcast' },
@@ -2694,14 +2702,18 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 style={{ justifyContent: 'space-between' }}
               >
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
-                  <tab.icon size={17} />
+                  <tab.icon size={17} color={tab.isLiveToday ? '#10b981' : undefined} />
                   <span>{tab.label}</span>
                 </span>
-                {tab.badge > 0 && (
+                {tab.isLiveToday ? (
+                  <span style={{ fontSize: '0.62rem', fontWeight: 800, background: 'rgba(16, 185, 129, 0.18)', color: '#10b981', padding: '2px 7px', borderRadius: '99px', border: '1px solid rgba(16, 185, 129, 0.4)' }}>
+                    LIVE
+                  </span>
+                ) : tab.badge > 0 ? (
                   <span style={{ fontSize: '0.66rem', fontWeight: 800, background: 'var(--brand-accent)', color: '#FFFFFF', padding: '1px 7px', borderRadius: '99px' }}>
                     {tab.badge}
                   </span>
-                )}
+                ) : null}
               </button>
             ))}
           </div>
@@ -2789,8 +2801,63 @@ export default function LeaderDashboard({ initialCommunityId }) {
           </div>
 
           <div className="dashboard-content-scroll">
-          {/* Tab Navigation (Mobile) - Clean 3x2 Grid */}
-          <div className="mobile-only" style={{ padding: '0 20px', marginBottom: '20px' }}>
+          {/* Tab Navigation (Mobile) - Event Day Banner + Clean 3x2 Grid */}
+          <div className="mobile-only" style={{ padding: '0 20px', marginBottom: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {(() => {
+              const isLiveToday = communityEvents.some((e) => e.status !== 'cancelled' && e.status !== 'proposed' && isEventToday(e));
+              const isEventDayActive = activeTab === 'event-day';
+              return (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('event-day')}
+                  className="interactive-press"
+                  style={{
+                    width: '100%',
+                    padding: '10px 14px',
+                    borderRadius: '14px',
+                    border: isEventDayActive
+                      ? '1.5px solid var(--brand-accent)'
+                      : isLiveToday
+                        ? '1.5px solid rgba(16, 185, 129, 0.45)'
+                        : '1px solid var(--hairline-border)',
+                    background: isEventDayActive
+                      ? 'var(--brand-accent-soft)'
+                      : isLiveToday
+                        ? 'rgba(16, 185, 129, 0.1)'
+                        : 'var(--surface-card)',
+                    color: isEventDayActive
+                      ? 'var(--brand-accent)'
+                      : isLiveToday
+                        ? '#10b981'
+                        : 'var(--ink-primary)',
+                    fontWeight: 800,
+                    fontSize: '0.82rem',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <Radio size={16} color={isLiveToday ? '#10b981' : 'var(--brand-accent)'} />
+                    <span>Event Day Command Centre</span>
+                  </span>
+                  <span
+                    style={{
+                      fontSize: '0.66rem',
+                      fontWeight: 800,
+                      padding: '2px 8px',
+                      borderRadius: '999px',
+                      background: isLiveToday ? '#10b981' : 'var(--surface-elevated)',
+                      color: isLiveToday ? '#FFFFFF' : 'var(--ink-muted)',
+                    }}
+                  >
+                    {isLiveToday ? 'LIVE TODAY' : 'Check-In & ETAs'}
+                  </span>
+                </button>
+              );
+            })()}
             <div style={{ 
               display: 'grid', 
               gridTemplateColumns: 'repeat(3, 1fr)', 
@@ -2848,6 +2915,24 @@ export default function LeaderDashboard({ initialCommunityId }) {
               })}
             </div>
           </div>
+
+          {/* ══════════════════════════════════════════════════════ */}
+          {/* TAB: EVENT DAY  -  Live Check-In, ETAs & Coordination  */}
+          {/* ══════════════════════════════════════════════════════ */}
+          {activeTab === 'event-day' && (
+            <div style={{ padding: '0 20px 40px' }}>
+              <EventDayCommandCenter
+                community={community}
+                communityEvents={communityEvents}
+                onOpenRollCall={(ev) => setRollCallEvent(ev)}
+                onCreateEvent={() => {
+                  setEditingEventId(null);
+                  setEventForm(emptyEventForm());
+                  setModalType('event');
+                }}
+              />
+            </div>
+          )}
 
           {/* ══════════════════════════════════════════════════════ */}
           {/* TAB: OVERVIEW  -  Command Centre                       */}
