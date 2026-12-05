@@ -1,10 +1,11 @@
 "use client";
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Users,
   MapPin,
   Search,
   Calendar,
+  ChevronLeft,
   ChevronRight,
   X,
   List,
@@ -488,29 +489,20 @@ export default function Discover() {
     [publicEvents, savedItems]
   );
 
-  // Featured community: respects Admin "Featured" picks first (filtered by audience eligibility & dismissals),
-  // otherwise auto-personalizes by unjoined eligible clubs, location, interests & live activity
-  const featuredCommunity = useMemo(() => {
-    if (enrichedCommunities.length === 0) return null;
+  // Featured communities carousel: prioritizes Admin "Featured" picks first (filtered by audience eligibility & dismissals),
+  // then fills remaining slots with top unjoined personalized matches (location, interests & live activity)
+  const featuredCommunities = useMemo(() => {
+    if (enrichedCommunities.length === 0) return [];
     const joinedSet = new Set(user?.joinedCommunities || []);
     const dismissedSet = new Set(dismissedFeaturedIds || []);
     const eligible = enrichedCommunities.filter(
       (c) => !dismissedSet.has(c.id) && isCommunityEligibleForUser(c, user, { strictForUnknownGender: true })
     );
     const fallbackPool = eligible.length > 0 ? eligible : enrichedCommunities.filter((c) => !dismissedSet.has(c.id));
-    if (fallbackPool.length === 0) return null;
+    if (fallbackPool.length === 0) return [];
 
-    const adminFeatured = fallbackPool.filter((c) => Boolean(c.featured));
     const unjoined = fallbackPool.filter((c) => !joinedSet.has(c.id));
-    const unjoinedFeatured = adminFeatured.filter((c) => !joinedSet.has(c.id));
-    const pool =
-      unjoinedFeatured.length > 0
-        ? unjoinedFeatured
-        : adminFeatured.length > 0
-          ? adminFeatured
-          : unjoined.length > 0
-            ? unjoined
-            : fallbackPool;
+    const pool = unjoined.length >= 2 ? unjoined : fallbackPool;
 
     const userLoc = (user?.location || '').toLowerCase().trim();
     const userTown = userLoc.split(',')[0]?.trim();
@@ -518,7 +510,10 @@ export default function Discover() {
 
     const scored = pool.map((c) => {
       let score = (c.activityScore || 0) + getSoftAudienceBoost(c, user);
-      let personalizedReason = c.featured ? 'Featured Community' : null;
+      if (c.featured) score += 80;
+      if (!joinedSet.has(c.id)) score += 20;
+
+      let personalizedReason = null;
 
       // 1. Proximity / Town match
       const commLoc = getCommunityLocation(c).toLowerCase();
@@ -543,7 +538,7 @@ export default function Discover() {
         if (matchedInterests.length > 0) {
           score += matchedInterests.length * 25;
           if (!personalizedReason) {
-            personalizedReason = `Matches your interest in ${matchedInterests[0]}`;
+            personalizedReason = `Matches ${matchedInterests[0]}`;
           }
         }
       }
@@ -556,8 +551,30 @@ export default function Discover() {
       return { ...c, _featuredScore: score, _personalizedReason: personalizedReason };
     });
 
-    return scored.sort((a, b) => b._featuredScore - a._featuredScore)[0];
+    return scored.sort((a, b) => b._featuredScore - a._featuredScore).slice(0, 6);
   }, [enrichedCommunities, user, dismissedFeaturedIds]);
+
+  const featuredCommunity = featuredCommunities[0] || null;
+  const featuredCarouselRef = useRef(null);
+  const [activeFeaturedIdx, setActiveFeaturedIdx] = useState(0);
+
+  useEffect(() => {
+    if (activeFeaturedIdx >= featuredCommunities.length && featuredCommunities.length > 0) {
+      setActiveFeaturedIdx(0);
+      if (featuredCarouselRef.current) {
+        featuredCarouselRef.current.scrollTo({ left: 0, behavior: 'smooth' });
+      }
+    }
+  }, [featuredCommunities.length, activeFeaturedIdx]);
+
+  const scrollFeaturedTo = (idx) => {
+    const el = featuredCarouselRef.current;
+    if (!el || featuredCommunities.length === 0) return;
+    const clamped = Math.max(0, Math.min(featuredCommunities.length - 1, idx));
+    const slideWidth = el.clientWidth;
+    el.scrollTo({ left: clamped * slideWidth, behavior: 'smooth' });
+    setActiveFeaturedIdx(clamped);
+  };
 
   // Global sponsor
   const globalSponsor = useMemo(() => {
@@ -1090,210 +1107,384 @@ export default function Discover() {
             boxSizing: 'border-box',
           }}
         >
-          {/* Featured Community Editorial Split Hero */}
-          {showFeatured && (
-            <article
-              onClick={() =>
-                navigate.push('/community/' + getCommunitySlug(featuredCommunity, communities))
-              }
-              className="featured-community-hero stagger-item"
-            >
-              {/* Clean Photo Panel */}
-              <div className="featured-hero-media">
-                <img
-                  src={featuredCommunity.image || featuredCommunity.cover_image || FALLBACK_IMAGES.general}
-                  alt={featuredCommunity.name}
-                  loading="lazy"
-                  className="featured-hero-img"
-                />
-                <div
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    background:
-                      'linear-gradient(to bottom, rgba(18,18,18,0.22) 0%, transparent 40%, rgba(18,18,18,0.12) 100%)',
-                    pointerEvents: 'none',
-                  }}
-                />
-                <div style={{ position: 'absolute', top: '14px', left: '14px' }}>
-                  <span
-                    style={{
-                      background: 'var(--brand-accent)',
-                      color: '#FFFFFF',
-                      padding: '5px 12px',
-                      borderRadius: '999px',
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      letterSpacing: '0.02em',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '5px',
-                      boxShadow: '0 4px 14px rgba(0,0,0,0.22)',
-                    }}
-                  >
-                    <Sparkles size={12} /> {featuredCommunity._personalizedReason ? `Picked for You · ${featuredCommunity._personalizedReason}` : 'Featured Community'}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setDismissedFeaturedIds(saveDismissedFeaturedId('community', featuredCommunity.id));
-                  }}
-                  title="Hide this suggestion and show another"
-                  className="interactive-press"
-                  style={{
-                    position: 'absolute',
-                    top: '14px',
-                    right: '14px',
-                    background: 'rgba(18, 18, 18, 0.72)',
-                    backdropFilter: 'blur(8px)',
-                    color: 'rgba(255, 255, 255, 0.9)',
-                    border: '1px solid rgba(255, 255, 255, 0.18)',
-                    borderRadius: '999px',
-                    padding: '4px 10px',
-                    fontSize: '0.68rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                  }}
-                >
-                  Not for me <X size={11} />
-                </button>
-              </div>
-
-              {/* Editorial Content Panel */}
-              <div className="featured-hero-body">
-                <div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      flexWrap: 'wrap',
-                      marginBottom: '10px',
-                    }}
-                  >
-                    {featuredCommunity.category && (
-                      <span
-                        style={{
-                          fontSize: '0.7rem',
-                          fontWeight: 700,
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.06em',
-                          padding: '3px 9px',
-                          borderRadius: '999px',
-                          background: 'var(--surface-elevated)',
-                          color: 'var(--ink-secondary)',
-                          border: '1px solid var(--hairline-border)',
-                        }}
-                      >
-                        {featuredCommunity.category}
-                      </span>
-                    )}
-                    {featuredCommunity.activityLevel && (
-                      <ActivityBadge level={featuredCommunity.activityLevel} />
-                    )}
-                  </div>
-
-                  <h2
-                    style={{
-                      margin: '0 0 8px 0',
-                      fontSize: 'clamp(1.32rem, 2.4vw, 1.72rem)',
-                      fontFamily: 'var(--font-heading)',
-                      fontWeight: 700,
-                      color: 'var(--ink-primary)',
-                      lineHeight: 1.18,
-                      letterSpacing: '-0.02em',
-                    }}
-                  >
-                    {featuredCommunity.name}
-                  </h2>
-
-                  <p
-                    style={{
-                      margin: '0 0 14px 0',
-                      fontSize: '0.88rem',
-                      color: 'var(--ink-secondary)',
-                      display: '-webkit-box',
-                      WebkitLineClamp: 3,
-                      WebkitBoxOrient: 'vertical',
-                      overflow: 'hidden',
-                      lineHeight: 1.55,
-                    }}
-                  >
-                    {featuredCommunity.description}
-                  </p>
-
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '14px',
-                      flexWrap: 'wrap',
-                      fontSize: '0.8rem',
-                      color: 'var(--ink-secondary)',
-                      fontWeight: 600,
-                    }}
-                  >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                      <Users size={14} color="var(--brand-accent)" /> {featuredCommunity.memberCount} member
-                      {featuredCommunity.memberCount === 1 ? '' : 's'}
-                    </span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                      <MapPin size={14} color="var(--brand-accent)" /> {getCommunityLocation(featuredCommunity)}
-                    </span>
-                    {featuredCommunity.upcomingEvents > 0 && (
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                        <Calendar size={14} color="var(--brand-accent)" /> {featuredCommunity.upcomingEvents} upcoming
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Editorial Footer CTA */}
-                <div
-                  style={{
-                    paddingTop: '14px',
-                    borderTop: '1px solid var(--hairline-border)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    flexWrap: 'wrap',
-                  }}
-                >
+          {/* Featured Communities Swipeable Carousel */}
+          {showFeatured && featuredCommunities.length > 0 && (
+            <section style={{ marginBottom: '26px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  marginBottom: '10px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
                   <span
                     style={{
                       fontSize: '0.78rem',
-                      color: 'var(--ink-muted)',
-                      fontWeight: 600,
-                    }}
-                  >
-                    {featuredCommunity.cost && featuredCommunity.cost !== 'Free'
-                      ? featuredCommunity.cost
-                      : 'Free to join'}
-                  </span>
-                  <span
-                    style={{
+                      fontWeight: 800,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.06em',
+                      color: 'var(--brand-accent)',
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '5px',
-                      padding: '8px 16px',
-                      borderRadius: '999px',
-                      background: 'var(--brand-accent)',
-                      color: '#FFFFFF',
-                      fontSize: '0.82rem',
-                      fontWeight: 700,
                     }}
                   >
-                    Explore community <ChevronRight size={15} />
+                    <Sparkles size={13} /> Picked for You
                   </span>
+                  {featuredCommunities.length > 1 && (
+                    <span style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                      · Swipe for more ({activeFeaturedIdx + 1}/{featuredCommunities.length})
+                    </span>
+                  )}
                 </div>
+
+                {featuredCommunities.length > 1 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      onClick={() => scrollFeaturedTo(activeFeaturedIdx - 1)}
+                      disabled={activeFeaturedIdx === 0}
+                      aria-label="Previous featured community"
+                      className="interactive-press"
+                      style={{
+                        width: '30px',
+                        height: '30px',
+                        borderRadius: '50%',
+                        background: 'var(--surface-card)',
+                        border: '1px solid var(--hairline-border-strong)',
+                        color: 'var(--ink-primary)',
+                        opacity: activeFeaturedIdx === 0 ? 0.35 : 1,
+                        cursor: activeFeaturedIdx === 0 ? 'default' : 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <ChevronLeft size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => scrollFeaturedTo(activeFeaturedIdx + 1)}
+                      disabled={activeFeaturedIdx >= featuredCommunities.length - 1}
+                      aria-label="Next featured community"
+                      className="interactive-press"
+                      style={{
+                        width: '30px',
+                        height: '30px',
+                        borderRadius: '50%',
+                        background: 'var(--surface-card)',
+                        border: '1px solid var(--hairline-border-strong)',
+                        color: 'var(--ink-primary)',
+                        opacity: activeFeaturedIdx >= featuredCommunities.length - 1 ? 0.35 : 1,
+                        cursor: activeFeaturedIdx >= featuredCommunities.length - 1 ? 'default' : 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <ChevronRight size={16} />
+                    </button>
+                  </div>
+                )}
               </div>
-            </article>
+
+              <div
+                ref={featuredCarouselRef}
+                className="no-scrollbar"
+                onScroll={(e) => {
+                  const el = e.currentTarget;
+                  if (!el.clientWidth) return;
+                  const idx = Math.round(el.scrollLeft / el.clientWidth);
+                  if (idx !== activeFeaturedIdx && idx >= 0 && idx < featuredCommunities.length) {
+                    setActiveFeaturedIdx(idx);
+                  }
+                }}
+                style={{
+                  display: 'flex',
+                  overflowX: 'auto',
+                  scrollSnapType: 'x mandatory',
+                  WebkitOverflowScrolling: 'touch',
+                  gap: '14px',
+                  scrollBehavior: 'smooth',
+                }}
+              >
+                {featuredCommunities.map((feat) => {
+                  const badgeLabel = feat._personalizedReason
+                    ? feat._personalizedReason
+                    : feat.featured
+                      ? 'Featured'
+                      : 'Recommended';
+
+                  return (
+                    <article
+                      key={feat.id}
+                      onClick={() =>
+                        navigate.push('/community/' + getCommunitySlug(feat, communities))
+                      }
+                      className="featured-community-hero stagger-item"
+                      style={{
+                        flex: '0 0 100%',
+                        width: '100%',
+                        scrollSnapAlign: 'start',
+                        marginBottom: 0,
+                      }}
+                    >
+                      {/* Clean Photo Panel with Non-Overlapping Overlay Row */}
+                      <div className="featured-hero-media">
+                        <img
+                          src={feat.image || feat.cover_image || FALLBACK_IMAGES.general}
+                          alt={feat.name}
+                          loading="lazy"
+                          className="featured-hero-img"
+                        />
+                        <div
+                          style={{
+                            position: 'absolute',
+                            inset: 0,
+                            background:
+                              'linear-gradient(to bottom, rgba(18,18,18,0.28) 0%, transparent 42%, rgba(18,18,18,0.12) 100%)',
+                            pointerEvents: 'none',
+                          }}
+                        />
+                        <div
+                          style={{
+                            position: 'absolute',
+                            top: '12px',
+                            left: '12px',
+                            right: '12px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                          }}
+                        >
+                          <span
+                            style={{
+                              background: 'var(--brand-accent)',
+                              color: '#FFFFFF',
+                              padding: '5px 11px',
+                              borderRadius: '999px',
+                              fontSize: '0.72rem',
+                              fontWeight: 700,
+                              letterSpacing: '0.02em',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              boxShadow: '0 4px 14px rgba(0,0,0,0.22)',
+                              minWidth: 0,
+                              maxWidth: 'calc(100% - 98px)',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            <Sparkles size={12} style={{ flexShrink: 0 }} />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {badgeLabel}
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDismissedFeaturedIds(saveDismissedFeaturedId('community', feat.id));
+                            }}
+                            title="Hide this suggestion"
+                            className="interactive-press"
+                            style={{
+                              background: 'rgba(18, 18, 18, 0.72)',
+                              backdropFilter: 'blur(8px)',
+                              color: 'rgba(255, 255, 255, 0.92)',
+                              border: '1px solid rgba(255, 255, 255, 0.2)',
+                              borderRadius: '999px',
+                              padding: '5px 10px',
+                              fontSize: '0.68rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              flexShrink: 0,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            Not for me <X size={11} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Editorial Content Panel */}
+                      <div className="featured-hero-body">
+                        <div>
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '8px',
+                              flexWrap: 'wrap',
+                              marginBottom: '10px',
+                            }}
+                          >
+                            {feat.category && (
+                              <span
+                                style={{
+                                  fontSize: '0.7rem',
+                                  fontWeight: 700,
+                                  textTransform: 'uppercase',
+                                  letterSpacing: '0.06em',
+                                  padding: '3px 9px',
+                                  borderRadius: '999px',
+                                  background: 'var(--surface-elevated)',
+                                  color: 'var(--ink-secondary)',
+                                  border: '1px solid var(--hairline-border)',
+                                }}
+                              >
+                                {feat.category}
+                              </span>
+                            )}
+                            {feat.activityLevel && (
+                              <ActivityBadge level={feat.activityLevel} />
+                            )}
+                          </div>
+
+                          <h2
+                            style={{
+                              margin: '0 0 8px 0',
+                              fontSize: 'clamp(1.32rem, 2.4vw, 1.72rem)',
+                              fontFamily: 'var(--font-heading)',
+                              fontWeight: 700,
+                              color: 'var(--ink-primary)',
+                              lineHeight: 1.18,
+                              letterSpacing: '-0.02em',
+                            }}
+                          >
+                            {feat.name}
+                          </h2>
+
+                          <p
+                            style={{
+                              margin: '0 0 14px 0',
+                              fontSize: '0.88rem',
+                              color: 'var(--ink-secondary)',
+                              display: '-webkit-box',
+                              WebkitLineClamp: 3,
+                              WebkitBoxOrient: 'vertical',
+                              overflow: 'hidden',
+                              lineHeight: 1.55,
+                            }}
+                          >
+                            {feat.description}
+                          </p>
+
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '14px',
+                              flexWrap: 'wrap',
+                              fontSize: '0.8rem',
+                              color: 'var(--ink-secondary)',
+                              fontWeight: 600,
+                            }}
+                          >
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                              <Users size={14} color="var(--brand-accent)" /> {feat.memberCount} member
+                              {feat.memberCount === 1 ? '' : 's'}
+                            </span>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                              <MapPin size={14} color="var(--brand-accent)" /> {getCommunityLocation(feat)}
+                            </span>
+                            {feat.upcomingEvents > 0 && (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                                <Calendar size={14} color="var(--brand-accent)" /> {feat.upcomingEvents} upcoming
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Editorial Footer CTA */}
+                        <div
+                          style={{
+                            paddingTop: '14px',
+                            borderTop: '1px solid var(--hairline-border)',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '12px',
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <span
+                            style={{
+                              fontSize: '0.78rem',
+                              color: 'var(--ink-muted)',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {feat.cost && feat.cost !== 'Free'
+                              ? feat.cost
+                              : 'Free to join'}
+                          </span>
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '5px',
+                              padding: '8px 16px',
+                              borderRadius: '999px',
+                              background: 'var(--brand-accent)',
+                              color: '#FFFFFF',
+                              fontSize: '0.82rem',
+                              fontWeight: 700,
+                            }}
+                          >
+                            Explore group <ChevronRight size={15} />
+                          </span>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {/* Carousel Dots */}
+              {featuredCommunities.length > 1 && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    marginTop: '12px',
+                  }}
+                >
+                  {featuredCommunities.map((feat, idx) => {
+                    const active = idx === activeFeaturedIdx;
+                    return (
+                      <button
+                        key={feat.id}
+                        type="button"
+                        onClick={() => scrollFeaturedTo(idx)}
+                        aria-label={`View featured group ${idx + 1}: ${feat.name}`}
+                        style={{
+                          width: active ? '22px' : '7px',
+                          height: '7px',
+                          borderRadius: '999px',
+                          border: 'none',
+                          padding: 0,
+                          cursor: 'pointer',
+                          background: active ? 'var(--brand-accent)' : 'var(--hairline-border-strong)',
+                          transition: 'all 0.2s ease',
+                        }}
+                      />
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           )}
 
           {/* Section Heading */}
@@ -1510,7 +1701,7 @@ export default function Discover() {
                   gap: '18px',
                 }}
               >
-                {(showFeatured && featuredCommunity
+                {(showFeatured && featuredCommunities.length === 1 && featuredCommunity
                   ? filteredCommunities.filter((c) => c.id !== featuredCommunity.id)
                   : filteredCommunities
                 ).map((community, index) => {
