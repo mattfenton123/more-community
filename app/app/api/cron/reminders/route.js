@@ -30,6 +30,15 @@ export async function GET(req) {
     }
 
     const now = Date.now();
+    const ukHour = Number(
+      new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Europe/London',
+        hour: 'numeric',
+        hour12: false,
+      }).format(new Date(now))
+    );
+    const isSociableDaytime = ukHour >= 9 && ukHour < 21; // 09:00–20:59 UK time (never wake anyone up)
+    const isStartingSoonWindow = ukHour >= 7 && ukHour < 22;
 
     // Fetch active upcoming events
     const { data: events, error: eventErr } = await supabase
@@ -53,21 +62,25 @@ export async function GET(req) {
       const hoursSinceEnd = (now - endDt.getTime()) / (1000 * 60 * 60);
       const cleanLoc = cleanLocationName(event.location);
 
-      // Determine reminder tier: 24h before start, 2h before start, or post-meetup afterglow 1–6h AFTER finish time
+      // Determine reminder tier during UK sociable hours:
+      // - 2h before start (07:00–22:00 UK)
+      // - 24h before start (09:00–21:00 UK)
+      // - Post-meetup afterglow: 1h–16h after finish time, ONLY during 09:00–21:00 UK
+      //   (so evening meetups wait until 09:00 next morning instead of pinging overnight)
       let reminderType = null;
       let reminderTitle = '';
       let reminderMessage = '';
       let targetLink = `/events/${event.id}`;
 
-      if (diffHoursToStart > 0 && diffHoursToStart <= 2.5) {
+      if (diffHoursToStart > 0 && diffHoursToStart <= 2.5 && isStartingSoonWindow) {
         reminderType = 'reminder_2h';
         reminderTitle = `⏳ Starting Soon: ${event.title}`;
         reminderMessage = `${event.title} begins in less than 2 hours! Head to ${cleanLoc || 'the meeting point'}. Looking forward to seeing you.`;
-      } else if (diffHoursToStart > 2.5 && diffHoursToStart <= 26) {
+      } else if (diffHoursToStart > 2.5 && diffHoursToStart <= 26 && isSociableDaytime) {
         reminderType = 'reminder_24h';
         reminderTitle = `⏰ Tomorrow: ${event.title}`;
         reminderMessage = `Reminder: ${event.title} is taking place tomorrow at ${event.time || '10:00'}${cleanLoc ? ' at ' + cleanLoc : ''}. Check your digital pass in the app!`;
-      } else if (hoursSinceEnd >= 1 && hoursSinceEnd <= 6) {
+      } else if (hoursSinceEnd >= 1 && hoursSinceEnd <= 16 && isSociableDaytime) {
         reminderType = 'afterglow_3h';
         reminderTitle = `✨ How was ${event.title}?`;
         reminderMessage = `See who you met at ${event.title}, drop your photos into the shared album, and grab your spot for the next meetup!`;
