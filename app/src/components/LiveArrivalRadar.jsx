@@ -1,8 +1,9 @@
 "use client";
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Navigation, Radio, Clock, CheckCircle2, MapPin, Square } from 'lucide-react';
+import 'leaflet/dist/leaflet.css';
 import { supabase } from '../lib/supabaseClient';
-import { parseLocationCoords, findKnownLocation } from '../lib/location';
+import { parseLocationCoords, findKnownLocation, geocodeLocation } from '../lib/location';
 import { haversineDistanceMeters, isWithinProximityCheckInWindow } from '../lib/inPersonGraph';
 import { isEventToday } from '../lib/calendar';
 import { resolveUserAvatar } from '../lib/avatar';
@@ -14,16 +15,28 @@ const AUTO_STOP_MS = 30 * 60 * 1000; // Auto-stop after 30 minutes
 
 function estimateEtaMins(distanceMeters) {
   if (!Number.isFinite(distanceMeters) || distanceMeters <= ARRIVED_RADIUS_METERS) return 0;
-  // Blend walking (~5 km/h) when < 800m and local driving (~30 km/h) when further away
-  const speedMetersPerMin = distanceMeters < 800 ? 80 : 450;
+  // Realistic tiered speeds: walking (<1km: ~4.8 km/h), local roads (1-5km: ~33 km/h), A-roads (>5km: ~51 km/h)
+  const speedMetersPerMin =
+    distanceMeters < 1000 ? 80 : distanceMeters < 5000 ? 550 : 850;
   return Math.max(1, Math.round(distanceMeters / speedMetersPerMin));
+}
+
+function formatEtaLabel(etaMins) {
+  if (etaMins === 0) return 'Here!';
+  if (!Number.isFinite(etaMins) || etaMins === null) return '';
+  if (etaMins >= 60) {
+    const hrs = Math.floor(etaMins / 60);
+    const rem = etaMins % 60;
+    return rem > 0 ? `~${hrs}h ${rem}m` : `~${hrs}h`;
+  }
+  return `~${etaMins} min`;
 }
 
 function formatDistanceLabel(distanceMeters) {
   if (!Number.isFinite(distanceMeters)) return '';
   if (distanceMeters <= ARRIVED_RADIUS_METERS) return 'At the pin';
-  if (distanceMeters < 1000) return `${Math.round(distanceMeters / 10) * 10}m away`;
-  return `${(distanceMeters / 1000).toFixed(1)} km away`;
+  if (distanceMeters < 1000) return `${Math.round(distanceMeters / 10) * 10}m`;
+  return `${(distanceMeters / 1000).toFixed(1)} km`;
 }
 
 export default function LiveArrivalRadar({
@@ -50,8 +63,8 @@ export default function LiveArrivalRadar({
   const leafletMapRef = useRef(null);
   const markersRef = useRef({});
 
-  // Resolve meeting point coordinates
-  const targetCoords = useMemo(() => {
+  // Resolve meeting point coordinates (direct coords -> known venue -> geocode fallback)
+  const syncTargetCoords = useMemo(() => {
     if (!event) return null;
     const parsed =
       parseLocationCoords(event.location) ||
@@ -60,6 +73,23 @@ export default function LiveArrivalRadar({
     const known = findKnownLocation(event.location) || (event.title ? findKnownLocation(event.title) : null);
     return known ? { lat: known.lat, lng: known.lng } : null;
   }, [event]);
+
+  const [geocodedCoords, setGeocodedCoords] = useState(null);
+  useEffect(() => {
+    setGeocodedCoords(null);
+    if (syncTargetCoords || !event?.location) return;
+    const controller = new AbortController();
+    geocodeLocation(event.location, { signal: controller.signal })
+      .then((res) => {
+        if (res && Number.isFinite(res.lat) && Number.isFinite(res.lng)) {
+          setGeocodedCoords({ lat: res.lat, lng: res.lng });
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [syncTargetCoords, event?.location]);
+
+  const targetCoords = syncTargetCoords || geocodedCoords;
 
   const isActiveWindow = Boolean(
     event?.id &&
@@ -173,14 +203,19 @@ export default function LiveArrivalRadar({
 
     setIsSharing(true);
     let lastBroadcastMs = 0;
+    let hasGoodFix = false;
 
     watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
         const now = Date.now();
         if (now - lastBroadcastMs < 4000) return;
-        lastBroadcastMs = now;
 
-        const { latitude, longitude } = pos.coords;
+        const { latitude, longitude, accuracy } = pos.coords;
+        // Ignore very coarse cell-tower jumps once we have a solid GPS lock
+        if (hasGoodFix && Number.isFinite(accuracy) && accuracy > 1500) return;
+        if (Number.isFinite(accuracy) && accuracy <= 250) hasGoodFix = true;
+
+        lastBroadcastMs = now;
         const dist = targetCoords
           ? haversineDistanceMeters(latitude, longitude, targetCoords.lat, targetCoords.lng)
           : null;
@@ -303,6 +338,17 @@ export default function LiveArrivalRadar({
           maxZoom: 18,
         }).addTo(map);
 
+        // Subtle dashed 2km privacy ring around the meeting pin
+        L.circle([targetCoords.lat, targetCoords.lng], {
+          radius: PRIVACY_RADIUS_METERS,
+          color: '#10B981',
+          weight: 1.5,
+          opacity: 0.35,
+          fillColor: '#10B981',
+          fillOpacity: 0.04,
+          dashArray: '5, 6',
+        }).addTo(map);
+
         const pinIcon = L.divIcon({
           className: '',
           html: `<div style="width:18px;height:18px;border-radius:50%;background:#EB5738;border:3px solid #FFFFFF;box-shadow:0 0 0 8px rgba(235,87,56,0.28);"></div>`,
@@ -311,6 +357,10 @@ export default function LiveArrivalRadar({
         });
         L.marker([targetCoords.lat, targetCoords.lng], { icon: pinIcon }).addTo(map);
         leafletMapRef.current = map;
+
+        // Force Leaflet to measure container dimensions cleanly so no black band appears
+        requestAnimationFrame(() => map.invalidateSize());
+        setTimeout(() => map.invalidateSize(), 250);
       }
 
       const map = leafletMapRef.current;
@@ -320,7 +370,7 @@ export default function LiveArrivalRadar({
       visibleMapPeers.forEach((peer) => {
         activeIds.add(peer.userId);
         boundsPoints.push([peer.lat, peer.lng]);
-        const label = peer.etaMins === 0 ? 'Here!' : `${peer.etaMins}m`;
+        const label = peer.etaMins === 0 ? 'Here!' : formatEtaLabel(peer.etaMins);
         const html = `<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-50%);">
           <img src="${peer.avatar || '/logo.png'}" style="width:30px;height:30px;border-radius:50%;object-fit:cover;border:2.5px solid #10B981;box-shadow:0 3px 10px rgba(0,0,0,0.35);background:#1B1B1B;" />
           <span style="margin-top:2px;padding:1px 6px;border-radius:99px;background:rgba(18,18,18,0.88);color:#FFFFFF;font-size:10px;font-weight:800;white-space:nowrap;">${peer.name} · ${label}</span>
@@ -342,7 +392,11 @@ export default function LiveArrivalRadar({
       });
 
       if (boundsPoints.length > 1) {
-        map.fitBounds(boundsPoints, { padding: [36, 36], maxZoom: 16 });
+        map.invalidateSize();
+        map.fitBounds(boundsPoints, { padding: [40, 40], maxZoom: 16 });
+      } else {
+        map.invalidateSize();
+        map.setView([targetCoords.lat, targetCoords.lng], 15);
       }
     })();
 
@@ -580,9 +634,11 @@ export default function LiveArrivalRadar({
           ref={mapContainerRef}
           style={{
             width: '100%',
-            height: '185px',
+            height: '200px',
             borderRadius: '12px',
             overflow: 'hidden',
+            background: '#e5e7eb',
+            position: 'relative',
             border: '1px solid var(--hairline-border-strong)',
           }}
         />
@@ -591,37 +647,41 @@ export default function LiveArrivalRadar({
       {/* Arriving Now Pills */}
       {peerList.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
-          {peerList.map((peer) => (
-            <div
-              key={peer.userId}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '4px 10px 4px 5px',
-                borderRadius: '999px',
-                background: 'var(--surface-elevated)',
-                border: '1px solid var(--hairline-border-strong)',
-                fontSize: '0.74rem',
-                fontWeight: 700,
-                color: 'var(--ink-primary)',
-              }}
-            >
-              <img
-                src={peer.avatar || '/logo.png'}
-                alt=""
-                style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover' }}
-              />
-              <span>{peer.name}</span>
-              <span style={{ color: peer.etaMins === 0 ? '#10b981' : 'var(--brand-accent)', fontWeight: 800 }}>
-                {peer.etaMins === 0
-                  ? '✓ Here'
-                  : peer.etaMins
-                    ? `${peer.etaMins}m away`
-                    : formatDistanceLabel(peer.distanceMeters) || 'On the way'}
-              </span>
-            </div>
-          ))}
+          {peerList.map((peer) => {
+            const distText = formatDistanceLabel(peer.distanceMeters);
+            const etaText = formatEtaLabel(peer.etaMins);
+            return (
+              <div
+                key={peer.userId}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '4px 10px 4px 5px',
+                  borderRadius: '999px',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--hairline-border-strong)',
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  color: 'var(--ink-primary)',
+                }}
+              >
+                <img
+                  src={peer.avatar || '/logo.png'}
+                  alt=""
+                  style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover' }}
+                />
+                <span>{peer.name}</span>
+                <span style={{ color: peer.etaMins === 0 ? '#10b981' : 'var(--brand-accent)', fontWeight: 800 }}>
+                  {peer.etaMins === 0
+                    ? '✓ Here'
+                    : etaText && distText
+                      ? `${etaText} (${distText})`
+                      : etaText || distText || 'On the way'}
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

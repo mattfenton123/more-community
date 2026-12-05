@@ -834,7 +834,7 @@ export default function EventDayCommandCenter({
                             <Navigation size={11} />
                             {peer.etaMins === 0
                               ? 'Here at the pin!'
-                              : `${peer.etaMins}m away${peer.distanceMeters ? ` · ${formatPeerDistance(peer.distanceMeters)}` : ''}`}
+                              : `${peer.etaMins >= 60 ? `~${Math.floor(peer.etaMins / 60)}h ${peer.etaMins % 60}m` : `~${peer.etaMins} min`}${peer.distanceMeters ? ` (${formatPeerDistance(peer.distanceMeters)})` : ''}`}
                           </span>
                         ) : (
                           <span style={{ color: 'var(--ink-muted)' }}>Pending arrival</span>
