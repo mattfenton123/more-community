@@ -14,6 +14,25 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkd
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QMPEXQKfkPDK1XktnEOIDQ_Fhs_p7rQ';
 const supabase = createClient(supabaseUrl, supabaseKey);
 
+const ADMIN_EMAILS = [
+  'msf199@hotmail.com',
+  'mattfenton123@gmail.com',
+  'matthewfenton123@gmail.com',
+  'matt@inspiredventures.co.uk',
+  'alex@maorecommunity.co.uk',
+  'alex@morecommunity.co.uk',
+  'matt@morecommunity.app',
+  'alex@morecommunity.app',
+];
+
+const isPlatformAdminEmail = (email) => Boolean(email && ADMIN_EMAILS.includes(String(email).toLowerCase()));
+
+function appendAccountIdParam(rawUrl, accountId) {
+  const parsed = new URL(rawUrl);
+  parsed.searchParams.set('account_id', accountId);
+  return parsed.toString();
+}
+
 export async function POST(req) {
   try {
     const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip') || 'anon';
@@ -59,28 +78,20 @@ export async function POST(req) {
       return NextResponse.json({ error: 'Community not found' }, { status: 404 });
     }
 
-    // 1b. Verify caller is the community leader, co-leader, or a platform Admin
-    let isAuthorized = Boolean(comm.leader_id && comm.leader_id === authUser.id);
+    // 1b. Verify caller is the community leader, co-leader, or verified platform admin
+    let isAuthorized = Boolean(
+      isPlatformAdminEmail(authUser.email) ||
+      (comm.leader_id && comm.leader_id === authUser.id)
+    );
     if (!isAuthorized) {
-      const [{ data: membership }, { data: userRow }] = await Promise.all([
-        supabase
-          .from('community_memberships')
-          .select('role')
-          .eq('community_id', comm.id)
-          .eq('user_id', authUser.id)
-          .maybeSingle(),
-        supabase
-          .from('users')
-          .select('role')
-          .eq('id', authUser.id)
-          .maybeSingle(),
-      ]);
+      const { data: membership } = await supabase
+        .from('community_memberships')
+        .select('role')
+        .eq('community_id', comm.id)
+        .eq('user_id', authUser.id)
+        .maybeSingle();
 
-      const leaderRoles = ['Leader', 'Co-Leader', 'Admin'];
-      if (
-        (membership?.role && leaderRoles.includes(membership.role)) ||
-        userRow?.role === 'Admin'
-      ) {
+      if (membership?.role === 'Leader' || membership?.role === 'Co-Leader') {
         isAuthorized = true;
       }
     }
@@ -99,7 +110,8 @@ export async function POST(req) {
       try {
         const parsed = new URL(clientReturnUrl);
         const allowedOrigins = [new URL(baseUrl).origin, 'https://www.morecommunity.app', 'https://morecommunity.app'];
-        if (allowedOrigins.includes(parsed.origin) || parsed.hostname === 'localhost') {
+        const isLocalDev = process.env.NODE_ENV !== 'production' && parsed.hostname === 'localhost';
+        if (allowedOrigins.includes(parsed.origin) || isLocalDev) {
           returnUrl = parsed.toString();
         }
       } catch {
@@ -139,7 +151,7 @@ export async function POST(req) {
           const accountLink = await stripe.accountLinks.create({
             account: testAccountId,
             refresh_url: refreshUrl,
-            return_url: `${returnUrl}&account_id=${testAccountId}`,
+            return_url: appendAccountIdParam(returnUrl, testAccountId),
             type: 'account_onboarding',
           });
 
@@ -160,7 +172,7 @@ export async function POST(req) {
         .update({ stripe_account_id: simulatedAccountId })
         .eq('id', comm.id);
 
-      const simulatedUrl = `${returnUrl}&account_id=${simulatedAccountId}`;
+      const simulatedUrl = appendAccountIdParam(returnUrl, simulatedAccountId);
       return NextResponse.json({
         url: simulatedUrl,
         accountId: simulatedAccountId,
@@ -210,7 +222,7 @@ export async function POST(req) {
     const accountLink = await stripe.accountLinks.create({
       account: targetAccountId,
       refresh_url: refreshUrl,
-      return_url: `${returnUrl}&account_id=${targetAccountId}`,
+      return_url: appendAccountIdParam(returnUrl, targetAccountId),
       type: 'account_onboarding',
     });
 
@@ -240,11 +252,47 @@ export async function POST(req) {
 
 export async function GET(req) {
   try {
+    const authHeader = req.headers.get('authorization');
+    const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
+    if (!token) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
+    }
+    const { data: authData, error: authErr } = await supabase.auth.getUser(token);
+    const authUser = authData?.user;
+    if (authErr || !authUser) {
+      return NextResponse.json({ error: 'Invalid or expired token' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(req.url);
     const accountId = searchParams.get('accountId');
 
     if (!accountId) {
       return NextResponse.json({ error: 'Missing accountId' }, { status: 400 });
+    }
+
+    // Verify caller manages the community owning this Stripe account (or is platform admin)
+    if (!isPlatformAdminEmail(authUser.email)) {
+      const { data: comm } = await supabase
+        .from('communities')
+        .select('id, leader_id')
+        .eq('stripe_account_id', accountId)
+        .maybeSingle();
+      if (!comm) {
+        return NextResponse.json({ error: 'Account not found' }, { status: 404 });
+      }
+      let allowed = comm.leader_id === authUser.id;
+      if (!allowed) {
+        const { data: mem } = await supabase
+          .from('community_memberships')
+          .select('role')
+          .eq('community_id', comm.id)
+          .eq('user_id', authUser.id)
+          .maybeSingle();
+        allowed = mem?.role === 'Leader' || mem?.role === 'Co-Leader';
+      }
+      if (!allowed) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
     }
 
     if (accountId.startsWith('acct_express_demo')) {
@@ -274,10 +322,9 @@ export async function GET(req) {
       charges_enabled: Boolean(account.charges_enabled),
       country: account.country || 'GB',
       currency: account.default_currency || 'gbp',
-      email: account.email,
     });
   } catch (error) {
     console.error('Stripe Connect status error:', error);
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ error: 'Could not retrieve Stripe account status' }, { status: 500 });
   }
 }

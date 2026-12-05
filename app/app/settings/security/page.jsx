@@ -1,19 +1,39 @@
 "use client";
-import { useState, useEffect } from 'react';
-import { Shield, Eye, MessageCircle, Download, Trash2, Check, KeyRound } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import {
+  Shield,
+  Eye,
+  MessageCircle,
+  Download,
+  Trash2,
+  Check,
+  KeyRound,
+  UserX,
+  Smartphone,
+  LogOut,
+  ShieldCheck,
+} from 'lucide-react';
 import { useRouter as useNavigate } from 'next/navigation';
 import { useAppContext } from '../../../src/context/AppContext';
 import { useAuth } from '../../../src/context/AuthContext';
 import { useToast } from '../../../src/components/Toast';
 import AppHeader from '../../../src/components/AppHeader';
-import { deleteUserAction } from '../../../src/lib/actions';
+import {
+  deleteUserAction,
+  getBlockedUsersAction,
+  unblockUserAction,
+  exportMyDataAction,
+} from '../../../src/lib/actions';
 import { supabase } from '../../../src/lib/supabaseClient';
+import { resolveUserAvatar } from '../../../src/lib/avatar';
 
 export default function SecuritySettings() {
   const navigate = useNavigate();
-  const { user, updateUser } = useAppContext();
-  const { signOut } = useAuth();
+  const { user, updateUser, refreshBlockedUsers } = useAppContext();
+  const { signOut, authUser } = useAuth();
   const { toast } = useToast();
+
+  const accountEmail = authUser?.email || user?.email || '';
 
   const [visibility, setVisibility] = useState(user?.privacy_visibility || 'public');
   const [dmLimit, setDmLimit] = useState(user?.privacy_dms || 'everyone');
@@ -23,6 +43,21 @@ export default function SecuritySettings() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [isSendingReset, setIsSendingReset] = useState(false);
+  const [isSigningOutAll, setIsSigningOutAll] = useState(false);
+
+  // Blocked users state
+  const [blockedUsers, setBlockedUsers] = useState([]);
+  const [loadingBlocks, setLoadingBlocks] = useState(false);
+  const [unblockingId, setUnblockingId] = useState(null);
+
+  // 2FA (TOTP MFA) state
+  const [mfaFactors, setMfaFactors] = useState([]);
+  const [loadingMfa, setLoadingMfa] = useState(false);
+  const [enrollingMfa, setEnrollingMfa] = useState(false);
+  const [mfaSetup, setMfaSetup] = useState(null); // { factorId, qrCode, secret }
+  const [mfaCode, setMfaCode] = useState('');
+  const [verifyingMfa, setVerifyingMfa] = useState(false);
+  const [removingFactorId, setRemovingFactorId] = useState(null);
 
   useEffect(() => {
     if (!user) return;
@@ -31,8 +66,48 @@ export default function SecuritySettings() {
     setShowActivity(user.privacy_activity !== false);
   }, [user]);
 
+  const loadBlockedList = useCallback(async () => {
+    if (!user?.id) return;
+    setLoadingBlocks(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) return;
+      const res = await getBlockedUsersAction(session.access_token);
+      setBlockedUsers(res?.blockedUsers || []);
+    } catch {
+      // Non-fatal
+    } finally {
+      setLoadingBlocks(false);
+    }
+  }, [user?.id]);
+
+  const loadMfaFactors = useCallback(async () => {
+    if (!user?.id || !supabase.auth?.mfa?.listFactors) return;
+    setLoadingMfa(true);
+    try {
+      const { data, error } = await supabase.auth.mfa.listFactors();
+      if (!error && data) {
+        const verified = (data.totp || []).filter((f) => f.status === 'verified');
+        setMfaFactors(verified);
+      }
+    } catch {
+      // MFA may be disabled on the Auth project
+    } finally {
+      setLoadingMfa(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    loadBlockedList();
+    loadMfaFactors();
+  }, [user?.id, loadBlockedList, loadMfaFactors]);
+
   const handleSavePrivacy = async (key, value) => {
     if (!user?.id) return;
+    const prevVisibility = visibility;
+    const prevDm = dmLimit;
+    const prevActivity = showActivity;
     try {
       if (key === 'visibility') setVisibility(value);
       if (key === 'dmLimit') setDmLimit(value);
@@ -46,42 +121,167 @@ export default function SecuritySettings() {
             : `privacy_${key}`;
       await updateUser(user.id, { [dbKey]: value });
       toast.success('Privacy updated');
-    } catch {
-      toast.error('Failed to update privacy');
+    } catch (err) {
+      setVisibility(prevVisibility);
+      setDmLimit(prevDm);
+      setShowActivity(prevActivity);
+      toast.error('Failed to update privacy', err?.message || 'Please try again.');
     }
   };
 
-  const handleExportData = () => {
-    if (!user?.id) return;
+  const handleUnblockUser = async (targetUser) => {
+    if (!targetUser?.id || unblockingId) return;
+    setUnblockingId(targetUser.id);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error('Please sign in again.');
+      await unblockUserAction(targetUser.id, session.access_token);
+      setBlockedUsers((prev) => prev.filter((u) => u.id !== targetUser.id));
+      if (typeof refreshBlockedUsers === 'function') {
+        await refreshBlockedUsers();
+      }
+      toast.success('User unblocked', `${targetUser.name} can now interact with you again.`);
+    } catch (err) {
+      toast.error('Could not unblock user', err?.message || 'Please try again.');
+    } finally {
+      setUnblockingId(null);
+    }
+  };
+
+  const handleStartMfaSetup = async () => {
+    if (enrollingMfa || !supabase.auth?.mfa?.enroll) return;
+    setEnrollingMfa(true);
+    try {
+      // Clean up any abandoned unverified factors first
+      const { data: existing } = await supabase.auth.mfa.listFactors();
+      const unverified = (existing?.all || []).filter(
+        (f) => f.factor_type === 'totp' && f.status !== 'verified'
+      );
+      for (const f of unverified) {
+        try {
+          await supabase.auth.mfa.unenroll({ factorId: f.id });
+        } catch {}
+      }
+
+      const { data, error } = await supabase.auth.mfa.enroll({
+        factorType: 'totp',
+        friendlyName: 'More Community Authenticator',
+      });
+      if (error) throw error;
+      setMfaSetup({
+        factorId: data.id,
+        qrCode: data.totp?.qr_code || '',
+        secret: data.totp?.secret || '',
+      });
+      setMfaCode('');
+    } catch (err) {
+      toast.error('2FA setup unavailable', err?.message || 'Could not start authenticator setup.');
+    } finally {
+      setEnrollingMfa(false);
+    }
+  };
+
+  const handleVerifyMfa = async (e) => {
+    e?.preventDefault?.();
+    if (!mfaSetup?.factorId || verifyingMfa) return;
+    const cleanCode = mfaCode.replace(/\s+/g, '');
+    if (!/^\d{6}$/.test(cleanCode)) {
+      toast.error('Enter 6-digit code', 'Enter the 6-digit code from your authenticator app.');
+      return;
+    }
+    setVerifyingMfa(true);
+    try {
+      const { data: challengeData, error: challengeErr } = await supabase.auth.mfa.challenge({
+        factorId: mfaSetup.factorId,
+      });
+      if (challengeErr) throw challengeErr;
+
+      const { error: verifyErr } = await supabase.auth.mfa.verify({
+        factorId: mfaSetup.factorId,
+        challengeId: challengeData.id,
+        code: cleanCode,
+      });
+      if (verifyErr) throw verifyErr;
+
+      setMfaSetup(null);
+      setMfaCode('');
+      await loadMfaFactors();
+      toast.success('2FA Enabled! 🔒', 'Your account is now protected with two-factor authentication.');
+    } catch (err) {
+      toast.error('Verification failed', err?.message || 'Invalid code — please try again.');
+    } finally {
+      setVerifyingMfa(false);
+    }
+  };
+
+  const handleRemoveMfa = async (factorId) => {
+    if (!factorId || removingFactorId) return;
+    setRemovingFactorId(factorId);
+    try {
+      const { error } = await supabase.auth.mfa.unenroll({ factorId });
+      if (error) throw error;
+      setMfaFactors((prev) => prev.filter((f) => f.id !== factorId));
+      toast.info('2FA Removed', 'Two-factor authentication has been turned off.');
+    } catch (err) {
+      toast.error('Could not remove 2FA', err?.message || 'Please sign in again and retry.');
+    } finally {
+      setRemovingFactorId(null);
+    }
+  };
+
+  const handleExportData = async () => {
+    if (!user?.id || isExporting) return;
     setIsExporting(true);
-    setTimeout(() => {
-      const safeName = (user.name || 'member').replace(/\s+/g, '_');
-      const dataStr =
-        'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(user, null, 2));
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error('Please sign in again.');
+      const exportPayload = await exportMyDataAction(session.access_token);
+      const safeName = (user.name || 'member').replace(/[^a-z0-9_-]+/gi, '_');
+      const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json' });
+      const blobUrl = URL.createObjectURL(blob);
       const downloadAnchorNode = document.createElement('a');
-      downloadAnchorNode.setAttribute('href', dataStr);
-      downloadAnchorNode.setAttribute('download', `more_data_${safeName}.json`);
+      downloadAnchorNode.setAttribute('href', blobUrl);
+      downloadAnchorNode.setAttribute('download', `more_community_data_${safeName}.json`);
       document.body.appendChild(downloadAnchorNode);
       downloadAnchorNode.click();
       downloadAnchorNode.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
 
+      toast.success('Full data archive exported');
+    } catch (err) {
+      toast.error('Export failed', err?.message || 'Could not prepare your data export.');
+    } finally {
       setIsExporting(false);
-      toast.success('Data exported successfully');
-    }, 500);
+    }
   };
 
   const handleSendPasswordReset = async () => {
-    if (!user?.email || isSendingReset) return;
+    if (!accountEmail || isSendingReset) return;
     setIsSendingReset(true);
     try {
       const redirectTo = `${window.location.origin}/update-password`;
-      const { error } = await supabase.auth.resetPasswordForEmail(user.email, { redirectTo });
+      const { error } = await supabase.auth.resetPasswordForEmail(accountEmail, { redirectTo });
       if (error) throw error;
-      toast.success('Reset email sent', `Check ${user.email} for your password reset link.`);
+      toast.success('Reset email sent', `Check ${accountEmail} for your password reset link.`);
     } catch (err) {
       toast.error('Could not send reset email', err.message || 'Please try again.');
     } finally {
       setIsSendingReset(false);
+    }
+  };
+
+  const handleSignOutAllDevices = async () => {
+    if (isSigningOutAll) return;
+    setIsSigningOutAll(true);
+    try {
+      await supabase.auth.signOut({ scope: 'global' });
+      await signOut();
+      toast.success('Signed out everywhere', 'All active sessions on other devices have been revoked.');
+      navigate.push('/login');
+    } catch (err) {
+      toast.error('Could not sign out all devices', err?.message || 'Please try again.');
+    } finally {
+      setIsSigningOutAll(false);
     }
   };
 
@@ -202,7 +402,7 @@ export default function SecuritySettings() {
               Sign in required
             </h2>
             <p style={{ color: 'var(--ink-secondary)', fontSize: '0.88rem', margin: '0 0 18px' }}>
-              Sign in to adjust your privacy controls or export your account data.
+              Sign in to adjust your privacy controls, 2FA, blocked accounts, or export your data.
             </p>
             <button
               onClick={() => navigate.push('/login?redirect=/settings/security')}
@@ -247,7 +447,7 @@ export default function SecuritySettings() {
                   selected={visibility === 'private'}
                   onClick={() => handleSavePrivacy('visibility', 'private')}
                   title="Private / Hidden"
-                  description="Hide your profile from member directories."
+                  description="Hide your profile from member directories, leaderboards, and public attendee lists."
                 />
               </div>
             </section>
@@ -279,7 +479,7 @@ export default function SecuritySettings() {
                   selected={dmLimit === 'communities'}
                   onClick={() => handleSavePrivacy('dmLimit', 'communities')}
                   title="Shared Communities Only"
-                  description="Only people who share a community with you can message you."
+                  description="Only people who share an active community with you can message you."
                 />
                 <ToggleOption
                   selected={dmLimit === 'nobody'}
@@ -303,7 +503,7 @@ export default function SecuritySettings() {
                     margin: 0,
                   }}
                 >
-                  Online Activity
+                  Online &amp; Meetup Activity
                 </h2>
               </div>
               <div
@@ -320,10 +520,10 @@ export default function SecuritySettings() {
               >
                 <div>
                   <h3 style={{ margin: '0 0 3px 0', fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
-                    Show Activity Status
+                    Show Activity &amp; Attendance Highlights
                   </h3>
                   <div style={{ color: 'var(--ink-secondary)', fontSize: '0.82rem' }}>
-                    Let fellow members see when you are online.
+                    Allow fellow members to see your meetup activity on leaderboards and post-event recaps.
                   </div>
                 </div>
                 <button
@@ -360,6 +560,250 @@ export default function SecuritySettings() {
               </div>
             </section>
 
+            {/* Two-Factor Authentication (2FA) */}
+            <section>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                <Smartphone size={18} color="#0D9488" />
+                <h2
+                  style={{
+                    fontFamily: 'var(--font-heading)',
+                    fontSize: '1.08rem',
+                    fontWeight: 700,
+                    color: 'var(--ink-primary)',
+                    margin: 0,
+                  }}
+                >
+                  Two-Factor Authentication (2FA)
+                </h2>
+              </div>
+              <div
+                style={{
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border)',
+                  borderRadius: '14px',
+                  padding: '16px 18px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <ShieldCheck size={16} color={mfaFactors.length > 0 ? '#15803D' : 'var(--ink-muted)'} />
+                      {loadingMfa
+                        ? 'Checking 2FA status...'
+                        : mfaFactors.length > 0
+                          ? 'Authenticator App Active'
+                          : 'Authenticator App Not Set Up'}
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', marginTop: '3px', lineHeight: 1.45 }}>
+                      Add an extra layer of sign-in protection using Google Authenticator, Apple Passwords, or 1Password.
+                    </div>
+                  </div>
+                  {!mfaSetup && mfaFactors.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={handleStartMfaSetup}
+                      disabled={enrollingMfa || loadingMfa}
+                      className="btn btn-primary interactive-press"
+                      style={{ borderRadius: '99px', padding: '8px 16px', fontSize: '0.82rem', fontWeight: 700, color: '#FFFFFF' }}
+                    >
+                      {enrollingMfa ? 'Preparing...' : 'Set Up 2FA'}
+                    </button>
+                  )}
+                </div>
+
+                {mfaFactors.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {mfaFactors.map((factor) => (
+                      <div
+                        key={factor.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          padding: '10px 12px',
+                          borderRadius: '10px',
+                          background: 'var(--surface-elevated)',
+                          border: '1px solid var(--hairline-border)',
+                        }}
+                      >
+                        <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-primary)' }}>
+                          {factor.friendly_name || 'Authenticator App'} · <span style={{ color: '#15803D' }}>Verified</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveMfa(factor.id)}
+                          disabled={removingFactorId === factor.id}
+                          className="btn btn-outline interactive-press"
+                          style={{ padding: '5px 12px', borderRadius: '99px', fontSize: '0.76rem', fontWeight: 600 }}
+                        >
+                          {removingFactorId === factor.id ? 'Removing...' : 'Disable'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {mfaSetup && (
+                  <form
+                    onSubmit={handleVerifyMfa}
+                    style={{
+                      padding: '14px',
+                      borderRadius: '12px',
+                      background: 'var(--surface-elevated)',
+                      border: '1px solid var(--hairline-border-strong)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '12px',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                      1. Scan this QR code in your authenticator app
+                    </div>
+                    {mfaSetup.qrCode && (
+                      <div style={{ background: '#FFFFFF', padding: '10px', borderRadius: '12px', width: 'fit-content' }}>
+                        <img
+                          src={mfaSetup.qrCode}
+                          alt="Authenticator QR Code"
+                          style={{ width: '164px', height: '164px', display: 'block' }}
+                        />
+                      </div>
+                    )}
+                    {mfaSetup.secret && (
+                      <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
+                        Or enter this key manually:{' '}
+                        <code style={{ fontWeight: 700, color: 'var(--ink-primary)', background: 'var(--surface-card)', padding: '2px 6px', borderRadius: '6px', wordBreak: 'break-all' }}>
+                          {mfaSetup.secret}
+                        </code>
+                      </div>
+                    )}
+                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                      2. Enter the 6-digit code to activate
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={8}
+                        value={mfaCode}
+                        onChange={(e) => setMfaCode(e.target.value)}
+                        placeholder="123456"
+                        style={{
+                          flex: '1 1 160px',
+                          padding: '10px 12px',
+                          borderRadius: '10px',
+                          border: '1px solid var(--hairline-border-strong)',
+                          background: 'var(--surface-card)',
+                          color: 'var(--ink-primary)',
+                          fontSize: '0.96rem',
+                          letterSpacing: '0.15em',
+                          fontWeight: 700,
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        disabled={verifyingMfa}
+                        className="btn btn-primary interactive-press"
+                        style={{ borderRadius: '10px', padding: '10px 16px', fontSize: '0.84rem', fontWeight: 700, color: '#FFFFFF' }}
+                      >
+                        {verifyingMfa ? 'Verifying...' : 'Verify & Enable'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setMfaSetup(null); setMfaCode(''); }}
+                        className="btn btn-outline interactive-press"
+                        style={{ borderRadius: '10px', padding: '10px 14px', fontSize: '0.84rem', fontWeight: 600 }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            </section>
+
+            {/* Blocked Accounts */}
+            <section>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+                <UserX size={18} color="#DC2626" />
+                <h2
+                  style={{
+                    fontFamily: 'var(--font-heading)',
+                    fontSize: '1.08rem',
+                    fontWeight: 700,
+                    color: 'var(--ink-primary)',
+                    margin: 0,
+                  }}
+                >
+                  Blocked Accounts {blockedUsers.length > 0 ? `(${blockedUsers.length})` : ''}
+                </h2>
+              </div>
+              <div
+                style={{
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border)',
+                  borderRadius: '14px',
+                  padding: '16px 18px',
+                }}
+              >
+                {loadingBlocks ? (
+                  <div style={{ fontSize: '0.84rem', color: 'var(--ink-muted)' }}>Loading blocked accounts...</div>
+                ) : blockedUsers.length === 0 ? (
+                  <div style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+                    You haven&apos;t blocked anyone. Blocked accounts cannot send you direct messages or appear in your chat conversations.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {blockedUsers.map((bu) => (
+                      <div
+                        key={bu.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '12px',
+                          padding: '10px 12px',
+                          borderRadius: '12px',
+                          background: 'var(--surface-elevated)',
+                          border: '1px solid var(--hairline-border)',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                          <img
+                            src={resolveUserAvatar(bu)}
+                            alt={bu.name}
+                            style={{ width: '34px', height: '34px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                          />
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--ink-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              {bu.name}
+                            </div>
+                            {bu.blockedAt && (
+                              <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
+                                Blocked {new Date(bu.blockedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleUnblockUser(bu)}
+                          disabled={unblockingId === bu.id}
+                          className="btn btn-outline interactive-press"
+                          style={{ padding: '6px 14px', borderRadius: '99px', fontSize: '0.78rem', fontWeight: 700, flexShrink: 0 }}
+                        >
+                          {unblockingId === bu.id ? 'Unblocking...' : 'Unblock'}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+
             {/* Data & Account */}
             <section>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
@@ -377,7 +821,7 @@ export default function SecuritySettings() {
                 </h2>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {user?.email && (
+                {accountEmail && (
                   <>
                     <button
                       type="button"
@@ -402,12 +846,39 @@ export default function SecuritySettings() {
                       <span>{isSendingReset ? 'Sending Reset Link...' : 'Change Password (Email Reset Link)'}</span>
                     </button>
                     <p style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', margin: '0 0 8px 4px' }}>
-                      We’ll email a secure password reset link to {user.email}.
+                      We’ll email a secure password reset link to {accountEmail}.
                     </p>
                   </>
                 )}
 
                 <button
+                  type="button"
+                  onClick={handleSignOutAllDevices}
+                  disabled={isSigningOutAll}
+                  className="interactive-press"
+                  style={{
+                    padding: '14px 16px',
+                    borderRadius: '14px',
+                    background: 'var(--surface-card)',
+                    border: '1px solid var(--hairline-border-strong)',
+                    color: 'var(--ink-primary)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px',
+                    cursor: isSigningOutAll ? 'wait' : 'pointer',
+                    fontWeight: 600,
+                    fontSize: '0.9rem',
+                  }}
+                >
+                  <LogOut size={18} color="var(--brand-accent)" />
+                  <span>{isSigningOutAll ? 'Signing Out Everywhere...' : 'Sign Out of All Devices'}</span>
+                </button>
+                <p style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', margin: '0 0 8px 4px' }}>
+                  Immediately revoke active sessions on all phones, tablets, and browsers.
+                </p>
+
+                <button
+                  type="button"
                   onClick={handleExportData}
                   disabled={isExporting}
                   className="interactive-press"
@@ -426,10 +897,10 @@ export default function SecuritySettings() {
                   }}
                 >
                   <Download size={18} color="var(--brand-accent)" />
-                  <span>{isExporting ? 'Preparing Data...' : 'Export My Data (JSON)'}</span>
+                  <span>{isExporting ? 'Preparing Full Archive...' : 'Export My Data (JSON Archive)'}</span>
                 </button>
                 <p style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', margin: '0 0 8px 4px' }}>
-                  Download a copy of your personal profile data and preferences.
+                  Download a complete copy of your profile, memberships, RSVPs, posts, messages, and settings.
                 </p>
 
                 {!showDeleteConfirm ? (
@@ -470,7 +941,7 @@ export default function SecuritySettings() {
                       Confirm Permanent Account Deletion
                     </div>
                     <p style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', margin: 0, lineHeight: 1.45 }}>
-                      All your posts, memberships, and profile data will be permanently erased. Type <strong>DELETE</strong> below to confirm.
+                      All your posts, memberships, RSVPs, and profile data will be permanently erased. Type <strong>DELETE</strong> below to confirm.
                     </p>
                     <input
                       type="text"

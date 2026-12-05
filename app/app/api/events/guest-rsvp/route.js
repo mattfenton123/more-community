@@ -4,9 +4,22 @@ import { sendTicketConfirmationEmail, sendWalkInFollowUpEmail } from '../../../.
 import { formatShareLocation } from '../../../../src/lib/location';
 import { getDefaultAvatar } from '../../../../src/lib/avatar';
 import { findExistingUserByEmail } from '../../../../src/lib/guestDedupe';
+import { checkRateLimit } from '../../../../src/lib/rateLimit';
+
+const ADMIN_EMAILS = [
+  'msf199@hotmail.com',
+  'mattfenton123@gmail.com',
+  'matthewfenton123@gmail.com',
+  'matt@inspiredventures.co.uk',
+  'alex@maorecommunity.co.uk',
+  'alex@morecommunity.co.uk',
+  'matt@morecommunity.app',
+  'alex@morecommunity.app',
+];
 
 function isValidServiceRoleKey(key, url) {
   if (!key) return false;
+  if (key.startsWith('sb_secret_')) return true;
   try {
     const parts = key.split('.');
     if (parts.length !== 3) return false;
@@ -33,8 +46,43 @@ function getDbClient() {
   };
 }
 
+async function isEventLeaderOrAdmin(db, authUser, event) {
+  if (!authUser?.id || !event) return false;
+  if (authUser.email && ADMIN_EMAILS.includes(authUser.email.toLowerCase())) return true;
+  if (event.host_id && event.host_id === authUser.id) return true;
+
+  const commIds = [
+    event.community_id,
+    ...(Array.isArray(event.cohost_community_ids) ? event.cohost_community_ids : []),
+  ].filter(Boolean);
+
+  if (commIds.length === 0) return false;
+
+  const [{ data: comms }, { data: mems }] = await Promise.all([
+    db.from('communities').select('id, leader_id').in('id', commIds),
+    db
+      .from('community_memberships')
+      .select('role')
+      .eq('user_id', authUser.id)
+      .in('community_id', commIds),
+  ]);
+
+  if ((comms || []).some((c) => c.leader_id === authUser.id)) return true;
+  if ((mems || []).some((m) => m.role === 'Leader' || m.role === 'Co-Leader')) return true;
+  return false;
+}
+
 export async function POST(request) {
   try {
+    const ip = request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim()
+      || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+      || request.headers.get('x-real-ip')
+      || 'anon';
+    const rate = checkRateLimit(`guest_rsvp_${ip}`, 12, 60000);
+    if (!rate.success) {
+      return NextResponse.json({ error: 'Too many requests. Please wait a minute and try again.' }, { status: 429 });
+    }
+
     const body = await request.json();
     const {
       eventId,
@@ -56,17 +104,17 @@ export async function POST(request) {
     }
 
     const cleanEmail = String(email).trim().toLowerCase();
-    const cleanName = String(name).trim();
+    const cleanName = String(name).trim().slice(0, 120);
     if (!cleanName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return NextResponse.json({ error: 'Please enter a valid name and email address.' }, { status: 400 });
     }
 
     const { db, hasServiceRole } = getDbClient();
 
-    // 1. Fetch Event details
+    // 1. Fetch Event + Community details
     const { data: event, error: eventErr } = await db
       .from('events')
-      .select('*, communities(id, name, image)')
+      .select('*, communities(id, name, image, visibility, is_private, is_banned)')
       .eq('id', eventId)
       .maybeSingle();
 
@@ -74,28 +122,100 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Event not found.' }, { status: 404 });
     }
 
+    // Check optional Bearer token for leader walk-in / check-in operations
+    let authUser = null;
+    const authHeader = request.headers.get('authorization');
+    const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
+    if (token) {
+      const { data: userData } = await db.auth.getUser(token);
+      if (userData?.user) authUser = userData.user;
+    }
+    const isLeaderCaller = await isEventLeaderOrAdmin(db, authUser, event);
+
+    // Require leader/admin authentication for walk-in recording, immediate check-in, or recording paid cash
+    const wantsPrivilegedWalkIn = Boolean(isWalkIn || checkInNow || paymentMethod === 'cash_paid');
+    if (wantsPrivilegedWalkIn && !isLeaderCaller) {
+      return NextResponse.json(
+        { error: 'Leader authentication is required to record walk-ins or check attendees in.' },
+        { status: 403 }
+      );
+    }
+
+    // Enforce event/community eligibility for public self-service guest RSVPs
+    const comm = event.communities;
+    if (!isLeaderCaller) {
+      if (event.status && event.status !== 'published') {
+        return NextResponse.json({ error: 'RSVPs are closed for this event.' }, { status: 400 });
+      }
+      if (comm?.is_banned) {
+        return NextResponse.json({ error: 'This community is currently unavailable.' }, { status: 403 });
+      }
+      if (comm && (comm.visibility === 'private' || comm.visibility === 'invite-only' || comm.is_private)) {
+        return NextResponse.json(
+          { error: 'This event belongs to a private community. Please sign in and join the group first.' },
+          { status: 403 }
+        );
+      }
+      if (Number(event.ticket_price || 0) > 0) {
+        return NextResponse.json(
+          { error: 'Please sign in to purchase a ticket for this paid event.' },
+          { status: 400 }
+        );
+      }
+      if (event.description && event.description.includes('[Host Approval Required]')) {
+        return NextResponse.json(
+          { error: 'This event requires host approval. Please sign in to request a spot.' },
+          { status: 400 }
+        );
+      }
+      if (event.max_capacity && Number(event.max_capacity) > 0) {
+        const { count: currentGoingCount } = await db
+          .from('event_rsvps')
+          .select('user_id', { count: 'exact', head: true })
+          .eq('event_id', eventId)
+          .in('status', ['going', 'checked_in']);
+        const neededSeats = guestName || guestEmail ? 2 : 1;
+        if ((currentGoingCount || 0) + neededSeats > Number(event.max_capacity)) {
+          return NextResponse.json(
+            { error: 'This event is currently full. Sign in to join the waitlist.' },
+            { status: 409 }
+          );
+        }
+      }
+    }
+
     const waiverAcceptedAt = waiverAccepted ? new Date().toISOString() : null;
-    const isCashPayment = paymentMethod === 'cash_paid' || paymentMethod === 'cash_pending';
+    const isCashPayment = isLeaderCaller && (paymentMethod === 'cash_paid' || paymentMethod === 'cash_pending');
     const numericCash = Number(cashAmount) || Number(event.ticket_price) || 0;
     const paymentSummary =
-      paymentMethod === 'cash_paid'
+      isLeaderCaller && paymentMethod === 'cash_paid'
         ? `Cash Paid (£${numericCash})`
-        : paymentMethod === 'cash_pending'
+        : isLeaderCaller && paymentMethod === 'cash_pending'
           ? `Cash Due at Door (£${numericCash})`
           : 'Free / Complimentary';
 
-    // 2. Reuse existing Member or Guest profile for this email (prevents duplicate accounts for the same email)
+    // 2. Reuse existing profile for leaders, or only reuse existing guest_ profiles for unauthenticated callers
     const existingMatch = await findExistingUserByEmail(db, cleanEmail, hasServiceRole);
+    const matchedRegisteredMember = Boolean(existingMatch?.id && !String(existingMatch.id).startsWith('guest_'));
+
+    // Prevent unauthenticated callers from mutating or enumerating an existing registered member's account
+    if (matchedRegisteredMember && !isLeaderCaller) {
+      return NextResponse.json(
+        { error: 'An account with this email already exists. Please sign in to RSVP.' },
+        { status: 409 }
+      );
+    }
+
     const guestId = existingMatch?.id || `guest_${crypto.randomUUID()}`;
-    const sourceTag = isWalkIn ? 'walk_in' : 'guest_rsvp';
+    const sourceTag = isWalkIn && isLeaderCaller ? 'walk_in' : 'guest_rsvp';
     const guestMeta = {
       guest_email: cleanEmail,
       source: sourceTag,
       event_id: eventId,
       opt_in: true,
-      ...(isWalkIn ? { payment_method: paymentMethod, cash_amount: isCashPayment ? numericCash : 0 } : {}),
+      ...(isWalkIn && isLeaderCaller ? { payment_method: paymentMethod, cash_amount: isCashPayment ? numericCash : 0 } : {}),
       ...(waiverAcceptedAt ? { waiver_accepted_at: waiverAcceptedAt, waiver_recorded_by: waiverRecordedBy } : {}),
-      ...(answer ? { answer: String(answer).trim() } : {}),
+      ...(answer ? { answer: String(answer).trim().slice(0, 500) } : {}),
     };
 
     if (!existingMatch) {
@@ -117,13 +237,13 @@ export async function POST(request) {
       }
     }
 
-    // 3. Insert or update RSVP in public.event_rsvps (prevent duplicate RSVPs for same user & event)
-    const shouldCheckIn = Boolean(checkInNow || isWalkIn);
+    // 3. Insert or update RSVP in public.event_rsvps
+    const shouldCheckIn = Boolean(isLeaderCaller && (checkInNow || isWalkIn));
     const resolvedTicketType = isCashPayment ? 'cash_on_arrival' : 'free';
     const rsvpAnswerNote = [
-      answer ? String(answer).trim() : '',
-      isWalkIn && paymentMethod === 'cash_paid' ? `Cash Paid (£${numericCash})` : '',
-      isWalkIn && paymentMethod === 'cash_pending' ? `Cash Pending (£${numericCash})` : '',
+      answer ? String(answer).trim().slice(0, 500) : '',
+      isLeaderCaller && isWalkIn && paymentMethod === 'cash_paid' ? `Cash Paid (£${numericCash})` : '',
+      isLeaderCaller && isWalkIn && paymentMethod === 'cash_pending' ? `Cash Pending (£${numericCash})` : '',
       waiverAcceptedAt ? 'Waiver Confirmed' : '',
     ]
       .filter(Boolean)
@@ -149,7 +269,7 @@ export async function POST(request) {
         status: 'going',
         checked_in: shouldCheckIn,
         ticket_type: resolvedTicketType,
-        ...(guestName ? { guest_name: String(guestName).trim() } : {}),
+        ...(guestName ? { guest_name: String(guestName).trim().slice(0, 120) } : {}),
         ...(rsvpAnswerNote ? { answer: rsvpAnswerNote } : {}),
       };
 
@@ -180,7 +300,7 @@ export async function POST(request) {
     let plusOneData = null;
     if (guestName || guestEmail) {
       plusOneData = {
-        name: guestName ? String(guestName).trim() : 'Guest',
+        name: guestName ? String(guestName).trim().slice(0, 120) : 'Guest',
         email: guestEmail ? String(guestEmail).trim().toLowerCase() : ''
       };
 
@@ -220,9 +340,9 @@ export async function POST(request) {
       }
     }
 
-    // 5. Send Email Ticket or Walk-In Receipt + Club Invite (non-blocking if mail service unavailable)
+    // 5. Send Email Ticket or Walk-In Receipt + Club Invite
     try {
-      if (isWalkIn) {
+      if (isWalkIn && isLeaderCaller) {
         await sendWalkInFollowUpEmail({
           to: cleanEmail,
           name: cleanName,
@@ -246,16 +366,15 @@ export async function POST(request) {
       console.error('[GuestRSVP] Confirmation email error:', emailErr?.message || emailErr);
     }
 
-    const ticketNumber = `${isWalkIn ? 'WLK' : 'TKT'}-${guestId.slice(-6).toUpperCase()}`;
+    const ticketNumber = `${isWalkIn && isLeaderCaller ? 'WLK' : 'TKT'}-${guestId.slice(-6).toUpperCase()}`;
 
     return NextResponse.json({
       success: true,
-      guestId,
-      alreadyRegistered,
+      ...(isLeaderCaller ? { guestId, alreadyRegistered } : {}),
       ticketNumber,
       attendeeName: cleanName,
       attendeeEmail: cleanEmail,
-      isWalkIn: Boolean(isWalkIn),
+      isWalkIn: Boolean(isWalkIn && isLeaderCaller),
       checkedIn: shouldCheckIn,
       paymentSummary,
       waiverAcceptedAt,
@@ -267,9 +386,8 @@ export async function POST(request) {
         location: formatShareLocation(event.location, '')
       }
     });
-
   } catch (err) {
     console.error('[GuestRSVP] Server error:', err);
-    return NextResponse.json({ error: err.message || 'Server error' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not complete RSVP. Please try again.' }, { status: 500 });
   }
 }

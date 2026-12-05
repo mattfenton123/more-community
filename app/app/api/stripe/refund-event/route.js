@@ -21,6 +21,21 @@ const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
+export const maxDuration = 60;
+
+const ADMIN_EMAILS = [
+  'msf199@hotmail.com',
+  'mattfenton123@gmail.com',
+  'matthewfenton123@gmail.com',
+  'matt@inspiredventures.co.uk',
+  'alex@maorecommunity.co.uk',
+  'alex@morecommunity.co.uk',
+  'matt@morecommunity.app',
+  'alex@morecommunity.app',
+];
+
+const isPlatformAdminEmail = (email) => Boolean(email && ADMIN_EMAILS.includes(String(email).toLowerCase()));
+
 export async function POST(req) {
   try {
     const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip') || 'anon';
@@ -65,23 +80,20 @@ export async function POST(req) {
       .eq('id', eventRow.community_id)
       .maybeSingle();
 
-    // Verify caller is community leader, co-leader, or platform Admin
-    let isAuthorized = Boolean(comm?.leader_id && comm.leader_id === authUser.id);
+    // Verify caller is community leader, co-leader, or verified platform admin
+    let isAuthorized = Boolean(
+      isPlatformAdminEmail(authUser.email) ||
+      (comm?.leader_id && comm.leader_id === authUser.id)
+    );
     if (!isAuthorized) {
-      const [{ data: membership }, { data: userRow }] = await Promise.all([
-        supabase
-          .from('community_memberships')
-          .select('role')
-          .eq('community_id', eventRow.community_id)
-          .eq('user_id', authUser.id)
-          .maybeSingle(),
-        supabase.from('users').select('role').eq('id', authUser.id).maybeSingle(),
-      ]);
+      const { data: membership } = await supabase
+        .from('community_memberships')
+        .select('role')
+        .eq('community_id', eventRow.community_id)
+        .eq('user_id', authUser.id)
+        .maybeSingle();
 
-      if (
-        (membership?.role && ['Leader', 'Co-Leader', 'Admin'].includes(membership.role)) ||
-        userRow?.role === 'Admin'
-      ) {
+      if (membership?.role === 'Leader' || membership?.role === 'Co-Leader') {
         isAuthorized = true;
       }
     }
@@ -117,6 +129,13 @@ export async function POST(req) {
     let alreadyRefundedCount = 0;
     let totalRefundedPence = 0;
     const failures = [];
+
+    if (!stripe && stripeRows.length > 0) {
+      return NextResponse.json(
+        { error: 'Stripe is not configured; paid tickets could not be refunded.' },
+        { status: 503 }
+      );
+    }
 
     if (stripe && stripeRows.length > 0) {
       for (const row of stripeRows) {
@@ -155,9 +174,10 @@ export async function POST(req) {
               reason: 'requested_by_customer',
               ...(onConnectedAccount ? { refund_application_fee: true } : {}),
             };
+            const idempotencyKey = `refund_${eventId}_${row.stripe_session_id}`;
             const refund = onConnectedAccount
-              ? await stripe.refunds.create(refundParams, { stripeAccount: connectedAccountId })
-              : await stripe.refunds.create(refundParams);
+              ? await stripe.refunds.create(refundParams, { stripeAccount: connectedAccountId, idempotencyKey })
+              : await stripe.refunds.create(refundParams, { idempotencyKey });
 
             refundedCount += 1;
             totalRefundedPence += Number(refund?.amount || session?.amount_total || 0);

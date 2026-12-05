@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 
@@ -7,6 +8,9 @@ function getSupabaseAdmin() {
   if (!_supabaseAdmin) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co';
     const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!supabaseKey) {
+      throw new Error('SUPABASE_SERVICE_ROLE_KEY is required for WhatsApp webhook');
+    }
     _supabaseAdmin = createClient(supabaseUrl, supabaseKey, {
       auth: { autoRefreshToken: false, persistSession: false }
     });
@@ -14,18 +18,30 @@ function getSupabaseAdmin() {
   return _supabaseAdmin;
 }
 
-const VERIFY_TOKEN = process.env.WHATSAPP_VERIFY_TOKEN || 'more_community_secret_token';
+function safeEqualString(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
 
 // Handle webhook verification (GET request)
 export async function GET(request) {
+  const verifyToken = (process.env.WHATSAPP_VERIFY_TOKEN || '').trim();
+  if (!verifyToken) {
+    return new NextResponse('Webhook verification not configured', { status: 503 });
+  }
   const { searchParams } = new URL(request.url);
   const mode = searchParams.get('hub.mode');
   const token = searchParams.get('hub.verify_token');
-  const challenge = searchParams.get('hub.challenge');
+  const challenge = searchParams.get('hub.challenge') || '';
 
-  if (mode === 'subscribe' && token === VERIFY_TOKEN) {
-    console.log('WhatsApp Webhook verified!');
-    return new NextResponse(challenge, { status: 200 });
+  if (mode === 'subscribe' && token && safeEqualString(token, verifyToken)) {
+    return new NextResponse(challenge, {
+      status: 200,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    });
   }
 
   return new NextResponse('Forbidden', { status: 403 });
@@ -34,12 +50,29 @@ export async function GET(request) {
 // Handle incoming messages (POST request)
 export async function POST(request) {
   try {
-    const body = await request.json();
+    const appSecret = (process.env.WHATSAPP_APP_SECRET || '').trim();
+    if (!appSecret) {
+      console.error('WhatsApp webhook rejected: WHATSAPP_APP_SECRET is not configured');
+      return new NextResponse('Webhook secret not configured', { status: 503 });
+    }
+
+    const rawBody = await request.text();
+    const signatureHeader = (request.headers.get('x-hub-signature-256') || '').trim();
+    if (!signatureHeader.startsWith('sha256=')) {
+      return new NextResponse('Invalid signature', { status: 401 });
+    }
+
+    const expectedSig = `sha256=${createHmac('sha256', appSecret).update(rawBody, 'utf8').digest('hex')}`;
+    if (!safeEqualString(signatureHeader, expectedSig)) {
+      return new NextResponse('Invalid signature', { status: 401 });
+    }
+
+    const body = JSON.parse(rawBody);
 
     // Check if it's a WhatsApp message event
     if (body.object === 'whatsapp_business_account') {
-      for (const entry of body.entry) {
-        for (const change of entry.changes) {
+      for (const entry of body.entry || []) {
+        for (const change of entry.changes || []) {
           if (change.value && change.value.messages) {
             for (const message of change.value.messages) {
               await processMessage(message, change.value.metadata);
@@ -89,7 +122,7 @@ async function processMessage(message, metadata) {
   // Because Realtime is enabled on the messages table, this instantly syncs to the frontend UI
   await supabase.from('messages').insert({
     community_id: communityId,
-    channel_id: channelId,
+    channel: channelId,
     author_id: ghostUserId,
     text: messageText,
     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })

@@ -1,3 +1,4 @@
+/* global process, Buffer, URL */
 /**
  * Shared Supabase Admin Client for seed/migration scripts.
  * Reads credentials from .env.local using Node's --env-file flag.
@@ -8,6 +9,7 @@ import { createClient } from '@supabase/supabase-js';
 
 function isValidServiceKey(key, url) {
   if (!key) return false;
+  if (key.startsWith('sb_secret_')) return true;
   try {
     const parts = key.split('.');
     if (parts.length !== 3) return false;

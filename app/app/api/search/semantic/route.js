@@ -88,16 +88,21 @@ export async function PUT(req) {
     const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
     const cronSecret = process.env.CRON_SECRET;
 
+    const ADMIN_EMAILS = [
+      'msf199@hotmail.com',
+      'mattfenton123@gmail.com',
+      'matthewfenton123@gmail.com',
+      'matt@inspiredventures.co.uk',
+      'alex@maorecommunity.co.uk',
+      'alex@morecommunity.co.uk',
+      'matt@morecommunity.app',
+      'alex@morecommunity.app',
+    ];
     let authorized = Boolean(cronSecret && token && token === cronSecret);
     if (!authorized && token) {
       const { data } = await supabase.auth.getUser(token);
-      if (data?.user?.id) {
-        const { data: userRow } = await supabase
-          .from('users')
-          .select('role')
-          .eq('id', data.user.id)
-          .maybeSingle();
-        if (userRow?.role === 'Admin') authorized = true;
+      if (data?.user?.email && ADMIN_EMAILS.includes(data.user.email.toLowerCase())) {
+        authorized = true;
       }
     }
 

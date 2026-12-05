@@ -7,47 +7,104 @@ const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_mock', {
 });
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co';
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QMPEXQKfkPDK1XktnEOIDQ_Fhs_p7rQ';
-const supabaseAdmin = createClient(supabaseUrl, supabaseKey, {
-  auth: { autoRefreshToken: false, persistSession: false }
-});
+const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const fallbackKey = process.env.NODE_ENV === 'production'
+  ? ''
+  : (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '');
+
+const supabaseAdmin = serviceRoleKey || fallbackKey
+  ? createClient(supabaseUrl, serviceRoleKey || fallbackKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    })
+  : null;
 
 export async function POST(req) {
+  let claimedEventId = null;
   try {
+    if (!supabaseAdmin) {
+      console.error('Stripe webhook misconfigured: SUPABASE_SERVICE_ROLE_KEY is missing in production');
+      return NextResponse.json({ error: 'Server storage misconfigured' }, { status: 500 });
+    }
+
     const body = await req.text();
     const sig = req.headers.get('stripe-signature');
-    const secrets = [
-      process.env.STRIPE_WEBHOOK_SECRET,
-      process.env.STRIPE_CONNECT_WEBHOOK_SECRET,
-    ].filter(Boolean);
+    const platformSecret = (process.env.STRIPE_WEBHOOK_SECRET || '').trim();
+    const connectSecret = (process.env.STRIPE_CONNECT_WEBHOOK_SECRET || '').trim();
 
-    let event;
+    let event = null;
+    let verifiedSource = null; // 'platform' | 'connect' | 'dev_unsigned'
 
     try {
-      if (secrets.length > 0 && sig) {
-        let lastErr = null;
-        for (const secret of secrets) {
+      if ((platformSecret || connectSecret) && sig) {
+        if (platformSecret) {
           try {
-            event = stripe.webhooks.constructEvent(body, sig, secret);
-            lastErr = null;
-            break;
-          } catch (e) {
-            lastErr = e;
+            event = stripe.webhooks.constructEvent(body, sig, platformSecret);
+            verifiedSource = 'platform';
+          } catch {
+            // Try Connect secret next
           }
         }
-        if (lastErr) throw lastErr;
+        if (!event && connectSecret) {
+          event = stripe.webhooks.constructEvent(body, sig, connectSecret);
+          verifiedSource = 'connect';
+        }
+        if (!event) {
+          throw new Error('Signature verification failed for configured Stripe webhook secrets');
+        }
       } else if (process.env.NODE_ENV === 'production') {
-        if (secrets.length === 0) {
-          return NextResponse.json({ error: 'Missing STRIPE_WEBHOOK_SECRET in production' }, { status: 400 });
+        if (!platformSecret && !connectSecret) {
+          return NextResponse.json({ error: 'Missing STRIPE_WEBHOOK_SECRET in production' }, { status: 500 });
         }
         return NextResponse.json({ error: 'Missing stripe-signature header' }, { status: 400 });
       } else {
         event = JSON.parse(body);
+        verifiedSource = event?.account ? 'connect' : 'platform';
       }
     } catch (err) {
       console.error(`Webhook Signature Error: ${err.message}`);
-      return NextResponse.json({ error: `Webhook Error: ${err.message}` }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid webhook signature' }, { status: 400 });
     }
+
+    const isConnectEvent = Boolean(event?.account) || verifiedSource === 'connect';
+
+    // Ensure event.account matches verified secret source
+    if (verifiedSource === 'platform' && event?.account) {
+      return NextResponse.json({ error: 'Connect event received on platform endpoint' }, { status: 400 });
+    }
+    if (verifiedSource === 'connect' && !event?.account) {
+      return NextResponse.json({ error: 'Platform event received on connect endpoint' }, { status: 400 });
+    }
+
+    // Idempotency guard: claim event.id before processing so retries don't double-apply
+    if (event?.id) {
+      const { error: idempErr } = await supabaseAdmin
+        .from('stripe_webhook_events')
+        .insert({
+          event_id: event.id,
+          event_type: event.type || null,
+          account_id: event.account || null,
+        });
+      if (idempErr) {
+        if (idempErr.code === '23505') {
+          return NextResponse.json({ received: true, duplicate: true });
+        }
+        console.warn('Webhook idempotency table check warning:', idempErr.message);
+      } else {
+        claimedEventId = event.id;
+      }
+    }
+
+    // Helper: verify a Connect webhook's account owns the target community
+    const verifyConnectOwnsCommunity = async (communityId) => {
+      if (!isConnectEvent) return true;
+      if (!communityId || !event.account) return false;
+      const { data: comm } = await supabaseAdmin
+        .from('communities')
+        .select('stripe_account_id')
+        .eq('id', communityId)
+        .maybeSingle();
+      return Boolean(comm?.stripe_account_id && comm.stripe_account_id === event.account);
+    };
 
     // 1. Checkout Session Completed
     if (event.type === 'checkout.session.completed') {
@@ -55,47 +112,69 @@ export async function POST(req) {
 
       // Security check: Only fulfill if payment has actually settled as 'paid'
       if (session.payment_status !== 'paid') {
-        console.log(`Checkout session ${session.id} payment_status is '${session.payment_status}'. Awaiting confirmation.`);
         return NextResponse.json({ received: true });
       }
 
       const { type, eventId, userId, communityId, referredBy, guestName } = session.metadata || {};
 
       if (type === 'leader_pro' && communityId) {
+        // Leader Pro upgrades MUST come from the platform Stripe account, never a Connect account
+        if (isConnectEvent) {
+          console.warn(`Blocked Connect account ${event.account} attempting leader_pro upgrade for ${communityId}`);
+          return NextResponse.json({ error: 'Forbidden event origin' }, { status: 403 });
+        }
         const policyNo = `MC-SAFE-2026-${communityId.slice(0, 6).toUpperCase()}`;
         const { error } = await supabaseAdmin.from('communities').update({
           is_insured: true,
           insurance_tier: 'pro',
           insurance_policy_number: policyNo,
-          insurance_expires_at: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString()
+          insurance_expires_at: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
         }).eq('id', communityId);
 
-        if (error) console.error('Failed to update community leader pro status:', error);
-        console.log(`Leader Pro activated for community ${communityId}`);
+        if (error) throw new Error(`Failed to activate Leader Pro: ${error.message}`);
       } else if (type === 'subscription' && communityId && userId) {
+        const ownsComm = await verifyConnectOwnsCommunity(communityId);
+        if (!ownsComm) {
+          console.warn(`Blocked Connect account ${event.account} mismatch for subscription on ${communityId}`);
+          return NextResponse.json({ error: 'Account/community mismatch' }, { status: 403 });
+        }
         const { error } = await supabaseAdmin.from('community_memberships').upsert([{
           community_id: communityId,
           user_id: userId,
-          role: 'Member'
+          role: 'Member',
         }], { onConflict: 'community_id,user_id' });
 
-        if (error) console.error('Failed to update community_memberships:', error);
-        console.log(`Subscription active for user ${userId} in community ${communityId}`);
+        if (error) throw new Error(`Failed to activate membership subscription: ${error.message}`);
       } else if (eventId && userId) {
+        const { data: evRow } = await supabaseAdmin
+          .from('events')
+          .select('id, community_id, ticket_price')
+          .eq('id', eventId)
+          .maybeSingle();
+
+        if (!evRow) {
+          return NextResponse.json({ received: true, skipped: 'event_not_found' });
+        }
+
+        const ownsEventComm = await verifyConnectOwnsCommunity(evRow.community_id);
+        if (!ownsEventComm) {
+          console.warn(`Blocked Connect account ${event.account} mismatch for event ${eventId}`);
+          return NextResponse.json({ error: 'Account/event mismatch' }, { status: 403 });
+        }
+
         const rsvpPayload = {
           event_id: eventId,
           user_id: userId,
           status: 'going',
           ticket_type: 'paid',
           payment_status: 'paid',
-          stripe_session_id: session.id
+          stripe_session_id: session.id,
         };
-        if (referredBy) rsvpPayload.referred_by = referredBy;
+        if (referredBy && referredBy !== userId) rsvpPayload.referred_by = referredBy;
         if (guestName) rsvpPayload.guest_name = guestName;
 
         const { error } = await supabaseAdmin.from('event_rsvps').upsert([rsvpPayload], { onConflict: 'event_id,user_id' });
-        if (error) console.error('Failed to update event_rsvps:', error);
-        console.log(`Payment successful for user ${userId} to event ${eventId}`);
+        if (error) throw new Error(`Failed to save paid event RSVP: ${error.message}`);
       }
     }
 
@@ -103,20 +182,26 @@ export async function POST(req) {
     if (event.type === 'customer.subscription.deleted') {
       const subscription = event.data.object;
       const { type, communityId, userId } = subscription.metadata || {};
-      
+
       if (type === 'leader_pro' && communityId) {
-        await supabaseAdmin.from('communities').update({
+        if (isConnectEvent) {
+          return NextResponse.json({ error: 'Forbidden event origin' }, { status: 403 });
+        }
+        const { error } = await supabaseAdmin.from('communities').update({
           is_insured: false,
-          insurance_tier: 'free'
+          insurance_tier: 'free',
         }).eq('id', communityId);
-        console.log(`Leader Pro ended for community ${communityId}`);
+        if (error) throw new Error(`Failed to deactivate Leader Pro: ${error.message}`);
       } else if (type === 'subscription' && communityId && userId) {
-        // Remove or deactivate paid membership
-        await supabaseAdmin.from('community_memberships').delete().match({
+        const ownsComm = await verifyConnectOwnsCommunity(communityId);
+        if (!ownsComm) {
+          return NextResponse.json({ error: 'Account/community mismatch' }, { status: 403 });
+        }
+        const { error } = await supabaseAdmin.from('community_memberships').delete().match({
           community_id: communityId,
-          user_id: userId
+          user_id: userId,
         });
-        console.log(`Paid membership ended for user ${userId} in community ${communityId}`);
+        if (error) throw new Error(`Failed to remove cancelled subscription membership: ${error.message}`);
       }
     }
 
@@ -124,17 +209,30 @@ export async function POST(req) {
     if (event.type === 'account.updated') {
       const account = event.data.object;
       const communityId = account.metadata?.communityId;
-      if (communityId && account.details_submitted && account.charges_enabled) {
-        await supabaseAdmin.from('communities').update({
-          stripe_account_id: account.id
-        }).eq('id', communityId);
-        console.log(`Stripe Connect verified for community ${communityId}: ${account.id}`);
+      if (isConnectEvent && communityId && account.id === event.account && account.details_submitted && account.charges_enabled) {
+        const { data: commRow } = await supabaseAdmin
+          .from('communities')
+          .select('stripe_account_id')
+          .eq('id', communityId)
+          .maybeSingle();
+        if (commRow && (!commRow.stripe_account_id || commRow.stripe_account_id === account.id || commRow.stripe_account_id.startsWith('acct_express_demo'))) {
+          const { error } = await supabaseAdmin.from('communities').update({
+            stripe_account_id: account.id,
+          }).eq('id', communityId);
+          if (error) throw new Error(`Failed to update Connect account: ${error.message}`);
+        }
       }
     }
 
     return NextResponse.json({ received: true });
   } catch (err) {
     console.error('Webhook handler error:', err);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+    // Release claimed idempotency ID on failure so Stripe retries cleanly
+    if (claimedEventId && supabaseAdmin) {
+      try {
+        await supabaseAdmin.from('stripe_webhook_events').delete().eq('event_id', claimedEventId);
+      } catch {}
+    }
+    return NextResponse.json({ error: 'Webhook processing failed' }, { status: 500 });
   }
 }

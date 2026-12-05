@@ -3,9 +3,11 @@ import { createClient } from '@supabase/supabase-js';
 import { sendTownAlertConfirmationEmail } from '../../../src/lib/emailService';
 import { getDefaultAvatar } from '../../../src/lib/avatar';
 import { findExistingUserByEmail } from '../../../src/lib/guestDedupe';
+import { checkRateLimit } from '../../../src/lib/rateLimit';
 
 function isValidServiceRoleKey(key, url) {
   if (!key) return false;
+  if (key.startsWith('sb_secret_')) return true;
   try {
     const parts = key.split('.');
     if (parts.length !== 3) return false;
@@ -34,6 +36,15 @@ function getDbClient() {
 
 export async function POST(request) {
   try {
+    const ip = request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim()
+      || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+      || request.headers.get('x-real-ip')
+      || 'anon';
+    const rate = checkRateLimit(`subscribers_${ip}`, 10, 60000);
+    if (!rate.success) {
+      return NextResponse.json({ error: 'Too many requests. Please try again later.' }, { status: 429 });
+    }
+
     const body = await request.json();
     const { email, name, source = 'newsletter', town = '' } = body || {};
 

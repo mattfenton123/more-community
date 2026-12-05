@@ -2,11 +2,13 @@
 import React, { useState } from 'react';
 import { Shield, AlertTriangle, UserX, X, Check, Flag } from 'lucide-react';
 import { useToast } from './Toast';
+import { useAppContext } from '../context/AppContext';
 import { reportMemberAction } from '../lib/actions';
 import { supabase } from '../lib/supabaseClient';
 
 export default function ChatTrustModal({ isOpen, onClose, targetUser, communityId, messageId = null, onUserBlocked }) {
   const { toast } = useToast();
+  const { blockUser } = useAppContext();
   const [reason, setReason] = useState('spam');
   const [details, setDetails] = useState('');
   const [alsoBlock, setAlsoBlock] = useState(true);
@@ -24,14 +26,7 @@ export default function ChatTrustModal({ isOpen, onClose, targetUser, communityI
       await reportMemberAction(targetUser.id, communityId || 'dm', fullReason, token);
 
       if (alsoBlock) {
-        try {
-          const currentBlocked = JSON.parse(localStorage.getItem('more_blocked_users') || '[]');
-          if (!currentBlocked.includes(targetUser.id)) {
-            currentBlocked.push(targetUser.id);
-            localStorage.setItem('more_blocked_users', JSON.stringify(currentBlocked));
-          }
-        } catch (e) {}
-
+        await blockUser(targetUser.id);
         if (onUserBlocked) onUserBlocked(targetUser.id);
         toast.success('Reported & Blocked', `${targetUser.name} has been reported to Trust & Safety and blocked.`);
       } else {
@@ -112,7 +107,7 @@ export default function ChatTrustModal({ isOpen, onClose, targetUser, communityI
                 { id: 'impersonation', label: 'Impersonating community leader or official host' },
                 { id: 'harassment', label: 'Harassment, hate speech, or inappropriate conduct' }
               ].map(opt => (
-                <label key={opt.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '0.85rem', color: reason === opt.id ? '#fff' : '#94a3b8', cursor: 'pointer', padding: '6px 8px', borderRadius: '8px', background: reason === opt.id ? 'rgba(255,255,255,0.06)' : 'transparent' }}>
+                <label key={opt.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '0.85rem', color: reason === opt.id ? 'var(--ink-primary)' : 'var(--ink-secondary)', cursor: 'pointer', padding: '6px 8px', borderRadius: '8px', background: reason === opt.id ? 'var(--surface-elevated)' : 'transparent', fontWeight: reason === opt.id ? 600 : 400 }}>
                   <input type="radio" name="report_reason" checked={reason === opt.id} onChange={() => setReason(opt.id)} />
                   <span>{opt.label}</span>
                 </label>

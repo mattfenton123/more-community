@@ -41,13 +41,47 @@ export async function GET(request) {
   const provider = searchParams.get('provider') || 'viator';
   const code = searchParams.get('code');
 
-  const VIATOR_API_KEY = process.env.VIATOR_API_KEY || '041f870e-5641-49c7-a512-865fc512720a';
+  const VIATOR_API_KEY = (process.env.VIATOR_API_KEY || '').trim();
 
   try {
+    if (provider === 'google-photo') {
+      const ref = (searchParams.get('ref') || '').trim();
+      const GOOGLE_KEY = (process.env.GOOGLE_PLACES_API_KEY || process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '').trim();
+      if (!GOOGLE_KEY || !/^[A-Za-z0-9_-]{20,512}$/.test(ref)) {
+        return NextResponse.json({ error: 'Invalid photo reference' }, { status: 400 });
+      }
+      const photoRes = await fetch(
+        `https://maps.googleapis.com/maps/api/place/photo?maxwidth=800&photoreference=${encodeURIComponent(ref)}&key=${encodeURIComponent(GOOGLE_KEY)}`,
+        { redirect: 'follow' }
+      );
+      if (!photoRes.ok) {
+        return NextResponse.json({ error: 'Photo unavailable' }, { status: 404 });
+      }
+      const contentType = photoRes.headers.get('content-type') || 'image/jpeg';
+      if (!contentType.startsWith('image/')) {
+        return NextResponse.json({ error: 'Invalid media type' }, { status: 400 });
+      }
+      const bytes = await photoRes.arrayBuffer();
+      return new NextResponse(bytes, {
+        status: 200,
+        headers: {
+          'Content-Type': contentType,
+          'Cache-Control': 'public, max-age=86400, s-maxage=86400',
+        },
+      });
+    }
+
     if (provider === 'viator') {
+      if (!VIATOR_API_KEY) {
+        return NextResponse.json({ error: 'Viator API key not configured', experiences: [] }, { status: 503 });
+      }
       // Single product lookup
       if (code) {
-        const prodRes = await fetch(`https://api.viator.com/partner/products/${code}`, {
+        const cleanCode = String(code).trim();
+        if (!/^[A-Za-z0-9_-]{3,40}$/.test(cleanCode)) {
+          return NextResponse.json({ error: 'Invalid product code' }, { status: 400 });
+        }
+        const prodRes = await fetch(`https://api.viator.com/partner/products/${encodeURIComponent(cleanCode)}`, {
           method: 'GET',
           headers: {
             'exp-api-key': VIATOR_API_KEY,
@@ -269,8 +303,8 @@ export async function GET(request) {
             usedApi = true;
             googleResults = gData.results.map((place, idx) => {
               let photoUrl = 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&q=80';
-              if (place.photos?.[0]?.photo_reference) {
-                photoUrl = `https://maps.googleapis.com/maps/api/place/photo?maxwidth=800&photoreference=${place.photos[0].photo_reference}&key=${GOOGLE_KEY}`;
+              if (place.photos?.[0]?.photo_reference && /^[A-Za-z0-9_-]{20,512}$/.test(place.photos[0].photo_reference)) {
+                photoUrl = `/api/experiences/discover?provider=google-photo&ref=${encodeURIComponent(place.photos[0].photo_reference)}`;
               }
               return {
                 id: place.place_id || `google-${idx}`,

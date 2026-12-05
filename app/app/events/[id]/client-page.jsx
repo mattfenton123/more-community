@@ -4165,16 +4165,24 @@ export default function EventClient({ id }) {
             </div>
 
             <div style={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '8px', paddingRight: '4px' }}>
-              {confirmedAttendees.map(att => {
+              {confirmedAttendees
+                .filter((att) => {
+                  if (isLeader || att.userId === user?.id) return true;
+                  const u = users.find((x) => x.id === att.userId);
+                  if (u?.privacy_visibility === 'private') return false;
+                  return true;
+                })
+                .map(att => {
                 const u = users.find(x => x.id === att.userId);
                 const isHost = u?.id === event.host_id || u?.id === event.hostId;
+                const canSeePrivateAnswer = Boolean(isLeader || att.userId === user?.id);
                 const avatar = resolveUserAvatar(u);
                 return (
                   <div key={att.userId} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                       <img src={avatar} alt={u?.name || 'Member'} style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover', background: 'var(--surface-card)' }} />
                       <div>
-                        <div style={{ fontWeight: 600, color: 'var(--white)', fontSize: '0.92rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <div style={{ fontWeight: 600, color: 'var(--ink-primary)', fontSize: '0.92rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
                           {u?.name || 'Community Member'}
                           {isHost && <span style={{ fontSize: '0.65rem', padding: '2px 6px', borderRadius: '6px', background: 'rgba(235, 87, 56,0.2)', color: 'var(--teal-300)', fontWeight: 700 }}>HOST</span>}
                           {att.guestName && (
@@ -4183,15 +4191,15 @@ export default function EventClient({ id }) {
                             </span>
                           )}
                         </div>
-                        {att.answer && (
-                          <div style={{ fontSize: '0.76rem', color: '#fbbf24', marginTop: '2px' }}>
+                        {canSeePrivateAnswer && att.answer && (
+                          <div style={{ fontSize: '0.76rem', color: '#d97706', marginTop: '2px' }}>
                             &ldquo;{att.answer}&rdquo;
                           </div>
                         )}
                         {(() => {
                           const cleanBio = sanitizeUserBio(u?.bio);
-                          return cleanBio && !att.answer ? (
-                            <div style={{ fontSize: '0.78rem', color: 'var(--slate-400)', maxWidth: '240px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cleanBio}</div>
+                          return cleanBio && !(canSeePrivateAnswer && att.answer) ? (
+                            <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', maxWidth: '240px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{cleanBio}</div>
                           ) : null;
                         })()}
                       </div>

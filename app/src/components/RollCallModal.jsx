@@ -1634,9 +1634,16 @@ export default function RollCallModal({ event, onClose }) {
 
                     setIsSubmittingWalkInGuest(true);
                     try {
+                      let authHeader = {};
+                      try {
+                        const { data: { session } } = await supabase.auth.getSession();
+                        if (session?.access_token) {
+                          authHeader = { Authorization: `Bearer ${session.access_token}` };
+                        }
+                      } catch {}
                       const res = await fetch('/api/events/guest-rsvp', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
+                        headers: { 'Content-Type': 'application/json', ...authHeader },
                         body: JSON.stringify({
                           eventId: event.id,
                           name: cleanN,

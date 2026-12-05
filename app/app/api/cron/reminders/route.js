@@ -1,8 +1,9 @@
+import { timingSafeEqual } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { parseEventDateTime, parseEventEndDateTime } from '../../../../src/lib/calendar';
 import { cleanLocationName } from '../../../../src/lib/location';
-import { sendPushNotificationAction } from '../../../../src/lib/actions';
+import { sendPushNotificationToUser } from '../../../../src/lib/pushServer';
 import { sendWalkInFollowUpEmail } from '../../../../src/lib/emailService';
 import { extractInternalEmail } from '../../../../src/lib/profileSanitize';
 
@@ -14,13 +15,17 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 
 export async function GET(req) {
   try {
-    const authHeader = req.headers.get('authorization');
-    const cronSecret = process.env.CRON_SECRET;
-    const url = new URL(req.url);
-    const keyParam = url.searchParams.get('key');
+    const authHeader = (req.headers.get('authorization') || '').trim();
+    const cronSecret = (process.env.CRON_SECRET || '').trim();
 
-    // Secure cron: reject if CRON_SECRET is missing or unauthorized
-    const isAuthorized = cronSecret && (authHeader === `Bearer ${cronSecret}` || keyParam === cronSecret);
+    // Secure cron: require Authorization: Bearer <CRON_SECRET> compared in constant time (never accept secrets in URL query params)
+    let isAuthorized = false;
+    if (cronSecret && authHeader.startsWith('Bearer ')) {
+      const provided = authHeader.slice(7);
+      const bufA = Buffer.from(provided);
+      const bufB = Buffer.from(cronSecret);
+      isAuthorized = bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+    }
 
     // Strictly enforce authorization in production or whenever CRON_SECRET is configured
     if (process.env.NODE_ENV === 'production' || cronSecret) {
@@ -243,7 +248,7 @@ export async function GET(req) {
 
         if (!insertErr) {
           notificationsCreated++;
-          sendPushNotificationAction(
+          await sendPushNotificationToUser(
             attendee.user_id,
             {
               title: reminderTitle,

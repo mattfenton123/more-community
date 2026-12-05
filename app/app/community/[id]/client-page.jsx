@@ -167,7 +167,7 @@ export default function CommunityProfile() {
       community.creator_id === user.id ||
       community.creatorId === user.id ||
       user.ledCommunities?.includes(communityId) ||
-      (communityMemberships[communityId] || []).some(m => (m.userId === user.id || m.user_id === user.id))
+      (communityMemberships[communityId] || []).some(m => (m.userId === user.id || m.user_id === user.id) && m.role !== 'Pending')
     )
   );
   const isLeader = Boolean(

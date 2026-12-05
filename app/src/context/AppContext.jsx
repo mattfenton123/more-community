@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useAuth } from './AuthContext';
 import { initialExperiences } from '../lib/constants';
 import imageCompression from 'browser-image-compression';
-import { createEventAction, proposeEventAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction } from '../lib/actions';
+import { createEventAction, proposeEventAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
 import { Capacitor } from '@capacitor/core';
 import { cleanLocationName } from '../lib/location';
 import { resolveUserAvatar, getDefaultAvatar, isPlaceholderAvatar } from '../lib/avatar';
@@ -510,6 +510,53 @@ export function AppProvider({ children }) {
     };
   }, [theme, highContrast, largeText, reduceMotion, prefsHydrated]);
 
+  const [blockedUserIds, setBlockedUserIds] = useState([]);
+  const [blockedByUserIds, setBlockedByUserIds] = useState([]);
+
+  const refreshBlockedUsers = useCallback(async () => {
+    if (!authUser?.id) {
+      setBlockedUserIds([]);
+      setBlockedByUserIds([]);
+      return;
+    }
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) return;
+      const res = await getBlockedUsersAction(session.access_token);
+      setBlockedUserIds(Array.isArray(res?.blockedIds) ? res.blockedIds : []);
+      setBlockedByUserIds(Array.isArray(res?.blockedByIds) ? res.blockedByIds : []);
+    } catch {
+      // Non-fatal
+    }
+  }, [authUser?.id]);
+
+  useEffect(() => {
+    refreshBlockedUsers();
+  }, [refreshBlockedUsers]);
+
+  const isUserBlocked = useCallback(
+    (targetId) => Boolean(targetId && (blockedUserIds.includes(targetId) || blockedByUserIds.includes(targetId))),
+    [blockedUserIds, blockedByUserIds]
+  );
+
+  const blockUser = useCallback(async (targetUserId) => {
+    if (!targetUserId || !authUser?.id) throw new Error('Sign in required');
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) throw new Error('Sign in required');
+    await blockUserAction(targetUserId, session.access_token);
+    setBlockedUserIds((prev) => (prev.includes(targetUserId) ? prev : [...prev, targetUserId]));
+    return true;
+  }, [authUser?.id]);
+
+  const unblockUser = useCallback(async (targetUserId) => {
+    if (!targetUserId || !authUser?.id) throw new Error('Sign in required');
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) throw new Error('Sign in required');
+    await unblockUserAction(targetUserId, session.access_token);
+    setBlockedUserIds((prev) => prev.filter((id) => id !== targetUserId));
+    return true;
+  }, [authUser?.id]);
+
   const fetchAllDataRef = useRef(null);
   const refreshData = async () => {
     if (fetchAllDataRef.current) {
@@ -606,7 +653,13 @@ export function AppProvider({ children }) {
              is_private: true
           };
           comms.push(leadersComm);
-          ensureLeadersNetworkAction().catch(e => console.error("Error ensuring leaders network:", e));
+          if (authUser?.email && ['msf199@hotmail.com', 'mattfenton123@gmail.com', 'matthewfenton123@gmail.com', 'matt@inspiredventures.co.uk', 'alex@morecommunity.co.uk', 'matt@morecommunity.app', 'alex@morecommunity.app'].includes(authUser.email.toLowerCase())) {
+            supabase.auth.getSession().then(({ data: { session } }) => {
+              if (session?.access_token) {
+                ensureLeadersNetworkAction(session.access_token).catch(e => console.error("Error ensuring leaders network:", e));
+              }
+            }).catch(() => {});
+          }
         }
 
         const memberCountsMap = {};
@@ -1349,15 +1402,9 @@ export function AppProvider({ children }) {
     setDirectMessages(prev => [...prev, newMessage]);
 
     try {
-      const { data, error } = await supabase.from('direct_messages').insert([{
-        sender_id: user.id,
-        receiver_id: receiverId,
-        text: text,
-        image: image
-      }]).select().single();
-      
-      if (error) throw error;
-      
+      const token = await getActiveToken();
+      const data = await sendDirectMessageAction(user.id, receiverId, text, image, null, token);
+
       setDirectMessages(prev => {
         if (prev.some(m => m.id === data.id && m.id !== tempId)) {
           return prev.filter(m => m.id !== tempId);
@@ -1375,6 +1422,7 @@ export function AppProvider({ children }) {
     } catch (err) {
       console.error(err);
       setDirectMessages(prev => prev.filter(m => m.id !== tempId));
+      throw err;
     }
   };
 
@@ -3265,6 +3313,12 @@ export function AppProvider({ children }) {
       checkInMember,
       refreshData,
       flushOfflineCheckinQueue,
+      blockedUserIds,
+      blockedByUserIds,
+      isUserBlocked,
+      blockUser,
+      unblockUser,
+      refreshBlockedUsers,
       carpools,
       setCarpools,
       offerCarpool,

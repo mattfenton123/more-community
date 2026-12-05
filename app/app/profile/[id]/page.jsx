@@ -25,9 +25,11 @@ import {
   Heart,
   Eye,
   QrCode,
+  Flag,
 } from 'lucide-react';
 import AppHeader from '../../../src/components/AppHeader';
 import ConnectQRModal from '../../../src/components/ConnectQRModal';
+import ChatTrustModal from '../../../src/components/ChatTrustModal';
 import { useToast } from '../../../src/components/Toast';
 import GamificationPanel, { BadgeRow, useGamification } from '../../../src/components/Gamification';
 import { FALLBACK_IMAGES } from '../../../src/lib/constants';
@@ -125,6 +127,9 @@ export default function UserProfile() {
     savedItems,
     unsaveItem,
     isLoading,
+    isUserBlocked,
+    blockedUserIds = [],
+    unblockUser,
   } = useAppContext();
   const { signOut } = useAuth();
   const { toast } = useToast();
@@ -156,6 +161,7 @@ export default function UserProfile() {
   const [activeTab, setActiveTab] = useState('badges');
   const [selectedImageModal, setSelectedImageModal] = useState(null);
   const [showConnectQR, setShowConnectQR] = useState(false);
+  const [showTrustModal, setShowTrustModal] = useState(false);
   const tabsSectionRef = useRef(null);
   const fileInputRef = useRef(null);
   const bannerInputRef = useRef(null);
@@ -234,10 +240,12 @@ export default function UserProfile() {
   }, [targetId, communities, communityMemberships]);
 
   const targetDmPrivacy = profileUser?.privacy_dms || 'everyone';
+  const isBlockedWithTarget = Boolean(!isOwnProfile && !currentUser?.isAdmin && isUserBlocked?.(targetId));
+  const isBlockedByMe = Boolean(!isOwnProfile && blockedUserIds.includes(targetId));
   const dmBlockedByPrivacy = Boolean(
     !isOwnProfile &&
       !currentUser?.isAdmin &&
-      (targetDmPrivacy === 'nobody' || (targetDmPrivacy === 'communities' && !sharesCommunityWithTarget))
+      (isBlockedWithTarget || targetDmPrivacy === 'nobody' || (targetDmPrivacy === 'communities' && !sharesCommunityWithTarget))
   );
   const canMessageTarget = Boolean(
     !dmBlockedByPrivacy &&
@@ -339,7 +347,8 @@ export default function UserProfile() {
   const isProfileHidden = Boolean(
     !isOwnProfile &&
       !currentUser?.isAdmin &&
-      (profileVisibility === 'private' ||
+      (isBlockedWithTarget ||
+        profileVisibility === 'private' ||
         (profileVisibility === 'members_only' && !sharesCommunityWithTarget))
   );
 
@@ -367,10 +376,31 @@ export default function UserProfile() {
             {profileUser.name || 'Member'}
           </h2>
           <p style={{ color: 'var(--ink-secondary)', fontSize: '0.88rem', lineHeight: 1.5, margin: '0 0 20px' }}>
-            {profileVisibility === 'private'
-              ? 'This member has set their profile to private.'
-              : 'This profile is only visible to members who share a community with them.'}
+            {isBlockedWithTarget
+              ? (isBlockedByMe
+                  ? 'You have blocked this account. Unblock them to view their profile or exchange messages.'
+                  : 'This profile is unavailable.')
+              : profileVisibility === 'private'
+                ? 'This member has set their profile to private.'
+                : 'This profile is only visible to members who share a community with them.'}
           </p>
+          {isBlockedByMe && (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await unblockUser(targetId);
+                  toast.success('Account unblocked', `You have unblocked ${profileUser.name || 'this member'}.`);
+                } catch (err) {
+                  toast.error('Could not unblock', err?.message || 'Please try again.');
+                }
+              }}
+              className="btn btn-outline interactive-press"
+              style={{ borderRadius: '999px', padding: '9px 18px', fontWeight: 700, marginBottom: '10px', marginRight: '8px' }}
+            >
+              Unblock Account
+            </button>
+          )}
           <button
             onClick={() => navigate.push('/discover')}
             className="btn btn-primary interactive-press"
@@ -1542,6 +1572,29 @@ export default function UserProfile() {
                 Join a shared community to connect with {firstName}
               </div>
             )}
+            {currentUser?.id && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '10px' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowTrustModal(true)}
+                  className="interactive-press"
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--ink-muted)',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    padding: '4px 6px',
+                  }}
+                >
+                  <Flag size={13} /> Report or Block
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -2014,6 +2067,14 @@ export default function UserProfile() {
 
       {showConnectQR && (
         <ConnectQRModal isOpen={showConnectQR} onClose={() => setShowConnectQR(false)} />
+      )}
+
+      {!isOwnProfile && (
+        <ChatTrustModal
+          isOpen={showTrustModal}
+          onClose={() => setShowTrustModal(false)}
+          targetUser={profileUser}
+        />
       )}
     </div>
   );

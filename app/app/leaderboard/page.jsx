@@ -127,13 +127,22 @@ function UserLeaderboardRow({ userId, rank }) {
 }
 
 export default function Leaderboard() {
-  const { user: currentUser, users, communityMemberships, events, eventRsvps, communities, isLoading } = useAppContext();
+  const { user: currentUser, users, communityMemberships, events, eventRsvps, communities, isLoading, isUserBlocked } = useAppContext();
   const { messages } = useChat();
   const navigate = useNavigate();
 
   const rankedUsers = useMemo(() => {
     const contextData = { communityMemberships, events, eventRsvps, communities, messages };
     return (users || [])
+      .filter((u) => {
+        if (!u?.id) return false;
+        if (u.id === currentUser?.id) return true;
+        if (u.role === 'Guest' || u.role === 'Subscriber') return false;
+        if (String(u.id).startsWith('guest_') || String(u.id).startsWith('sub_')) return false;
+        if (u.privacy_visibility === 'private' || u.privacy_activity === false) return false;
+        if (!currentUser?.isAdmin && isUserBlocked?.(u.id)) return false;
+        return true;
+      })
       .map((u) => {
         const g = calculateUserGamification(u.id, contextData);
         return {
@@ -144,7 +153,7 @@ export default function Leaderboard() {
         };
       })
       .sort((a, b) => b.meetups - a.meetups || b.xp - a.xp);
-  }, [users, communityMemberships, events, eventRsvps, communities, messages]);
+  }, [users, currentUser?.id, currentUser?.isAdmin, communityMemberships, events, eventRsvps, communities, messages, isUserBlocked]);
 
   const myRankIndex = currentUser?.id ? rankedUsers.findIndex((r) => r.userId === currentUser.id) : -1;
   const myEntry = myRankIndex >= 0 ? rankedUsers[myRankIndex] : null;

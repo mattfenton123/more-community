@@ -18,6 +18,19 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkd
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QMPEXQKfkPDK1XktnEOIDQ_Fhs_p7rQ';
 const supabase = createClient(supabaseUrl, supabaseKey);
 
+const ADMIN_EMAILS = [
+  'msf199@hotmail.com',
+  'mattfenton123@gmail.com',
+  'matthewfenton123@gmail.com',
+  'matt@inspiredventures.co.uk',
+  'alex@maorecommunity.co.uk',
+  'alex@morecommunity.co.uk',
+  'matt@morecommunity.app',
+  'alex@morecommunity.app',
+];
+
+const isPlatformAdminEmail = (email) => Boolean(email && ADMIN_EMAILS.includes(String(email).toLowerCase()));
+
 export async function POST(req) {
   try {
     // 1. Rate limiting guard
@@ -52,11 +65,12 @@ export async function POST(req) {
 
     const ticketQuantity = type === 'event' ? Math.min(2, Math.max(1, parseInt(incomingQuantity, 10) || 1)) : 1;
 
-    // Authenticated user ID takes precedence over body
-    const userId = authUser?.id || incomingUserId;
-    if (!userId) {
+    // Strict authentication required — never trust unauthenticated client userId
+    if (!authUser?.id) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
+    const userId = authUser.id;
+    const safeReferredBy = referredBy && referredBy !== userId ? String(referredBy).slice(0, 80) : '';
 
     if ((type === 'event' && !eventId) || ((type === 'subscription' || type === 'leader_pro') && !incomingCommunityId)) {
       return NextResponse.json({ error: 'Missing required parameters' }, { status: 400 });
@@ -84,16 +98,21 @@ export async function POST(req) {
         return NextResponse.json({ error: 'Community not found' }, { status: 404 });
       }
 
-      // Verify leader or admin authorization if session is authenticated
-      if (authUser && commData.leader_id && authUser.id !== commData.leader_id) {
-        const { data: userRow } = await supabase
-          .from('users')
+      // Strictly verify community leader, co-leader, or verified platform admin
+      let canUpgradePro = Boolean(isPlatformAdminEmail(authUser.email) || (commData.leader_id && authUser.id === commData.leader_id));
+      if (!canUpgradePro) {
+        const { data: memRow } = await supabase
+          .from('community_memberships')
           .select('role')
-          .eq('id', authUser.id)
+          .eq('community_id', communityId)
+          .eq('user_id', authUser.id)
           .maybeSingle();
-        if (userRow?.role !== 'Admin') {
-          return NextResponse.json({ error: 'Only community leaders can activate Leader Pro' }, { status: 403 });
+        if (memRow?.role === 'Leader' || memRow?.role === 'Co-Leader') {
+          canUpgradePro = true;
         }
+      }
+      if (!canUpgradePro) {
+        return NextResponse.json({ error: 'Only community leaders can activate Leader Pro' }, { status: 403 });
       }
 
       const isAnnual = interval === 'annual';
@@ -135,12 +154,15 @@ export async function POST(req) {
       // Event Ticket
       const { data: eventData, error: eventErr } = await supabase
         .from('events')
-        .select('id, title, ticket_price, community_id')
+        .select('id, title, ticket_price, community_id, status, max_capacity, cohost_community_ids')
         .eq('id', eventId)
         .maybeSingle();
 
       if (eventErr || !eventData) {
         return NextResponse.json({ error: 'Event not found' }, { status: 404 });
+      }
+      if (eventData.status && eventData.status !== 'published') {
+        return NextResponse.json({ error: 'Ticket sales are closed for this event' }, { status: 400 });
       }
 
       verifiedPrice = Number(eventData.ticket_price || 0);
@@ -148,17 +170,46 @@ export async function POST(req) {
         return NextResponse.json({ error: 'Event does not require paid tickets' }, { status: 400 });
       }
 
+      if (eventData.max_capacity && Number(eventData.max_capacity) > 0) {
+        const { count: currentGoingCount } = await supabase
+          .from('event_rsvps')
+          .select('user_id', { count: 'exact', head: true })
+          .eq('event_id', eventId)
+          .in('status', ['going', 'checked_in'])
+          .neq('user_id', userId);
+        if ((currentGoingCount || 0) + ticketQuantity > Number(eventData.max_capacity)) {
+          return NextResponse.json({ error: 'Not enough spots remaining for this event' }, { status: 409 });
+        }
+      }
+
       verifiedTitle = eventData.title;
       communityId = eventData.community_id;
       isSubscription = false;
 
-      // Look up community leader's Stripe Connect account & Pro status from database
+      // Look up community leader's Stripe Connect account, visibility & Pro status from database
       if (communityId) {
         const { data: commData } = await supabase
           .from('communities')
-          .select('stripe_account_id, is_insured, insurance_tier')
+          .select('stripe_account_id, is_insured, insurance_tier, visibility, is_private, is_banned')
           .eq('id', communityId)
           .maybeSingle();
+
+        if (commData?.is_banned) {
+          return NextResponse.json({ error: 'This community is currently unavailable' }, { status: 403 });
+        }
+
+        if (commData && (commData.visibility === 'private' || commData.visibility === 'invite-only' || commData.is_private) && !isPlatformAdminEmail(authUser.email)) {
+          const checkIds = [communityId, ...(Array.isArray(eventData.cohost_community_ids) ? eventData.cohost_community_ids : [])].filter(Boolean);
+          const { data: mems } = await supabase
+            .from('community_memberships')
+            .select('role')
+            .eq('user_id', userId)
+            .in('community_id', checkIds);
+          const hasAccess = (mems || []).some((m) => m.role && m.role !== 'Pending');
+          if (!hasAccess) {
+            return NextResponse.json({ error: 'Join this private community before purchasing a ticket' }, { status: 403 });
+          }
+        }
 
         if (commData) {
           if (commData.stripe_account_id && !commData.stripe_account_id.startsWith('acct_express_demo')) {
@@ -235,7 +286,7 @@ export async function POST(req) {
       eventId: eventId || '',
       userId,
       communityId: communityId || '',
-      referredBy: referredBy || '',
+      referredBy: safeReferredBy,
       quantity: String(ticketQuantity),
       guestName: String(guestName || '').slice(0, 100),
       guestEmail: String(guestEmail || '').slice(0, 120),

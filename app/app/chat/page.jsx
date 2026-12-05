@@ -46,6 +46,7 @@ export default function ChatIndex() {
     eventRsvps = {},
     eventComments = {},
     theme,
+    isUserBlocked,
   } = useAppContext();
   const { directMessages, chatReadReceipts, messages, markChatRead } = useChat();
   const router = useRouter();
@@ -509,19 +510,35 @@ export default function ChatIndex() {
   // Eligible contacts for DMs: shared communities + met in person, sorted with Met in person first
   const dmCandidates = useMemo(() => {
     const allowedIds = new Set();
+    const sharedCommunityIds = new Set();
     (user?.joinedCommunities || []).forEach((communityId) => {
       const members = communityMemberships?.[communityId] || [];
-      members.forEach((m) => allowedIds.add(m.userId || m.user_id));
+      members.forEach((m) => {
+        if (m.role === 'Pending') return;
+        const uid = m.userId || m.user_id;
+        if (uid) {
+          allowedIds.add(uid);
+          sharedCommunityIds.add(uid);
+        }
+      });
       const comm = (communities || []).find((c) => c.id === communityId);
-      if (comm?.leader_id) allowedIds.add(comm.leader_id);
-      if (comm?.creator_id) allowedIds.add(comm.creator_id);
+      if (comm?.leader_id) {
+        allowedIds.add(comm.leader_id);
+        sharedCommunityIds.add(comm.leader_id);
+      }
+      if (comm?.creator_id) {
+        allowedIds.add(comm.creator_id);
+        sharedCommunityIds.add(comm.creator_id);
+      }
     });
     metInPersonMap.forEach((_count, uid) => allowedIds.add(uid));
 
     return (users || [])
       .filter((u) => {
         if (!u.id || u.id === user?.id || !allowedIds.has(u.id)) return false;
+        if (!user?.isAdmin && isUserBlocked?.(u.id)) return false;
         if (!user?.isAdmin && u.privacy_dms === 'nobody') return false;
+        if (!user?.isAdmin && u.privacy_dms === 'communities' && !sharedCommunityIds.has(u.id)) return false;
         return true;
       })
       .sort((a, b) => {
@@ -530,7 +547,7 @@ export default function ChatIndex() {
         if (metB !== metA) return metB - metA;
         return String(a.name || '').localeCompare(String(b.name || ''));
       });
-  }, [user, communityMemberships, users, metInPersonMap]);
+  }, [user, communities, communityMemberships, users, metInPersonMap, isUserBlocked]);
 
   const activeSideGroupCommunityId =
     createChannelCommunityId && sideGroupCommunities.some((c) => c.id === createChannelCommunityId)
@@ -554,6 +571,7 @@ export default function ChatIndex() {
     return (users || [])
       .filter((u) => {
         if (!u.id || u.id === user?.id || !allowedIds.has(u.id)) return false;
+        if (!user?.isAdmin && isUserBlocked?.(u.id)) return false;
         if (!user?.isAdmin && u.privacy_dms === 'nobody') return false;
         return true;
       })
@@ -563,7 +581,7 @@ export default function ChatIndex() {
         if (metB !== metA) return metB - metA;
         return String(a.name || '').localeCompare(String(b.name || ''));
       });
-  }, [activeSideGroupCommunityId, communityMemberships, users, user?.id, metInPersonMap]);
+  }, [activeSideGroupCommunityId, communityMemberships, users, user?.id, user?.isAdmin, metInPersonMap, isUserBlocked]);
 
   const resetModalState = () => {
     setCreateMode('menu');

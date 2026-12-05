@@ -51,7 +51,8 @@ export async function POST(req) {
       try {
         const parsed = new URL(clientReturnUrl);
         const allowedOrigins = [new URL(baseUrl).origin, 'https://www.morecommunity.app', 'https://morecommunity.app'];
-        if (allowedOrigins.includes(parsed.origin) || parsed.hostname === 'localhost') {
+        const isLocalDev = process.env.NODE_ENV !== 'production' && parsed.hostname === 'localhost';
+        if (allowedOrigins.includes(parsed.origin) || isLocalDev) {
           returnUrl = parsed.toString();
         }
       } catch {
@@ -80,11 +81,16 @@ export async function POST(req) {
       }
     }
 
-    // Fallback only if verified customer matches
-    if (!targetCustomerId && incomingCustomerId) {
+    // Fallback only if caller has a verified email matching the Stripe customer's email
+    if (!targetCustomerId && incomingCustomerId && authUser?.email) {
       try {
         const retrieved = await stripe.customers.retrieve(incomingCustomerId);
-        if (retrieved && !retrieved.deleted && (!authUser?.email || retrieved.email === authUser.email)) {
+        if (
+          retrieved &&
+          !retrieved.deleted &&
+          retrieved.email &&
+          retrieved.email.toLowerCase() === authUser.email.toLowerCase()
+        ) {
           targetCustomerId = retrieved.id;
         }
       } catch (e) {

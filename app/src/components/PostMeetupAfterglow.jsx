@@ -42,13 +42,17 @@ export default function PostMeetupAfterglow({
         if (!uid || seen.has(uid)) return null;
         seen.add(uid);
         const u = (users || []).find((x) => x.id === uid);
+        const isMe = Boolean(currentUser?.id && uid === currentUser.id);
+        if (!isMe && u && (u.privacy_visibility === 'private' || u.privacy_activity === false)) {
+          return null;
+        }
         return {
           id: uid,
           name: u?.name || r.guestName || 'Community Member',
           avatar: resolveUserAvatar(u || { name: r.guestName || 'Community Member' }),
           userObj: u || { id: uid, name: r.guestName || 'Community Member' },
           checkedIn: isCheckedInRsvp(r),
-          isMe: Boolean(currentUser?.id && uid === currentUser.id),
+          isMe,
         };
       })
       .filter(Boolean)

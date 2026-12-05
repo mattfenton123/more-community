@@ -56,7 +56,7 @@ function MemberRow({ member, communityId, isCurrentUserLeader, onUpgradeClick })
 }
 
 export default function MemberDirectory({ communityId, onClose }) {
-  const { communityMemberships, users, communities, user: currentUser, promoteMember } = useAppContext();
+  const { communityMemberships, users, communities, user: currentUser, promoteMember, isUserBlocked } = useAppContext();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
@@ -64,15 +64,29 @@ export default function MemberDirectory({ communityId, onClose }) {
   const [upgradeMember, setUpgradeMember] = useState(null);
 
   const community = communities.find(c => c.id === communityId);
-  const members = communityMemberships[communityId] || [];
-  const isLeader = community?.leader_id === currentUser?.id || currentUser?.ledCommunities?.includes(communityId);
+  const members = (communityMemberships[communityId] || []).filter((m) => m.role !== 'Pending');
+  const isLeader = Boolean(
+    currentUser?.isAdmin ||
+    community?.leader_id === currentUser?.id ||
+    currentUser?.ledCommunities?.includes(communityId)
+  );
+  const isViewerMember = Boolean(
+    isLeader ||
+    currentUser?.joinedCommunities?.includes(communityId) ||
+    members.some((m) => m.userId === currentUser?.id)
+  );
 
   const filteredMembers = useMemo(() => {
     let list = members.filter(m => {
       const u = users.find(u => u.id === m.userId);
-      return u && u.privacy_visibility !== 'private';
+      if (!u) return false;
+      if (u.id === currentUser?.id) return true;
+      if (!currentUser?.isAdmin && isUserBlocked?.(u.id)) return false;
+      if (!isLeader && u.privacy_visibility === 'private') return false;
+      if (!isViewerMember && u.privacy_visibility === 'members_only') return false;
+      return true;
     });
-    if (filter === 'leaders') list = list.filter(m => m.role === 'Leader');
+    if (filter === 'leaders') list = list.filter(m => m.role === 'Leader' || m.role === 'Co-Leader');
     if (search) {
       list = list.filter(m => {
         const u = users.find(u => u.id === m.userId);
@@ -81,7 +95,7 @@ export default function MemberDirectory({ communityId, onClose }) {
     }
     // Sort leaders first
     return list.sort((a, b) => (b.role === 'Leader' ? 1 : 0) - (a.role === 'Leader' ? 1 : 0));
-  }, [members, filter, search, users]);
+  }, [members, filter, search, users, currentUser?.id, currentUser?.isAdmin, isLeader, isViewerMember, isUserBlocked]);
 
   return (
     <div style={{ padding: '16px', background: 'var(--slate-950)', minHeight: '300px' }}>
@@ -164,7 +178,7 @@ export default function MemberDirectory({ communityId, onClose }) {
                 onClick={async () => {
                   try {
                     if (promoteMember) {
-                      await promoteMember(communityId, upgradeMember.userId, 'co-founder');
+                      await promoteMember(communityId, upgradeMember.userId, 'Co-Leader');
                     }
                     setUpgradeMember(null);
                   } catch (err) {

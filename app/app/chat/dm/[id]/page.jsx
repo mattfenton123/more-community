@@ -65,6 +65,7 @@ export default function DirectMessage() {
     events = [],
     eventRsvps = {},
     theme,
+    isUserBlocked,
   } = useAppContext();
   const { directMessages, sendDirectMessage, deleteDirectMessage, reactToMessage, markChatRead } = useChat();
 
@@ -106,9 +107,10 @@ export default function DirectMessage() {
     targetUser?.is_admin || targetUser?.isAdmin || targetUser?.role === 'Leader'
   );
   const targetDmPrivacy = targetUser?.privacy_dms || 'everyone';
+  const isBlockedWithTarget = Boolean(!user?.isAdmin && isUserBlocked?.(targetUserId));
   const dmBlockedByPrivacy = Boolean(
     !user?.isAdmin &&
-      (targetDmPrivacy === 'nobody' || (targetDmPrivacy === 'communities' && !sharesCommunity))
+      (isBlockedWithTarget || targetDmPrivacy === 'nobody' || (targetDmPrivacy === 'communities' && !sharesCommunity))
   );
   const canDirectMessage = Boolean(
     !dmBlockedByPrivacy &&
@@ -130,10 +132,16 @@ export default function DirectMessage() {
   const handleSend = async () => {
     if (!canDirectMessage) {
       toast.info(
-        dmBlockedByPrivacy ? 'Direct Messages Restricted' : 'Anti-Spam Protection',
-        dmBlockedByPrivacy
-          ? 'This member has restricted direct messages in their privacy settings.'
-          : 'Join a shared community or attend a meetup together to unlock direct messaging.'
+        isBlockedWithTarget
+          ? 'Account Blocked'
+          : dmBlockedByPrivacy
+            ? 'Direct Messages Restricted'
+            : 'Anti-Spam Protection',
+        isBlockedWithTarget
+          ? 'Messaging is blocked between these accounts. You can manage blocked accounts in Settings → Privacy & Security.'
+          : dmBlockedByPrivacy
+            ? 'This member has restricted direct messages in their privacy settings.'
+            : 'Join a shared community or attend a meetup together to unlock direct messaging.'
       );
       return;
     }
@@ -1336,6 +1344,7 @@ export default function DirectMessage() {
         onClose={() => setShowTrustModal(false)}
         targetUser={targetUser}
         trustLevel={trustLevel}
+        onUserBlocked={() => router.push('/chat')}
       />
     </div>
   );
