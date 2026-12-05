@@ -39,6 +39,12 @@ import {
 import { getEventPath } from '../../src/lib/eventLinks';
 import { isCommunityPubliclyListed } from '../../src/lib/communityVisibility';
 import { scoreEventSearch } from '../../src/lib/smartSearch';
+import {
+  isEventEligibleForUser,
+  getSoftAudienceBoost,
+  getDismissedFeaturedIds,
+  saveDismissedFeaturedId,
+} from '../../src/lib/audienceFilter';
 import { getMetInPersonMap, getFamiliarFacesGoing } from '../../src/lib/inPersonGraph';
 
 function stripEmojiAndNormalize(str) {
@@ -115,6 +121,7 @@ export default function EventsHub() {
   const [showTicket, setShowTicket] = useState(null);
   const [showSwipe, setShowSwipe] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [dismissedFeaturedEventIds, setDismissedFeaturedEventIds] = useState(() => getDismissedFeaturedIds('event'));
   const [dateFilter, setDateFilter] = useState('all'); // 'all' | 'today' | 'this_week' | 'this_weekend' | 'YYYY-MM-DD'
   const [priceFilter, setPriceFilter] = useState('all'); // 'all' | 'free' | 'paid'
   const [timeOfDayFilter, setTimeOfDayFilter] = useState('all'); // 'all' | 'morning' | 'afternoon' | 'evening'
@@ -2042,8 +2049,14 @@ export default function EventsHub() {
               const userTown = userLoc.split(',')[0]?.trim();
               const userInterests = (user?.interests || []).map((i) => String(i).toLowerCase().trim()).filter(Boolean);
               const joinedSet = new Set(user?.joinedCommunities || []);
-              const unbooked = upcomingAllEvents.filter((ev) => !myRsvpEventIds.includes(ev.id));
-              const pool = unbooked.length > 0 ? unbooked : upcomingAllEvents;
+              const dismissedSet = new Set(dismissedFeaturedEventIds || []);
+              const eligibleEvents = upcomingAllEvents.filter((ev) => {
+                if (dismissedSet.has(ev.id)) return false;
+                const comm = (communities || []).find((c) => c.id === ev.communityId);
+                return isEventEligibleForUser(ev, comm, user, { strictForUnknownGender: true });
+              });
+              const unbooked = eligibleEvents.filter((ev) => !myRsvpEventIds.includes(ev.id));
+              const pool = unbooked.length > 0 ? unbooked : eligibleEvents;
 
               let best = null;
               let bestScore = -1;
@@ -2051,7 +2064,7 @@ export default function EventsHub() {
 
               for (const ev of pool) {
                 const comm = (communities || []).find((c) => c.id === ev.communityId);
-                let score = 0;
+                let score = getSoftAudienceBoost(ev, user) + (comm ? getSoftAudienceBoost(comm, user) / 2 : 0);
                 let reason = null;
                 if (joinedSet.has(ev.communityId)) {
                   score += 30;
@@ -2117,9 +2130,35 @@ export default function EventsHub() {
                       {bestComm?.name && <span style={{ color: 'var(--ink-muted)' }}>{bestComm.name}</span>}
                     </div>
                   </div>
-                  <span className="btn btn-primary" style={{ padding: '8px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700, color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                    View Event <ChevronRight size={14} />
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDismissedFeaturedEventIds(saveDismissedFeaturedId('event', best.id));
+                      }}
+                      title="Hide this suggestion and show another"
+                      className="interactive-press"
+                      style={{
+                        padding: '7px 10px',
+                        borderRadius: '10px',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        background: 'var(--surface-elevated)',
+                        border: '1px solid var(--hairline-border-strong)',
+                        color: 'var(--ink-muted)',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '3px',
+                      }}
+                    >
+                      Not for me <X size={12} />
+                    </button>
+                    <span className="btn btn-primary" style={{ padding: '8px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700, color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                      View Event <ChevronRight size={14} />
+                    </span>
+                  </div>
                 </div>
               );
             })()}

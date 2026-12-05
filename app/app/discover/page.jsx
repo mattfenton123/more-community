@@ -34,6 +34,12 @@ import {
 } from '../../src/lib/location';
 import { getCommunitySlug } from '../../src/lib/communityLinks';
 import { scoreCommunitySearch } from '../../src/lib/smartSearch';
+import {
+  isCommunityEligibleForUser,
+  getSoftAudienceBoost,
+  getDismissedFeaturedIds,
+  saveDismissedFeaturedId,
+} from '../../src/lib/audienceFilter';
 import { isCommunityPubliclyListed } from '../../src/lib/communityVisibility';
 import { getEventPath } from '../../src/lib/eventLinks';
 
@@ -186,6 +192,7 @@ export default function Discover() {
   const isLeader = (user?.ledCommunities?.length || 0) > 0;
   const isAdmin = Boolean(user?.isAdmin);
   const [vectorRanks, setVectorRanks] = useState({});
+  const [dismissedFeaturedIds, setDismissedFeaturedIds] = useState(() => getDismissedFeaturedIds('community'));
 
   // Tier 2: debounced AI vector search (pgvector + Gemini embeddings) for natural-language queries
   useEffect(() => {
@@ -303,7 +310,11 @@ export default function Discover() {
 
   // Recommendation Engine (operates on enrichedCommunities so stats & activity badges stay intact)
   const recommendedCommunities = useMemo(() => {
-    if (!user) return enrichedCommunities;
+    const eligible = enrichedCommunities.filter((c) =>
+      isCommunityEligibleForUser(c, user, { strictForUnknownGender: false })
+    );
+    const baseList = eligible.length > 0 ? eligible : enrichedCommunities;
+    if (!user) return baseList;
 
     const userInterests = (user.interests || []).map(stripEmojiAndNormalize).filter(Boolean);
     const similarUsers = (users || []).filter(
@@ -314,8 +325,8 @@ export default function Discover() {
         )
     );
 
-    const scored = enrichedCommunities.map((c) => {
-      let score = 0;
+    const scored = baseList.map((c) => {
+      let score = getSoftAudienceBoost(c, user) / 10;
 
       const commTags = (c.tags || []).map(stripEmojiAndNormalize);
       const matchesInterest = commTags.some((t) =>
@@ -477,15 +488,21 @@ export default function Discover() {
     [publicEvents, savedItems]
   );
 
-  // Featured community: respects Admin "Featured" picks first (personalized among them if multiple),
-  // otherwise auto-personalizes by unjoined clubs, location, interests & live activity
+  // Featured community: respects Admin "Featured" picks first (filtered by audience eligibility & dismissals),
+  // otherwise auto-personalizes by unjoined eligible clubs, location, interests & live activity
   const featuredCommunity = useMemo(() => {
     if (enrichedCommunities.length === 0) return null;
     const joinedSet = new Set(user?.joinedCommunities || []);
-    const adminFeatured = enrichedCommunities.filter((c) => Boolean(c.featured));
-    const unjoined = enrichedCommunities.filter((c) => !joinedSet.has(c.id));
+    const dismissedSet = new Set(dismissedFeaturedIds || []);
+    const eligible = enrichedCommunities.filter(
+      (c) => !dismissedSet.has(c.id) && isCommunityEligibleForUser(c, user, { strictForUnknownGender: true })
+    );
+    const fallbackPool = eligible.length > 0 ? eligible : enrichedCommunities.filter((c) => !dismissedSet.has(c.id));
+    if (fallbackPool.length === 0) return null;
+
+    const adminFeatured = fallbackPool.filter((c) => Boolean(c.featured));
+    const unjoined = fallbackPool.filter((c) => !joinedSet.has(c.id));
     const unjoinedFeatured = adminFeatured.filter((c) => !joinedSet.has(c.id));
-    // If admin explicitly featured one or more clubs, pick from them (preferring unjoined, or all featured so admins/members still see their featured pick)
     const pool =
       unjoinedFeatured.length > 0
         ? unjoinedFeatured
@@ -493,14 +510,14 @@ export default function Discover() {
           ? adminFeatured
           : unjoined.length > 0
             ? unjoined
-            : enrichedCommunities;
+            : fallbackPool;
 
     const userLoc = (user?.location || '').toLowerCase().trim();
     const userTown = userLoc.split(',')[0]?.trim();
     const userInterests = (user?.interests || []).map((i) => String(i).toLowerCase().trim()).filter(Boolean);
 
     const scored = pool.map((c) => {
-      let score = c.activityScore || 0;
+      let score = (c.activityScore || 0) + getSoftAudienceBoost(c, user);
       let personalizedReason = c.featured ? 'Featured Community' : null;
 
       // 1. Proximity / Town match
@@ -540,7 +557,7 @@ export default function Discover() {
     });
 
     return scored.sort((a, b) => b._featuredScore - a._featuredScore)[0];
-  }, [enrichedCommunities, user?.joinedCommunities, user?.location, user?.interests]);
+  }, [enrichedCommunities, user, dismissedFeaturedIds]);
 
   // Global sponsor
   const globalSponsor = useMemo(() => {
@@ -1117,6 +1134,34 @@ export default function Discover() {
                     <Sparkles size={12} /> {featuredCommunity._personalizedReason ? `Picked for You · ${featuredCommunity._personalizedReason}` : 'Featured Community'}
                   </span>
                 </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDismissedFeaturedIds(saveDismissedFeaturedId('community', featuredCommunity.id));
+                  }}
+                  title="Hide this suggestion and show another"
+                  className="interactive-press"
+                  style={{
+                    position: 'absolute',
+                    top: '14px',
+                    right: '14px',
+                    background: 'rgba(18, 18, 18, 0.72)',
+                    backdropFilter: 'blur(8px)',
+                    color: 'rgba(255, 255, 255, 0.9)',
+                    border: '1px solid rgba(255, 255, 255, 0.18)',
+                    borderRadius: '999px',
+                    padding: '4px 10px',
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                  }}
+                >
+                  Not for me <X size={11} />
+                </button>
               </div>
 
               {/* Editorial Content Panel */}

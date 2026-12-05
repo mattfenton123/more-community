@@ -6,6 +6,7 @@ import { ArrowRight, Camera, Check, Link as LinkIcon, Calendar, Image as ImageIc
 import { useAppContext } from '../context/AppContext';
 import { useToast } from '../components/Toast';
 import { COMMUNITY_TAG_CATEGORIES, ALL_COMMUNITY_TAGS } from '../lib/constants';
+import { AUDIENCE_PRESETS } from '../lib/audienceFilter';
 import './CommunityOnboardingFlow.css';
 
 import dynamic from 'next/dynamic';
@@ -140,9 +141,34 @@ function StepDetails({ targetAudience, setTargetAudience, cost, setCost, activit
 
       <div className="input-group">
         <label className="input-label">Who is it for?</label>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
+          {AUDIENCE_PRESETS.map((preset) => {
+            const active = (targetAudience || '').trim().toLowerCase() === preset.toLowerCase();
+            return (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setTargetAudience(preset)}
+                className="interactive-press"
+                style={{
+                  padding: '5px 11px',
+                  borderRadius: '999px',
+                  fontSize: '0.75rem',
+                  fontWeight: active ? 700 : 600,
+                  cursor: 'pointer',
+                  background: active ? 'var(--brand-accent)' : 'var(--surface-elevated)',
+                  color: active ? '#FFFFFF' : 'var(--ink-secondary)',
+                  border: active ? '1px solid var(--brand-accent)' : '1px solid var(--hairline-border-strong)',
+                }}
+              >
+                {preset}
+              </button>
+            );
+          })}
+        </div>
         <input
           type="text"
-          placeholder="e.g. All ages & abilities welcome."
+          placeholder="e.g. Everyone Welcome, Women Only, Men Only, Dog Owners..."
           value={targetAudience}
           onChange={e => setTargetAudience(e.target.value)}
           className="text-input"
