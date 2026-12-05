@@ -9,7 +9,6 @@ import { isEventToday } from '../lib/calendar';
 import { resolveUserAvatar } from '../lib/avatar';
 import { useToast } from './Toast';
 
-const PRIVACY_RADIUS_METERS = 2000; // Only show live map dot within 2km of meeting point (protects home address)
 const ARRIVED_RADIUS_METERS = 150;
 const AUTO_STOP_MS = 30 * 60 * 1000; // Auto-stop after 30 minutes
 
@@ -63,6 +62,7 @@ export default function LiveArrivalRadar({
   const mapContainerRef = useRef(null);
   const leafletMapRef = useRef(null);
   const markersRef = useRef({});
+  const linesRef = useRef({});
 
   // Resolve meeting point coordinates (direct coords -> known venue -> geocode fallback)
   const syncTargetCoords = useMemo(() => {
@@ -220,6 +220,13 @@ export default function LiveArrivalRadar({
         localStorage.removeItem(sharingStorageKey);
       } catch {}
     }
+    if (user?.id) {
+      setLivePeers((prev) => {
+        const next = { ...prev };
+        delete next[user.id];
+        return next;
+      });
+    }
     if (channelRef.current && user?.id) {
       channelRef.current.send({
         type: 'broadcast',
@@ -269,20 +276,27 @@ export default function LiveArrivalRadar({
         const dist = targetCoords
           ? haversineDistanceMeters(latitude, longitude, targetCoords.lat, targetCoords.lng)
           : null;
-        const withinPrivacyRing = dist === null || dist <= PRIVACY_RADIUS_METERS;
+
+        const peerPayload = {
+          userId: user.id,
+          name: (user.name || 'Member').split(' ')[0],
+          avatar: resolveUserAvatar(user),
+          lat: latitude,
+          lng: longitude,
+          distanceMeters: dist,
+          etaMins: dist !== null ? estimateEtaMins(dist) : null,
+        };
+
+        // Update local state immediately so your own dot appears right away
+        setLivePeers((prev) => ({
+          ...prev,
+          [user.id]: { ...peerPayload, updatedAt: Date.now() },
+        }));
 
         channelRef.current?.send({
           type: 'broadcast',
           event: 'arrival_ping',
-          payload: {
-            userId: user.id,
-            name: (user.name || 'Member').split(' ')[0],
-            avatar: resolveUserAvatar(user),
-            lat: withinPrivacyRing ? latitude : null,
-            lng: withinPrivacyRing ? longitude : null,
-            distanceMeters: dist,
-            etaMins: dist !== null ? estimateEtaMins(dist) : null,
-          },
+          payload: peerPayload,
         });
       },
       (err) => {
@@ -405,17 +419,6 @@ export default function LiveArrivalRadar({
           maxZoom: 18,
         }).addTo(map);
 
-        // Subtle dashed 2km privacy ring around the meeting pin
-        L.circle([targetCoords.lat, targetCoords.lng], {
-          radius: PRIVACY_RADIUS_METERS,
-          color: '#10B981',
-          weight: 1.5,
-          opacity: 0.35,
-          fillColor: '#10B981',
-          fillOpacity: 0.04,
-          dashArray: '5, 6',
-        }).addTo(map);
-
         const pinIcon = L.divIcon({
           className: '',
           html: `<div style="width:18px;height:18px;border-radius:50%;background:#EB5738;border:3px solid #FFFFFF;box-shadow:0 0 0 8px rgba(235,87,56,0.28);"></div>`,
@@ -449,6 +452,22 @@ export default function LiveArrivalRadar({
         } else {
           markersRef.current[peer.userId] = L.marker([peer.lat, peer.lng], { icon }).addTo(map);
         }
+
+        // Draw subtle converging dashed line from member dot to meeting pin
+        const latlngs = [
+          [peer.lat, peer.lng],
+          [targetCoords.lat, targetCoords.lng],
+        ];
+        if (linesRef.current[peer.userId]) {
+          linesRef.current[peer.userId].setLatLngs(latlngs);
+        } else {
+          linesRef.current[peer.userId] = L.polyline(latlngs, {
+            color: '#10B981',
+            weight: 2.5,
+            opacity: 0.55,
+            dashArray: '6, 6',
+          }).addTo(map);
+        }
       });
 
       Object.keys(markersRef.current).forEach((uid) => {
@@ -457,10 +476,16 @@ export default function LiveArrivalRadar({
           delete markersRef.current[uid];
         }
       });
+      Object.keys(linesRef.current).forEach((uid) => {
+        if (!activeIds.has(uid)) {
+          linesRef.current[uid].remove();
+          delete linesRef.current[uid];
+        }
+      });
 
       if (boundsPoints.length > 1) {
         map.invalidateSize();
-        map.fitBounds(boundsPoints, { padding: [40, 40], maxZoom: 16 });
+        map.fitBounds(boundsPoints, { padding: [44, 44], maxZoom: 16 });
       } else {
         map.invalidateSize();
         map.setView([targetCoords.lat, targetCoords.lng], 15);
@@ -478,6 +503,7 @@ export default function LiveArrivalRadar({
       leafletMapRef.current.remove();
       leafletMapRef.current = null;
       markersRef.current = {};
+      linesRef.current = {};
     }
   }, [showLiveMap]);
 
@@ -523,7 +549,7 @@ export default function LiveArrivalRadar({
               Live Arrival Radar {peerList.length > 0 ? `· ${peerList.length} on the way` : ''}
             </div>
             <div style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
-              Opt-in only · map dot only shows within 2km · never stored
+              Opt-in live journey · auto-stops on check-in or after 30m · never stored
             </div>
           </div>
         </div>
