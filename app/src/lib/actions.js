@@ -1332,7 +1332,7 @@ export async function respondCoHostInviteAction(eventId, partnerCommunityId, acc
   };
 }
 
-const ADMIN_ONLY_COMMUNITY_FIELDS = ['verified', 'is_banned', 'is_flagged', 'flag_reason'];
+const ADMIN_ONLY_COMMUNITY_FIELDS = ['verified', 'featured', 'is_banned', 'is_flagged', 'flag_reason'];
 const MEMBER_EDITABLE_COMMUNITY_FIELDS = ['gallery_photos'];
 
 const photoUrl = (p) => (typeof p === 'string' ? p : p?.url);
@@ -1403,6 +1403,7 @@ export async function updateCommunityAction(communityId, updates, token) {
   if (updates.flag_reason !== undefined) dbUpdates.flag_reason = updates.flag_reason;
   if (updates.is_banned !== undefined) dbUpdates.is_banned = updates.is_banned;
   if (updates.verified !== undefined) dbUpdates.verified = updates.verified;
+  if (updates.featured !== undefined) dbUpdates.featured = Boolean(updates.featured);
   
   const db = getSupabaseClient(token);
   await ensureRlsManagerMembership(db, user?.id, communityId, isAdmin);

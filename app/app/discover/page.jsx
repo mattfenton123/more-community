@@ -477,12 +477,23 @@ export default function Discover() {
     [publicEvents, savedItems]
   );
 
-  // Featured community: personalized to user's unjoined clubs, location, interests & live activity
+  // Featured community: respects Admin "Featured" picks first (personalized among them if multiple),
+  // otherwise auto-personalizes by unjoined clubs, location, interests & live activity
   const featuredCommunity = useMemo(() => {
     if (enrichedCommunities.length === 0) return null;
     const joinedSet = new Set(user?.joinedCommunities || []);
+    const adminFeatured = enrichedCommunities.filter((c) => Boolean(c.featured));
     const unjoined = enrichedCommunities.filter((c) => !joinedSet.has(c.id));
-    const pool = unjoined.length > 0 ? unjoined : enrichedCommunities;
+    const unjoinedFeatured = adminFeatured.filter((c) => !joinedSet.has(c.id));
+    // If admin explicitly featured one or more clubs, pick from them (preferring unjoined, or all featured so admins/members still see their featured pick)
+    const pool =
+      unjoinedFeatured.length > 0
+        ? unjoinedFeatured
+        : adminFeatured.length > 0
+          ? adminFeatured
+          : unjoined.length > 0
+            ? unjoined
+            : enrichedCommunities;
 
     const userLoc = (user?.location || '').toLowerCase().trim();
     const userTown = userLoc.split(',')[0]?.trim();
@@ -490,7 +501,7 @@ export default function Discover() {
 
     const scored = pool.map((c) => {
       let score = c.activityScore || 0;
-      let personalizedReason = null;
+      let personalizedReason = c.featured ? 'Featured Community' : null;
 
       // 1. Proximity / Town match
       const commLoc = getCommunityLocation(c).toLowerCase();
