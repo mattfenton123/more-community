@@ -38,6 +38,7 @@ const EventStudioModal = dynamic(() => import('../../src/components/EventStudioM
 const LeaderEventsCalendar = dynamic(() => import('../../src/components/LeaderEventsCalendar'), { ssr: false });
 const ConnectQRModal = dynamic(() => import('../../src/components/ConnectQRModal'), { ssr: false });
 const ImageCropModal = dynamic(() => import('../../src/components/ImageCropModal'), { ssr: false });
+const AiCoverGeneratorModal = dynamic(() => import('../../src/components/AiCoverGeneratorModal'), { ssr: false });
 
 import { cleanLocationName, parseLocationCoords, encodeLocationWithCoords, geocodeLocation, normalizeCoords } from '../../src/lib/location';
 import { formatEventDate } from '../../src/lib/recurrence';
@@ -104,6 +105,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const [showSubscriptionInfo, setShowSubscriptionInfo] = useState(false);
   const [showShieldModal, setShowShieldModal] = useState(false);
   const [showClubQRModal, setShowClubQRModal] = useState(false);
+  const [showAiCoverModal, setShowAiCoverModal] = useState(false);
   const [justPublishedEvent, setJustPublishedEvent] = useState(null);
   const [coverCropDraft, setCoverCropDraft] = useState(null); // { src, fileName, directSave, revokeOnClose }
   const [eventSaveError, setEventSaveError] = useState('');
@@ -2393,10 +2395,18 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', flex: 1 }}>Existing cover image will be kept unless you choose a new one.</div>
               </div>
             )}
-            <div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <input type="file" accept="image/*" ref={fileInputRef} onChange={e => setImageFile(e.target.files[0])} style={{ display: 'none' }} />
-              <button onClick={() => fileInputRef.current?.click()} className="btn btn-outline interactive-press" style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '14px', width: '100%', justifyContent: 'center', borderStyle: 'dashed', borderRadius: '12px' }}>
-                <ImageIcon size={18} /> {imageFile ? imageFile.name : (eventForm.image ? 'Replace Cover Image (optional)' : 'Choose Image (optional)')}
+              <button type="button" onClick={() => fileInputRef.current?.click()} className="btn btn-outline interactive-press" style={{ flex: 1, minWidth: '150px', display: 'flex', alignItems: 'center', gap: '8px', padding: '12px', justifyContent: 'center', borderStyle: 'dashed', borderRadius: '12px' }}>
+                <ImageIcon size={17} /> {imageFile ? imageFile.name : (eventForm.image ? 'Replace Image' : 'Upload Image')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowAiCoverModal(true)}
+                className="btn btn-primary interactive-press"
+                style={{ flex: 1, minWidth: '150px', display: 'flex', alignItems: 'center', gap: '7px', padding: '12px', justifyContent: 'center', borderRadius: '12px', fontWeight: 800, color: '#FFFFFF' }}
+              >
+                <Sparkles size={16} /> Create Cover with AI
               </button>
             </div>
           </div>
@@ -4418,6 +4428,20 @@ export default function LeaderDashboard({ initialCommunityId }) {
         <RollCallModal
           event={rollCallEvent}
           onClose={() => setRollCallEvent(null)}
+        />
+      )}
+
+      {/* AI Event Cover Creator Modal */}
+      {showAiCoverModal && (
+        <AiCoverGeneratorModal
+          isOpen={true}
+          onClose={() => setShowAiCoverModal(false)}
+          eventForm={eventForm}
+          communityName={community?.name || ''}
+          onApplyCover={(generatedUrl) => {
+            setImageFile(null);
+            setEventForm((prev) => ({ ...prev, image: generatedUrl }));
+          }}
         />
       )}
 

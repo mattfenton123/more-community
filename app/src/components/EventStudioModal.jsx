@@ -39,6 +39,7 @@ import { cleanLocationName } from '../lib/location';
 
 const LocationPicker = dynamic(() => import('./LocationPicker'), { ssr: false });
 const ImageCropModal = dynamic(() => import('./ImageCropModal'), { ssr: false });
+const AiCoverGeneratorModal = dynamic(() => import('./AiCoverGeneratorModal'), { ssr: false });
 
 function formatDateLocal(d) {
   const yr = d.getFullYear();
@@ -217,6 +218,7 @@ export default function EventStudioModal({
 
   // Safe local preview URL for newly uploaded cover photo
   const [localFilePreviewUrl, setLocalFilePreviewUrl] = useState(null);
+  const [showAiCoverModal, setShowAiCoverModal] = useState(false);
   useEffect(() => {
     if (!imageFile) {
       setLocalFilePreviewUrl(null);
@@ -1470,6 +1472,28 @@ export default function EventStudioModal({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
+                          setShowAiCoverModal(true);
+                        }}
+                        style={{
+                          padding: '5px 11px',
+                          borderRadius: '99px',
+                          background: 'var(--brand-accent)',
+                          border: '1px solid rgba(255,255,255,0.28)',
+                          color: '#ffffff',
+                          fontSize: '0.73rem',
+                          fontWeight: 800,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Sparkles size={12} /> Create with AI
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setCropDraft({
                             src: coverPreviewUrl,
                             fileName: imageFile?.name || 'event-cover.jpg',
@@ -1514,14 +1538,38 @@ export default function EventStudioModal({
                     </div>
                   </>
                 ) : (
-                  <div style={{ textAlign: 'center', color: 'var(--ink-secondary)' }}>
-                    <ImageIcon size={24} style={{ marginBottom: '4px', opacity: 0.8 }} />
+                  <div style={{ textAlign: 'center', color: 'var(--ink-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
+                    <ImageIcon size={24} style={{ opacity: 0.8 }} />
                     <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
                       Add Event Cover Photo (Optional)
                     </div>
                     <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
-                      Tap to upload a crisp photo from your device
+                      Tap to upload a photo, or design a flyer-style cover with AI
                     </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowAiCoverModal(true);
+                      }}
+                      className="interactive-press"
+                      style={{
+                        marginTop: '4px',
+                        padding: '7px 14px',
+                        borderRadius: '999px',
+                        background: 'var(--brand-accent)',
+                        border: 'none',
+                        color: '#FFFFFF',
+                        fontSize: '0.76rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                      }}
+                    >
+                      <Sparkles size={13} /> Create Cover with AI
+                    </button>
                   </div>
                 )}
               </div>
@@ -2537,6 +2585,18 @@ export default function EventStudioModal({
             if (cropDraft.revokeOnClose) URL.revokeObjectURL(cropDraft.src);
             setCropDraft(null);
             setImageFile(croppedFile);
+          }}
+        />
+      )}
+      {showAiCoverModal && (
+        <AiCoverGeneratorModal
+          isOpen={true}
+          onClose={() => setShowAiCoverModal(false)}
+          eventForm={eventForm}
+          communityName={community?.name || ''}
+          onApplyCover={(generatedUrl) => {
+            setImageFile(null);
+            setEventForm((prev) => ({ ...prev, image: generatedUrl }));
           }}
         />
       )}
