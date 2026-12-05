@@ -1608,7 +1608,24 @@ export default function EventClient({ id }) {
                         cursor: 'pointer',
                       }}
                     >
-                      ⏱️ Running 5m late
+                      ⏱️ 5m late
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => sendQuickStatus('⏱️ Running ~10–15 mins late — on my way!')}
+                      className="interactive-press"
+                      style={{
+                        padding: '7px 12px',
+                        borderRadius: '999px',
+                        background: 'rgba(245, 158, 11, 0.14)',
+                        border: '1px solid rgba(245, 158, 11, 0.35)',
+                        color: '#f59e0b',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ⏱️ 10–15m late
                     </button>
                   </>
                 )}

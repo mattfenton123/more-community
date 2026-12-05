@@ -40,6 +40,7 @@ export default function LiveArrivalRadar({
   const [livePeers, setLivePeers] = useState({}); // { [userId]: { userId, name, avatar, lat, lng, distanceMeters, etaMins, updatedAt } }
   const [holdingBanner, setHoldingBanner] = useState(null);
   const [isHoldingSending, setIsHoldingSending] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const channelRef = useRef(null);
   const watchIdRef = useRef(null);
   const autoStopRef = useRef(null);
@@ -89,7 +90,11 @@ export default function LiveArrivalRadar({
 
     ch.on('broadcast', { event: 'leader_hold' }, ({ payload }) => {
       if (payload?.message) {
-        setHoldingBanner({ message: payload.message, at: Date.now() });
+        setHoldingBanner({
+          message: payload.message,
+          untilMs: payload.untilMs || null,
+          at: Date.now(),
+        });
       }
     });
 
@@ -205,21 +210,31 @@ export default function LiveArrivalRadar({
     }, AUTO_STOP_MS);
   };
 
-  const handleLeaderHold = async () => {
+  // Live 30s ticker for holding countdown banner
+  useEffect(() => {
+    if (!holdingBanner?.untilMs) return;
+    const t = setInterval(() => setNowTick(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, [holdingBanner?.untilMs]);
+
+  const handleLeaderHold = async (mins = 5) => {
     if (isHoldingSending) return;
     setIsHoldingSending(true);
-    const msg = '⏳ Holding 5 mins at the meeting point for everyone on their way — take your time!';
+    const untilMs = Date.now() + mins * 60 * 1000;
+    const untilStr = new Date(untilMs).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    const msg = `⏳ Holding ${mins} mins (until ${untilStr}) at the meeting point for everyone on their way — take your time!`;
     try {
       channelRef.current?.send({
         type: 'broadcast',
         event: 'leader_hold',
-        payload: { message: msg },
+        payload: { message: msg, untilMs },
       });
-      setHoldingBanner({ message: msg, at: Date.now() });
+      setHoldingBanner({ message: msg, untilMs, at: Date.now() });
+      setNowTick(Date.now());
       if (typeof onLeaderHoldMessage === 'function') {
         await onLeaderHoldMessage(msg);
       }
-      toast.success('Group notified!', 'Everyone on the Arrival Radar & Event Q&A knows you’re waiting 5 mins.');
+      toast.success(`Holding ${mins} mins!`, `Everyone on the Arrival Radar & Event Q&A knows you’re waiting until ${untilStr}.`);
     } catch {} finally {
       setIsHoldingSending(false);
     }
@@ -412,46 +427,77 @@ export default function LiveArrivalRadar({
           )}
 
           {isLeader && (
-            <button
-              type="button"
-              disabled={isHoldingSending}
-              onClick={handleLeaderHold}
-              className="interactive-press"
+            <div
               style={{
-                padding: '7px 12px',
-                borderRadius: '999px',
-                background: 'rgba(245, 158, 11, 0.14)',
-                border: '1px solid rgba(245, 158, 11, 0.36)',
-                color: '#f59e0b',
-                fontSize: '0.75rem',
-                fontWeight: 800,
-                cursor: 'pointer',
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: '5px',
+                gap: '4px',
+                padding: '3px 6px 3px 9px',
+                borderRadius: '999px',
+                background: 'rgba(245, 158, 11, 0.12)',
+                border: '1px solid rgba(245, 158, 11, 0.34)',
               }}
             >
-              <Clock size={13} /> {isHoldingSending ? 'Sending...' : 'Hold 5 Mins'}
-            </button>
+              <Clock size={12} color="#f59e0b" />
+              <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#f59e0b', marginRight: '2px' }}>
+                Hold:
+              </span>
+              {[5, 10, 15].map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  disabled={isHoldingSending}
+                  onClick={() => handleLeaderHold(mins)}
+                  className="interactive-press"
+                  style={{
+                    padding: '4px 8px',
+                    borderRadius: '999px',
+                    background: 'rgba(245, 158, 11, 0.2)',
+                    border: 'none',
+                    color: '#f59e0b',
+                    fontSize: '0.72rem',
+                    fontWeight: 800,
+                    cursor: isHoldingSending ? 'wait' : 'pointer',
+                  }}
+                >
+                  {mins}m
+                </button>
+              ))}
+            </div>
           )}
         </div>
       </div>
 
-      {holdingBanner && (
-        <div
-          style={{
-            padding: '9px 12px',
-            borderRadius: '10px',
-            background: 'rgba(245, 158, 11, 0.12)',
-            border: '1px solid rgba(245, 158, 11, 0.35)',
-            fontSize: '0.78rem',
-            fontWeight: 700,
-            color: '#f59e0b',
-          }}
-        >
-          {holdingBanner.message}
-        </div>
-      )}
+      {holdingBanner && (() => {
+        const minsLeft = holdingBanner.untilMs
+          ? Math.max(0, Math.ceil((holdingBanner.untilMs - nowTick) / 60000))
+          : null;
+        return (
+          <div
+            style={{
+              padding: '9px 12px',
+              borderRadius: '10px',
+              background: 'rgba(245, 158, 11, 0.12)',
+              border: '1px solid rgba(245, 158, 11, 0.35)',
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              color: '#f59e0b',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '8px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <span>{holdingBanner.message}</span>
+            {minsLeft !== null && minsLeft > 0 && (
+              <span style={{ fontSize: '0.72rem', padding: '2px 8px', borderRadius: '999px', background: 'rgba(245, 158, 11, 0.2)' }}>
+                {minsLeft}m left
+              </span>
+            )}
+          </div>
+        );
+      })()}
 
       {myArrived && !isCheckedIn && typeof onQuickCheckIn === 'function' && (
         <button
