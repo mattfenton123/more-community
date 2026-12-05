@@ -1895,7 +1895,7 @@ export async function pingPendingAttendeesAction(eventId, token) {
 
   const title = `📍 Gathering now: ${event.title}`;
   const message = `We’re gathering for ${event.title} — are you still on your way? Tap to check in or let us know in Event Q&A.`;
-  const link = `/events/${event.id}`;
+  const link = `/events/${event.id}?prompt=checkin`;
 
   const notifications = pending.map((r) => ({
     user_id: r.user_id,
@@ -1913,7 +1913,20 @@ export async function pingPendingAttendeesAction(eventId, token) {
     notifications.slice(0, 150).map((n) =>
       sendPushNotificationAction(
         n.user_id,
-        { title: n.title, body: n.message, url: n.link, tag: `pending-nudge-${event.id}` },
+        {
+          title: n.title,
+          body: n.message,
+          url: n.link,
+          tag: `pending-nudge-${event.id}`,
+          actions: [
+            { action: 'checkin', title: '👋 Check In' },
+            { action: 'open', title: 'View Event' },
+          ],
+          actionUrls: {
+            checkin: `/events/${event.id}?prompt=checkin`,
+            open: `/events/${event.id}`,
+          },
+        },
         'reminders'
       )
     )
@@ -1956,30 +1969,66 @@ export async function wrapUpEventPhotosAction(eventId, token) {
     return { success: true, count: 0, message: 'No attendees to notify yet.' };
   }
 
-  const title = `📸 Thanks for coming to ${event.title}!`;
-  const message = `The shared photo album for ${event.title} is open — drop your favourite snaps and say hi to everyone you met!`;
-  const link = `/events/${event.id}#afterglow`;
+  // Check who has already reviewed this group so we don't ask twice
+  const recipientIds = recipients.map((r) => r.user_id);
+  const { data: existingReviews } = event.community_id
+    ? await supabaseAdmin
+        .from('reviews')
+        .select('user_id')
+        .eq('target_id', event.community_id)
+        .in('user_id', recipientIds)
+    : { data: [] };
+  const reviewedUserIds = new Set((existingReviews || []).map((r) => r.user_id));
 
-  const notifications = recipients.map((r) => ({
-    user_id: r.user_id,
-    type: 'event',
-    title,
-    message,
-    link,
-    is_read: false,
-  }));
+  const notifications = recipients.map((r) => {
+    const alreadyReviewed = reviewedUserIds.has(r.user_id);
+    return {
+      user_id: r.user_id,
+      type: 'event',
+      title: alreadyReviewed
+        ? `📸 Thanks for coming to ${event.title}!`
+        : `✨ How was ${event.title}?`,
+      message: alreadyReviewed
+        ? `The shared album for ${event.title} is open — add your favourite photos or videos and say hi to people you met!`
+        : `Tap to leave a quick rating, add your photos or videos, and say hi to people you met!`,
+      link: alreadyReviewed
+        ? `/events/${event.id}?prompt=photos`
+        : `/events/${event.id}?prompt=review`,
+      is_read: false,
+    };
+  });
 
   const { error: notifErr } = await supabaseAdmin.from('notifications').insert(notifications);
   if (notifErr) throw new Error('Failed to send photo album prompt: ' + notifErr.message);
 
   Promise.allSettled(
-    notifications.slice(0, 150).map((n) =>
-      sendPushNotificationAction(
+    notifications.slice(0, 150).map((n) => {
+      const alreadyReviewed = reviewedUserIds.has(n.user_id);
+      return sendPushNotificationAction(
         n.user_id,
-        { title: n.title, body: n.message, url: n.link, tag: `event-wrapup-${event.id}` },
+        {
+          title: n.title,
+          body: n.message,
+          url: n.link,
+          tag: `event-wrapup-${event.id}`,
+          actions: alreadyReviewed
+            ? [
+                { action: 'photos', title: '📸 Add Media' },
+                { action: 'open', title: 'Who You Met' },
+              ]
+            : [
+                { action: 'review', title: '⭐ Rate Meetup' },
+                { action: 'photos', title: '📸 Add Media' },
+              ],
+          actionUrls: {
+            review: `/events/${event.id}?prompt=review`,
+            photos: `/events/${event.id}?prompt=photos`,
+            open: `/events/${event.id}#afterglow`,
+          },
+        },
         'reminders'
-      )
-    )
+      );
+    })
   ).catch(() => {});
 
   return { success: true, count: notifications.length };

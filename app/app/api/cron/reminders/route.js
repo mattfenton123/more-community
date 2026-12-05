@@ -68,23 +68,13 @@ export async function GET(req) {
       // - Post-meetup afterglow: 1h–16h after finish time, ONLY during 09:00–21:00 UK
       //   (so evening meetups wait until 09:00 next morning instead of pinging overnight)
       let reminderType = null;
-      let reminderTitle = '';
-      let reminderMessage = '';
-      let targetLink = `/events/${event.id}`;
 
       if (diffHoursToStart > 0 && diffHoursToStart <= 2.5 && isStartingSoonWindow) {
         reminderType = 'reminder_2h';
-        reminderTitle = `⏳ Starting Soon: ${event.title}`;
-        reminderMessage = `${event.title} begins in less than 2 hours! Head to ${cleanLoc || 'the meeting point'}. Looking forward to seeing you.`;
       } else if (diffHoursToStart > 2.5 && diffHoursToStart <= 26 && isSociableDaytime) {
         reminderType = 'reminder_24h';
-        reminderTitle = `⏰ Tomorrow: ${event.title}`;
-        reminderMessage = `Reminder: ${event.title} is taking place tomorrow at ${event.time || '10:00'}${cleanLoc ? ' at ' + cleanLoc : ''}. Check your digital pass in the app!`;
       } else if (hoursSinceEnd >= 1 && hoursSinceEnd <= 16 && isSociableDaytime) {
         reminderType = 'afterglow_3h';
-        reminderTitle = `✨ How was ${event.title}?`;
-        reminderMessage = `See who you met at ${event.title}, drop your photos into the shared album, and grab your spot for the next meetup!`;
-        targetLink = `/events/${event.id}#afterglow`;
       }
 
       if (!reminderType) continue;
@@ -92,30 +82,154 @@ export async function GET(req) {
       // Find attendees with confirmed RSVPs
       const { data: rsvps } = await supabase
         .from('event_rsvps')
-        .select('user_id, status')
+        .select('user_id, status, checked_in, ticket_type')
         .eq('event_id', event.id);
 
-      const attendees = (rsvps || []).filter(r => r.status === 'going' || r.status === 'checked_in' || !r.status);
+      const confirmedRsvps = (rsvps || []).filter(
+        r => r.status === 'going' || r.status === 'checked_in' || !r.status
+      );
+      if (confirmedRsvps.length === 0) continue;
+
+      // Smart recipient filtering:
+      // - On 2h reminder: skip anyone already checked in
+      // - On afterglow: prioritise checked-in attendees if leader ran check-in
+      let attendees = confirmedRsvps;
+      if (reminderType === 'reminder_2h') {
+        attendees = confirmedRsvps.filter(r => !r.checked_in && r.status !== 'checked_in');
+      } else if (reminderType === 'afterglow_3h') {
+        const checkedInOnly = confirmedRsvps.filter(r => r.checked_in || r.status === 'checked_in');
+        if (checkedInOnly.length > 0) attendees = checkedInOnly;
+      }
       if (attendees.length === 0) continue;
 
-      const dedupePattern =
+      const goingCount = confirmedRsvps.length;
+      const peopleLabel = `${goingCount} ${goingCount === 1 ? 'person is' : 'people are'}`;
+      const ticketPrice = Number(event.ticket_price || 0);
+
+      // For afterglow: look up existing reviewers for this community (so we never ask twice)
+      // and the next upcoming meetup in this group
+      let reviewedUserIds = new Set();
+      let nextMeetupNote = '';
+      if (reminderType === 'afterglow_3h' && event.community_id) {
+        const attendeeIds = attendees.map(a => a.user_id).filter(Boolean);
+        const { data: existingReviews } = await supabase
+          .from('reviews')
+          .select('user_id')
+          .eq('target_id', event.community_id)
+          .in('user_id', attendeeIds);
+        reviewedUserIds = new Set((existingReviews || []).map(r => r.user_id));
+
+        const nextEvent = (events || [])
+          .filter(
+            e =>
+              e.id !== event.id &&
+              e.community_id === event.community_id &&
+              e.status !== 'cancelled' &&
+              e.status !== 'proposed' &&
+              e.status !== 'draft'
+          )
+          .map(e => ({ e, dt: parseEventDateTime(e.date, e.time) }))
+          .filter(x => x.dt && x.dt.getTime() > now)
+          .sort((a, b) => a.dt.getTime() - b.dt.getTime())[0]?.e;
+
+        if (nextEvent) {
+          nextMeetupNote = ` Next up: ${nextEvent.title} on ${nextEvent.date}.`;
+        }
+      }
+
+      const dedupePatterns =
         reminderType === 'reminder_2h'
-          ? '%Starting Soon%'
+          ? ['%Starting Soon%']
           : reminderType === 'afterglow_3h'
-            ? '%How was%'
-            : '%Tomorrow%';
+            ? ['%How was%', '%Great seeing you%', '%Thanks for coming%']
+            : ['%Tomorrow%'];
 
       for (const attendee of attendees) {
         // Prevent duplicate reminders for the same tier
-        const { data: existing } = await supabase
-          .from('notifications')
-          .select('id')
-          .eq('user_id', attendee.user_id)
-          .ilike('link', `/events/${event.id}%`)
-          .ilike('title', dedupePattern)
-          .limit(1);
+        let alreadyNotified = false;
+        for (const pattern of dedupePatterns) {
+          const { data: existing } = await supabase
+            .from('notifications')
+            .select('id')
+            .eq('user_id', attendee.user_id)
+            .ilike('link', `/events/${event.id}%`)
+            .ilike('title', pattern)
+            .limit(1);
+          if (existing && existing.length > 0) {
+            alreadyNotified = true;
+            break;
+          }
+        }
+        if (alreadyNotified) continue;
 
-        if (existing && existing.length > 0) continue;
+        let reminderTitle = '';
+        let reminderMessage = '';
+        let targetLink = `/events/${event.id}`;
+        let pushActions = [];
+        let actionUrls = {};
+
+        if (reminderType === 'reminder_2h') {
+          const spotText = event.meeting_point
+            ? `Meet at ${event.meeting_point}`
+            : cleanLoc
+              ? `Head to ${cleanLoc}`
+              : 'Head to the meeting point';
+          reminderTitle = `⏳ Starting Soon: ${event.title}`;
+          reminderMessage = `${peopleLabel} heading to ${event.title} in under 2 hours! ${spotText} and tap Check In when you arrive.`;
+          targetLink = `/events/${event.id}?prompt=checkin`;
+          pushActions = [
+            { action: 'checkin', title: '👋 Check In' },
+            { action: 'open', title: 'View Event' },
+          ];
+          actionUrls = {
+            checkin: `/events/${event.id}?prompt=checkin`,
+            open: `/events/${event.id}`,
+          };
+        } else if (reminderType === 'reminder_24h') {
+          const isCash = attendee.ticket_type === 'cash_on_arrival';
+          const payHint =
+            ticketPrice > 0 && isCash
+              ? ` Please bring £${ticketPrice.toFixed(2)} cash at the door.`
+              : ' Your Event Pass is ready in the app.';
+          reminderTitle = `⏰ Tomorrow: ${event.title}`;
+          reminderMessage = `${peopleLabel} going tomorrow at ${event.time || '10:00'}${cleanLoc ? ' at ' + cleanLoc : ''}.${payHint}`;
+          targetLink = `/events/${event.id}?prompt=pass`;
+          pushActions = [
+            { action: 'pass', title: '🎟️ My Event Pass' },
+            { action: 'open', title: 'View Event' },
+          ];
+          actionUrls = {
+            pass: `/events/${event.id}?prompt=pass`,
+            open: `/events/${event.id}`,
+          };
+        } else {
+          const alreadyReviewed = reviewedUserIds.has(attendee.user_id);
+          if (alreadyReviewed) {
+            reminderTitle = `✨ Great seeing you at ${event.title}!`;
+            reminderMessage = `Add your photos or videos to the shared album and connect with people you met.${nextMeetupNote}`;
+            targetLink = `/events/${event.id}?prompt=photos`;
+            pushActions = [
+              { action: 'photos', title: '📸 Add Media' },
+              { action: 'open', title: 'Who You Met' },
+            ];
+            actionUrls = {
+              photos: `/events/${event.id}?prompt=photos`,
+              open: `/events/${event.id}#afterglow`,
+            };
+          } else {
+            reminderTitle = `✨ How was ${event.title}?`;
+            reminderMessage = `Tap to leave a quick rating, add your photos or videos, and see people you met.${nextMeetupNote}`;
+            targetLink = `/events/${event.id}?prompt=review`;
+            pushActions = [
+              { action: 'review', title: '⭐ Rate Meetup' },
+              { action: 'photos', title: '📸 Add Media' },
+            ];
+            actionUrls = {
+              review: `/events/${event.id}?prompt=review`,
+              photos: `/events/${event.id}?prompt=photos`,
+            };
+          }
+        }
 
         // Insert notification
         const { error: insertErr } = await supabase.from('notifications').insert({
@@ -136,6 +250,8 @@ export async function GET(req) {
               body: reminderMessage,
               url: targetLink,
               tag: `${reminderType}-${event.id}`,
+              actions: pushActions,
+              actionUrls,
             },
             'reminders'
           ).catch(e => console.error('Push error:', e));

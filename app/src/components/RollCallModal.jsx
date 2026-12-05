@@ -569,7 +569,7 @@ export default function RollCallModal({ event, onClose }) {
                 whiteSpace: 'nowrap',
               }}
             >
-              <QrCode size={13} /> Scan QR
+              <QrCode size={13} /> Scan Member Pass
             </button>
             <button
               type="button"
@@ -591,7 +591,7 @@ export default function RollCallModal({ event, onClose }) {
                 whiteSpace: 'nowrap',
               }}
             >
-              <Radio size={13} /> We&apos;re Here
+              <Radio size={13} /> Share Exact Spot
             </button>
             <button
               onClick={onClose}
@@ -622,7 +622,7 @@ export default function RollCallModal({ event, onClose }) {
             }}
           >
             <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#EB5738', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Radio size={13} /> Drop &ldquo;We&apos;re Here&rdquo; Arrival Beacon (pins on Event Page + pings Going attendees)
+              <Radio size={13} /> Share Exact Spot (pins on Event Page + alerts attendees)
             </div>
             <div style={{ display: 'flex', gap: '8px' }}>
               <input
@@ -821,7 +821,7 @@ export default function RollCallModal({ event, onClose }) {
                       gap: '4px',
                     }}
                   >
-                    <Bell size={12} /> {isPingingPending ? 'Pinging...' : `Ping ${totalCount - checkedInCount} Pending`}
+                    <Bell size={12} /> {isPingingPending ? 'Sending...' : `Nudge Not Here Yet (${totalCount - checkedInCount})`}
                   </button>
                   <button
                     type="button"
@@ -862,7 +862,7 @@ export default function RollCallModal({ event, onClose }) {
                     gap: '4px',
                   }}
                 >
-                  <Camera size={12} /> {isWrappingUp ? 'Sending...' : 'Wrap Up & Photos'}
+                  <Camera size={12} /> {isWrappingUp ? 'Sending...' : 'Ask for Photos & Reviews'}
                 </button>
               )}
             </div>
@@ -1535,7 +1535,7 @@ export default function RollCallModal({ event, onClose }) {
                       cursor: 'pointer',
                     }}
                   >
-                    <QrCode size={13} /> {showWalkInQR ? 'Hide QR' : 'Show Walk-In QR'}
+                    <QrCode size={13} /> {showWalkInQR ? 'Hide QR' : 'New Guest QR'}
                   </button>
                 </div>
 

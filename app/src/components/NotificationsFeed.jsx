@@ -115,7 +115,61 @@ function groupByTimeBucket(items) {
   ].filter((group) => group.items.length > 0);
 }
 
-function SwipeableNotificationItem({ n, config, isAlertItem, isLight, onClick, onMarkRead, onDismiss }) {
+function getNotificationAction(n) {
+  const title = String(n?.title || '').toLowerCase();
+  const msg = String(n?.message || '').toLowerCase();
+  const rawLink = normalizeNotificationLink(n?.link, n);
+  const type = getNotificationType(n);
+
+  const withPrompt = (baseUrl, promptName) => {
+    if (!baseUrl) return null;
+    const [pathAndQuery, hash = ''] = baseUrl.split('#');
+    if (/[?&]prompt=/i.test(pathAndQuery)) return baseUrl;
+    const sep = pathAndQuery.includes('?') ? '&' : '?';
+    return `${pathAndQuery}${sep}prompt=${promptName}${hash ? `#${hash}` : ''}`;
+  };
+
+  if (title.includes('how was ') || rawLink.includes('prompt=review')) {
+    return { label: '⭐ Rate Meetup', url: withPrompt(rawLink, 'review'), accent: '#d97706' };
+  }
+  if (
+    title.includes('thanks for coming') ||
+    title.includes('great seeing you') ||
+    rawLink.includes('prompt=photos') ||
+    (msg.includes('photo') && rawLink.startsWith('/events/'))
+  ) {
+    return { label: '📸 Add Photos & Videos', url: withPrompt(rawLink, 'photos'), accent: '#EB5738' };
+  }
+  if (
+    title.includes('starting soon') ||
+    title.includes('gathering now') ||
+    title.includes("we're here") ||
+    rawLink.includes('prompt=checkin')
+  ) {
+    return { label: '👋 Check In', url: withPrompt(rawLink, 'checkin'), accent: '#16a34a' };
+  }
+  if (title.includes('tomorrow:') || rawLink.includes('prompt=pass')) {
+    return { label: '🎟️ My Event Pass', url: withPrompt(rawLink, 'pass'), accent: '#2563eb' };
+  }
+  if (
+    type === 'event_proposal' ||
+    title.includes('co-host invite') ||
+    title.includes('co-host request') ||
+    title.includes('join request') ||
+    title.includes('chapter application')
+  ) {
+    return { label: 'Review →', url: rawLink, accent: '#EB5738' };
+  }
+  if (type === 'poll' || title.includes('new poll')) {
+    return { label: '🗳️ Vote Now', url: rawLink, accent: '#7c3aed' };
+  }
+  if (type === 'message' || type === 'comment') {
+    return { label: '💬 Reply', url: rawLink, accent: '#16a34a' };
+  }
+  return null;
+}
+
+function SwipeableNotificationItem({ n, config, isAlertItem, isLight, onClick, onActionClick, onMarkRead, onDismiss }) {
   const [dragOffset, setDragOffset] = useState(0);
   const [isSwiping, setIsSwiping] = useState(false);
   const touchStartX = useRef(0);
@@ -283,6 +337,38 @@ function SwipeableNotificationItem({ n, config, isAlertItem, isLight, onClick, o
           }}>
             {n.message}
           </div>
+
+          {(() => {
+            const cta = getNotificationAction(n);
+            if (!cta || !cta.url) return null;
+            return (
+              <div style={{ marginTop: '7px' }}>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onActionClick(n, cta.url);
+                  }}
+                  className="interactive-press"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '4px 10px',
+                    borderRadius: '999px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background: `${cta.accent}18`,
+                    border: `1px solid ${cta.accent}45`,
+                    color: cta.accent,
+                  }}
+                >
+                  {cta.label}
+                </button>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Compact clean-up actions */}
@@ -417,7 +503,8 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
 
   const handleNotificationClick = (n) => {
     if (!n.is_read) markNotificationRead(n.id);
-    const resolved = n.link ? normalizeNotificationLink(n.link, n) : null;
+    const smartAction = getNotificationAction(n);
+    const resolved = smartAction?.url || (n.link ? normalizeNotificationLink(n.link, n) : null);
     if (resolved) {
       if (isModal && onClose) onClose();
       navigate.push(resolved);
@@ -828,6 +915,7 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
                     isAlertItem={isAlertItem}
                     isLight={isLight}
                     onClick={handleNotificationClick}
+                    onActionClick={handleOpenLink}
                     onMarkRead={markNotificationRead}
                     onDismiss={handleDismiss}
                   />

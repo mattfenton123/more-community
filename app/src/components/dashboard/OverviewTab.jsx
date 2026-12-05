@@ -432,7 +432,7 @@ export default function OverviewTab({
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        {isToday ? <><Radio size={15} /> Event Day Cockpit</> : <><UserCheck size={15} /> Check-In &amp; QR</>}
+                        {isToday ? <><Radio size={15} /> Event Day Hub</> : <><UserCheck size={15} /> Guest List &amp; QR</>}
                       </button>
                       <button
                         type="button"
@@ -507,8 +507,8 @@ export default function OverviewTab({
                         }
                       }
                     },
-                    { label: 'Broadcast', icon: Megaphone, color: '#2563eb', action: () => setActiveTab('social hub') },
-                    { label: 'Club QR', icon: QrCode, color: '#7c3aed', action: () => setShowClubQRModal(true) },
+                    { label: 'Message Group', icon: Megaphone, color: '#2563eb', action: () => setActiveTab('social hub') },
+                    { label: 'Group Invite QR', icon: QrCode, color: '#7c3aed', action: () => setShowClubQRModal(true) },
                   ].map(a => (
                     <button key={a.label} onClick={a.action} className="interactive-press" style={{
                       display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '7px', padding: '13px 6px',

@@ -105,7 +105,7 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
           aria-label="Start a Community"
         >
           <span style={{ fontSize: '1rem', lineHeight: 1, fontWeight: 800 }}>+</span>
-          <span className="header-start-text">Start Group</span>
+          <span className="header-start-text">Start a Group</span>
         </button>
       )}
       {isDesktop && (
@@ -153,8 +153,8 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
           className="interactive-press"
           onClick={() => setShowConnectQR(true)}
           style={{ position: 'relative', background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', minWidth: '32px', minHeight: '32px', padding: '4px', borderRadius: '10px', flexShrink: 0 }}
-          title="Meetup Connect QR"
-          aria-label="Meetup Connect QR"
+          title="Share My QR"
+          aria-label="Share My QR"
         >
           <QrCode size={18} color={theme === 'light' ? '#4A433B' : 'var(--slate-300)'} />
         </button>
@@ -361,7 +361,7 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
                   textAlign: 'left',
                 }}
               >
-                <QrCode size={16} /> Meetup Connect QR
+                <QrCode size={16} /> Share My QR
               </button>
             )}
             <button

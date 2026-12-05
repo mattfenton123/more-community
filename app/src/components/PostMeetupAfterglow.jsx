@@ -9,6 +9,7 @@ import {
   Calendar,
   ChevronRight,
   CheckCircle2,
+  Star,
 } from 'lucide-react';
 import { resolveUserAvatar } from '../lib/avatar';
 import { getProfilePath } from '../lib/profileLinks';
@@ -24,6 +25,8 @@ export default function PostMeetupAfterglow({
   eventRsvps = {},
   currentUser,
   onUploadPhoto,
+  onLeaveReview,
+  hasReviewedCommunity = false,
 }) {
   const router = useRouter();
 
@@ -128,30 +131,73 @@ export default function PostMeetupAfterglow({
               color: 'var(--ink-secondary)',
             }}
           >
-            Stay in touch with people from {event.title} or drop your photos into the album.
+            Stay in touch with people from {event.title} or add your photos and videos to the album.
           </p>
         </div>
 
-        {onUploadPhoto && (
-          <button
-            type="button"
-            onClick={onUploadPhoto}
-            className="btn btn-primary interactive-press"
-            style={{
-              padding: '9px 14px',
-              borderRadius: '999px',
-              fontSize: '0.8rem',
-              fontWeight: 700,
-              color: '#FFFFFF',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              flexShrink: 0,
-            }}
-          >
-            <Camera size={14} /> Drop Meetup Photos
-          </button>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', flexShrink: 0 }}>
+          {onLeaveReview && (
+            hasReviewedCommunity ? (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '8px 12px',
+                  borderRadius: '999px',
+                  background: 'rgba(22, 163, 74, 0.12)',
+                  border: '1px solid rgba(22, 163, 74, 0.3)',
+                  color: '#16a34a',
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                }}
+              >
+                <CheckCircle2 size={13} /> Reviewed
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={onLeaveReview}
+                className="interactive-press"
+                style={{
+                  padding: '9px 14px',
+                  borderRadius: '999px',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  background: 'rgba(245, 158, 11, 0.14)',
+                  border: '1px solid rgba(245, 158, 11, 0.38)',
+                  color: '#d97706',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer',
+                }}
+              >
+                <Star size={14} fill="currentColor" /> Rate Meetup
+              </button>
+            )
+          )}
+          {onUploadPhoto && (
+            <button
+              type="button"
+              onClick={onUploadPhoto}
+              className="btn btn-primary interactive-press"
+              style={{
+                padding: '9px 14px',
+                borderRadius: '999px',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                color: '#FFFFFF',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                flexShrink: 0,
+              }}
+            >
+              <Camera size={14} /> Add Photos &amp; Videos
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Attendee Face Grid */}
@@ -321,7 +367,7 @@ export default function PostMeetupAfterglow({
               flexShrink: 0,
             }}
           >
-            RSVP Next <ChevronRight size={14} />
+            See Next Meetup <ChevronRight size={14} />
           </span>
         </div>
       )}

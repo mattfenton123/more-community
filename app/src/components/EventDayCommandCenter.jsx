@@ -495,7 +495,7 @@ export default function EventDayCommandCenter({
                   gap: '6px',
                 }}
               >
-                <Sparkles size={14} color="#EB5738" /> 4. FOMO Reel &amp; Feed
+                <Sparkles size={14} color="#EB5738" /> 4. Post Event Recap
               </button>
             )}
           </div>
@@ -702,7 +702,7 @@ export default function EventDayCommandCenter({
               gap: '6px',
             }}
           >
-            <QrCode size={15} /> Check-In QR + PIN
+            <QrCode size={15} /> Door Check-In QR
           </button>
 
           <button
@@ -726,7 +726,7 @@ export default function EventDayCommandCenter({
               gap: '6px',
             }}
           >
-            <Bell size={15} /> {isPingingPending ? 'Pinging...' : `Ping ${pendingCount} Pending`}
+            <Bell size={15} /> {isPingingPending ? 'Sending...' : `Nudge Not Here Yet (${pendingCount})`}
           </button>
 
           <button
@@ -748,7 +748,7 @@ export default function EventDayCommandCenter({
               gap: '6px',
             }}
           >
-            <UserCheck size={15} /> Walk-Ins / Scan QR
+            <UserCheck size={15} /> Guest List &amp; Walk-Ins
           </button>
 
           <button
@@ -770,7 +770,7 @@ export default function EventDayCommandCenter({
               gap: '6px',
             }}
           >
-            <Radio size={15} /> We&apos;re Here Pin
+            <Radio size={15} /> Share Exact Spot
           </button>
 
           <button
@@ -794,7 +794,7 @@ export default function EventDayCommandCenter({
               gap: '6px',
             }}
           >
-            <Camera size={15} /> {isWrappingUp ? 'Sending...' : 'Wrap Up & Photos'}
+            <Camera size={15} /> {isWrappingUp ? 'Sending...' : 'Ask for Photos & Reviews'}
           </button>
         </div>
 
@@ -812,7 +812,7 @@ export default function EventDayCommandCenter({
             }}
           >
             <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#EB5738' }}>
-              📍 Drop &ldquo;We&apos;re Here&rdquo; Pin (pins on Event Page + alerts Going attendees)
+              📍 Share Exact Spot (pins on Event Page + alerts attendees)
             </div>
             <div style={{ display: 'flex', gap: '8px' }}>
               <input

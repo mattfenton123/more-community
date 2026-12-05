@@ -171,10 +171,10 @@ export default function ConnectQRModal({ isOpen, onClose, initialMode = 'profile
             </div>
             <div>
               <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '1.05rem', color: 'var(--ink-primary)' }}>
-                Meetup Connect QR
+                Share My QR
               </div>
               <div style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
-                Scan with any phone camera to connect instantly
+                Let someone scan your phone to view your profile or join your group
               </div>
             </div>
           </div>
@@ -230,7 +230,7 @@ export default function ConnectQRModal({ isOpen, onClose, initialMode = 'profile
                 color: mode === 'profile' ? '#FFFFFF' : 'var(--ink-secondary)',
               }}
             >
-              <User size={13} /> My Connect Card
+              <User size={13} /> My Profile QR
             </button>
             <button
               type="button"
@@ -250,7 +250,7 @@ export default function ConnectQRModal({ isOpen, onClose, initialMode = 'profile
                 color: mode === 'community' ? '#FFFFFF' : 'var(--ink-secondary)',
               }}
             >
-              <Users size={13} /> Join My Club
+              <Users size={13} /> Invite to Group
             </button>
           </div>
         )}

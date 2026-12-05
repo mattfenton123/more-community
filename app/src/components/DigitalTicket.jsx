@@ -197,7 +197,7 @@ export default function DigitalTicket({ event, community, user, onClose, isCheck
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ fontSize: '0.65rem', opacity: 0.8, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              Local Pass
+              My Event Pass
             </span>
             <InfoExplainer explainerKey="member_ticket" size={12} />
           </div>

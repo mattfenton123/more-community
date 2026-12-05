@@ -130,9 +130,13 @@ self.addEventListener('push', (event) => {
     tag: data.tag || `more-${targetUrl}`,
     renotify: true,
     data: {
-      url: targetUrl
+      url: targetUrl,
+      actionUrls: data.actionUrls && typeof data.actionUrls === 'object' ? data.actionUrls : {},
     }
   };
+  if (Array.isArray(data.actions) && data.actions.length > 0) {
+    options.actions = data.actions.slice(0, 2);
+  }
 
   event.waitUntil(
     self.registration.showNotification(title, options)
@@ -142,7 +146,9 @@ self.addEventListener('push', (event) => {
 // Notification click handler
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const rawUrl = event.notification.data?.url || event.notification.data?.link || '/app';
+  const actionUrls = event.notification.data?.actionUrls || {};
+  const actionUrl = event.action ? actionUrls[event.action] : null;
+  const rawUrl = actionUrl || event.notification.data?.url || event.notification.data?.link || '/app';
   const targetUrl = rawUrl === '/' ? '/app' : rawUrl;
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (windowClients) => {

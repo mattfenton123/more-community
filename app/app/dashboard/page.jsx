@@ -2716,7 +2716,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               },
               { id: 'events', icon: Calendar, label: 'Events', badge: pendingProposedEvents.length + pendingCoHostSignoffs.length + (stats.pendingJoinRequestsCount || 0) },
               { id: 'people', icon: Users, label: 'People' },
-              { id: 'social hub', icon: Megaphone, label: 'Broadcast' },
+              { id: 'social hub', icon: Megaphone, label: 'Announcements' },
               { id: 'monetisation', icon: PoundSterling, label: 'Finance' },
               { id: 'settings', icon: Settings, label: 'Settings', badge: pendingChapterApplications.length }
             ].map(tab => (
@@ -2763,7 +2763,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 gap: '7px',
               }}
             >
-              <Sparkles size={15} /> AI Co-Pilot Studio
+              <Sparkles size={15} /> AI Assistant
             </button>
           </div>
         </div>
@@ -2869,7 +2869,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 >
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
                     <Radio size={16} color={isLiveToday ? '#10b981' : 'var(--brand-accent)'} />
-                    <span>Event Day Command Centre</span>
+                    <span>Event Day Hub</span>
                   </span>
                   <span
                     style={{
@@ -2899,7 +2899,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 { id: 'overview', icon: Activity, label: 'Overview' },
                 { id: 'events', icon: Calendar, label: 'Events', badge: pendingProposedEvents.length + pendingCoHostSignoffs.length + (stats.pendingJoinRequestsCount || 0) },
                 { id: 'people', icon: Users, label: 'People' },
-                { id: 'social hub', icon: Megaphone, label: 'Broadcast' },
+                { id: 'social hub', icon: Megaphone, label: 'Announcements' },
                 { id: 'monetisation', icon: PoundSterling, label: 'Finance' },
                 { id: 'settings', icon: Settings, label: 'Settings', badge: pendingChapterApplications.length }
               ].map(tab => {

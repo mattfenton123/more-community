@@ -542,11 +542,11 @@ export default function CommunityProfile() {
   const handleGenerateFomoReel = async (event) => {
     const eventPhotos = extractEventPhotoUrls(event);
     if (eventPhotos.length === 0) {
-      toast.info('Add photos first 📸', 'Upload at least one photo from this event before generating a FOMO Reel.');
+      toast.info('Add photos or videos first 📸', 'Upload at least one photo or video from this event before posting an Event Recap.');
       return;
     }
 
-    toast.info('Generating FOMO Reel...', 'Pulling event photos & attendees');
+    toast.info('Creating Event Recap...', 'Pulling event memories & attendees');
     
     // Pick up to 5 random photos from this event's gallery
     const shuffledPhotos = [...eventPhotos].sort(() => 0.5 - Math.random());
@@ -567,7 +567,7 @@ export default function CommunityProfile() {
       // Store array of image URLs as a JSON string in post.media
       const mediaPayload = JSON.stringify(selectedPhotos);
       await createFeedPost(communityId, fomoText, mediaPayload);
-      toast.success('FOMO Reel Published!', 'Check the feed to see it in action.');
+      toast.success('Event Recap Published!', 'Check the feed to see it live.');
       setActiveTab('feed');
     } catch (err) {
       toast.error('Failed to generate Reel', err.message);
@@ -2517,7 +2517,7 @@ export default function CommunityProfile() {
                                     onClick={(e) => { e.stopPropagation(); handleGenerateFomoReel(event); }} 
                                     className="btn interactive-press" 
                                     style={{ flex: 1, minWidth: '140px', padding: '9px 12px', borderRadius: '10px', fontSize: '0.82rem', display: 'flex', gap: '6px', justifyContent: 'center', alignItems: 'center', background: 'linear-gradient(135deg, var(--teal-500), var(--teal-600))', color: 'var(--white)', border: 'none', fontWeight: 600 }}>
-                                    <Sparkles size={14} /> Generate FOMO Reel
+                                    <Sparkles size={14} /> Post Event Recap
                                   </button>
                                 )}
                               </>

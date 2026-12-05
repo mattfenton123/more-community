@@ -2654,6 +2654,28 @@ export function AppProvider({ children }) {
       const session = sessionResponse.data.session;
       const uid = user?.id || session?.user?.id || 'member';
 
+      // Videos upload directly to Supabase Storage so clips > 4MB don't hit serverless payload limits
+      if (finalFile.type?.startsWith('video/')) {
+        const rawExt = (finalFile.name || 'video.mp4').includes('.')
+          ? finalFile.name.split('.').pop().toLowerCase()
+          : 'mp4';
+        const safeExt = /^[a-z0-9]{1,8}$/.test(rawExt) ? rawExt : 'mp4';
+        const videoPath = `${uid}/videos/${Date.now()}.${safeExt}`;
+        const { error: directErr } = await supabase.storage
+          .from('uploads')
+          .upload(videoPath, finalFile, {
+            contentType: finalFile.type || 'video/mp4',
+            cacheControl: '3600',
+            upsert: false,
+          });
+        if (!directErr) {
+          const { data: pubData } = supabase.storage.from('uploads').getPublicUrl(videoPath);
+          if (pubData?.publicUrl) return pubData.publicUrl;
+        } else {
+          console.warn('Direct video upload fell back to server action:', directErr.message);
+        }
+      }
+
       const formData = new FormData();
       formData.append('file', finalFile);
       formData.append('userId', uid);

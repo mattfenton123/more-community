@@ -2,7 +2,7 @@
 import { supabase } from '../../../src/lib/supabaseClient';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ChevronLeft, Share2, Car, MapPin, Calendar, Clock, Users, CheckCircle2, Info, List, Activity, Check, Map, Ticket, DollarSign, Copy, ExternalLink, Navigation, Video, AlertTriangle, Image as ImageIcon, ScanLine, Archive, Repeat, MessageCircle, Banknote, CreditCard, Lock, ChevronRight, X, UserCheck, Shield, ChevronDown, Camera, HelpCircle, MessageSquare, Compass, Trees, WifiOff, Radio, Sparkles, QrCode, Bell } from 'lucide-react';
+import { ChevronLeft, Share2, Car, MapPin, Calendar, Clock, Users, CheckCircle2, Info, List, Activity, Check, Map, Ticket, DollarSign, Copy, ExternalLink, Navigation, Video, AlertTriangle, Image as ImageIcon, ScanLine, Archive, Repeat, MessageCircle, Banknote, CreditCard, Lock, ChevronRight, X, UserCheck, Shield, ChevronDown, Camera, HelpCircle, MessageSquare, Compass, Trees, WifiOff, Radio, Sparkles, QrCode, Bell, Play } from 'lucide-react';
 import QRCode from 'qrcode';
 import { useAppContext } from '../../../src/context/AppContext';
 import { useToast } from '../../../src/components/Toast';
@@ -28,6 +28,7 @@ import EventRecapShareCard from '../../../src/components/EventRecapShareCard';
 import { parseExperienceMeta, stripExperienceMeta, buildAffiliateUrl } from '../../../src/lib/experiencePricing';
 import EventDiscussion from '../../../src/components/EventDiscussion';
 import PostMeetupAfterglow from '../../../src/components/PostMeetupAfterglow';
+import PostMeetupReviewModal from '../../../src/components/PostMeetupReviewModal';
 import ProximityCheckInCard from '../../../src/components/ProximityCheckInCard';
 import LiveArrivalRadar from '../../../src/components/LiveArrivalRadar';
 import { extractVenuePerk, getLatestArrivalBeacon, isCheckedInRsvp, isCommunityFirstTimer, getEventCheckInCode } from '../../../src/lib/inPersonGraph';
@@ -35,6 +36,10 @@ import { resolveUserAvatar } from '../../../src/lib/avatar';
 import { sanitizeUserBio } from '../../../src/lib/profileSanitize';
 import { getCarpoolHandshakeMessage } from '../../../src/lib/carpool';
 import { isHostOrPartnerMember, shouldAutoJoinPrimaryOnRsvp } from '../../../src/lib/eventCollaboration';
+
+function isVideoMediaUrl(url) {
+  return /\.(mp4|mov|webm|m4v|ogg)(\?|#|$)/i.test(String(url || ''));
+}
 
 function EventLocationMap({ location, event, isLocationShielded = false }) {
   const [copiedSms, setCopiedSms] = useState(false);
@@ -271,7 +276,7 @@ function EventLocationMap({ location, event, isLocationShielded = false }) {
               </>
             ) : (
               <>
-                <Compass size={14} /> Copy GPS (SMS Safe)
+                <Compass size={14} /> Copy Location
               </>
             )}
           </button>
@@ -315,7 +320,7 @@ function EventLocationMap({ location, event, isLocationShielded = false }) {
 
 export default function EventClient({ id }) {
   const router = useRouter();
-  const { events, communities, user, users, eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat, subscribeToPushNotifications } = useAppContext();
+  const { events, communities, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat, subscribeToPushNotifications } = useAppContext();
   const { toast } = useToast();
   const [event, setEvent] = useState(null);
   const [community, setCommunity] = useState(null);
@@ -329,6 +334,8 @@ export default function EventClient({ id }) {
   const [leaderQrDataUrl, setLeaderQrDataUrl] = useState('');
   const [showPinCheckInCard, setShowPinCheckInCard] = useState(false);
   const [checkInTriggerCount, setCheckInTriggerCount] = useState(0);
+  const [showPostMeetupReviewModal, setShowPostMeetupReviewModal] = useState(false);
+  const handledPromptRef = useRef('');
   const [pushOptedInLocally, setPushOptedInLocally] = useState(false);
   const [showPaymentChoiceModal, setShowPaymentChoiceModal] = useState(false);
   const [showRsvpSuccessModal, setShowRsvpSuccessModal] = useState(false);
@@ -574,6 +581,65 @@ export default function EventClient({ id }) {
     return confirmedAttendees.filter(att => familiarCohorts.has(att.userId));
   }, [confirmedAttendees, familiarCohorts]);
 
+  const hasReviewedCommunity = useMemo(() => {
+    const cid = community?.id || event?.communityId;
+    if (!user?.id || !cid) return false;
+    return (reviews || []).some((r) => r.user_id === user.id && r.target_id === cid);
+  }, [reviews, user?.id, community?.id, event?.communityId]);
+
+  const nextCommunityEvent = useMemo(() => {
+    const cid = community?.id || event?.communityId;
+    if (!event?.id || !cid) return null;
+    return (events || [])
+      .filter(
+        (e) =>
+          e?.id !== event.id &&
+          e.communityId === cid &&
+          e.status !== 'cancelled' &&
+          e.status !== 'proposed' &&
+          isEventUpcoming(e)
+      )
+      .sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')))[0] || null;
+  }, [events, event?.id, event?.communityId, community?.id]);
+
+  // Deep-linked notification prompts (?prompt=review | photos | checkin | pass)
+  const promptParam = searchParams?.get('prompt');
+  useEffect(() => {
+    if (!promptParam || !event?.id || !community?.id) return;
+    const promptKey = `${event.id}:${promptParam}`;
+    if (handledPromptRef.current === promptKey) return;
+    handledPromptRef.current = promptKey;
+
+    if (promptParam === 'review') {
+      setShowPostMeetupReviewModal(true);
+    } else if (promptParam === 'pass' || promptParam === 'ticket') {
+      setShowTicket(event);
+    } else if (promptParam === 'checkin') {
+      setShowPinCheckInCard(true);
+      setCheckInTriggerCount((n) => n + 1);
+      setTimeout(() => {
+        const el = typeof document !== 'undefined' ? document.getElementById('proximity-checkin-card') : null;
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 180);
+    } else if (promptParam === 'photos' || promptParam === 'media') {
+      setTimeout(() => {
+        const el = typeof document !== 'undefined' ? document.getElementById('event-memories-gallery') : null;
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 180);
+    }
+
+    // Strip ?prompt= so page reloads don't repeatedly re-open the modal
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('prompt');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+      } catch {
+        // Ignore URL cleanup errors
+      }
+    }
+  }, [promptParam, event?.id, community?.id]);
+
   if (!event || !community) {
     return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100dvh', color: 'var(--slate-400)' }}>Loading event...</div>;
   }
@@ -619,13 +685,17 @@ export default function EventClient({ id }) {
   const handlePhotoUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const isVideo = Boolean(file.type?.startsWith('video/') || isVideoMediaUrl(file.name));
     setIsUploadingPhoto(true);
     try {
       await addEventPhoto(event.id, file);
-      toast.success('Photo Shared! 📸', 'Added to communal event memories.');
+      toast.success(
+        isVideo ? 'Video Shared! 🎬' : 'Photo Shared! 📸',
+        'Added to communal event memories.'
+      );
     } catch (err) {
       console.error(err);
-      toast.error('Upload Failed', err?.message || 'Could not upload photo. Please try again.');
+      toast.error('Upload Failed', err?.message || `Could not upload ${isVideo ? 'video' : 'photo'}. Please try again.`);
     } finally {
       setIsUploadingPhoto(false);
       if (photoInputRef.current) photoInputRef.current.value = '';
@@ -1044,7 +1114,7 @@ export default function EventClient({ id }) {
             className="btn btn-primary interactive-press"
             style={{ padding: '7px 14px', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF' }}
           >
-            Show Pass
+            My Event Pass
           </button>
         )}
       </div>
@@ -1232,14 +1302,14 @@ export default function EventClient({ id }) {
       )}
 
       {/* Communal Photo Dump & Memories */}
-      <div style={{ marginBottom: '32px' }}>
+      <div id="event-memories-gallery" style={{ marginBottom: '32px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
           <div>
             <h3 style={{ fontSize: '1.2rem', margin: 0, color: 'var(--white)', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Camera size={20} color="var(--teal-400)" /> Event Memories &amp; Photos
+              <Camera size={20} color="var(--teal-400)" /> Event Photos &amp; Videos
             </h3>
             <div style={{ fontSize: '0.78rem', color: 'var(--slate-400)', marginTop: '2px' }}>
-              Private communal camera roll for event attendees and community leaders
+              Private communal album for event attendees and group leaders (up to 50MB per clip)
             </div>
           </div>
 
@@ -1247,7 +1317,7 @@ export default function EventClient({ id }) {
             <div>
               <input
                 type="file"
-                accept="image/*"
+                accept="image/*,video/*"
                 ref={photoInputRef}
                 onChange={handlePhotoUpload}
                 style={{ display: 'none' }}
@@ -1264,7 +1334,7 @@ export default function EventClient({ id }) {
                   cursor: isUploadingPhoto ? 'wait' : 'pointer'
                 }}
               >
-                <Camera size={14} /> {isUploadingPhoto ? 'Uploading...' : '+ Add Photo'}
+                <Camera size={14} /> {isUploadingPhoto ? 'Uploading...' : '+ Add Photo / Video'}
               </button>
             </div>
           )}
@@ -1297,43 +1367,84 @@ export default function EventClient({ id }) {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--white)', marginBottom: '2px' }}>
                 Attendee &amp; Leader Only Gallery
-                {event.galleryImages?.length > 0 ? ` • ${event.galleryImages.length} photo${event.galleryImages.length === 1 ? '' : 's'} shared` : ''}
+                {event.galleryImages?.length > 0 ? ` • ${event.galleryImages.length} memory${event.galleryImages.length === 1 ? '' : ' items'} shared` : ''}
               </div>
               <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', lineHeight: 1.45 }}>
                 {isEventPast(event)
-                  ? 'Only members who attended this event and community leaders can view or add event photos.'
-                  : 'RSVP as Going to view and share photos in this event gallery.'}
+                  ? 'Only people who attended this event and group leaders can view or add photos and videos.'
+                  : 'RSVP as Going to view and share photos and videos in this event gallery.'}
               </div>
             </div>
           </div>
         ) : (event.galleryImages && event.galleryImages.length > 0) ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '10px' }}>
-            {event.galleryImages.map((imgUrl, pIdx) => (
+            {event.galleryImages.map((mediaUrl, pIdx) => {
+              const isVid = isVideoMediaUrl(mediaUrl);
+              return (
               <div
                 key={pIdx}
-                onClick={() => setActivePhotoModal(imgUrl)}
+                onClick={() => setActivePhotoModal(mediaUrl)}
                 className="interactive-press"
                 style={{
                   position: 'relative', borderRadius: '12px', overflow: 'hidden', aspectRatio: '1/1',
                   border: '1px solid var(--hairline-border)', cursor: 'pointer', background: '#1B1B1B'
                 }}
               >
-                <img src={imgUrl} alt={`Event photo ${pIdx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                {isVid ? (
+                  <>
+                    <video
+                      src={mediaUrl}
+                      muted
+                      playsInline
+                      preload="metadata"
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none' }}
+                    />
+                    <div
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        background: 'rgba(0, 0, 0, 0.28)',
+                        pointerEvents: 'none',
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '50%',
+                          background: 'rgba(27, 27, 27, 0.82)',
+                          border: '1.5px solid rgba(255, 255, 255, 0.7)',
+                          color: '#FFFFFF',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Play size={16} fill="#FFFFFF" style={{ marginLeft: '2px' }} />
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <img src={mediaUrl} alt={`Event memory ${pIdx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                )}
                 {isLeader && (
                   <button
                     type="button"
                     onClick={async (e) => {
                       e.stopPropagation();
-                      if (!window.confirm('Remove this photo from event memories?')) return;
+                      if (!window.confirm(`Remove this ${isVid ? 'video' : 'photo'} from event memories?`)) return;
                       const next = event.galleryImages.filter((_, idx) => idx !== pIdx);
                       try {
                         await updateEvent(event.id, { galleryImages: next });
-                        toast.success('Photo Removed', 'Removed from event memories.');
+                        toast.success(isVid ? 'Video Removed' : 'Photo Removed', 'Removed from event memories.');
                       } catch (err) {
-                        toast.error('Remove Failed', err?.message || 'Could not remove photo.');
+                        toast.error('Remove Failed', err?.message || 'Could not remove media.');
                       }
                     }}
-                    aria-label="Remove photo"
+                    aria-label={isVid ? 'Remove video' : 'Remove photo'}
                     style={{
                       position: 'absolute', top: '6px', right: '6px',
                       width: '24px', height: '24px', borderRadius: '50%',
@@ -1345,7 +1456,8 @@ export default function EventClient({ id }) {
                   </button>
                 )}
               </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <div style={{
@@ -1353,7 +1465,7 @@ export default function EventClient({ id }) {
             borderRadius: '16px', padding: '24px', textAlign: 'center'
           }}>
             <div style={{ fontSize: '0.85rem', color: 'var(--slate-400)', marginBottom: '10px' }}>
-              No photos shared yet. Snap moments during or after the event and drop them here for the group!
+              No photos or videos shared yet. Snap moments during or after the event and add them here for the group!
             </div>
             <button
               onClick={() => photoInputRef.current?.click()}
@@ -1365,7 +1477,7 @@ export default function EventClient({ id }) {
                 color: 'var(--slate-200)', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer'
               }}
             >
-              <Camera size={14} /> Upload First Photo
+              <Camera size={14} /> Add First Photo or Video
             </button>
           </div>
         )}
@@ -1738,6 +1850,12 @@ export default function EventClient({ id }) {
                     ? () => photoInputRef.current?.click()
                     : undefined
                 }
+                onLeaveReview={
+                  user?.id && (isGoing || isUserCheckedIn)
+                    ? () => setShowPostMeetupReviewModal(true)
+                    : undefined
+                }
+                hasReviewedCommunity={hasReviewedCommunity}
               />
             </div>
           )}
@@ -1878,8 +1996,8 @@ export default function EventClient({ id }) {
                 <strong style={{ color: '#10b981' }}>👋 {invitedByRef} invited you!</strong>{' '}
                 <span style={{ color: 'var(--ink-secondary)' }}>
                   {confirmedAttendees.length >= 3
-                    ? `${confirmedAttendees.length} locals are already going — grab your spot below.`
-                    : 'Tap below to join them for this local meetup.'}
+                    ? `${confirmedAttendees.length} people are already going — grab your spot below.`
+                    : 'Tap below to join them for this meetup.'}
                 </span>
               </div>
             </div>
@@ -1969,7 +2087,7 @@ export default function EventClient({ id }) {
                     </div>
                     <div style={{ flex: 1 }}>
                       <div style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--brand-accent)', marginBottom: '2px' }}>
-                        Live Arrival Beacon · Host Is Here
+                        Host Is Here · Exact Spot
                       </div>
                       <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--ink-primary)', lineHeight: 1.4 }}>
                         {beacon.message}
@@ -2018,7 +2136,7 @@ export default function EventClient({ id }) {
                           padding: '10px 14px', borderRadius: '12px', cursor: 'pointer'
                         }}
                       >
-                        <Radio size={15} /> Cockpit
+                        <Radio size={15} /> Event Day Hub
                       </button>
                       <button
                         type="button"
@@ -2031,7 +2149,7 @@ export default function EventClient({ id }) {
                           padding: '10px 14px', borderRadius: '12px', cursor: 'pointer'
                         }}
                       >
-                        <UserCheck size={15} /> Check-In &amp; Walk-Ins
+                        <UserCheck size={15} /> Guest List &amp; Walk-Ins
                       </button>
                       <button
                         type="button"
@@ -2044,7 +2162,7 @@ export default function EventClient({ id }) {
                           padding: '10px 14px', borderRadius: '12px', cursor: 'pointer'
                         }}
                       >
-                        <QrCode size={15} /> QR Card
+                        <QrCode size={15} /> Door Check-In QR
                       </button>
                     </>
                   ) : (
@@ -2792,7 +2910,7 @@ export default function EventClient({ id }) {
                   cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
                 }}
               >
-                <QrCode size={15} /> QR Card
+                <QrCode size={15} /> Door Check-In QR
               </button>
               <button
                 type="button"
@@ -2806,7 +2924,7 @@ export default function EventClient({ id }) {
                   cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
                 }}
               >
-                <UserCheck size={15} /> Check-In ({checkedInAttendeesCount}/{confirmedAttendees.length})
+                <UserCheck size={15} /> Guest List ({checkedInAttendeesCount}/{confirmedAttendees.length})
               </button>
             </div>
           ) : isLive && !isEventPast(event) && isGoing ? (
@@ -2961,7 +3079,7 @@ export default function EventClient({ id }) {
                             display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer', whiteSpace: 'nowrap'
                           }}
                         >
-                          <Ticket size={14} /> Pass
+                          <Ticket size={14} /> My Event Pass
                         </button>
                       )}
                       <button  
@@ -3881,8 +3999,10 @@ export default function EventClient({ id }) {
         </div>
       )}
 
-      {/* Lightbox Photo Modal */}
-      {activePhotoModal && (
+      {/* Lightbox Photo / Video Modal */}
+      {activePhotoModal && (() => {
+        const isActiveVideo = isVideoMediaUrl(activePhotoModal);
+        return (
         <div
           onClick={() => setActivePhotoModal(null)}
           style={{
@@ -3892,17 +4012,27 @@ export default function EventClient({ id }) {
           }}
         >
           <div onClick={e => e.stopPropagation()} style={{ maxWidth: '90vw', maxHeight: '90vh', position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-            <img src={activePhotoModal} alt="Event memory" style={{ maxWidth: '100%', maxHeight: '80vh', objectFit: 'contain', borderRadius: '16px' }} />
+            {isActiveVideo ? (
+              <video
+                src={activePhotoModal}
+                controls
+                autoPlay
+                playsInline
+                style={{ maxWidth: '100%', maxHeight: '80vh', borderRadius: '16px', background: '#000000' }}
+              />
+            ) : (
+              <img src={activePhotoModal} alt="Event memory" style={{ maxWidth: '100%', maxHeight: '80vh', objectFit: 'contain', borderRadius: '16px' }} />
+            )}
             <div style={{ display: 'flex', gap: '12px', marginTop: '16px' }}>
               <a
                 href={activePhotoModal}
-                download="event-memory.jpg"
+                download={isActiveVideo ? 'event-memory.mp4' : 'event-memory.jpg'}
                 target="_blank"
                 rel="noreferrer"
                 className="interactive-press"
                 style={{ padding: '8px 16px', borderRadius: '99px', background: 'var(--teal-500)', color: '#FFFFFF', fontWeight: 700, fontSize: '0.85rem', textDecoration: 'none' }}
               >
-                Download Photo
+                {isActiveVideo ? 'Download Video' : 'Download Photo'}
               </a>
               <button
                 onClick={() => setActivePhotoModal(null)}
@@ -3913,7 +4043,24 @@ export default function EventClient({ id }) {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
+
+      <PostMeetupReviewModal
+        isOpen={showPostMeetupReviewModal}
+        onClose={() => setShowPostMeetupReviewModal(false)}
+        event={event}
+        community={community}
+        events={events}
+        nextCommunityEvent={nextCommunityEvent}
+        hasExistingReview={hasReviewedCommunity}
+        canAccessEventPhotos={canAccessEventPhotos}
+        onUploadMedia={canAccessEventPhotos ? () => photoInputRef.current?.click() : undefined}
+        onSeeWhoYouMet={() => {
+          const el = typeof document !== 'undefined' ? document.getElementById('afterglow') : null;
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+      />
 
       
       {showGuestRsvpModal && (
