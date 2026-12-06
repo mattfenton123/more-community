@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useMemo } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useAppContext } from '../../src/context/AppContext';
 import { useToast } from '../../src/components/Toast';
@@ -9,9 +10,26 @@ import {
   Download, ShieldCheck, BarChart3, Stethoscope,
   Copy, ArrowLeft, CheckCircle2
 } from 'lucide-react';
-import { XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer, AreaChart, Area } from 'recharts';
 import { isEventUpcoming, parseEventDateTime } from '../../src/lib/calendar';
 import { isCommunityPubliclyListed } from '../../src/lib/communityVisibility';
+
+const CouncilActivityChart = dynamic(
+  () => import('../../src/components/council/CouncilActivityChart'),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        className="skeleton-shimmer"
+        style={{
+          height: '280px',
+          width: '100%',
+          borderRadius: '12px',
+          background: 'var(--surface-elevated)',
+        }}
+      />
+    ),
+  }
+);
 
 export default function CouncilDashboard() {
   const router = useRouter();
@@ -354,7 +372,7 @@ export default function CouncilDashboard() {
             {activeTab === 'overview' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
                 {/* KPIs */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: '16px' }}>
                   <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', padding: '20px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
                       <div style={{ width: '36px', height: '36px', borderRadius: '10px', background: 'var(--brand-accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -437,38 +455,14 @@ export default function CouncilDashboard() {
                     </div>
                   </div>
 
-                  <div style={{ height: '280px', width: '100%' }}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={monthlyActivity} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                        <defs>
-                          <linearGradient id="colorRsvpsLive" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#EB5738" stopOpacity={0.28} />
-                            <stop offset="95%" stopColor="#EB5738" stopOpacity={0} />
-                          </linearGradient>
-                          <linearGradient id="colorEventsLive" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.28} />
-                            <stop offset="95%" stopColor="#3b82f6" stopOpacity={0} />
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" stroke="var(--hairline-border)" vertical={false} />
-                        <XAxis dataKey="name" stroke="var(--ink-muted)" axisLine={false} tickLine={false} />
-                        <YAxis allowDecimals={false} stroke="var(--ink-muted)" axisLine={false} tickLine={false} />
-                        <RechartsTooltip
-                          contentStyle={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '10px', color: 'var(--ink-primary)' }}
-                          itemStyle={{ color: 'var(--ink-primary)' }}
-                        />
-                        <Area type="monotone" dataKey="rsvps" stroke="#EB5738" strokeWidth={3} fillOpacity={1} fill="url(#colorRsvpsLive)" name="Confirmed RSVPs" />
-                        <Area type="monotone" dataKey="eventsHosted" stroke="#3b82f6" strokeWidth={3} fillOpacity={1} fill="url(#colorEventsLive)" name="Events Hosted" />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
+                  <CouncilActivityChart data={monthlyActivity} />
                 </div>
               </div>
             )}
 
             {/* TAB: PRESCRIBING */}
             {activeTab === 'prescribing' && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: '24px' }}>
                 <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', padding: '24px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '20px' }}>
                     <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: 'rgba(59,130,246,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>

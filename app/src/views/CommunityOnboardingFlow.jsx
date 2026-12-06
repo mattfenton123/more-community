@@ -36,7 +36,7 @@ function StepBasics({ name, setName, description, setDescription, parentCommunit
 
       {parentCommunity && (
         <div style={{
-          background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.12) 0%, rgba(27, 27, 27, 0.95) 100%)',
+          background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.1) 0%, var(--surface-card) 100%)',
           border: '1.5px solid rgba(242, 114, 87, 0.35)',
           borderRadius: '16px',
           padding: '16px 18px',
@@ -844,24 +844,24 @@ function StepPlan({ selectedTier, setSelectedTier, billingInterval, setBillingIn
         </div>
       </div>
 
-      <div className="tier-guidance-card" style={{ padding: '14px 16px', borderRadius: '14px', marginBottom: '14px' }}>
-        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--white)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+      <div className="tier-guidance-card" style={{ padding: '14px 16px', borderRadius: '14px', marginBottom: '14px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)' }}>
+        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
           <span>💡 Which tier does your activity need?</span>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '0.75rem', lineHeight: 1.45 }}>
-          <div style={{ background: 'rgba(255,255,255,0.02)', padding: '10px 12px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.05)' }}>
-            <strong style={{ color: '#F27257', display: 'block', marginBottom: '3px' }}>✓ Free Tier is 100% fine for:</strong>
-            <span style={{ color: 'var(--slate-300)' }}>Book clubs, coffee meetups, casual walking groups, board games, pub socials. Venue insurance covers cafes/pubs, and UK law protects volunteer leaders in public spaces.</span>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '12px', fontSize: '0.75rem', lineHeight: 1.45 }}>
+          <div style={{ background: 'var(--surface-elevated)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--hairline-border)' }}>
+            <strong style={{ color: 'var(--brand-accent)', display: 'block', marginBottom: '3px' }}>✓ Free Tier is 100% fine for:</strong>
+            <span style={{ color: 'var(--ink-secondary)' }}>Book clubs, coffee meetups, casual walking groups, board games, pub socials. Venue insurance covers cafes/pubs, and UK law protects volunteer leaders in public spaces.</span>
           </div>
-          <div style={{ background: 'rgba(235, 87, 56,0.05)', padding: '10px 12px', borderRadius: '10px', border: '1px solid rgba(242, 114, 87,0.2)' }}>
-            <strong style={{ color: '#fbbf24', display: 'block', marginBottom: '3px' }}>⭐ Upgrade to Pro when you:</strong>
-            <span style={{ color: 'var(--slate-300)' }}>Hire council community halls or schools (includes safety documents & member check-ins), run paid coaching/fitness, have a local sponsor, or sell £550+/mo in tickets (saves cash at 2% fees).</span>
+          <div style={{ background: 'var(--brand-accent-soft)', padding: '10px 12px', borderRadius: '10px', border: '1px solid rgba(242, 114, 87,0.28)' }}>
+            <strong style={{ color: '#D97706', display: 'block', marginBottom: '3px' }}>⭐ Upgrade to Pro when you:</strong>
+            <span style={{ color: 'var(--ink-secondary)' }}>Hire council community halls or schools (includes safety documents &amp; member check-ins), run paid coaching/fitness, have a local sponsor, or sell £550+/mo in tickets (saves cash at 2% fees).</span>
           </div>
         </div>
       </div>
 
-      <div className="tier-guidance-card" style={{ padding: '12px 16px', borderRadius: '12px', fontSize: '0.78rem', color: 'var(--slate-400)', lineHeight: 1.5 }}>
-        <strong style={{ color: 'var(--slate-200)' }}>Fee Transparency:</strong> MORE Community charges 5% on ticket sales for Free Leaders, or just 2% for Leader Pro. Standard Stripe card processing (~1.5% + 20p UK) is deducted directly by Stripe from payouts. Attendees pay zero extra booking fees.
+      <div className="tier-guidance-card" style={{ padding: '12px 16px', borderRadius: '12px', fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.5, background: 'var(--surface-card)', border: '1px solid var(--hairline-border)' }}>
+        <strong style={{ color: 'var(--ink-primary)' }}>Fee Transparency:</strong> MORE Community charges 5% on ticket sales for Free Leaders, or just 2% for Leader Pro. Standard Stripe card processing (~1.5% + 20p UK) is deducted directly by Stripe from payouts. Attendees pay zero extra booking fees.
       </div>
     </div>
   );

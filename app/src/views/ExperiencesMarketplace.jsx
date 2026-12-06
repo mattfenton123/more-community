@@ -1,5 +1,6 @@
 "use client";
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import Link from 'next/link';
 import { MapPin, Clock, Star, Users, Search, X, ArrowLeft, Sparkles, Loader2, Calendar, ArrowRight } from 'lucide-react';
 import { useRouter as useNavigate } from 'next/navigation';
 import { useAppContext } from '../context/AppContext';
@@ -7,14 +8,44 @@ import { useToast } from '../components/Toast';
 import { isAffiliateExperience } from '../lib/experiencePricing';
 import { getLocationSearchRank } from '../lib/location';
 
+const EXPERIENCE_PILLS = ['All', '🏡 Retreats & Stays', '🏛️ Venues & Halls', '⛰️ Adventure', '🧘 Wellness', '🎭 Culture', '🍷 Food & Drink', '🎨 Creative'];
+
 export default function ExperiencesMarketplace() {
   const [activePill, setActivePill] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchingViator, setIsSearchingViator] = useState(false);
-  const pills = ['All', '🏡 Retreats & Stays', '🏛️ Venues & Halls', '⛰️ Adventure', '🧘 Wellness', '🎭 Culture', '🍷 Food & Drink', '🎨 Creative'];
-  const { experiences, setExperiences, communities } = useAppContext();
+  const [filtersHydrated, setFiltersHydrated] = useState(false);
+  const pills = EXPERIENCE_PILLS;
+  const { experiences, setExperiences, communities, isLoading } = useAppContext();
   const navigate = useNavigate();
   const { toast } = useToast();
+
+  // Restore URL query filters (?q=&cat=) on mount
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get('q');
+    const cat = params.get('cat');
+    if (q) setSearchQuery(q);
+    if (cat && EXPERIENCE_PILLS.includes(cat)) setActivePill(cat);
+    setFiltersHydrated(true);
+  }, []);
+
+  // Persist filters back to URL without cluttering browser history
+  useEffect(() => {
+    if (!filtersHydrated || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (searchQuery.trim()) params.set('q', searchQuery.trim());
+    else params.delete('q');
+    if (activePill && activePill !== 'All') params.set('cat', activePill);
+    else params.delete('cat');
+    const nextSearch = params.toString();
+    const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(window.history.state, '', nextUrl);
+    }
+  }, [filtersHydrated, searchQuery, activePill]);
 
   const handleViatorSearch = async (term) => {
     const q = (term || searchQuery).trim();
@@ -58,10 +89,8 @@ export default function ExperiencesMarketplace() {
           ranked.push({ item: e, rank });
         }
       }
-      if (ranked.length > 0) {
-        ranked.sort((a, b) => b.rank - a.rank);
-        return ranked.map((r) => r.item);
-      }
+      ranked.sort((a, b) => b.rank - a.rank);
+      return ranked.map((r) => r.item);
     }
     return list;
   }, [experiences, activePill, searchQuery, isSearchingViator]);
@@ -179,7 +208,7 @@ export default function ExperiencesMarketplace() {
           {/* Filter Pills */}
           <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '2px' }}>
             {pills.map(p => (
-              <button key={p} onClick={() => setActivePill(p)} style={{
+              <button key={p} type="button" aria-pressed={activePill === p} onClick={() => setActivePill(p)} style={{
                 fontFamily: 'var(--font-heading)', fontSize: '0.7rem', fontWeight: 700,
                 padding: '0.35rem 0.85rem', borderRadius: '100px', whiteSpace: 'nowrap',
                 border: '1px solid',
@@ -239,7 +268,22 @@ export default function ExperiencesMarketplace() {
         </div>
 
         {/* Experience Cards */}
-        {filteredExperiences.length === 0 ? (
+        {isLoading && (!experiences || experiences.length === 0) ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }} aria-label="Loading experiences">
+            {[1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                className="skeleton-shimmer"
+                style={{
+                  height: '260px',
+                  borderRadius: '16px',
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border)',
+                }}
+              />
+            ))}
+          </div>
+        ) : filteredExperiences.length === 0 ? (
           <div style={{
             textAlign: 'center', padding: '3rem 1rem',
             color: 'var(--ink-secondary)', fontSize: '0.85rem',
@@ -247,14 +291,36 @@ export default function ExperiencesMarketplace() {
             border: '1px solid var(--hairline-border)',
             borderRadius: '16px',
           }}>
-            <p style={{ margin: '0 0 12px 0' }}>No experiences found matching this filter.</p>
-            <button 
-              onClick={() => handleViatorSearch('Tunbridge Wells')}
-              className="btn btn-outline"
-              style={{ fontSize: '0.8rem', padding: '8px 16px' }}
-            >
-              Reset to Tunbridge Wells &amp; Kent
-            </button>
+            <p style={{ margin: '0 0 14px 0' }}>
+              {searchQuery.trim()
+                ? `No local experiences matched "${searchQuery.trim()}".`
+                : 'No experiences found matching this filter.'}
+            </p>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
+              {searchQuery.trim() && (
+                <button
+                  type="button"
+                  onClick={() => handleViatorSearch(searchQuery)}
+                  disabled={isSearchingViator}
+                  className="btn btn-primary"
+                  style={{ fontSize: '0.8rem', padding: '8px 16px', color: '#FFFFFF' }}
+                >
+                  Search live partner activities
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setActivePill('All');
+                  handleViatorSearch('Tunbridge Wells');
+                }}
+                className="btn btn-outline"
+                style={{ fontSize: '0.8rem', padding: '8px 16px' }}
+              >
+                Reset to Tunbridge Wells &amp; Kent
+              </button>
+            </div>
           </div>
         ) : (
           filteredExperiences.map(exp => (
@@ -307,7 +373,13 @@ export default function ExperiencesMarketplace() {
                   fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 700,
                   color: 'var(--ink-primary)', margin: '0 0 0.35rem 0', lineHeight: 1.3
                 }}>
-                  {exp.title}
+                  <Link
+                    href={`/experiences/${exp.id}`}
+                    onClick={(e) => e.stopPropagation()}
+                    style={{ color: 'inherit', textDecoration: 'none' }}
+                  >
+                    {exp.title}
+                  </Link>
                 </h3>
                 <p style={{
                   fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.5,

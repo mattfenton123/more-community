@@ -5,11 +5,13 @@ import {
   Ticket, Star, UserPlus, Zap, Map, Sparkles, Lightbulb, Car,
   ChevronRight, X, ArrowLeft, Clock, Trash2, SlidersHorizontal
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useAppContext } from '../context/AppContext';
 import { useRouter as useNavigate } from 'next/navigation';
-import PostMeetupReviewModal from './PostMeetupReviewModal';
 import { findEventByParam, getEventPath } from '../lib/eventLinks';
 import { isEventUpcoming } from '../lib/calendar';
+
+const PostMeetupReviewModal = dynamic(() => import('./PostMeetupReviewModal'), { ssr: false });
 
 const TYPE_CONFIG = {
   alert: { icon: Zap, color: '#f59e0b', label: 'Alert' },
@@ -468,8 +470,18 @@ export default function NotificationsFeed({ onClose, isModal = false }) {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [selectedNotification, setSelectedNotification] = useState(null);
   const [reviewModalTarget, setReviewModalTarget] = useState(null);
+  const [systemPrefersLight, setSystemPrefersLight] = useState(false);
 
-  const isLight = theme === 'light';
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const sync = () => setSystemPrefersLight(mq.matches);
+    sync();
+    mq.addEventListener?.('change', sync);
+    return () => mq.removeEventListener?.('change', sync);
+  }, []);
+
+  const isLight = theme === 'light' || (theme === 'system' && systemPrefersLight);
 
   useEffect(() => {
     const handleKeyDown = (e) => {

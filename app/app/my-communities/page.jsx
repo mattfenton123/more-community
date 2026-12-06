@@ -1,14 +1,18 @@
 "use client";
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAppContext } from '../../src/context/AppContext';
 import { Users, Search, Plus, Crown, ArrowRight, MessageCircle, Calendar } from 'lucide-react';
 import AppHeader from '../../src/components/AppHeader';
 import { FALLBACK_IMAGES } from '../../src/lib/constants';
 import { SkeletonList, SkeletonCommunityCard } from '../../src/components/SkeletonCard';
-import CommunityOnboardingFlow from '../../src/views/CommunityOnboardingFlow';
 import { getCommunitySlug } from '../../src/lib/communityLinks';
+import { getEventPath } from '../../src/lib/eventLinks';
 import { isEventUpcoming } from '../../src/lib/calendar';
+
+const CommunityOnboardingFlow = dynamic(() => import('../../src/views/CommunityOnboardingFlow'), { ssr: false });
 
 export default function MyCommunities() {
   const { user, communities, events, communityMemberships, isLoading } = useAppContext();
@@ -119,7 +123,15 @@ export default function MyCommunities() {
                   </div>
                   <div style={{ padding: '16px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '8px' }}>
-                      <h3 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.15rem', color: 'var(--ink-primary)' }}>{comm.name}</h3>
+                      <h3 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.15rem', color: 'var(--ink-primary)' }}>
+                        <Link
+                          href={`/community/${slug}`}
+                          onClick={(e) => e.stopPropagation()}
+                          style={{ color: 'inherit', textDecoration: 'none' }}
+                        >
+                          {comm.name}
+                        </Link>
+                      </h3>
                       {comm.category && (
                         <div style={{ fontSize: '0.74rem', background: 'var(--brand-accent-soft)', color: 'var(--brand-accent)', padding: '4px 9px', borderRadius: '8px', fontWeight: 700, flexShrink: 0 }}>
                           {comm.category}
@@ -168,7 +180,7 @@ export default function MyCommunities() {
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                router.push(`/events/${nextEv.id}`);
+                                router.push(getEventPath(nextEv, events));
                               }}
                               className="interactive-press"
                               style={{
@@ -221,7 +233,7 @@ export default function MyCommunities() {
               );
             })}
             
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: '14px' }}>
               <button 
                 onClick={() => router.push('/discover')}
                 className="interactive-press"

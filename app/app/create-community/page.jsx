@@ -1,9 +1,14 @@
 "use client";
 import React, { Suspense } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import AppHeader from '../../src/components/AppHeader';
-import CommunityOnboardingFlow from '../../src/views/CommunityOnboardingFlow';
 import { useAppContext } from '../../src/context/AppContext';
+
+const CommunityOnboardingFlow = dynamic(
+  () => import('../../src/views/CommunityOnboardingFlow'),
+  { ssr: false }
+);
 
 export default function CreateCommunityPage() {
   const router = useRouter();
@@ -17,7 +22,28 @@ export default function CreateCommunityPage() {
         onBack={() => router.push('/app')}
       />
       <div style={{ maxWidth: '640px', margin: '0 auto', padding: '16px 16px 80px' }}>
-        {!isLoading && !user?.id ? (
+        {isLoading ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '24px' }} aria-label="Loading setup wizard">
+            <div
+              className="skeleton-shimmer"
+              style={{
+                height: '88px',
+                borderRadius: '18px',
+                background: 'var(--surface-card)',
+                border: '1px solid var(--hairline-border)',
+              }}
+            />
+            <div
+              className="skeleton-shimmer"
+              style={{
+                height: '240px',
+                borderRadius: '18px',
+                background: 'var(--surface-card)',
+                border: '1px solid var(--hairline-border)',
+              }}
+            />
+          </div>
+        ) : !user?.id ? (
           <div
             style={{
               marginTop: '40px',
@@ -38,7 +64,7 @@ export default function CreateCommunityPage() {
               type="button"
               className="btn btn-primary interactive-press"
               onClick={() => router.push('/login?mode=signup&redirect=%2Fcreate-community')}
-              style={{ padding: '12px 24px', borderRadius: '12px', fontWeight: 700 }}
+              style={{ padding: '12px 24px', borderRadius: '12px', fontWeight: 700, color: '#FFFFFF' }}
             >
               Sign In / Create Account
             </button>

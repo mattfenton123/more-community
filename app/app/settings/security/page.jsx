@@ -29,7 +29,7 @@ import { resolveUserAvatar } from '../../../src/lib/avatar';
 
 export default function SecuritySettings() {
   const navigate = useNavigate();
-  const { user, updateUser, refreshBlockedUsers } = useAppContext();
+  const { user, isLoading, updateUser, refreshBlockedUsers } = useAppContext();
   const { signOut, authUser } = useAuth();
   const { toast } = useToast();
 
@@ -388,7 +388,22 @@ export default function SecuritySettings() {
           gap: '26px',
         }}
       >
-        {!user?.id ? (
+        {isLoading ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }} aria-label="Loading security settings">
+            {[1, 2, 3].map((idx) => (
+              <div
+                key={idx}
+                className="skeleton-shimmer"
+                style={{
+                  height: idx === 1 ? '180px' : '120px',
+                  borderRadius: '16px',
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border)',
+                }}
+              />
+            ))}
+          </div>
+        ) : !user?.id ? (
           <div
             style={{
               padding: '32px 24px',
@@ -430,7 +445,7 @@ export default function SecuritySettings() {
                   Profile Visibility
                 </h2>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div role="radiogroup" aria-label="Profile Visibility" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <ToggleOption
                   selected={visibility === 'public'}
                   onClick={() => handleSavePrivacy('visibility', 'public')}
@@ -468,7 +483,7 @@ export default function SecuritySettings() {
                   Direct Messages
                 </h2>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div role="radiogroup" aria-label="Direct Messages" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <ToggleOption
                   selected={dmLimit === 'everyone'}
                   onClick={() => handleSavePrivacy('dmLimit', 'everyone')}
