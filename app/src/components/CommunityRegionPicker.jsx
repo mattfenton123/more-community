@@ -15,7 +15,7 @@ import {
   normalizeCoords,
   geocodeLocation
 } from '../lib/location';
-import { loadGoogleMaps, getPlacePredictions, getPlaceDetails, onGoogleAuthError, hasGoogleAuthError, DARK_MAP_STYLES } from '../lib/googleMaps';
+import { loadGoogleMaps, getPlacePredictions, getPlaceDetails, onGoogleAuthError, hasGoogleAuthError, createDraggablePinMarker, GOOGLE_MAPS_MAP_ID } from '../lib/googleMaps';
 
 const REGIONAL_HUB_PRESETS = [
   { name: 'Tunbridge Wells', query: 'Tunbridge Wells, Kent', lat: 51.1322, lng: 0.2637, defaultRadius: 5 },
@@ -138,7 +138,7 @@ export default function CommunityRegionPicker({
     if (useLeafletFallback) return;
 
     loadGoogleMaps()
-      .then(maps => {
+      .then(async (maps) => {
         if (!isMounted || !googleMapContainerRef.current) return;
 
         const isLight = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light';
@@ -147,11 +147,12 @@ export default function CommunityRegionPicker({
           const map = new maps.Map(googleMapContainerRef.current, {
             center: { lat: coords[0], lng: coords[1] },
             zoom: radiusKm <= 3 ? 14 : radiusKm <= 6 ? 13 : radiusKm <= 10 ? 12 : 11,
+            mapId: GOOGLE_MAPS_MAP_ID,
+            colorScheme: isLight ? 'LIGHT' : 'DARK',
             mapTypeControl: false,
             streetViewControl: false,
             fullscreenControl: false,
             zoomControl: true,
-            styles: isLight ? [] : DARK_MAP_STYLES
           });
 
           const circle = new maps.Circle({
@@ -165,21 +166,20 @@ export default function CommunityRegionPicker({
             radius: radiusKm * 1000
           });
 
-          const marker = new maps.Marker({
-            position: { lat: coords[0], lng: coords[1] },
-            map: map,
-            draggable: true,
-            animation: maps.Animation.DROP,
-            title: 'Drag to adjust community town center'
-          });
-
-          marker.addListener('dragend', () => {
-            const pos = marker.getPosition();
-            if (pos) {
-              circle.setCenter(pos);
-              handleCenterChosen(pos.lat(), pos.lng());
+          const marker = await createDraggablePinMarker(
+            maps,
+            map,
+            { lat: coords[0], lng: coords[1] },
+            {
+              title: 'Drag to adjust community town center',
+              onDragEnd: (lat, lng) => {
+                circle.setCenter({ lat, lng });
+                handleCenterChosen(lat, lng);
+              },
             }
-          });
+          );
+
+          if (!isMounted) return;
 
           map.addListener('click', (e) => {
             if (e.latLng) {

@@ -1,4 +1,4 @@
-name: Web CI Build Verification
+name: Web CI Build & E2E Verification
 
 on:
   push:
@@ -8,14 +8,15 @@ on:
     paths:
       - 'app/**'
       - '!app/android/**'
+      - '.github/workflows/web-ci.yml'
   pull_request:
     branches:
       - master
 
 jobs:
-  verify-build:
+  verify-build-and-e2e:
     runs-on: ubuntu-latest
-    name: Verify Next.js Build
+    name: Build & Playwright E2E Gate
 
     steps:
       - name: Checkout Code
@@ -32,9 +33,31 @@ jobs:
         working-directory: ./app
         run: npm ci
 
-      - name: Run Next.js Build
+      - name: Run Next.js Production Build
         working-directory: ./app
         run: npm run build
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co' }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QMPEXQKfkPDK1XktnEOIDQ_Fhs_p7rQ' }}
+
+      - name: Install Playwright Chromium
+        working-directory: ./app
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E Suite (Production Server)
+        working-directory: ./app
+        run: npx playwright test
+        env:
+          PW_USE_PROD: '1'
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co' }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QMPEXQKfkPDK1XktnEOIDQ_Fhs_p7rQ' }}
+          PW_TEST_EMAIL: ${{ secrets.PW_TEST_EMAIL || '' }}
+          PW_TEST_PASSWORD: ${{ secrets.PW_TEST_PASSWORD || '' }}
+
+      - name: Upload Playwright Failure Report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: app/playwright-report/
+          retention-days: 7

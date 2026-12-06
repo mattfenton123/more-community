@@ -877,13 +877,18 @@ export default function LeaderAICoPilot({
 
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData?.session?.access_token;
-      const res = await fetch('/api/ai/generate-event', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 35000);
+      let res;
+      try {
+        res = await fetch('/api/ai/generate-event', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+          signal: controller.signal,
+          body: JSON.stringify({
           mode: 'copilot-chat',
           prompt: text,
           history: compactHistory,
@@ -933,8 +938,11 @@ export default function LeaderAICoPilot({
             pendingPitchesCount: communitySnapshot.pendingPitchesCount,
             totalRevenue: communitySnapshot.totalRevenue,
           },
-        }),
-      });
+          }),
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
 
       const data = await res.json();
       if (!res.ok) {

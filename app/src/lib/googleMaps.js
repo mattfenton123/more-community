@@ -64,7 +64,7 @@ export function loadGoogleMaps(apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_
     }
 
     const script = document.createElement('script');
-    script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places&region=GB&loading=async`;
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places,marker&region=GB&loading=async`;
     script.async = true;
     script.defer = true;
     script.dataset.googleMaps = 'true';
@@ -309,6 +309,72 @@ export async function reverseGeocodeWithGoogle(lat, lng) {
   } catch {
     return null;
   }
+}
+
+export const GOOGLE_MAPS_MAP_ID =
+  process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID';
+
+/**
+ * Creates a draggable map pin using modern AdvancedMarkerElement when available,
+ * with a clean fallback to legacy google.maps.Marker. Returns a uniform handle
+ * with setPosition({ lat, lng }).
+ */
+export async function createDraggablePinMarker(maps, map, position, { title = '', onDragEnd } = {}) {
+  let AdvancedMarkerElement = maps?.marker?.AdvancedMarkerElement;
+  if (!AdvancedMarkerElement && typeof maps?.importLibrary === 'function') {
+    try {
+      const markerLib = await maps.importLibrary('marker');
+      AdvancedMarkerElement = markerLib?.AdvancedMarkerElement;
+    } catch {}
+  }
+
+  if (AdvancedMarkerElement) {
+    const adv = new AdvancedMarkerElement({
+      map,
+      position,
+      gmpDraggable: true,
+      title,
+    });
+    adv.addListener('dragend', (event) => {
+      const rawPos = event?.latLng || adv.position;
+      if (!rawPos || !onDragEnd) return;
+      const lat = typeof rawPos.lat === 'function' ? rawPos.lat() : Number(rawPos.lat);
+      const lng = typeof rawPos.lng === 'function' ? rawPos.lng() : Number(rawPos.lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        onDragEnd(lat, lng);
+      }
+    });
+    return {
+      raw: adv,
+      setPosition(nextPos) {
+        const lat = typeof nextPos?.lat === 'function' ? nextPos.lat() : Number(nextPos?.lat);
+        const lng = typeof nextPos?.lng === 'function' ? nextPos.lng() : Number(nextPos?.lng);
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          adv.position = { lat, lng };
+        }
+      },
+    };
+  }
+
+  const legacy = new maps.Marker({
+    position,
+    map,
+    draggable: true,
+    animation: maps.Animation?.DROP,
+    title,
+  });
+  legacy.addListener('dragend', () => {
+    const pos = legacy.getPosition();
+    if (pos && onDragEnd) {
+      onDragEnd(pos.lat(), pos.lng());
+    }
+  });
+  return {
+    raw: legacy,
+    setPosition(nextPos) {
+      legacy.setPosition(nextPos);
+    },
+  };
 }
 
 export const DARK_MAP_STYLES = [

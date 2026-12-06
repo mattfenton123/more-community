@@ -2,8 +2,10 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { formatShareLocation } from '../../../../src/lib/location';
 import { checkRateLimit } from '../../../../src/lib/rateLimit';
+import { logServerError } from '../../../../src/lib/monitoring';
 
 export const runtime = 'nodejs';
+export const maxDuration = 45;
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co';
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -117,6 +119,103 @@ function prefilterCandidateEvents(prompt, candidateEvents = [], limit = 25) {
   return scored.slice(0, limit).map((item) => item.ev);
 }
 
+function extractJsonFromGeminiResponse(geminiData) {
+  const parts = geminiData?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts) || parts.length === 0) return null;
+
+  // Skip internal thought parts returned by Gemini 3.x / 2.5 thinking models
+  const rawText = parts
+    .filter((p) => p && !p.thought && typeof p.text === 'string')
+    .map((p) => p.text)
+    .join('')
+    .trim();
+
+  if (!rawText) return null;
+
+  const cleaned = rawText.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
+    }
+    return null;
+  }
+}
+
+function getThinkingConfigForModel(model, preferredLevel = 'minimal') {
+  // gemini-3.8-flash supports low|medium|high (minimal returns 400 error)
+  if (model.startsWith('gemini-3.8')) {
+    return { thinkingLevel: preferredLevel === 'minimal' ? 'low' : preferredLevel };
+  }
+  if (model.startsWith('gemini-3.')) {
+    return { thinkingLevel: preferredLevel };
+  }
+  return undefined;
+}
+
+async function callGeminiJson({
+  apiKey,
+  models,
+  systemDirective,
+  contents,
+  temperature = 0.7,
+  maxOutputTokens = 4096,
+  thinkingLevel = 'minimal',
+  timeoutMs = 12000,
+}) {
+  let lastError = null;
+  for (const model of models) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const thinkingConfig = getThinkingConfigForModel(model, thinkingLevel);
+      const generationConfig = {
+        temperature,
+        maxOutputTokens,
+        responseMimeType: 'application/json',
+        ...(thinkingConfig ? { thinkingConfig } : {}),
+      };
+
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemDirective }] },
+            contents,
+            generationConfig,
+          }),
+        }
+      );
+
+      if (response.ok) {
+        const geminiData = await response.json();
+        const parsed = extractJsonFromGeminiResponse(geminiData);
+        if (parsed && typeof parsed === 'object') {
+          return { ok: true, model, parsed };
+        }
+        lastError = `${model} returned empty or non-JSON response`;
+      } else {
+        const errBody = await response.text().catch(() => '');
+        console.error(`Gemini [${model}] status ${response.status}:`, errBody.slice(0, 400));
+        lastError = `${model} returned HTTP ${response.status}`;
+      }
+    } catch (err) {
+      const isTimeout = err?.name === 'AbortError';
+      lastError = isTimeout ? `${model} timed out after ${Math.round(timeoutMs / 1000)}s` : (err?.message || 'Fetch error');
+      console.warn(`Gemini [${model}] failed:`, lastError);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return { ok: false, error: lastError || 'AI temporarily unavailable' };
+}
+
 export async function POST(request) {
   try {
     const body = await request.json().catch(() => ({}));
@@ -140,8 +239,11 @@ export async function POST(request) {
     let authedUserId = null;
     if (token) {
       try {
-        const { data: authData } = await supabaseAdmin.auth.getUser(token);
-        if (authData?.user?.id) authedUserId = authData.user.id;
+        const authRes = await Promise.race([
+          supabaseAdmin.auth.getUser(token),
+          new Promise((resolve) => setTimeout(() => resolve({ data: null }), 5000)),
+        ]);
+        if (authRes?.data?.user?.id) authedUserId = authRes.data.user.id;
       } catch {}
     }
 
@@ -162,8 +264,8 @@ export async function POST(request) {
     }
 
     const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || '').trim();
-    const models = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash'];
-    let lastApiError = null;
+    const fastModels = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'];
+    const copilotModels = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
 
     // ==============================================================
     // Mode 1: Multi-Turn Conversational Leader AI Assistant
@@ -307,56 +409,37 @@ Return ONLY a valid JSON object matching this exact structure:
         { role: 'user', parts: [{ text: prompt }] },
       ];
 
-      for (const model of models) {
-        try {
-          const response = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                systemInstruction: { parts: [{ text: systemDirective }] },
-                contents,
-                generationConfig: {
-                  temperature: 0.7,
-                  maxOutputTokens: 4096,
-                  responseMimeType: 'application/json',
-                },
-              }),
-            }
-          );
-          if (response.ok) {
-            const geminiData = await response.json();
-            const text = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (text) {
-              const cleaned = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-              const parsed = JSON.parse(cleaned);
-              if (parsed?.reply) {
-                return NextResponse.json({
-                  success: true,
-                  fallback: false,
-                  mode: 'gemini',
-                  modelUsed: model,
-                  reply: parsed.reply,
-                  actionCard: parsed.actionCard || null,
-                  suggestedReplies:
-                    Array.isArray(parsed.suggestedReplies) && parsed.suggestedReplies.length > 0
-                      ? parsed.suggestedReplies.slice(0, 3)
-                      : fallbackReply.suggestedReplies,
-                });
-              }
-            }
-          }
-        } catch (err) {
-          lastApiError = err.message;
-        }
+      const aiRes = await callGeminiJson({
+        apiKey,
+        models: copilotModels,
+        systemDirective,
+        contents,
+        temperature: 0.7,
+        maxOutputTokens: 6144,
+        thinkingLevel: 'low',
+        timeoutMs: 14000,
+      });
+
+      if (aiRes.ok && aiRes.parsed?.reply) {
+        return NextResponse.json({
+          success: true,
+          fallback: false,
+          mode: 'gemini',
+          modelUsed: aiRes.model,
+          reply: aiRes.parsed.reply,
+          actionCard: aiRes.parsed.actionCard || null,
+          suggestedReplies:
+            Array.isArray(aiRes.parsed.suggestedReplies) && aiRes.parsed.suggestedReplies.length > 0
+              ? aiRes.parsed.suggestedReplies.slice(0, 3)
+              : fallbackReply.suggestedReplies,
+        });
       }
 
       return NextResponse.json({
         success: true,
         fallback: true,
         mode: 'smart-template',
-        reason: lastApiError || 'AI temporarily unavailable — switched to quick template.',
+        reason: aiRes.error || 'AI temporarily unavailable — switched to quick template.',
         ...fallbackReply,
       });
     }
@@ -443,44 +526,26 @@ Return ONLY a valid JSON object with:
     }
   ]`;
 
-      for (const model of models) {
-        try {
-          const response = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                systemInstruction: { parts: [{ text: systemDirective }] },
-                contents: [{ role: 'user', parts: [{ text: `Find the best matching events for: "${prompt}"` }] }],
-                generationConfig: {
-                  temperature: 0.35,
-                  maxOutputTokens: 900,
-                  responseMimeType: 'application/json',
-                },
-              }),
-            }
-          );
+      const aiRes = await callGeminiJson({
+        apiKey,
+        models: fastModels,
+        systemDirective,
+        contents: [{ role: 'user', parts: [{ text: `Find the best matching events for: "${prompt}"` }] }],
+        temperature: 0.35,
+        maxOutputTokens: 2048,
+        thinkingLevel: 'minimal',
+        timeoutMs: 11000,
+      });
 
-          if (response.ok) {
-            const geminiData = await response.json();
-            const text = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (text) {
-              const cleaned = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-              const parsed = JSON.parse(cleaned);
-              return NextResponse.json({
-                success: true,
-                fallback: false,
-                mode: 'gemini',
-                modelUsed: model,
-                summary: parsed.summary || 'Here are the best matches for you:',
-                recommendations: Array.isArray(parsed.recommendations) ? parsed.recommendations : [],
-              });
-            }
-          }
-        } catch (err) {
-          lastApiError = err.message;
-        }
+      if (aiRes.ok && aiRes.parsed) {
+        return NextResponse.json({
+          success: true,
+          fallback: false,
+          mode: 'gemini',
+          modelUsed: aiRes.model,
+          summary: aiRes.parsed.summary || 'Here are the best matches for you:',
+          recommendations: Array.isArray(aiRes.parsed.recommendations) ? aiRes.parsed.recommendations : [],
+        });
       }
 
       const fallback = localSemanticMatch(prompt, candidateEvents);
@@ -488,7 +553,7 @@ Return ONLY a valid JSON object with:
         success: true,
         fallback: true,
         mode: 'smart-template',
-        reason: lastApiError,
+        reason: aiRes.error,
         ...fallback,
       });
     }
@@ -523,59 +588,34 @@ GUIDELINES:
 
 Return ONLY a valid JSON object with the single key "description" containing the markdown string.`;
 
-      for (const model of models) {
-        try {
-          const response = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                systemInstruction: { parts: [{ text: systemDirective }] },
-                contents: [
-                  { role: 'user', parts: [{ text: `Here are the host notes to expand and polish:\n\n${prompt}` }] },
-                ],
-                generationConfig: {
-                  temperature: 0.75,
-                  maxOutputTokens: 1200,
-                  responseMimeType: 'application/json',
-                },
-              }),
-            }
-          );
+      const aiRes = await callGeminiJson({
+        apiKey,
+        models: fastModels,
+        systemDirective,
+        contents: [
+          { role: 'user', parts: [{ text: `Here are the host notes to expand and polish:\n\n${prompt}` }] },
+        ],
+        temperature: 0.75,
+        maxOutputTokens: 3072,
+        thinkingLevel: 'minimal',
+        timeoutMs: 11000,
+      });
 
-          if (response.ok) {
-            const geminiData = await response.json();
-            const text = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text;
-            if (text) {
-              const cleaned = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-              const parsed = JSON.parse(cleaned);
-              if (parsed.description) {
-                return NextResponse.json({
-                  success: true,
-                  fallback: false,
-                  mode: 'gemini',
-                  modelUsed: model,
-                  description: parsed.description,
-                });
-              }
-            }
-          } else {
-            const errBody = await response.text();
-            console.error(`Gemini expand description [${model}] status ${response.status}:`, errBody);
-            lastApiError = `${model} returned HTTP ${response.status}`;
-          }
-        } catch (err) {
-          console.warn(`Gemini expand description with ${model} failed:`, err.message);
-          lastApiError = err.message;
-        }
+      if (aiRes.ok && aiRes.parsed?.description) {
+        return NextResponse.json({
+          success: true,
+          fallback: false,
+          mode: 'gemini',
+          modelUsed: aiRes.model,
+          description: aiRes.parsed.description,
+        });
       }
 
       return NextResponse.json({
         success: true,
         fallback: true,
         mode: 'smart-template',
-        reason: lastApiError || 'AI temporarily unavailable',
+        reason: aiRes.error || 'AI temporarily unavailable',
         description: expandLocalBullets(prompt, communityName, communityLocation),
       });
     }
@@ -617,59 +657,43 @@ RETURN ONLY a valid JSON object with these exact keys:
 - "autoReminders": true,
 - "autoFeedback": true`;
 
-    for (const model of models) {
-      try {
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              systemInstruction: { parts: [{ text: systemDirective }] },
-              contents: [{ role: 'user', parts: [{ text: `Create an event from this idea:\n"${prompt}"` }] }],
-              generationConfig: {
-                temperature: 0.75,
-                maxOutputTokens: 1400,
-                responseMimeType: 'application/json',
-              },
-            }),
-          }
-        );
+    const aiRes = await callGeminiJson({
+      apiKey,
+      models: fastModels,
+      systemDirective,
+      contents: [{ role: 'user', parts: [{ text: `Create an event from this idea:\n"${prompt}"` }] }],
+      temperature: 0.75,
+      maxOutputTokens: 3072,
+      thinkingLevel: 'minimal',
+      timeoutMs: 11000,
+    });
 
-        if (response.ok) {
-          const geminiData = await response.json();
-          const text = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (text) {
-            const cleaned = text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-            const event = JSON.parse(cleaned);
-            return NextResponse.json({
-              success: true,
-              fallback: false,
-              mode: 'gemini',
-              modelUsed: model,
-              event,
-            });
-          }
-        } else {
-          const errBody = await response.text();
-          console.error(`Gemini generate-event [${model}] status ${response.status}:`, errBody);
-          lastApiError = `${model} returned HTTP ${response.status}`;
-        }
-      } catch (err) {
-        console.warn(`Gemini model ${model} fetch failed:`, err.message);
-        lastApiError = err.message;
-      }
+    if (aiRes.ok && aiRes.parsed) {
+      return NextResponse.json({
+        success: true,
+        fallback: false,
+        mode: 'gemini',
+        modelUsed: aiRes.model,
+        event: aiRes.parsed,
+      });
     }
 
     return NextResponse.json({
       success: true,
       fallback: true,
       mode: 'smart-template',
-      reason: lastApiError || 'AI temporarily unavailable',
+      reason: aiRes.error || 'AI temporarily unavailable',
       event: generateRichLocalEvent(prompt, communityName, communityLocation, communityTags),
     });
   } catch (err) {
     console.error('AI generate-event error:', err);
+    await logServerError({
+      source: 'ai_route',
+      severity: 'error',
+      route: '/api/ai/generate-event',
+      message: err?.message || 'AI generate-event failed',
+      stack: err?.stack || '',
+    });
     return NextResponse.json(
       { error: err?.message || 'Could not process AI request right now.' },
       { status: 500 }

@@ -307,6 +307,8 @@ async function generateWithGeminiInteractions(apiKey, prompt, referenceImages = 
       : prompt;
 
   for (const model of models) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 22000);
     try {
       const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
         method: 'POST',
@@ -315,6 +317,7 @@ async function generateWithGeminiInteractions(apiKey, prompt, referenceImages = 
           'x-goog-api-key': apiKey,
           'Api-Revision': '2026-05-20',
         },
+        signal: controller.signal,
         body: JSON.stringify({
           model,
           input: inputPayload,
@@ -347,8 +350,12 @@ async function generateWithGeminiInteractions(apiKey, prompt, referenceImages = 
       }
       lastError = 'No image returned by Gemini model';
     } catch (err) {
-      lastError = err?.message || 'Network error contacting Gemini API';
+      lastError = err?.name === 'AbortError'
+        ? `${model} timed out after 22s`
+        : (err?.message || 'Network error contacting Gemini API');
       console.warn(`AI cover generation error on ${model}:`, lastError);
+    } finally {
+      clearTimeout(timer);
     }
   }
 

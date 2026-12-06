@@ -485,3 +485,142 @@ export async function sendWeeklyDigestEmail({
   console.log(`[EmailService: Simulated Mode] Weekly digest to ${to} (${totalCount} events)`);
   return { success: true, simulated: true };
 }
+
+export async function sendLeaderWeeklyPulseEmail({
+  to,
+  leaderName,
+  communitiesSummary = [],
+  unsubscribeUrl = '',
+}) {
+  if (!to || !Array.isArray(communitiesSummary) || communitiesSummary.length === 0) {
+    return { success: false, error: 'Missing recipient or community summary' };
+  }
+
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
+  const safeName = escapeHtml((leaderName || 'Leader').split(' ')[0]);
+  const primary = communitiesSummary[0];
+  const needsNextEvent = communitiesSummary.some((c) => c.upcoming14dCount === 0);
+  const subject = needsNextEvent
+    ? `📈 Leader Pulse: Ready to schedule your next ${primary.name} meetup?`
+    : `📈 Leader Pulse: ${primary.name} week ahead (${primary.upcomingRsvpsCount} RSVPs)`;
+
+  const cardsHtml = communitiesSummary
+    .slice(0, 5)
+    .map((c) => {
+      const dashUrl = `${baseUrl}/dashboard?community=${encodeURIComponent(c.slug || c.id)}`;
+      const createUrl = `${dashUrl}&create_event=true`;
+      const emptySchedule = c.upcoming14dCount === 0;
+      const ctaUrl = emptySchedule ? createUrl : dashUrl;
+      const ctaLabel = emptySchedule ? '✨ Draft Next Meetup (30 sec)' : 'Open Leader Workspace →';
+      const statusNote = emptySchedule
+        ? 'No meetup scheduled in the next 14 days — groups stay warmest with a date on the calendar.'
+        : c.nextEventTitle
+          ? `Next up: <strong>${escapeHtml(c.nextEventTitle)}</strong> (${escapeHtml(c.nextEventDate || '')}) · ${c.upcomingRsvpsCount} confirmed ${c.upcomingRsvpsCount === 1 ? 'RSVP' : 'RSVPs'}.`
+          : `${c.upcoming14dCount} upcoming ${c.upcoming14dCount === 1 ? 'meetup' : 'meetups'} · ${c.upcomingRsvpsCount} confirmed RSVPs.`;
+
+      return `
+        <tr>
+          <td style="padding:16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;">
+            <div style="font-size:1rem;font-weight:800;color:#ffffff;margin-bottom:8px;">
+              ${escapeHtml(c.name)}
+            </div>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:10px;">
+              <tr>
+                <td style="padding:8px 10px;background:rgba(255,255,255,0.03);border-radius:10px;text-align:center;width:33%;">
+                  <div style="font-size:1.15rem;font-weight:800;color:#ffffff;">${c.totalMembers}</div>
+                  <div style="font-size:0.68rem;color:#a8a29e;text-transform:uppercase;">Members</div>
+                </td>
+                <td style="width:6px;"></td>
+                <td style="padding:8px 10px;background:rgba(255,255,255,0.03);border-radius:10px;text-align:center;width:33%;">
+                  <div style="font-size:1.15rem;font-weight:800;color:#10b981;">+${c.newMembers7d}</div>
+                  <div style="font-size:0.68rem;color:#a8a29e;text-transform:uppercase;">New (7d)</div>
+                </td>
+                <td style="width:6px;"></td>
+                <td style="padding:8px 10px;background:rgba(255,255,255,0.03);border-radius:10px;text-align:center;width:33%;">
+                  <div style="font-size:1.15rem;font-weight:800;color:#F79984;">${c.upcomingRsvpsCount}</div>
+                  <div style="font-size:0.68rem;color:#a8a29e;text-transform:uppercase;">RSVPs (14d)</div>
+                </td>
+              </tr>
+            </table>
+            <div style="font-size:0.82rem;color:#cbd5e1;line-height:1.45;margin-bottom:12px;">
+              ${statusNote}
+            </div>
+            <a href="${escapeHtml(ctaUrl)}" target="_blank" style="display:inline-block;background:${emptySchedule ? '#EB5738' : 'rgba(255,255,255,0.08)'};color:#ffffff;font-size:0.8rem;font-weight:700;text-decoration:none;padding:8px 14px;border-radius:999px;">
+              ${ctaLabel}
+            </a>
+          </td>
+        </tr>
+        <tr><td style="height:12px;"></td></tr>`;
+    })
+    .join('');
+
+  const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#0e0e0e;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f4f1ea;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0e0e0e;padding:28px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" style="max-width:560px;background:#1B1B1B;border-radius:20px;overflow:hidden;border:1px solid rgba(255,255,255,0.08);" cellspacing="0" cellpadding="0">
+          <tr>
+            <td style="padding:22px 26px;background:linear-gradient(135deg,#1f2937 0%,#1B1B1B 100%);border-bottom:1px solid rgba(255,255,255,0.08);">
+              <div style="font-size:1.25rem;font-weight:800;color:#ffffff;letter-spacing:-0.4px;">More Community</div>
+              <div style="font-size:0.74rem;color:#F79984;margin-top:3px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">MONDAY LEADER PULSE</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:26px;">
+              <h1 style="margin:0 0 8px;font-size:1.3rem;line-height:1.3;color:#ffffff;font-weight:800;">
+                Good morning ${safeName}, here's your weekly group pulse
+              </h1>
+              <p style="margin:0 0 20px;color:#a8a29e;font-size:0.88rem;line-height:1.5;">
+                A quick Monday snapshot of how your community is growing and what's coming up next.
+              </p>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                ${cardsHtml}
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:16px 26px;background:rgba(0,0,0,0.22);border-top:1px solid rgba(255,255,255,0.06);text-align:center;font-size:0.74rem;color:#78716c;line-height:1.5;">
+              Sent to community leaders on More Community.<br/>
+              <a href="${escapeHtml(`${baseUrl}/settings`)}" style="color:#a8a29e;text-decoration:underline;">Manage preferences</a>
+              ${unsubscribeUrl ? ` · <a href="${escapeHtml(unsubscribeUrl)}" style="color:#a8a29e;text-decoration:underline;">Unsubscribe in 1 click</a>` : ''}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  if (resend) {
+    try {
+      const headers = unsubscribeUrl
+        ? {
+            'List-Unsubscribe': `<${unsubscribeUrl}>`,
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          }
+        : undefined;
+      const data = await resend.emails.send({
+        from: SENDER_EMAIL,
+        to,
+        subject,
+        html,
+        ...(headers ? { headers } : {}),
+      });
+      return { success: true, data };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  }
+  console.log(`[EmailService: Simulated Mode] Leader pulse to ${to} (${communitiesSummary.length} communities)`);
+  return { success: true, simulated: true };
+}

@@ -1105,8 +1105,13 @@ export default function EventClient({ id }) {
 
   const eventShareRef = user?.name ? String(user.name).trim().split(/\s+/)[0].replace(/[^a-zA-Z0-9'-]/g, '') : undefined;
   const invitedByRef = (() => {
-    const raw = searchParams?.get('ref') || '';
-    const cleaned = raw.trim().replace(/[^a-zA-Z0-9 '\-]/g, '').trim();
+    const raw = (searchParams?.get('ref') || '').trim();
+    if (!raw) return '';
+    const matchedUser = (users || []).find((u) => u.id === raw);
+    if (matchedUser?.name) {
+      return String(matchedUser.name).trim().split(/\s+/)[0].replace(/[^a-zA-Z0-9 '\-]/g, '').trim();
+    }
+    const cleaned = raw.replace(/[^a-zA-Z0-9 '\-]/g, '').trim();
     return cleaned && cleaned.length <= 28 ? cleaned : '';
   })();
   const eventShareUrl = getEventUrl(event, {
@@ -2278,30 +2283,47 @@ export default function EventClient({ id }) {
             </div>
           )}
 
-          {/* Personal Friend Invite Banner (when opened via ?ref=FirstName) */}
-          {invitedByRef && !isGoing && !isEventPast(event) && (
+          {/* Personal Friend Invite Banner (when opened via ?ref=FirstName or ?ref=userId) */}
+          {invitedByRef && !isGoing && !isPendingApproval && !isEventPast(event) && event.status !== 'cancelled' && (
             <div
               style={{
-                marginBottom: '14px',
-                padding: '12px 15px',
+                marginBottom: '16px',
+                padding: '13px 16px',
                 borderRadius: '14px',
                 background: 'rgba(16, 185, 129, 0.1)',
-                border: '1px solid rgba(16, 185, 129, 0.34)',
+                border: '1px solid rgba(16, 185, 129, 0.36)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: '10px',
+                gap: '12px',
                 flexWrap: 'wrap',
               }}
             >
-              <div style={{ fontSize: '0.84rem', color: 'var(--ink-primary)', lineHeight: 1.4 }}>
-                <strong style={{ color: '#10b981' }}>👋 {invitedByRef} invited you!</strong>{' '}
+              <div style={{ fontSize: '0.86rem', color: 'var(--ink-primary)', lineHeight: 1.45, flex: '1 1 220px' }}>
+                <strong style={{ color: '#059669' }}>👋 {invitedByRef} invited you!</strong>{' '}
                 <span style={{ color: 'var(--ink-secondary)' }}>
                   {confirmedAttendees.length >= 3
-                    ? `${confirmedAttendees.length} people are already going — grab your spot below.`
-                    : 'Tap below to join them for this meetup.'}
+                    ? `${confirmedAttendees.length} people are already going — join them for this meetup.`
+                    : 'Come along and meet the group in person.'}
                 </span>
               </div>
+              {!isSoldOut && (
+                <button
+                  type="button"
+                  onClick={!user?.id ? () => setShowGuestRsvpModal(true) : () => setShowRsvpPromptModal(true)}
+                  className="btn btn-primary interactive-press"
+                  style={{
+                    padding: '8px 15px',
+                    borderRadius: '999px',
+                    fontSize: '0.8rem',
+                    fontWeight: 800,
+                    color: '#FFFFFF',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {Number(event.ticketPrice || 0) > 0 ? `Join ${invitedByRef} · £${event.ticketPrice}` : `Join ${invitedByRef} · Free`}
+                </button>
+              )}
             </div>
           )}
 

@@ -473,18 +473,28 @@ export default function LeaderDashboard({ initialCommunityId }) {
         }
       } catch (e) {}
 
-      const res = await fetch('/api/ai/generate-event', {
-        method: 'POST',
-        headers: authHeaders,
-        body: JSON.stringify({
-          mode: 'expand-description',
-          prompt: rawText,
-          communityName: community?.name,
-          communityLocation: community?.location_name
-        })
-      });
-      const data = await res.json();
-      if (data.description) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000);
+      let res;
+      try {
+        res = await fetch('/api/ai/generate-event', {
+          method: 'POST',
+          headers: authHeaders,
+          signal: controller.signal,
+          body: JSON.stringify({
+            mode: 'expand-description',
+            prompt: rawText,
+            communityName: community?.name,
+            communityLocation: community?.location_name
+          })
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error('Could not expand notes', data?.error || 'Please try again or edit manually.');
+      } else if (data.description) {
         setEventForm(prev => ({
           ...prev,
           description: data.description
@@ -1630,18 +1640,28 @@ export default function LeaderDashboard({ initialCommunityId }) {
         }
       } catch (e) {}
 
-      const res = await fetch('/api/ai/generate-event', {
-        method: 'POST',
-        headers: authHeaders,
-        body: JSON.stringify({
-          prompt: promptToUse,
-          communityName: community?.name,
-          communityLocation: community?.location_name,
-          communityTags: community?.tags
-        })
-      });
-      const data = await res.json();
-      if (data.event) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000);
+      let res;
+      try {
+        res = await fetch('/api/ai/generate-event', {
+          method: 'POST',
+          headers: authHeaders,
+          signal: controller.signal,
+          body: JSON.stringify({
+            prompt: promptToUse,
+            communityName: community?.name,
+            communityLocation: community?.location_name,
+            communityTags: community?.tags
+          })
+        });
+      } finally {
+        clearTimeout(timeoutId);
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error('Generation failed', data?.error || 'Please try again or fill in manually.');
+      } else if (data.event) {
         setEventForm(prev => {
           const nextDate = data.event.date || prev.date;
           return {

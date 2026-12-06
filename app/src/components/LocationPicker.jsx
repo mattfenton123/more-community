@@ -22,7 +22,8 @@ import {
   reverseGeocodeWithGoogle,
   onGoogleAuthError,
   hasGoogleAuthError,
-  DARK_MAP_STYLES
+  createDraggablePinMarker,
+  GOOGLE_MAPS_MAP_ID
 } from '../lib/googleMaps';
 
 const TOP_PRESETS = [
@@ -337,7 +338,7 @@ export default function LocationPicker({ locationName, setLocationName, coords: 
     if (!showMap || useLeafletFallback) return;
 
     loadGoogleMaps()
-      .then((maps) => {
+      .then(async (maps) => {
         if (!isMounted || !googleMapContainerRef.current || hasGoogleAuthError()) return;
         const latest = coordsRef.current;
         const isLight = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light';
@@ -346,27 +347,27 @@ export default function LocationPicker({ locationName, setLocationName, coords: 
           const map = new maps.Map(googleMapContainerRef.current, {
             center: { lat: latest[0], lng: latest[1] },
             zoom: Math.max(targetZoom, 16),
+            mapId: GOOGLE_MAPS_MAP_ID,
+            colorScheme: isLight ? 'LIGHT' : 'DARK',
             mapTypeControl: false,
             streetViewControl: false,
             fullscreenControl: false,
             zoomControl: true,
-            styles: isLight ? [] : DARK_MAP_STYLES,
           });
 
-          const marker = new maps.Marker({
-            position: { lat: latest[0], lng: latest[1] },
+          const marker = await createDraggablePinMarker(
+            maps,
             map,
-            draggable: true,
-            animation: maps.Animation.DROP,
-            title: 'Drag to adjust exact meeting point',
-          });
-
-          marker.addListener('dragend', () => {
-            const pos = marker.getPosition();
-            if (pos) {
-              handleLocationChosenRef.current(pos.lat(), pos.lng(), true, null);
+            { lat: latest[0], lng: latest[1] },
+            {
+              title: 'Drag to adjust exact meeting point',
+              onDragEnd: (lat, lng) => {
+                handleLocationChosenRef.current(lat, lng, true, null);
+              },
             }
-          });
+          );
+
+          if (!isMounted) return;
 
           map.addListener('click', (e) => {
             if (e.latLng) {

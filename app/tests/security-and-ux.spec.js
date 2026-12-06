@@ -135,5 +135,8 @@ test.describe('Security Headers, CSP, API Gates & UX Polish', () => {
 
     const cronRes = await request.get('/api/cron/weekly-digest');
     expect([401, 503]).toContain(cronRes.status());
+
+    const leaderPulseRes = await request.get('/api/cron/leader-pulse');
+    expect([401, 503]).toContain(leaderPulseRes.status());
   });
 });
