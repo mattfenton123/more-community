@@ -4216,6 +4216,64 @@ export async function saveLeaderCrmAction(leads, token) {
   return { leads: safeLeads };
 }
 
+export async function getErrorLogsAction(token) {
+  await verifyAdmin(token);
+  const { data, error } = await supabaseAdmin
+    .from('app_error_logs')
+    .select('id, created_at, source, severity, route, message, stack, user_id, resolved, resolved_at, resolved_by')
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error) throw new Error(error.message);
+  return { logs: data || [] };
+}
+
+export async function resolveErrorLogAction(errorId, token) {
+  const admin = await verifyAdmin(token);
+  const { error } = await supabaseAdmin
+    .from('app_error_logs')
+    .update({
+      resolved: true,
+      resolved_at: new Date().toISOString(),
+      resolved_by: admin.email || admin.id,
+    })
+    .eq('id', errorId);
+  if (error) throw new Error(error.message);
+  return await getErrorLogsAction(token);
+}
+
+export async function getEmailPreferencesAction(token) {
+  const caller = await verifyUser(token);
+  const db = hasValidServiceKey ? supabaseAdmin : getSupabaseClient(token);
+  const { data, error } = await db
+    .from('user_email_preferences')
+    .select('weekly_digest_opt_in, weekly_digest_last_sent_at')
+    .eq('user_id', caller.id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return {
+    weeklyDigestOptIn: data ? Boolean(data.weekly_digest_opt_in) : true,
+    lastSentAt: data?.weekly_digest_last_sent_at || null,
+  };
+}
+
+export async function updateEmailPreferencesAction(weeklyDigestOptIn, token) {
+  const caller = await verifyUser(token);
+  const db = hasValidServiceKey ? supabaseAdmin : getSupabaseClient(token);
+  const nextVal = Boolean(weeklyDigestOptIn);
+  const { error } = await db
+    .from('user_email_preferences')
+    .upsert(
+      {
+        user_id: caller.id,
+        weekly_digest_opt_in: nextVal,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' }
+    );
+  if (error) throw new Error(error.message);
+  return { weeklyDigestOptIn: nextVal };
+}
+
 // ===== USER BLOCKING & GDPR DATA EXPORT ACTIONS =====
 
 export async function getBlockedUsersAction(token) {

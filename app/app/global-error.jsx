@@ -1,9 +1,17 @@
 "use client";
 import { useEffect } from 'react';
+import { reportClientError } from '../src/lib/clientMonitoring';
 
 export default function GlobalError({ error, reset }) {
   useEffect(() => {
     console.error('More Community global error:', error);
+    reportClientError({
+      source: 'global_boundary',
+      severity: 'fatal',
+      message: error?.message || String(error || 'Global layout error'),
+      stack: error?.stack || '',
+      meta: error?.digest ? { digest: error.digest } : {},
+    });
   }, [error]);
 
   return (

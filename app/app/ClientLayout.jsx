@@ -8,6 +8,7 @@ import { FeedProvider } from '../src/context/FeedContext';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { ToastProvider } from '../src/components/Toast';
 import BottomNav from '../src/components/BottomNav';
+import { reportClientError } from '../src/lib/clientMonitoring';
 
 // Custom Error Boundary that catches ALL errors including in providers
 class GlobalErrorBoundary extends Component {
@@ -20,6 +21,12 @@ class GlobalErrorBoundary extends Component {
   }
   componentDidCatch(error, errorInfo) {
     console.error('GlobalErrorBoundary caught:', error, errorInfo);
+    reportClientError({
+      source: 'global_boundary',
+      severity: 'fatal',
+      message: error?.message || String(error || 'Client boundary crash'),
+      stack: error?.stack || errorInfo?.componentStack || '',
+    });
     const msg = String(error?.message || error || '');
     if (
       typeof window !== 'undefined' &&
@@ -322,6 +329,33 @@ function MainLayout({ children }) {
     if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(err => console.error('SW registration failed', err));
     }
+  }, []);
+
+  // Capture uncaught browser runtime errors and unhandled promise rejections in production
+  useEffect(() => {
+    const onWindowError = (event) => {
+      reportClientError({
+        source: 'window_error',
+        severity: 'error',
+        message: event?.error?.message || event?.message || 'Uncaught window error',
+        stack: event?.error?.stack || `${event?.filename || ''}:${event?.lineno || 0}:${event?.colno || 0}`,
+      });
+    };
+    const onUnhandledRejection = (event) => {
+      const reason = event?.reason;
+      reportClientError({
+        source: 'unhandled_rejection',
+        severity: 'error',
+        message: reason?.message || (typeof reason === 'string' ? reason : 'Unhandled promise rejection'),
+        stack: reason?.stack || '',
+      });
+    };
+    window.addEventListener('error', onWindowError);
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    return () => {
+      window.removeEventListener('error', onWindowError);
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
+    };
   }, []);
 
   // Don't render content until auth checks are done (exempt public routes so guests can browse immediately)

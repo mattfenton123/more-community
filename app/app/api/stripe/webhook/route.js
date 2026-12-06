@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
+import { logServerError } from '../../../../src/lib/monitoring';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_mock', {
   apiVersion: '2023-10-16',
@@ -273,6 +274,14 @@ export async function POST(req) {
     return NextResponse.json({ received: true });
   } catch (err) {
     console.error('Webhook handler error:', err);
+    await logServerError({
+      source: 'stripe_webhook',
+      severity: 'fatal',
+      route: '/api/stripe/webhook',
+      message: err?.message || 'Stripe webhook processing failed',
+      stack: err?.stack || '',
+      meta: claimedEventId ? { stripeEventId: claimedEventId } : {},
+    });
     // Release claimed idempotency ID on failure so Stripe retries cleanly
     if (claimedEventId && supabaseAdmin) {
       try {

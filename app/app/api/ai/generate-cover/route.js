@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import sharp from 'sharp';
 import { checkRateLimit } from '../../../../src/lib/rateLimit';
+import { logServerError } from '../../../../src/lib/monitoring';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -509,6 +510,13 @@ export async function POST(request) {
     });
   } catch (err) {
     console.error('AI generate-cover error:', err);
+    await logServerError({
+      source: 'ai_route',
+      severity: 'error',
+      route: '/api/ai/generate-cover',
+      message: err?.message || 'AI cover generation failed',
+      stack: err?.stack || '',
+    });
     return NextResponse.json(
       { error: err?.message || 'Could not generate cover image. Please try again.' },
       { status: 500 }

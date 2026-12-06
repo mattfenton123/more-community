@@ -2,10 +2,18 @@
 import { useEffect } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, RefreshCw, Compass } from 'lucide-react';
+import { reportClientError } from '../src/lib/clientMonitoring';
 
 export default function AppErrorBoundary({ error, reset }) {
   useEffect(() => {
     console.error('More Community route error:', error);
+    reportClientError({
+      source: 'client_boundary',
+      severity: 'error',
+      message: error?.message || String(error || 'Route error'),
+      stack: error?.stack || '',
+      meta: error?.digest ? { digest: error.digest } : {},
+    });
   }, [error]);
 
   return (

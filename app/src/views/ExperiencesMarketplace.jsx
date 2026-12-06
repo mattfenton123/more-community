@@ -206,7 +206,7 @@ export default function ExperiencesMarketplace() {
           </div>
 
           {/* Filter Pills */}
-          <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '2px' }}>
+          <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '2px', paddingRight: '12px' }}>
             {pills.map(p => (
               <button key={p} type="button" aria-pressed={activePill === p} onClick={() => setActivePill(p)} style={{
                 fontFamily: 'var(--font-heading)', fontSize: '0.7rem', fontWeight: 700,

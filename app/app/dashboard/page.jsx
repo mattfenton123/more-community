@@ -11,23 +11,16 @@ import { isCommunityPendingChapter, isCommunityDeclinedChapter } from '../../src
 import { useAppContext } from '../../src/context/AppContext';
 import { useChat } from '../../src/context/ChatContext';
 import { useToast } from '../../src/components/Toast';
-import InfoExplainer, { FeatureUnlockModal } from '../../src/components/InfoExplainer';
-import LeaderSetupChecklist from '../../src/components/LeaderSetupChecklist';
 import dynamic from 'next/dynamic';
 import { getProfilePath } from '../../src/lib/profileLinks';
 
-const LeaderGrowthChart = dynamic(() => import('../../src/components/LeaderGrowthChart'), { ssr: false });
 const SocialHub = dynamic(() => import('../../src/components/SocialHub'), { ssr: false });
-const MemberCRM = dynamic(() => import('../../src/components/MemberCRM'), { ssr: false });
-const DigitalTicket = dynamic(() => import('../../src/components/DigitalTicket'), { ssr: false });
 const QRScanner = dynamic(() => import('../../src/components/QRScanner'), { ssr: false });
 const CommunityOnboardingFlow = dynamic(() => import('../../src/views/CommunityOnboardingFlow'), { ssr: false });
 const EventFlyerGenerator = dynamic(() => import('../../src/components/EventFlyerGenerator'), { ssr: false });
 const RollCallModal = dynamic(() => import('../../src/components/RollCallModal'), { ssr: false });
 const EventDayCommandCenter = dynamic(() => import('../../src/components/EventDayCommandCenter'), { ssr: false });
-const LocationPicker = dynamic(() => import('../../src/components/LocationPicker'), { ssr: false });
 const CommunityRegionPicker = dynamic(() => import('../../src/components/CommunityRegionPicker'), { ssr: false });
-const RecurringSchedulePicker = dynamic(() => import('../../src/components/RecurringSchedulePicker'), { ssr: false });
 const EventReminderModal = dynamic(() => import('../../src/components/EventReminderModal'), { ssr: false });
 const NetworkEventPreviewModal = dynamic(() => import('../../src/components/NetworkEventPreviewModal'), { ssr: false });
 const ProfileImageModal = dynamic(() => import('../../src/components/ProfileImageModal'), { ssr: false });
@@ -35,10 +28,8 @@ const LeaderShieldModal = dynamic(() => import('../../src/components/LeaderShiel
 const SpecialistVaultModal = dynamic(() => import('../../src/components/SpecialistVaultModal'), { ssr: false });
 const LeaderAICoPilot = dynamic(() => import('../../src/components/LeaderAICoPilot'), { ssr: false });
 const EventStudioModal = dynamic(() => import('../../src/components/EventStudioModal'), { ssr: false });
-const LeaderEventsCalendar = dynamic(() => import('../../src/components/LeaderEventsCalendar'), { ssr: false });
 const ConnectQRModal = dynamic(() => import('../../src/components/ConnectQRModal'), { ssr: false });
 const ImageCropModal = dynamic(() => import('../../src/components/ImageCropModal'), { ssr: false });
-const AiCoverGeneratorModal = dynamic(() => import('../../src/components/AiCoverGeneratorModal'), { ssr: false });
 
 import { cleanLocationName, parseLocationCoords, encodeLocationWithCoords, geocodeLocation, normalizeCoords } from '../../src/lib/location';
 import { formatEventDate } from '../../src/lib/recurrence';
@@ -47,14 +38,21 @@ import { PREMADE_GUIDELINE_PACKS, QUICK_INSPIRATION_RULES } from '../../src/lib/
 import { isAffiliateExperience, getHostPassEconomics } from '../../src/lib/experiencePricing';
 import { resolveUserAvatar } from '../../src/lib/avatar';
 import {
-  StatCard,
   parseDateParts,
   formatDisplayDate,
   daysUntil,
   getEngagementScore,
   CommunitySwitcher,
 } from '../../src/components/dashboard/DashboardShared';
-import OverviewTab from '../../src/components/dashboard/OverviewTab';
+const OverviewTab = dynamic(() => import('../../src/components/dashboard/OverviewTab'), {
+  ssr: false,
+  loading: () => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <div className="skeleton-shimmer" style={{ height: '140px', borderRadius: '18px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)' }} />
+      <div className="skeleton-shimmer" style={{ height: '220px', borderRadius: '18px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)' }} />
+    </div>
+  ),
+});
 const FinanceTab = dynamic(() => import('../../src/components/dashboard/FinanceTab'), { ssr: false });
 const PeopleTab = dynamic(() => import('../../src/components/dashboard/PeopleTab'), { ssr: false });
 const EventsTab = dynamic(() => import('../../src/components/dashboard/EventsTab'), { ssr: false });
@@ -105,7 +103,6 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const [showSubscriptionInfo, setShowSubscriptionInfo] = useState(false);
   const [showShieldModal, setShowShieldModal] = useState(false);
   const [showClubQRModal, setShowClubQRModal] = useState(false);
-  const [showAiCoverModal, setShowAiCoverModal] = useState(false);
   const [justPublishedEvent, setJustPublishedEvent] = useState(null);
   const [coverCropDraft, setCoverCropDraft] = useState(null); // { src, fileName, directSave, revokeOnClose }
   const [eventSaveError, setEventSaveError] = useState('');
@@ -143,7 +140,6 @@ export default function LeaderDashboard({ initialCommunityId }) {
         location: preLoc || prev.location
       }));
       setModalType('event');
-      setEventStep(0);
     }
   }, [searchParams]);
 
@@ -383,7 +379,6 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleteConfirmChecked, setDeleteConfirmChecked] = useState(false);
   const [isDeletingCommunity, setIsDeletingCommunity] = useState(false);
-  const [eventStep, setEventStep] = useState(0);
   const [isDiscoveryModalOpen, setIsDiscoveryModalOpen] = useState(false);
   const [discoverySearchTerm, setDiscoverySearchTerm] = useState('');
   const [discoveryProvider, setDiscoveryProvider] = useState('viator');
@@ -391,7 +386,6 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const [discoveryResults, setDiscoveryResults] = useState(null);
   const [aiPrompt, setAiPrompt] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
-  const [generatedVibes, setGeneratedVibes] = useState([]);
   const [isListening, setIsListening] = useState(false);
   const [speechSupported, setSpeechSupported] = useState(false);
   const recognitionRef = useRef(null);
@@ -586,23 +580,6 @@ export default function LeaderDashboard({ initialCommunityId }) {
     { emoji: '🥾', label: 'Outdoor Walk & Social', prompt: 'Scenic countryside walk followed by refreshments at a local cafe or pub' },
     { emoji: '🤝', label: 'Evening Social', prompt: 'Friendly evening social and community mixer at a local venue' }
   ];
-
-  const handleSelectChip = (chipPrompt) => {
-    setAiPrompt(chipPrompt);
-    handleAIGenerateEvent(chipPrompt);
-  };
-
-  const handleAppendToDescription = (textToAppend) => {
-    setEventForm(prev => {
-      const current = prev.description || '';
-      const separator = current.trim() ? '\n\n' : '';
-      return {
-        ...prev,
-        description: current.trim() + separator + textToAppend
-      };
-    });
-    toast.success('Section Added', 'Refinement applied to event description.');
-  };
   const [showWelcomeGuide, setShowWelcomeGuide] = useState(true);
   const [peopleSubTab, setPeopleSubTab] = useState('members');
   const [leaderDrillDown, setLeaderDrillDown] = useState(null); // 'members'|'active'|'revenue'|'events'|'checkin'|'next'
@@ -1331,7 +1308,6 @@ export default function LeaderDashboard({ initialCommunityId }) {
       }
       
       setModalType(null);
-      setEventStep(0);
       setEventForm(emptyEventForm);
       setImageFile(null);
       if (publishedObj && publishedObj.title) {
@@ -1684,9 +1660,6 @@ export default function LeaderDashboard({ initialCommunityId }) {
             autoFeedback: data.event.autoFeedback ?? prev.autoFeedback
           };
         });
-        if (Array.isArray(data.event.vibeTags) && data.event.vibeTags.length > 0) {
-          setGeneratedVibes(data.event.vibeTags);
-        }
         setAiPrompt('');
         if (data.fallback) {
           toast.info(
@@ -1773,25 +1746,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
     toast.success('Pricing updated!', price > 0 ? `Community subscription set to £${price}/month` : 'Community set to free');
   };
 
-  // ─── Event Wizard Steps ────────────────────────────────────
-  const eventSteps = [
-    { label: 'Details', icon: Edit3, desc: 'Name & describe your event' },
-    { label: 'When & Where', icon: MapPin, desc: 'Set the date, time & location' },
-    { label: 'Extras', icon: Settings, desc: 'Capacity, pricing & image' },
-    { label: 'Autopilot', icon: Sparkles, desc: 'Automated CRM Triggers' },
-  ];
-
-  const canAdvanceStep = () => {
-    if (eventStep === 0) return eventForm.title.trim().length > 0;
-    if (eventStep === 1) {
-      const hasDate = (eventForm.resolvedDates && eventForm.resolvedDates.length > 0) || Boolean(eventForm.date);
-      return hasDate && Boolean(eventForm.time) && eventForm.location.trim().length > 0;
-    }
-    return true;
-  };
-
   const openEventWizard = (editing = false, event = null, prefillDate = null) => {
-    setEventStep(0);
     if (editing && event) {
       handleEditEvent(event);
     } else {
@@ -1802,909 +1757,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
     }
   };
 
-  const renderEventForm = () => (
-    <>
-      {/* Step Indicator */}
-      <div style={{ display: 'flex', gap: '4px', marginBottom: '8px' }}>
-        {eventSteps.map((s, i) => (
-          <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px', cursor: 'pointer', opacity: i <= eventStep ? 1 : 0.4 }} onClick={() => { if (i < eventStep || (i === eventStep + 1 && canAdvanceStep())) setEventStep(i); }}>
-            <div style={{ height: '3px', borderRadius: '99px', background: i <= eventStep ? 'var(--teal-500)' : 'var(--hairline-border)', transition: 'background 0.3s' }} />
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <s.icon size={12} color={i <= eventStep ? 'var(--teal-400)' : 'var(--slate-600)'} />
-              <span style={{ fontSize: '0.7rem', fontWeight: 600, color: i <= eventStep ? 'var(--teal-300)' : 'var(--slate-600)' }}>{s.label}</span>
-            </div>
-          </div>
-        ))}
-      </div>
 
-      {/* Step 0: Details */}
-      {eventStep === 0 && (() => {
-        const isLightUi =
-          theme === 'light' ||
-          (theme === 'system' &&
-            typeof document !== 'undefined' &&
-            document.documentElement.getAttribute('data-theme') === 'light');
-        return (
-        <>
-          <div style={{
-            background: isLightUi
-              ? 'linear-gradient(135deg, rgba(124, 58, 237, 0.08), rgba(168, 85, 247, 0.07), rgba(235, 87, 56, 0.05))'
-              : 'linear-gradient(135deg, rgba(99,102,241,0.12), rgba(168,85,247,0.12), rgba(236,72,153,0.08))',
-            border: isLightUi ? '1px solid rgba(124, 58, 237, 0.28)' : '1px solid rgba(168,85,247,0.35)',
-            borderRadius: '16px',
-            padding: '16px',
-            marginBottom: '20px',
-            boxShadow: isLightUi ? '0 6px 20px -6px rgba(28, 25, 21, 0.08)' : '0 8px 24px -6px rgba(0,0,0,0.3)'
-          }}>
-            {/* Header with Title and Mode pill */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '1.3rem' }}>⚡</span>
-                <div>
-                  <div style={{ fontWeight: 700, color: isLightUi ? '#4c1d95' : '#f3e8ff', fontSize: '0.98rem', letterSpacing: '-0.01em', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    Way 1: Draft Full Event with AI
-                    <span style={{ fontSize: '0.62rem', padding: '2px 8px', borderRadius: '999px', background: isLightUi ? 'rgba(124, 58, 237, 0.14)' : 'rgba(168,85,247,0.3)', color: isLightUi ? '#5b21b6' : '#e9d5ff', border: isLightUi ? '1px solid rgba(124, 58, 237, 0.35)' : '1px solid rgba(168,85,247,0.5)', textTransform: 'uppercase', fontWeight: 700 }}>
-                      Fastest
-                    </span>
-                  </div>
-                  <div style={{ fontSize: '0.76rem', color: isLightUi ? '#6d28d9' : '#c4b5fd', marginTop: '2px' }}>
-                    Speak or type a rough idea. AI sets up the Title, Date, Time, Location, and Description.
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Active Voice Listening Banner */}
-            {isListening && (
-              <div style={{
-                background: isLightUi ? 'rgba(220, 38, 38, 0.1)' : 'rgba(239,68,68,0.18)',
-                border: '1px solid rgba(239,68,68,0.45)',
-                borderRadius: '10px',
-                padding: '9px 12px',
-                marginBottom: '10px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '8px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#ef4444', display: 'inline-block', boxShadow: '0 0 8px #ef4444' }} />
-                  <span style={{ fontSize: '0.82rem', color: isLightUi ? '#b91c1c' : '#fecaca', fontWeight: 600 }}>
-                    Listening... Speak naturally. Pauses are safe!
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={toggleSpeechRecognition}
-                  style={{
-                    background: '#ef4444',
-                    color: '#FFFFFF',
-                    border: 'none',
-                    borderRadius: '6px',
-                    padding: '4px 12px',
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  Done Speaking ✓
-                </button>
-              </div>
-            )}
-
-            {/* Multi-paragraph prompt box (spacious on mobile & desktop) */}
-            <div style={{ marginBottom: '14px' }}>
-              <textarea 
-                placeholder={isListening ? "Listening... Speak your event idea freely. Take your time, pauses will not submit." : "Type or speak your event thoughts here (several paragraphs or bullet points welcome!)...\n\ne.g. A Saturday morning creative workshop or social meetup starting at 10am. Open to beginners and regulars alike, with time afterwards for coffee and conversation."} 
-                value={aiPrompt}
-                onChange={(e) => setAiPrompt(e.target.value)}
-                rows={4}
-                style={{
-                  width: '100%',
-                  padding: '14px 16px',
-                  borderRadius: '12px',
-                  border: isListening ? '1px solid #ef4444' : '1px solid var(--hairline-border-strong)',
-                  background: isListening ? 'rgba(239,68,68,0.08)' : 'var(--surface-card)',
-                  color: 'var(--ink-primary)',
-                  fontSize: '0.94rem',
-                  lineHeight: 1.55,
-                  minHeight: '115px',
-                  resize: 'vertical',
-                  outline: 'none',
-                  transition: 'all 0.2s',
-                  boxSizing: 'border-box'
-                }}
-              />
-
-              {/* Action buttons row directly under the box */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginTop: '8px', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  {speechSupported && (
-                    <button
-                      type="button"
-                      onClick={toggleSpeechRecognition}
-                      style={{
-                        background: isListening ? '#ef4444' : 'var(--surface-card)',
-                        border: '1px solid ' + (isListening ? '#ef4444' : 'var(--hairline-border-strong)'),
-                        borderRadius: '8px',
-                        padding: '8px 14px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        cursor: 'pointer',
-                        color: isListening ? '#ffffff' : (isLightUi ? '#6d28d9' : '#c4b5fd'),
-                        fontSize: '0.8rem',
-                        fontWeight: 600,
-                        transition: 'all 0.2s'
-                      }}
-                    >
-                      {isListening ? <MicOff size={15} /> : <Mic size={15} />}
-                      <span>{isListening ? 'Done Speaking ✓' : '🎙️ Speak Idea'}</span>
-                    </button>
-                  )}
-                  {aiPrompt.trim() && (
-                    <button
-                      type="button"
-                      onClick={() => setAiPrompt('')}
-                      style={{
-                        background: 'transparent',
-                        border: 'none',
-                        color: 'var(--ink-secondary)',
-                        fontSize: '0.75rem',
-                        cursor: 'pointer',
-                        textDecoration: 'underline'
-                      }}
-                    >
-                      Clear text
-                    </button>
-                  )}
-                </div>
-
-                <button 
-                  type="button"
-                  onClick={() => handleAIGenerateEvent()}
-                  disabled={isGenerating || !aiPrompt.trim()}
-                  title="Generate all event details from these notes"
-                  style={{
-                    padding: '10px 22px',
-                    borderRadius: '10px',
-                    background: 'linear-gradient(135deg, #8b5cf6, #d946ef)',
-                    border: 'none',
-                    color: 'var(--ink-primary)',
-                    fontWeight: 600,
-                    fontSize: '0.9rem',
-                    cursor: isGenerating ? 'wait' : 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px',
-                    opacity: (!aiPrompt.trim() && !isGenerating) ? 0.45 : 1,
-                    boxShadow: '0 4px 14px rgba(139,92,246,0.35)'
-                  }}
-                  className="interactive-press"
-                >
-                  {isGenerating ? (
-                    <div className="spinner" style={{ width: '16px', height: '16px', border: '2px solid rgba(255,255,255,0.3)', borderTopColor: '#ffffff', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
-                  ) : (
-                    <>
-                      <Wand2 size={15} />
-                      <span>✨ Draft Full Event</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* Quick Idea Starter Chips */}
-            <div>
-              <div style={{ fontSize: '0.72rem', color: '#c4b5fd', fontWeight: 600, marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Lightbulb size={12} color="#fbbf24" /> Instant Idea Starters (1-Tap):
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {AI_IDEA_CHIPS.map((chip, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => handleSelectChip(chip.prompt)}
-                    disabled={isGenerating}
-                    style={{
-                      background: 'var(--surface-elevated)',
-                      border: '1px solid var(--hairline-border-strong)',
-                      borderRadius: '999px',
-                      padding: '4px 11px',
-                      color: '#e9d5ff',
-                      fontSize: '0.75rem',
-                      fontWeight: 500,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      transition: 'all 0.15s'
-                    }}
-                  >
-                    <span>{chip.emoji}</span>
-                    <span>{chip.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Generated Vibes & Status feedback banner if draft active */}
-            {generatedVibes && generatedVibes.length > 0 && (
-              <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--hairline-border)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
-                <span style={{ fontSize: '0.72rem', color: '#7C3AED', fontWeight: 600 }}>Detected Vibes:</span>
-                {generatedVibes.map((v, i) => (
-                  <span key={i} style={{ fontSize: '0.7rem', padding: '2px 8px', borderRadius: '6px', background: 'rgba(242, 114, 87,0.15)', color: '#F79984', border: '1px solid rgba(242, 114, 87,0.3)', fontWeight: 500 }}>
-                    {v}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '22px 0 16px 0' }}>
-            <div style={{ flex: 1, height: '1px', background: 'rgba(255,255,255,0.1)' }} />
-            <span style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600 }}>
-              Way 2: Fill In Manually (or with bullet points)
-            </span>
-            <div style={{ flex: 1, height: '1px', background: 'rgba(255,255,255,0.1)' }} />
-          </div>
-          <div className="form-group">
-            <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Calendar size={14} color="var(--teal-400)" /> Event Title <span style={{ color: 'var(--rose-400)', fontSize: '0.7rem' }}>*</span></label>
-            <input className="form-input" placeholder="e.g. Saturday Morning Coffee & Social" value={eventForm.title} onChange={e => setEventForm({...eventForm, title: e.target.value})} autoFocus style={{ fontSize: '1.05rem', padding: '14px 16px' }} />
-          </div>
-          <div className="form-group">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-              <div>
-                <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '6px', margin: 0 }}>
-                  <MessageCircle size={14} color="var(--ink-secondary)" /> Description & Meeting Details
-                </label>
-                <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                  Drop rough notes or speak aloud, then tap <strong>Expand Bullets with AI</strong>.
-                </div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                {speechSupported && (
-                  <button
-                    type="button"
-                    onClick={handleToggleDictateDescription}
-                    title={isDictatingDescription ? "Stop dictation" : "Dictate your description or bullet points"}
-                    style={{
-                      background: isDictatingDescription ? '#ef4444' : 'var(--surface-elevated)',
-                      border: '1px solid ' + (isDictatingDescription ? '#ef4444' : 'var(--hairline-border-strong)'),
-                      borderRadius: '999px',
-                      padding: '3px 9px',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      cursor: 'pointer',
-                      color: isDictatingDescription ? '#ffffff' : (isLightUi ? '#6d28d9' : '#c4b5fd'),
-                      fontSize: '0.72rem',
-                      fontWeight: 600,
-                      transition: 'all 0.2s'
-                    }}
-                  >
-                    {isDictatingDescription ? <MicOff size={12} /> : <Mic size={12} />}
-                    <span>{isDictatingDescription ? 'Listening...' : 'Dictate'}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={handleExpandDescriptionWithAI}
-                  disabled={isExpandingDescription || !(eventForm.description || '').trim()}
-                  title="Turn rough notes or bullet points into an engaging, structured community description"
-                  style={{
-                    background: isLightUi
-                      ? 'linear-gradient(135deg, rgba(124, 58, 237, 0.14), rgba(192, 38, 211, 0.14))'
-                      : 'linear-gradient(135deg, rgba(139,92,246,0.3), rgba(217,70,239,0.3))',
-                    border: isLightUi ? '1px solid rgba(124, 58, 237, 0.4)' : '1px solid rgba(168,85,247,0.5)',
-                    borderRadius: '999px',
-                    padding: '3px 11px',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    cursor: isExpandingDescription ? 'wait' : 'pointer',
-                    color: isLightUi ? '#5b21b6' : '#f3e8ff',
-                    fontSize: '0.72rem',
-                    fontWeight: 600,
-                    opacity: !(eventForm.description || '').trim() && !isExpandingDescription ? 0.5 : 1,
-                    transition: 'all 0.2s'
-                  }}
-                  className="interactive-press"
-                >
-                  {isExpandingDescription ? (
-                    <div className="spinner" style={{ width: '12px', height: '12px', border: '2px solid rgba(255,255,255,0.3)', borderTopColor: isLightUi ? '#5b21b6' : '#ffffff', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
-                  ) : (
-                    <Sparkles size={12} color={isLightUi ? '#7c3aed' : '#d8b4fe'} />
-                  )}
-                  <span>{isExpandingDescription ? 'Expanding...' : '✨ Expand Bullets with AI'}</span>
-                </button>
-              </div>
-            </div>
-            {/* Active Description Dictating Banner if listening */}
-            {isDictatingDescription && (
-              <div style={{
-                background: isLightUi ? 'rgba(220, 38, 38, 0.1)' : 'rgba(239,68,68,0.18)',
-                border: '1px solid rgba(239,68,68,0.45)',
-                borderRadius: '8px',
-                padding: '8px 12px',
-                marginBottom: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '8px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#ef4444', display: 'inline-block', boxShadow: '0 0 6px #ef4444' }} />
-                  <span style={{ fontSize: '0.78rem', color: isLightUi ? '#b91c1c' : '#fecaca', fontWeight: 600 }}>
-                    Recording notes... Each phrase becomes a bullet point. Pauses are safe!
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleToggleDictateDescription}
-                  style={{
-                    background: '#ef4444',
-                    color: '#FFFFFF',
-                    border: 'none',
-                    borderRadius: '5px',
-                    padding: '3px 10px',
-                    fontSize: '0.72rem',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  Done ✓
-                </button>
-              </div>
-            )}
-
-            <textarea 
-              className="form-input" 
-              placeholder="Type rough bullets or speak aloud:&#10;• 10am meet at North Gate&#10;• 5k flat park loop, gentle pace&#10;• Dogs welcome on leads&#10;• Coffee after at the boathouse cafe&#10;&#10;Then tap '✨ Expand Bullets with AI' above to polish!" 
-              value={eventForm.description} 
-              onChange={e => setEventForm({...eventForm, description: e.target.value})} 
-              rows={7} 
-              style={{ minHeight: '140px', lineHeight: 1.55 }} 
-            />
-
-            {/* Quick Polish Actions */}
-            <div style={{ marginTop: '8px' }}>
-              <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <span>✨ 1-Tap Copy Polish:</span>
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                <button
-                  type="button"
-                  onClick={() => handleAppendToDescription('☕ Post-Event Coffee:\nWe will wrap up at a local indie cafe for warm drinks, pastries, and relaxed conversations. Everyone is welcome!')}
-                  style={{ fontSize: '0.74rem', padding: '4px 10px', borderRadius: '6px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-secondary)', cursor: 'pointer' }}
-                >
-                  ☕ Add Coffee Stop
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAppendToDescription('🐾 Dog Friendly:\nFriendly dogs on leads are very welcome on this route! Please bring waste bags and water for your four-legged companion.')}
-                  style={{ fontSize: '0.74rem', padding: '4px 10px', borderRadius: '6px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-secondary)', cursor: 'pointer' }}
-                >
-                  🐾 Make Dog Friendly
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAppendToDescription('🎒 What to Bring:\n• Comfortable clothes for the session\n• Reusable water bottle\n• Anything else noted in the event details')}
-                  style={{ fontSize: '0.74rem', padding: '4px 10px', borderRadius: '6px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-secondary)', cursor: 'pointer' }}
-                >
-                  🎒 Add Kit Checklist
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAppendToDescription('🥾 Route Accessibility:\nThis is a step-free, mostly flat route on paved park paths, ideal for all paces, strollers, and beginners.')}
-                  style={{ fontSize: '0.74rem', padding: '4px 10px', borderRadius: '6px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-secondary)', cursor: 'pointer' }}
-                >
-                  🥾 Gentle / Step-Free Note
-                </button>
-              </div>
-            </div>
-          </div>
-        </>
-        );
-      })()}
-
-      {/* Step 1: When & Where */}
-      {eventStep === 1 && (
-        <>
-          <div style={{ background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.22)', borderRadius: '12px', padding: '14px', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <MapPin size={16} color="#3b82f6" style={{ flexShrink: 0 }} />
-            <span style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>Pick a single date, repeating schedule, or variety of dates.</span>
-          </div>
-
-          <RecurringSchedulePicker
-            initialDate={eventForm.date}
-            initialTime={eventForm.time}
-            isEditing={Boolean(editingEventId)}
-            onChange={(scheduleData) => {
-              setEventForm(prev => ({
-                ...prev,
-                date: scheduleData.date,
-                time: scheduleData.time,
-                scheduleMode: scheduleData.scheduleMode,
-                resolvedDates: scheduleData.resolvedDates,
-                recurrenceSummary: scheduleData.recurrenceSummary
-              }));
-            }}
-          />
-
-          <div className="form-group" style={{ marginTop: '14px' }}>
-            <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <MapPin size={14} color="#3b82f6" /> Location <span style={{ color: 'var(--rose-400)', fontSize: '0.7rem' }}>*</span>
-            </label>
-            <LocationPicker 
-              key={editingEventId || (modalType === 'event' ? 'create-event' : modalType || 'loc')}
-              locationName={eventForm.location} 
-              setLocationName={(loc) => setEventForm(prev => ({...prev, location: loc}))} 
-              coords={eventForm.coords}
-              onCoordsChange={(coords) => setEventForm(prev => ({...prev, coords}))}
-            />
-          </div>
-        </>
-      )}
-
-      {/* Step 2: Extras */}
-      {eventStep === 2 && (
-        <>
-          <div style={{ background: 'rgba(245,158,11,0.05)', border: '1px solid rgba(245,158,11,0.15)', borderRadius: '12px', padding: '14px', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Zap size={16} color="#f59e0b" style={{ flexShrink: 0 }} />
-            <span style={{ fontSize: '0.8rem', color: '#B45309', lineHeight: 1.4 }}>These are optional  -  you can always edit them later.</span>
-          </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Users size={14} color="#f59e0b" /> Max Capacity</label>
-              <input type="number" className="form-input" placeholder="Unlimited" value={eventForm.maxCapacity} onChange={e => setEventForm({...eventForm, maxCapacity: e.target.value})} min="1" style={{ padding: '14px 16px' }} />
-            </div>
-            <div className="form-group">
-              <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><CreditCard size={14} color="#f59e0b" /> Ticket Price (£)</label>
-              <input type="number" className="form-input" placeholder="0 = Free" value={eventForm.ticketPrice} onChange={e => setEventForm({...eventForm, ticketPrice: e.target.value})} min="0" step="0.50" style={{ padding: '14px 16px' }} />
-            </div>
-          </div>
-
-          {/* Cash on Arrival & Payout Bank Controls */}
-          {parseFloat(eventForm.ticketPrice) > 0 && (
-            <div style={{ marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {/* Allow Cash Checkbox */}
-              <label 
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  padding: '12px 14px',
-                  borderRadius: '12px',
-                  background: 'var(--surface-elevated)',
-                  border: '1px solid var(--hairline-border)',
-                  cursor: 'pointer'
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={eventForm.allowCash || false}
-                  onChange={e => setEventForm({ ...eventForm, allowCash: e.target.checked })}
-                  style={{ width: '18px', height: '18px', accentColor: 'var(--teal-500)', cursor: 'pointer' }}
-                />
-                <div>
-                  <div style={{ fontWeight: 600, color: 'var(--ink-primary)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Banknote size={16} color="#fbbf24" /> Allow Pay in Cash at Venue (£{eventForm.ticketPrice})
-                  </div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                    Members can reserve a spot and hand you cash directly on arrival.
-                  </div>
-                </div>
-              </label>
-
-              {/* Allow +1 Guest Pass Checkbox */}
-              <label 
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  padding: '12px 14px',
-                  borderRadius: '12px',
-                  background: 'var(--surface-elevated)',
-                  border: '1px solid var(--hairline-border)',
-                  cursor: 'pointer'
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={eventForm.allowGuests ?? true}
-                  onChange={e => setEventForm({ ...eventForm, allowGuests: e.target.checked })}
-                  style={{ width: '18px', height: '18px', accentColor: 'var(--teal-500)', cursor: 'pointer' }}
-                />
-                <div>
-                  <div style={{ fontWeight: 600, color: 'var(--ink-primary)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Users size={16} color="var(--teal-400)" /> Allow Attendees to Bring a +1 / Named Guest
-                  </div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                    Members can reserve an extra spot for a friend without requiring them to sign up.
-                  </div>
-                </div>
-              </label>
-
-              {/* Community Carpool & Lift Sharing Toggle */}
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  padding: '12px 14px',
-                  borderRadius: '12px',
-                  background: 'var(--surface-elevated)',
-                  border: '1px solid var(--hairline-border)',
-                  cursor: 'pointer'
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={eventForm.allowCarpool ?? true}
-                  onChange={e => setEventForm({ ...eventForm, allowCarpool: e.target.checked })}
-                  style={{ width: '18px', height: '18px', accentColor: 'var(--teal-500)', cursor: 'pointer' }}
-                />
-                <div>
-                  <div style={{ fontWeight: 600, color: 'var(--ink-primary)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Car size={16} color="var(--teal-400)" /> Community Carpool & Lift Sharing
-                  </div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                    Allow attendees to offer spare seats and coordinate lifts on this event page.
-                  </div>
-                </div>
-              </label>
-
-              {/* Payout Account Status Banner */}
-              <div style={{
-                padding: '14px 16px',
-                borderRadius: '14px',
-                background: stripeConnected ? 'rgba(235, 87, 56, 0.08)' : (eventForm.allowCash ? 'rgba(245, 158, 11, 0.08)' : 'rgba(239, 68, 68, 0.1)'),
-                border: stripeConnected ? '1px solid rgba(242, 114, 87, 0.3)' : (eventForm.allowCash ? '1px solid rgba(245, 158, 11, 0.25)' : '1px solid rgba(239, 68, 68, 0.3)'),
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
-                  <CreditCard size={18} color={stripeConnected ? 'var(--teal-400)' : (eventForm.allowCash ? '#fbbf24' : '#f87171')} style={{ flexShrink: 0, marginTop: '2px' }} />
-                  <div>
-                    <div style={{ fontSize: '0.85rem', fontWeight: 700, color: stripeConnected ? 'var(--teal-200)' : (eventForm.allowCash ? '#fef08a' : '#fca5a5') }}>
-                      {stripeConnected 
-                        ? '✓ Payout Account Active (Faster Payments)' 
-                        : (eventForm.allowCash ? 'Cash on Arrival Enabled' : 'Register a Payout Account to Sell Tickets Online')}
-                    </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '2px', lineHeight: 1.4 }}>
-                      {stripeConnected 
-                        ? 'Ticket revenue transfers automatically to your registered UK bank account via Faster Payments within 24-48 hours after your event takes place.' 
-                        : (eventForm.allowCash 
-                            ? 'You can collect cash in person at the meetup. To also accept online card payments, register a payout account.' 
-                            : `To charge £${eventForm.ticketPrice} online, register your UK bank account so ticket sales transfer to you directly.`)}
-                    </div>
-                  </div>
-                </div>
-
-                {!stripeConnected && (
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      onClick={handleConnectStripe}
-                      className="btn btn-primary interactive-press"
-                      style={{ padding: '8px 14px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 700 }}
-                    >
-                      Register Payout Account
-                    </button>
-                    {!eventForm.allowCash && (
-                      <button
-                        type="button"
-                        onClick={() => setEventForm({ ...eventForm, allowCash: true })}
-                        className="btn btn-outline interactive-press"
-                        style={{ padding: '8px 14px', borderRadius: '10px', fontSize: '0.82rem' }}
-                      >
-                        Allow Cash on Arrival
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          <div className="form-group">
-            <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><ImageIcon size={14} color="#f59e0b" /> Cover Image</label>
-            {eventForm.image && !imageFile && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px', padding: '8px', borderRadius: '10px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)' }}>
-                <img src={eventForm.image} alt="Current cover" style={{ width: '48px', height: '48px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0 }} />
-                <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', flex: 1 }}>Existing cover image will be kept unless you choose a new one.</div>
-              </div>
-            )}
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              <input type="file" accept="image/*" ref={fileInputRef} onChange={e => setImageFile(e.target.files[0])} style={{ display: 'none' }} />
-              <button type="button" onClick={() => fileInputRef.current?.click()} className="btn btn-outline interactive-press" style={{ flex: 1, minWidth: '150px', display: 'flex', alignItems: 'center', gap: '8px', padding: '12px', justifyContent: 'center', borderStyle: 'dashed', borderRadius: '12px' }}>
-                <ImageIcon size={17} /> {imageFile ? imageFile.name : (eventForm.image ? 'Replace Image' : 'Upload Image')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowAiCoverModal(true)}
-                className="btn btn-primary interactive-press"
-                style={{ flex: 1, minWidth: '150px', display: 'flex', alignItems: 'center', gap: '7px', padding: '12px', justifyContent: 'center', borderRadius: '12px', fontWeight: 800, color: '#FFFFFF' }}
-              >
-                <Sparkles size={16} /> Create Cover with AI
-              </button>
-            </div>
-          </div>
-
-          {/* Partner Community Co-Hosting & Cross-Promotion */}
-          <div className="form-group" style={{ marginTop: '16px' }}>
-            <label className="form-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Users size={14} color="var(--teal-400)" /> Community Co-Hosting & Cross-Promotion
-              </span>
-              <span style={{ fontSize: '0.68rem', color: 'var(--teal-400)', fontWeight: 600 }}>Optional</span>
-            </label>
-            <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginBottom: '10px', lineHeight: 1.4 }}>
-              Select partner communities in Tunbridge Wells to co-host. This cross-promotes the event to their members and displays joint host branding.
-            </div>
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-              {communities
-                .filter(c => c.id !== (community?.id || activeCommunityId))
-                .map(partner => {
-                  const isSelected = (eventForm.collabCommunityIds || []).includes(partner.id);
-                  return (
-                    <button
-                      key={partner.id}
-                      type="button"
-                      onClick={() => {
-                        const current = eventForm.collabCommunityIds || [];
-                        const updated = isSelected 
-                          ? current.filter(id => id !== partner.id)
-                          : [...current, partner.id];
-                        setEventForm({ ...eventForm, collabCommunityIds: updated });
-                      }}
-                      className="interactive-press"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        padding: '8px 12px',
-                        borderRadius: '12px',
-                        cursor: 'pointer',
-                        fontSize: '0.8rem',
-                        fontWeight: 600,
-                        background: isSelected ? 'rgba(235, 87, 56,0.18)' : 'rgba(255,255,255,0.03)',
-                        border: isSelected ? '1px solid var(--teal-400)' : '1px solid rgba(255,255,255,0.08)',
-                        color: isSelected ? 'var(--teal-300)' : 'var(--ink-secondary)',
-                        transition: 'all 0.2s ease'
-                      }}
-                    >
-                      {partner.image ? (
-                        <img src={partner.image} alt="" style={{ width: '18px', height: '18px', borderRadius: '50%', objectFit: 'cover' }} />
-                      ) : (
-                        <div style={{ width: '18px', height: '18px', borderRadius: '50%', background: 'rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem' }}>
-                          🤝
-                        </div>
-                      )}
-                      <span>{partner.name}</span>
-                      {isSelected && <Check size={13} color="var(--teal-400)" />}
-                    </button>
-                  );
-                })}
-            </div>
-            {eventForm.collabCommunityIds?.length > 0 && (
-              <div style={{ fontSize: '0.72rem', color: '#15803D', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Check size={12} /> {eventForm.collabCommunityIds.length} partner {eventForm.collabCommunityIds.length === 1 ? 'community' : 'communities'} selected for cross-promotion
-              </div>
-            )}
-          </div>
-          {/* Preview card */}
-          {eventForm.title && (
-            <div style={{ marginTop: '4px', padding: '16px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <span style={{ fontSize: '0.65rem', fontWeight: 600, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Preview</span>
-                {eventForm.resolvedDates && eventForm.resolvedDates.length > 1 && (
-                  <span style={{ fontSize: '0.72rem', color: 'var(--teal-300)', background: 'rgba(235, 87, 56,0.15)', padding: '2px 8px', borderRadius: '99px', fontWeight: 600 }}>
-                    🔁 {eventForm.recurrenceSummary || `${eventForm.resolvedDates.length} sessions`}
-                  </span>
-                )}
-              </div>
-              <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
-                <div style={{ width: '44px', height: '48px', background: 'rgba(235, 87, 56,0.1)', borderRadius: '10px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <div style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--ink-primary)', lineHeight: 1 }}>{eventForm.date ? new Date(eventForm.date + 'T00:00:00').getDate() : ' - '}</div>
-                  <div style={{ fontSize: '0.6rem', color: 'var(--teal-400)', fontWeight: 600, textTransform: 'uppercase' }}>{eventForm.date ? new Date(eventForm.date + 'T00:00:00').toLocaleDateString('en-GB', { month: 'short' }) : ''}</div>
-                </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 600, color: 'var(--ink-primary)', fontSize: '0.95rem', marginBottom: '2px' }}>{eventForm.title}</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    {eventForm.time && <span>🕐 {eventForm.time}</span>}
-                    {eventForm.location && <span>📍 {cleanLocationName(eventForm.location)}</span>}
-                    {eventForm.ticketPrice && parseFloat(eventForm.ticketPrice) > 0 ? <span>💷 £{eventForm.ticketPrice}</span> : <span>🎟️ Free</span>}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </>
-      )}
-
-      {/* Step 3: Autopilot Triggers */}
-      {eventStep === 3 && (
-        <>
-          <div style={{ background: 'rgba(235, 87, 56,0.05)', border: '1px solid rgba(235, 87, 56,0.15)', borderRadius: '12px', padding: '14px', marginBottom: '16px', display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
-            <Sparkles size={20} color="var(--teal-400)" style={{ flexShrink: 0, marginTop: '2px' }} />
-            <div>
-              <div style={{ fontWeight: 600, color: 'var(--teal-400)', fontSize: '0.9rem', marginBottom: '4px' }}>AI-Configured Triggers</div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-                Based on your event details, the AI has pre-configured these automated CRM triggers. You can toggle them off if you prefer to manage communications manually.
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <div 
-              className="interactive-press"
-              onClick={() => setEventForm({...eventForm, autoReminders: !eventForm.autoReminders})}
-              style={{ padding: '16px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '40px', height: '40px', background: 'rgba(59,130,246,0.1)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <MessageCircle size={18} color="#3b82f6" />
-                </div>
-                <div>
-                  <div style={{ fontWeight: 600, color: 'var(--ink-primary)', fontSize: '0.9rem' }}>24h Event Reminder</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>Auto-message attendees 1 day before</div>
-                </div>
-              </div>
-              <div style={{ width: '44px', height: '24px', background: eventForm.autoReminders ? 'var(--teal-500)' : 'rgba(255,255,255,0.1)', borderRadius: '12px', position: 'relative', transition: 'all 0.3s' }}>
-                <div style={{ position: 'absolute', width: '20px', height: '20px', background: 'white', borderRadius: '50%', top: '2px', left: eventForm.autoReminders ? '22px' : '2px', transition: 'all 0.3s' }} />
-              </div>
-            </div>
-
-            <div 
-              className="interactive-press"
-              onClick={() => setEventForm({...eventForm, autoFeedback: !eventForm.autoFeedback})}
-              style={{ padding: '16px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '40px', height: '40px', background: 'rgba(245,158,11,0.1)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Star size={18} color="#f59e0b" />
-                </div>
-                <div>
-                  <div style={{ fontWeight: 600, color: 'var(--ink-primary)', fontSize: '0.9rem' }}>Post-Event Feedback</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>Request a 5-star review 2h after event ends</div>
-                </div>
-              </div>
-              <div style={{ width: '44px', height: '24px', background: eventForm.autoFeedback ? 'var(--teal-500)' : 'rgba(255,255,255,0.1)', borderRadius: '12px', position: 'relative', transition: 'all 0.3s' }}>
-                <div style={{ position: 'absolute', width: '20px', height: '20px', background: 'white', borderRadius: '50%', top: '2px', left: eventForm.autoFeedback ? '22px' : '2px', transition: 'all 0.3s' }} />
-              </div>
-            </div>
-
-            {/* Lu.ma Host Approval Mode */}
-            <div 
-              className="interactive-press"
-              onClick={() => setEventForm({...eventForm, requireApproval: !eventForm.requireApproval})}
-              style={{ padding: '16px', background: eventForm.requireApproval ? 'rgba(235, 87, 56,0.06)' : 'rgba(255,255,255,0.02)', border: eventForm.requireApproval ? '1px solid rgba(235, 87, 56,0.3)' : '1px solid rgba(255,255,255,0.05)', borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '40px', height: '40px', background: 'rgba(235, 87, 56,0.1)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Shield size={18} color="var(--teal-400)" />
-                </div>
-                <div>
-                  <div style={{ fontWeight: 600, color: 'var(--ink-primary)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    Require Host Approval
-                    <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(235, 87, 56,0.2)', color: 'var(--teal-300)', fontWeight: 700 }}>LU.MA STYLE</span>
-                  </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>Shield exact meeting pin & coordinates until you approve each request</div>
-                </div>
-              </div>
-              <div style={{ width: '44px', height: '24px', background: eventForm.requireApproval ? 'var(--teal-500)' : 'rgba(255,255,255,0.1)', borderRadius: '12px', position: 'relative', transition: 'all 0.3s' }}>
-                <div style={{ position: 'absolute', width: '20px', height: '20px', background: 'white', borderRadius: '50%', top: '2px', left: eventForm.requireApproval ? '22px' : '2px', transition: 'all 0.3s' }} />
-              </div>
-            </div>
-
-            {/* Lu.ma RSVP Micro-Question */}
-            <div style={{ padding: '16px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                <div style={{ fontWeight: 600, color: 'var(--ink-primary)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <HelpCircle size={16} color="var(--teal-400)" /> Custom RSVP Question
-                  <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '4px', background: 'var(--surface-elevated)', color: 'var(--ink-secondary)' }}>OPTIONAL</span>
-                </div>
-              </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)', marginBottom: '10px' }}>
-                Ask attendees 1 question before they RSVP (answers appear on your door list)
-              </div>
-              <input
-                type="text"
-                placeholder="e.g. Any injuries or dietary needs? Bringing a dog?..."
-                value={eventForm.rsvpQuestion || ''}
-                onChange={e => setEventForm({ ...eventForm, rsvpQuestion: e.target.value })}
-                style={{
-                  width: '100%', padding: '10px 14px', borderRadius: '10px',
-                  background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
-                  color: 'var(--ink-primary)', fontSize: '0.88rem', outline: 'none'
-                }}
-              />
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '8px' }}>
-                {[
-                  'Any dietary requirements?',
-                  'Are you bringing a dog?',
-                  'First time joining an event?',
-                  'Pacing / distance preference?'
-                ].map(q => (
-                  <button
-                    key={q}
-                    type="button"
-                    onClick={() => setEventForm({ ...eventForm, rsvpQuestion: q })}
-                    style={{
-                      padding: '3px 8px', borderRadius: '99px',
-                      background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)',
-                      color: 'var(--ink-secondary)', fontSize: '0.7rem', cursor: 'pointer'
-                    }}
-                  >
-                    + {q}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Private WhatsApp Carpool & Group Link */}
-            <div style={{ padding: '16px', background: 'rgba(37,211,102,0.04)', border: '1px solid rgba(37,211,102,0.2)', borderRadius: '14px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                <div style={{ fontWeight: 600, color: 'var(--ink-primary)', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <MessageCircle size={16} color="#25D366" /> Private WhatsApp Carpool & Event Chat
-                  <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(37,211,102,0.15)', color: '#4ade80', fontWeight: 700 }}>AUTO-INVITE</span>
-                </div>
-              </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)', marginBottom: '10px' }}>
-                Paste a WhatsApp invite link (e.g. chat.whatsapp.com/...). Auto-revealed on RSVP confirmation for carpools & event coordination.
-              </div>
-              <input
-                type="text"
-                placeholder="https://chat.whatsapp.com/..."
-                value={eventForm.whatsappGroup || ''}
-                onChange={e => setEventForm({ ...eventForm, whatsappGroup: e.target.value })}
-                style={{
-                  width: '100%', padding: '10px 14px', borderRadius: '10px',
-                  background: 'var(--surface-elevated)', border: '1px solid rgba(37,211,102,0.25)',
-                  color: 'var(--ink-primary)', fontSize: '0.88rem', outline: 'none'
-                }}
-              />
-              {community?.whatsapp_group && !eventForm.whatsappGroup && (
-                <div style={{ marginTop: '8px', fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
-                  Default: Will use community WhatsApp group <span style={{ color: '#4ade80', fontWeight: 600 }}>({community.whatsapp_group})</span>
-                </div>
-              )}
-            </div>
-
-            <button 
-              type="button"
-              role="switch"
-              aria-checked={eventForm.requireWaiver !== false}
-              className="interactive-press"
-              onClick={() => setEventForm({...eventForm, requireWaiver: eventForm.requireWaiver === false ? true : false})}
-              style={{ width: '100%', textAlign: 'left', padding: '16px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '40px', height: '40px', background: 'var(--brand-accent-soft)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <Shield size={18} color="var(--brand-accent)" />
-                </div>
-                <div>
-                  <div style={{ fontWeight: 600, color: 'var(--ink-primary)', fontSize: '0.9rem' }}>Attendee Safety & Liability Waiver</div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>Require member safety declaration on RSVP</div>
-                </div>
-              </div>
-              <div style={{ width: '44px', height: '24px', background: eventForm.requireWaiver !== false ? 'var(--brand-accent)' : 'var(--slate-700)', borderRadius: '12px', position: 'relative', transition: 'all 0.3s', flexShrink: 0 }}>
-                <div style={{ position: 'absolute', width: '20px', height: '20px', background: '#FFFFFF', borderRadius: '50%', top: '2px', left: eventForm.requireWaiver !== false ? '22px' : '2px', transition: 'all 0.3s' }} />
-              </div>
-            </button>
-          </div>
-        </>
-      )}
-
-      {/* Spacer for bottom docked footer */}
-      <div style={{ height: '24px' }} />
-    </>
-  );
 
   // ═══════════════════════════════════════════════════════════
   // RENDER
@@ -3623,9 +2676,6 @@ export default function LeaderDashboard({ initialCommunityId }) {
               </>
             )}
 
-            {/* Event Forms */}
-            {(modalType === 'event' || modalType === 'edit-event') && renderEventForm()}
-
             {/* Members Modal */}
             {modalType === 'members' && (
               <div style={{ color: 'var(--ink-primary)' }}>
@@ -4115,36 +3165,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
           </div>
 
           {/* Modal Sticky Docked Footer */}
-          {(modalType === 'event' || modalType === 'edit-event') ? (
-            <div style={{ padding: '16px 20px', borderTop: '1px solid var(--hairline-border)', background: 'var(--surface-card)', position: 'sticky', bottom: 0, zIndex: 20, paddingBottom: 'max(16px, env(safe-area-inset-bottom, 16px))' }}>
-              <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
-                {eventStep > 0 && (
-                  <button onClick={() => setEventStep(eventStep - 1)} className="btn btn-outline interactive-press" style={{ padding: '14px', flex: 1, borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
-                    ← Back
-                  </button>
-                )}
-                {eventStep < 3 ? (
-                  <button 
-                    onClick={() => setEventStep(eventStep + 1)} 
-                    disabled={!canAdvanceStep()}
-                    className="btn btn-primary interactive-press" 
-                    style={{ padding: '14px', flex: 2, borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', opacity: canAdvanceStep() ? 1 : 0.4 }}
-                  >
-                    Next: {eventSteps[eventStep + 1].label} →
-                  </button>
-                ) : (
-                  <button 
-                    onClick={() => { if (editingEventId) handleSaveEvent(); else handleCreateEvent(); }}
-                    disabled={isUploading || !canAdvanceStep()}
-                    className="btn btn-primary interactive-press" 
-                    style={{ padding: '14px', flex: 2, borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', background: 'linear-gradient(135deg, var(--brand-accent), var(--brand-accent-pressed))', opacity: isUploading ? 0.7 : 1 }}
-                  >
-                    <Check size={18} /> {isUploading ? 'Publishing...' : editingEventId ? 'Save Changes' : (eventForm.resolvedDates && eventForm.resolvedDates.length > 1 ? `Publish ${eventForm.resolvedDates.length} Events` : 'Publish Event')}
-                  </button>
-                )}
-              </div>
-            </div>
-          ) : (isEditing || (modalType && modalType !== 'community' && modalType !== 'coleader')) ? (
+          {(isEditing || (modalType && modalType !== 'community' && modalType !== 'coleader')) ? (
             <div style={{ padding: '16px 20px', borderTop: '1px solid var(--hairline-border)', background: 'var(--surface-card)', position: 'sticky', bottom: 0, zIndex: 20, paddingBottom: 'max(16px, env(safe-area-inset-bottom, 16px))' }}>
               <button 
                 onClick={() => { 
@@ -4507,28 +3528,6 @@ export default function LeaderDashboard({ initialCommunityId }) {
         <RollCallModal
           event={rollCallEvent}
           onClose={() => setRollCallEvent(null)}
-        />
-      )}
-
-      {/* AI Event Cover Creator Modal */}
-      {showAiCoverModal && (
-        <AiCoverGeneratorModal
-          isOpen={true}
-          onClose={() => setShowAiCoverModal(false)}
-          eventForm={eventForm}
-          community={community}
-          communityName={community?.name || ''}
-          communityEvents={communityEvents}
-          currentEventImage={eventForm?.image || ''}
-          onSaveBrandKit={(brandKit) => {
-            if (community?.id) {
-              return updateCommunity(community.id, { cover_brand_kit: brandKit });
-            }
-          }}
-          onApplyCover={(generatedUrl) => {
-            setImageFile(null);
-            setEventForm((prev) => ({ ...prev, image: generatedUrl }));
-          }}
         />
       )}
 

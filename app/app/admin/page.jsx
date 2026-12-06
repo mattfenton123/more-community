@@ -18,6 +18,7 @@ const LeaderCRM = dynamic(() => import('../../src/components/admin/LeaderCRM'), 
 const Commercials = dynamic(() => import('../../src/components/admin/Commercials'), { ssr: false });
 const ModerationQueue = dynamic(() => import('../../src/components/admin/ModerationQueue'), { ssr: false });
 const InvestorAnalytics = dynamic(() => import('../../src/components/admin/InvestorAnalytics'), { ssr: false });
+const ErrorMonitorPanel = dynamic(() => import('../../src/components/admin/ErrorMonitorPanel'), { ssr: false });
 import { resolveUserAvatar } from '../../src/lib/avatar';
 import { isCommunityPendingChapter } from '../../src/lib/communityVisibility';
 import { isEventToday, isEventUpcoming, isEventPast } from '../../src/lib/calendar';
@@ -2512,6 +2513,9 @@ const ADMIN_EMAILS = [
                 })}
               </div>
             </div>
+
+            {/* Live Production Health & Error Monitor */}
+            <ErrorMonitorPanel toast={toast} />
 
             {/* Database Health Live Counters */}
             <div>

@@ -41,6 +41,7 @@ export default function RootLayout({ children }) {
         <meta name="twitter:image" content="https://www.morecommunity.app/images/og-share.png" />
         <meta name="twitter:image:alt" content="More Community Logo" />
         <meta name="color-scheme" content="dark light" />
+        <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="More" />

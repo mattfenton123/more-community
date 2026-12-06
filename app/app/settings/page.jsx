@@ -17,6 +17,7 @@ import {
   Type,
   Contrast,
   Store,
+  Mail,
 } from 'lucide-react';
 import AppHeader from '../../src/components/AppHeader';
 import { useRouter as useNavigate } from 'next/navigation';
@@ -25,6 +26,8 @@ import { useAppContext } from '../../src/context/AppContext';
 import { useToast } from '../../src/components/Toast';
 import PushNotificationManager from '../../src/components/PushNotificationManager';
 import { resolveUserAvatar } from '../../src/lib/avatar';
+import { supabase } from '../../src/lib/supabaseClient';
+import { getEmailPreferencesAction, updateEmailPreferencesAction } from '../../src/lib/actions';
 
 const INTEREST_OPTIONS = [
   '🏃 Fitness',
@@ -68,6 +71,8 @@ export default function SettingsScreen() {
   const [showInterestsEditor, setShowInterestsEditor] = useState(false);
   const [selectedInterests, setSelectedInterests] = useState(() => user?.interests || []);
   const [isSavingInterests, setIsSavingInterests] = useState(false);
+  const [weeklyDigestOptIn, setWeeklyDigestOptIn] = useState(true);
+  const [savingDigestPref, setSavingDigestPref] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState(null);
   const [showInstallModal, setShowInstallModal] = useState(false);
   const [installGuidePlatform, setInstallGuidePlatform] = useState(() => {
@@ -86,6 +91,46 @@ export default function SettingsScreen() {
       setSelectedInterests(user.interests);
     }
   }, [user?.interests]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    (async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token || !active) return;
+        const res = await getEmailPreferencesAction(session.access_token);
+        if (active && typeof res?.weeklyDigestOptIn === 'boolean') {
+          setWeeklyDigestOptIn(res.weeklyDigestOptIn);
+        }
+      } catch {}
+    })();
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  const handleToggleWeeklyDigest = async () => {
+    if (!user?.id || savingDigestPref) return;
+    const prev = weeklyDigestOptIn;
+    const next = !prev;
+    setWeeklyDigestOptIn(next);
+    setSavingDigestPref(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error('Please sign in again.');
+      await updateEmailPreferencesAction(next, session.access_token);
+      toast.success(
+        next ? 'Weekly Digest Enabled' : 'Weekly Digest Paused',
+        next ? "You'll get a Sunday roundup of upcoming meetups." : 'You can re-enable the weekly email anytime.'
+      );
+    } catch (err) {
+      setWeeklyDigestOptIn(prev);
+      toast.error('Could not save preference', err?.message || 'Please try again.');
+    } finally {
+      setSavingDigestPref(false);
+    }
+  };
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -661,6 +706,77 @@ export default function SettingsScreen() {
             />
 
             <PushNotificationManager onOpenInstallGuide={() => setShowInstallModal(true)} />
+
+            {user?.id && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '14px',
+                  padding: '14px 16px',
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border)',
+                  borderRadius: '14px',
+                }}
+              >
+                <div
+                  style={{
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '10px',
+                    background: 'var(--surface-elevated)',
+                    border: '1px solid var(--hairline-border)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#2563EB',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Mail size={18} />
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--ink-primary)' }}>
+                    Weekly &ldquo;What&apos;s On&rdquo; Digest
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
+                    Sunday evening email of upcoming meetups from your groups &amp; nearby
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={weeklyDigestOptIn}
+                  aria-label="Toggle weekly local digest email"
+                  disabled={savingDigestPref}
+                  onClick={handleToggleWeeklyDigest}
+                  style={{
+                    width: '48px',
+                    height: '26px',
+                    borderRadius: '999px',
+                    border: weeklyDigestOptIn ? 'none' : '1px solid var(--hairline-border-strong)',
+                    cursor: savingDigestPref ? 'wait' : 'pointer',
+                    position: 'relative',
+                    background: weeklyDigestOptIn ? 'var(--brand-accent)' : 'var(--surface-elevated)',
+                    flexShrink: 0,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '20px',
+                      height: '20px',
+                      borderRadius: '50%',
+                      background: '#FFFFFF',
+                      boxShadow: '0 1px 3px rgba(0, 0, 0, 0.25)',
+                      position: 'absolute',
+                      top: weeklyDigestOptIn ? '3px' : '2px',
+                      left: weeklyDigestOptIn ? '25px' : '2px',
+                      transition: 'left 0.2s',
+                    }}
+                  />
+                </button>
+              </div>
+            )}
           </div>
         </section>
 

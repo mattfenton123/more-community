@@ -118,4 +118,22 @@ test.describe('Security Headers, CSP, API Gates & UX Polish', () => {
     expect(swText).toContain('more-community-v6');
     expect(swText).toContain('NO_CACHE_NAV_PREFIXES');
   });
+
+  test('exposes /api/health and guards monitoring, digest cron, and unsubscribe routes', async ({ request }) => {
+    const healthRes = await request.get('/api/health');
+    expect(healthRes.status()).toBe(200);
+    const healthJson = await healthRes.json();
+    expect(healthJson.status).toBe('ok');
+    expect(healthJson.db).toBe('ok');
+    expect(typeof healthJson.dbLatencyMs).toBe('number');
+
+    const badErrRes = await request.post('/api/monitoring/error', { data: {} });
+    expect(badErrRes.status()).toBe(400);
+
+    const badUnsubRes = await request.get('/api/email/unsubscribe?token=not-a-valid-token');
+    expect(badUnsubRes.status()).toBe(400);
+
+    const cronRes = await request.get('/api/cron/weekly-digest');
+    expect([401, 503]).toContain(cronRes.status());
+  });
 });

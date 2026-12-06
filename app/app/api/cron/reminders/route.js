@@ -6,6 +6,7 @@ import { cleanLocationName } from '../../../../src/lib/location';
 import { sendPushNotificationToUser } from '../../../../src/lib/pushServer';
 import { sendWalkInFollowUpEmail } from '../../../../src/lib/emailService';
 import { extractInternalEmail } from '../../../../src/lib/profileSanitize';
+import { logServerError } from '../../../../src/lib/monitoring';
 
 export const dynamic = 'force-dynamic';
 
@@ -309,6 +310,13 @@ export async function GET(req) {
     });
   } catch (err) {
     console.error('Reminder cron error:', err);
+    await logServerError({
+      source: 'cron',
+      severity: 'error',
+      route: '/api/cron/reminders',
+      message: err?.message || 'Reminder cron failed',
+      stack: err?.stack || '',
+    });
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

@@ -1781,20 +1781,36 @@ export default function EventClient({ id }) {
 
         {(() => {
           const level = event.activityLevel || 'All Levels';
-          const isPeerSupport = event.title?.toLowerCase().includes('peer') ||
-            event.title?.toLowerCase().includes('mankind') ||
-            community?.name?.toLowerCase().includes('mankind') ||
-            event.title?.toLowerCase().includes('support') ||
-            event.title?.toLowerCase().includes('breathe') ||
-            event.title?.toLowerCase().includes('talk');
+          const titleLower = String(event.title || '').toLowerCase();
+          const commNameLower = String(community?.name || '').toLowerCase();
+          const isMensPeerSupport =
+            titleLower.includes('mankind') ||
+            commNameLower.includes('mankind') ||
+            /\bmen'?s\s+(peer|support|group|circle|talk)\b/i.test(titleLower);
+          const isBreathworkOrWellness =
+            titleLower.includes('breathe') ||
+            titleLower.includes('breathwork') ||
+            titleLower.includes('yoga') ||
+            titleLower.includes('meditation') ||
+            community?.category?.toLowerCase().includes('wellness');
+          const isPeerSupport =
+            !isMensPeerSupport && (
+              titleLower.includes('peer') ||
+              titleLower.includes('support group') ||
+              titleLower.includes('mental health')
+            );
 
-          const isWalkOrHike = event.title?.toLowerCase().includes('walk') ||
-            event.title?.toLowerCase().includes('hike') ||
+          const isWalkOrHike = titleLower.includes('walk') ||
+            titleLower.includes('hike') ||
             community?.category?.toLowerCase().includes('walking');
 
           let levelDescription = "Welcoming, beginner-friendly, and accessible. No prior experience or special equipment needed - come along and participate at your own pace.";
-          if (isPeerSupport) {
+          if (isMensPeerSupport) {
             levelDescription = "A safe, informal, and relaxed environment. Sit with fellow local men over tea and coffee. There is zero pressure to share or speak - you are very welcome to just listen and take it in.";
+          } else if (isPeerSupport) {
+            levelDescription = "A safe, informal, and relaxed environment over tea and coffee. There is zero pressure to share or speak - you are very welcome to just listen and take it in.";
+          } else if (isBreathworkOrWellness) {
+            levelDescription = "A calm, guided session in a welcoming space. Suitable for all experience levels - come as you are, settle in, and participate at your own pace.";
           } else if (isWalkOrHike) {
             levelDescription = "Gentle, conversational group pace along established paths. Suitable for all fitness levels with regular pauses to chat. Nobody gets left behind.";
           } else if (level === 'Beginner') {
@@ -1808,15 +1824,15 @@ export default function EventClient({ id }) {
           return (
             <div style={{ background: 'var(--surface-card)', padding: '22px', borderRadius: '16px', border: '1px solid var(--hairline-border)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
-                <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--white)', margin: 0, fontSize: '1.1rem' }}>
+                <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--ink-primary)', margin: 0, fontSize: '1.1rem' }}>
                   <Activity size={18} color="#ec4899" /> What to Expect
                 </h4>
-                <span style={{ padding: '4px 12px', background: 'var(--brand-accent-soft)', color: 'var(--teal-300)', borderRadius: '99px', fontSize: '0.8rem', fontWeight: 700, border: '1px solid rgba(200,90,50,0.25)' }}>
+                <span style={{ padding: '4px 12px', background: 'var(--brand-accent-soft)', color: 'var(--brand-accent)', borderRadius: '99px', fontSize: '0.8rem', fontWeight: 700, border: '1px solid rgba(200,90,50,0.25)' }}>
                   {level}
                 </span>
               </div>
 
-              <p style={{ color: 'var(--slate-200)', fontSize: '0.92rem', lineHeight: 1.55, margin: '0 0 16px 0' }}>
+              <p style={{ color: 'var(--ink-secondary)', fontSize: '0.92rem', lineHeight: 1.55, margin: '0 0 16px 0' }}>
                 {event.whatToExpect || levelDescription}
               </p>
 

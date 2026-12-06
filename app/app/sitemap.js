@@ -79,6 +79,7 @@ export default async function sitemap() {
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
   const publicEvents = events.filter((ev) => {
     if (!ev?.id || !ev?.title) return false;
+    if (/^\s*test\b/i.test(String(ev.title))) return false;
     if (ev.community_id && privateCommunityIds.has(ev.community_id)) return false;
     const status = String(ev.status || '').toLowerCase();
     if (status === 'cancelled' || status === 'draft') return false;
