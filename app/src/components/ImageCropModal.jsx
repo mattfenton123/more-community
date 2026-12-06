@@ -188,12 +188,17 @@ export default function ImageCropModal({
 
   const modalContent = (
     <div
-      className="modal-overlay"
-      onClick={onCancel}
+      className="modal-overlay image-crop-modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      onClick={(e) => {
+        e.stopPropagation();
+        onCancel?.();
+      }}
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 250000,
+        zIndex: 2147483500,
         background: 'rgba(12, 12, 14, 0.82)',
         backdropFilter: 'blur(8px)',
         display: 'flex',

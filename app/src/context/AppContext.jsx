@@ -3,7 +3,6 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from './AuthContext';
 import { initialExperiences } from '../lib/constants';
-import imageCompression from 'browser-image-compression';
 import { createEventAction, proposeEventAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, checkInAttendeeAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
 import { Capacitor } from '@capacitor/core';
 import { cleanLocationName } from '../lib/location';
@@ -848,8 +847,8 @@ export function AppProvider({ children }) {
     const fetchAllData = async ({ silent = false } = {}) => {
       if (!silent) setIsLoading(true);
 
-      // Batch 1: All independent queries run in parallel
-      const [usersRes, commsRes, chanRes, evRes, rsvpRes, memRes, revRes, pollsRes, pollVotesRes, cpRes, cpPassRes, evCommentsRes] =
+      // Batch 1 (Critical Path — 6 core tables needed for immediate first paint)
+      const [usersRes, commsRes, chanRes, evRes, rsvpRes, memRes] =
         await Promise.all([
           supabase.from('users').select('*'),
           supabase.from('communities').select('*'),
@@ -857,16 +856,10 @@ export function AppProvider({ children }) {
           supabase.from('events').select('*'),
           supabase.from('event_rsvps').select('*'),
           supabase.from('community_memberships').select('*'),
-          supabase.from('reviews').select('*'),
-          supabase.from('polls').select('*'),
-          supabase.from('poll_votes').select('*'),
-          supabase.from('event_carpools').select('*'),
-          supabase.from('event_carpool_passengers').select('*'),
-          supabase.from('event_comments').select('*'),
         ]);
       if (!isMounted) return;
 
-      // Process results
+      // Process critical results
       if (usersRes.data) {
         const processedUsers = usersRes.data.map(rawU => {
           const u = unpackUserWithProfileMeta(rawU);
@@ -894,33 +887,50 @@ export function AppProvider({ children }) {
         usersRef.current = processedUsers;
         setUsers(processedUsers);
       }
-      if (revRes && revRes.data) setReviews(revRes.data);
-      if (pollsRes && pollsRes.data) setPolls(pollsRes.data);
-      if (pollVotesRes && pollVotesRes.data) {
-        const pVotes = {};
-        pollVotesRes.data.forEach(pv => {
-          if (!pVotes[pv.poll_id]) pVotes[pv.poll_id] = [];
-          pVotes[pv.poll_id].push(pv);
-        });
-        setPollVotes(pVotes);
-      }
 
       if (commsRes.data) hydrateCommunities(commsRes.data, memRes?.data || null);
       if (chanRes.data) setChannels(chanRes.data.map(parseChannel).filter(Boolean));
       if (evRes.data) hydrateEvents(evRes.data);
-      if (cpRes && !cpRes.error && Array.isArray(cpRes.data)) {
-        hydrateCarpools(cpRes.data, cpPassRes && !cpPassRes.error ? cpPassRes.data : [], usersRes?.data || usersRef.current);
-      }
-      if (evCommentsRes && !evCommentsRes.error && Array.isArray(evCommentsRes.data)) {
-        hydrateEventComments(evCommentsRes.data, usersRes?.data || usersRef.current);
-      }
       if (rsvpRes.data) hydrateEventRsvps(rsvpRes.data);
       if (memRes.data) hydrateMemberships(memRes.data);
 
-      // Unblock UI immediately once core tables (users, communities, events, RSVPs, comments) are loaded!
+      // Unblock UI immediately once critical tables are loaded!
       setIsLoading(false);
 
-      // Batch 2: Auth-dependent queries (non-blocking background hydration)
+      // Experiences marketplace is paused while multi-supplier catalog is prepared
+      setExperiences(initialExperiences);
+
+      // Batch 2 (Non-blocking background hydration of secondary tables + auth notifications)
+      const rawUsersList = usersRes?.data || usersRef.current;
+      Promise.all([
+        supabase.from('reviews').select('*'),
+        supabase.from('polls').select('*'),
+        supabase.from('poll_votes').select('*'),
+        supabase.from('event_carpools').select('*'),
+        supabase.from('event_carpool_passengers').select('*'),
+        supabase.from('event_comments').select('*'),
+      ])
+        .then(([revRes, pollsRes, pollVotesRes, cpRes, cpPassRes, evCommentsRes]) => {
+          if (!isMounted) return;
+          if (revRes && revRes.data) setReviews(revRes.data);
+          if (pollsRes && pollsRes.data) setPolls(pollsRes.data);
+          if (pollVotesRes && pollVotesRes.data) {
+            const pVotes = {};
+            pollVotesRes.data.forEach(pv => {
+              if (!pVotes[pv.poll_id]) pVotes[pv.poll_id] = [];
+              pVotes[pv.poll_id].push(pv);
+            });
+            setPollVotes(pVotes);
+          }
+          if (cpRes && !cpRes.error && Array.isArray(cpRes.data)) {
+            hydrateCarpools(cpRes.data, cpPassRes && !cpPassRes.error ? cpPassRes.data : [], rawUsersList);
+          }
+          if (evCommentsRes && !evCommentsRes.error && Array.isArray(evCommentsRes.data)) {
+            hydrateEventComments(evCommentsRes.data, rawUsersList);
+          }
+        })
+        .catch((err) => console.warn('Background secondary batch error:', err));
+
       if (authUser?.id) {
         Promise.all([
           supabase
@@ -934,6 +944,7 @@ export function AppProvider({ children }) {
             .eq('user_id', authUser.id),
         ])
           .then(([notifRes, readRes]) => {
+            if (!isMounted) return;
             if (!notifRes.error && notifRes.data) {
               setNotifications(notifRes.data);
             }
@@ -943,9 +954,6 @@ export function AppProvider({ children }) {
           })
           .catch((err) => console.warn('Background auth batch error:', err));
       }
-
-      // Experiences marketplace is paused while multi-supplier catalog is prepared
-      setExperiences(initialExperiences);
     };
 
     fetchAllDataRef.current = fetchAllData;
@@ -2775,6 +2783,7 @@ export function AppProvider({ children }) {
       let finalFile = fileToCompress;
       if (fileToCompress.type.startsWith('image/')) {
         try {
+          const imageCompression = (await import('browser-image-compression')).default;
           const result = await imageCompression(fileToCompress, options);
           
           // Rename the file to .webp to ensure the server action gets the correct extension

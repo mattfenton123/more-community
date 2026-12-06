@@ -6,17 +6,7 @@ import { supabase } from '../../../src/lib/supabaseClient';
 import { useAppContext } from '../../../src/context/AppContext';
 import { useFeed } from '../../../src/context/FeedContext';
 import { useToast } from '../../../src/components/Toast';
-import PhotoGallery from '../../../src/components/PhotoGallery';
 import ReactMarkdown from 'react-markdown';
-import SwipeDiscovery from '../../../src/components/SwipeDiscovery';
-import MemberDirectory from '../../../src/components/MemberDirectory';
-import InlineComments from '../../../src/components/InlineComments';
-import ExperiencesCatalog from '../../../src/components/ExperiencesCatalog';
-import CreateServiceModal from '../../../src/components/CreateServiceModal';
-import CreateIdeaModal from '../../../src/components/CreateIdeaModal';
-import ReviewsList from '../../../src/components/ReviewsList';
-import ReviewForm from '../../../src/components/ReviewForm';
-import ReelViewer from '../../../src/components/ReelViewer';
 import dynamic from 'next/dynamic';
 import { downloadIcs, getCalendarFeedUrls, isEventUpcoming, isEventPast, parseEventDateTime } from '../../../src/lib/calendar';
 import { cleanLocationName } from '../../../src/lib/location';
@@ -27,12 +17,27 @@ import { isCommunityPendingChapter, isCommunityDeclinedChapter, canViewPendingCh
 
 const VideoUploader = dynamic(() => import('../../../src/components/VideoUploader'), { ssr: false });
 const EmojiPicker = dynamic(() => import('emoji-picker-react'), { ssr: false });
-import confetti from 'canvas-confetti';
-import LeaderSetupChecklist from '../../../src/components/LeaderSetupChecklist';
-import TownCrossPollination from '../../../src/components/TownCrossPollination';
-import TownChaptersBlueprint from '../../../src/components/TownChaptersBlueprint';
-import SpecialistVaultModal from '../../../src/components/SpecialistVaultModal';
-import CommunityPartnerModal from '../../../src/components/CommunityPartnerModal';
+const PhotoGallery = dynamic(() => import('../../../src/components/PhotoGallery'), { ssr: false });
+const SwipeDiscovery = dynamic(() => import('../../../src/components/SwipeDiscovery'), { ssr: false });
+const MemberDirectory = dynamic(() => import('../../../src/components/MemberDirectory'), { ssr: false });
+const InlineComments = dynamic(() => import('../../../src/components/InlineComments'), { ssr: false });
+const ExperiencesCatalog = dynamic(() => import('../../../src/components/ExperiencesCatalog'), { ssr: false });
+const CreateServiceModal = dynamic(() => import('../../../src/components/CreateServiceModal'), { ssr: false });
+const CreateIdeaModal = dynamic(() => import('../../../src/components/CreateIdeaModal'), { ssr: false });
+const ReviewsList = dynamic(() => import('../../../src/components/ReviewsList'), { ssr: false });
+const ReviewForm = dynamic(() => import('../../../src/components/ReviewForm'), { ssr: false });
+const ReelViewer = dynamic(() => import('../../../src/components/ReelViewer'), { ssr: false });
+const LeaderSetupChecklist = dynamic(() => import('../../../src/components/LeaderSetupChecklist'), { ssr: false });
+const TownCrossPollination = dynamic(() => import('../../../src/components/TownCrossPollination'), { ssr: false });
+const TownChaptersBlueprint = dynamic(() => import('../../../src/components/TownChaptersBlueprint'), { ssr: false });
+const SpecialistVaultModal = dynamic(() => import('../../../src/components/SpecialistVaultModal'), { ssr: false });
+const CommunityPartnerModal = dynamic(() => import('../../../src/components/CommunityPartnerModal'), { ssr: false });
+
+const triggerConfetti = (opts) => {
+  import('canvas-confetti')
+    .then(({ default: fire }) => fire(opts))
+    .catch(() => {});
+};
 
 // Category-specific gallery photos (generated unique images)
 const IMG = '/images/communities';
@@ -543,7 +548,7 @@ export default function CommunityProfile() {
         toast.info('Join Request Sent! 🙋', `The organiser of ${community.name} will review and approve your request shortly.`);
       } else {
         try {
-          confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
+          triggerConfetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
         } catch (e) {}
         toast.success('Welcome!', community.whatsapp_group 
           ? `You're in! Tap "Join WhatsApp Group" to chat with members.` 
@@ -1719,7 +1724,7 @@ export default function CommunityProfile() {
                             const isLiked = post.liked;
                             likeFeedPost(post.id);
                             if (isCampaign && !isLiked && votes + 1 === threshold) {
-                              confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
+                              triggerConfetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
                             }
                           }}
                           className="interactive-press" 

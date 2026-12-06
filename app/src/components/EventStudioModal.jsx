@@ -1429,7 +1429,8 @@ export default function EventStudioModal({
               }}
               style={{
                 position: 'relative',
-                height: '132px',
+                height: coverPreviewUrl ? '132px' : 'auto',
+                minHeight: coverPreviewUrl ? '132px' : '168px',
                 borderRadius: '16px',
                 overflow: 'hidden',
                 cursor: 'pointer',
@@ -1442,15 +1443,16 @@ export default function EventStudioModal({
             >
               <div
                 style={{
-                  position: 'absolute',
-                  inset: 0,
+                  position: coverPreviewUrl ? 'absolute' : 'relative',
+                  inset: coverPreviewUrl ? 0 : undefined,
+                  minHeight: coverPreviewUrl ? undefined : '168px',
                   background: coverPreviewUrl
                     ? 'linear-gradient(180deg, rgba(0,0,0,0.05) 30%, rgba(0,0,0,0.62) 100%)'
                     : 'none',
                   display: 'flex',
                   alignItems: coverPreviewUrl ? 'flex-end' : 'center',
                   justifyContent: coverPreviewUrl ? 'space-between' : 'center',
-                  padding: '12px 14px',
+                  padding: '14px',
                   gap: '10px',
                 }}
               >

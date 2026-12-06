@@ -35,6 +35,8 @@ function sanitizeText(val, maxLen = 160) {
 const ALLOWED_REFERENCE_IMAGE_HOSTS = new Set([
   'xasaxxjxxkdruuqbrcmf.supabase.co',
   'images.unsplash.com',
+  'images.pexels.com',
+  'lh3.googleusercontent.com',
   'upload.wikimedia.org',
   'www.morecommunity.app',
   'morecommunity.app',
@@ -56,15 +58,28 @@ function isSafeExternalImageUrl(rawUrl) {
 }
 
 async function fetchReferenceImageAsInline(rawUrl, { preserveAlpha = false } = {}) {
-  if (!isSafeExternalImageUrl(rawUrl)) return null;
+  let currentUrl = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!isSafeExternalImageUrl(currentUrl)) return null;
   try {
-    const res = await fetch(rawUrl.trim(), {
-      method: 'GET',
-      redirect: 'manual',
-      signal: AbortSignal.timeout(8000),
-      headers: { Accept: 'image/*' },
-    });
-    if (!res.ok) return null;
+    let res = null;
+    for (let hop = 0; hop < 3; hop++) {
+      res = await fetch(currentUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: AbortSignal.timeout(8000),
+        headers: { Accept: 'image/*' },
+      });
+      if (res.status >= 300 && res.status < 400) {
+        const loc = res.headers.get('location');
+        if (!loc) return null;
+        const resolved = new URL(loc, currentUrl).toString();
+        if (!isSafeExternalImageUrl(resolved)) return null;
+        currentUrl = resolved;
+        continue;
+      }
+      break;
+    }
+    if (!res || !res.ok) return null;
 
     const contentType = (res.headers.get('content-type') || '').toLowerCase();
     if (contentType && !contentType.startsWith('image/') && !contentType.includes('octet-stream')) {
@@ -246,6 +261,7 @@ function extractBase64ImageFromInteraction(data) {
   if (Array.isArray(data.steps)) {
     for (let i = data.steps.length - 1; i >= 0; i--) {
       const step = data.steps[i];
+      if (step?.type === 'user_input' || step?.type === 'thought') continue;
       if (step?.type === 'image' && step?.data) {
         return { data: step.data, mimeType: step.mime_type || 'image/png' };
       }
@@ -273,7 +289,7 @@ function extractBase64ImageFromInteraction(data) {
 }
 
 async function generateWithGeminiInteractions(apiKey, prompt, referenceImages = []) {
-  const models = ['gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image'];
+  const models = ['gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image', 'gemini-3-pro-image'];
   let lastError = null;
 
   const validImages = (referenceImages || []).filter((img) => img && img.data && img.mime_type);

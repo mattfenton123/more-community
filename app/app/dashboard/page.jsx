@@ -54,11 +54,11 @@ import {
   getEngagementScore,
   CommunitySwitcher,
 } from '../../src/components/dashboard/DashboardShared';
-import FinanceTab from '../../src/components/dashboard/FinanceTab';
-import PeopleTab from '../../src/components/dashboard/PeopleTab';
 import OverviewTab from '../../src/components/dashboard/OverviewTab';
-import EventsTab from '../../src/components/dashboard/EventsTab';
-import SettingsTab from '../../src/components/dashboard/SettingsTab';
+const FinanceTab = dynamic(() => import('../../src/components/dashboard/FinanceTab'), { ssr: false });
+const PeopleTab = dynamic(() => import('../../src/components/dashboard/PeopleTab'), { ssr: false });
+const EventsTab = dynamic(() => import('../../src/components/dashboard/EventsTab'), { ssr: false });
+const SettingsTab = dynamic(() => import('../../src/components/dashboard/SettingsTab'), { ssr: false });
 
 function stripInternalEventTags(rawDesc) {
   return String(rawDesc || '')

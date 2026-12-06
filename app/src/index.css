@@ -618,7 +618,7 @@ html, body {
   top: 16px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 999999;
+  z-index: 2147483600;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1819,6 +1819,12 @@ textarea.form-input {
     z-index: 100000 !important;
     background: rgba(18, 18, 18, 0.88) !important;
     backdrop-filter: blur(12px) !important;
+  }
+
+  /* Child modals launched on top of EventStudioModal or LeaderAICoPilot must always layer above them */
+  .modal-overlay.ai-cover-modal-overlay,
+  .modal-overlay.image-crop-modal-overlay {
+    z-index: 2147483500 !important;
   }
 
   .modal-overlay.notifications-desktop-overlay {

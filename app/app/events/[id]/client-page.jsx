@@ -2,15 +2,10 @@
 import { supabase } from '../../../src/lib/supabaseClient';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import { ChevronLeft, Share2, Car, MapPin, Calendar, Clock, Users, CheckCircle2, Info, List, Activity, Check, Map, Ticket, DollarSign, Copy, ExternalLink, Navigation, Video, AlertTriangle, Image as ImageIcon, ScanLine, Archive, Repeat, MessageCircle, Banknote, CreditCard, Lock, ChevronRight, X, UserCheck, Shield, ChevronDown, Camera, HelpCircle, MessageSquare, Compass, Trees, WifiOff, Radio, Sparkles, QrCode, Bell, Play } from 'lucide-react';
-import QRCode from 'qrcode';
 import { useAppContext } from '../../../src/context/AppContext';
 import { useToast } from '../../../src/components/Toast';
-import DigitalTicket from '../../../src/components/DigitalTicket';
-import GuestRsvpModal from '../../../src/components/GuestRsvpModal';
-import CarpoolHub from '../../../src/components/CarpoolHub';
-import QRScanner from '../../../src/components/QRScanner';
-import RollCallModal from '../../../src/components/RollCallModal';
 import { isEventPast, isEventUpcoming, isEventToday, parseEventDateTime, getEventCommGuards, downloadIcs, getGoogleCalendarEventUrl, getWhatsAppShareUrl, getCalendarFeedUrls, getUserCalendarFeedUrls } from '../../../src/lib/calendar';
 import { formatEventDate } from '../../../src/lib/recurrence';
 import {
@@ -22,21 +17,28 @@ import {
   DEFAULT_TW_CENTER
 } from '../../../src/lib/location';
 import { findEventByParam, getEventPath, getEventUrl, SITE_ORIGIN } from '../../../src/lib/eventLinks';
-import ShareModal from '../../../src/components/ShareModal';
-import ShareOptions from '../../../src/components/ShareOptions';
-import EventRecapShareCard from '../../../src/components/EventRecapShareCard';
 import { parseExperienceMeta, stripExperienceMeta, buildAffiliateUrl } from '../../../src/lib/experiencePricing';
-import EventDiscussion from '../../../src/components/EventDiscussion';
-import PostMeetupAfterglow from '../../../src/components/PostMeetupAfterglow';
-import PostMeetupReviewModal from '../../../src/components/PostMeetupReviewModal';
-import ProximityCheckInCard from '../../../src/components/ProximityCheckInCard';
-import LiveArrivalRadar from '../../../src/components/LiveArrivalRadar';
 import { extractVenuePerk, getLatestArrivalBeacon, isCheckedInRsvp, isCommunityFirstTimer, getEventCheckInCode } from '../../../src/lib/inPersonGraph';
 import { resolveUserAvatar } from '../../../src/lib/avatar';
 import { sanitizeUserBio } from '../../../src/lib/profileSanitize';
 import { getCarpoolHandshakeMessage } from '../../../src/lib/carpool';
 import { isHostOrPartnerMember, shouldAutoJoinPrimaryOnRsvp } from '../../../src/lib/eventCollaboration';
 import { canViewCommunityContent, isCommunityInviteOnly } from '../../../src/lib/communityVisibility';
+
+// Lazy-load heavy modals, QR scanner (jsqr), and below-the-fold / event-day modules
+const DigitalTicket = dynamic(() => import('../../../src/components/DigitalTicket'), { ssr: false });
+const GuestRsvpModal = dynamic(() => import('../../../src/components/GuestRsvpModal'), { ssr: false });
+const CarpoolHub = dynamic(() => import('../../../src/components/CarpoolHub'), { ssr: false });
+const QRScanner = dynamic(() => import('../../../src/components/QRScanner'), { ssr: false });
+const RollCallModal = dynamic(() => import('../../../src/components/RollCallModal'), { ssr: false });
+const ShareModal = dynamic(() => import('../../../src/components/ShareModal'), { ssr: false });
+const ShareOptions = dynamic(() => import('../../../src/components/ShareOptions'), { ssr: false });
+const EventRecapShareCard = dynamic(() => import('../../../src/components/EventRecapShareCard'), { ssr: false });
+const EventDiscussion = dynamic(() => import('../../../src/components/EventDiscussion'), { ssr: false });
+const PostMeetupAfterglow = dynamic(() => import('../../../src/components/PostMeetupAfterglow'), { ssr: false });
+const PostMeetupReviewModal = dynamic(() => import('../../../src/components/PostMeetupReviewModal'), { ssr: false });
+const ProximityCheckInCard = dynamic(() => import('../../../src/components/ProximityCheckInCard'), { ssr: false });
+const LiveArrivalRadar = dynamic(() => import('../../../src/components/LiveArrivalRadar'), { ssr: false });
 
 function isVideoMediaUrl(url) {
   return /\.(mp4|mov|webm|m4v|ogg)(\?|#|$)/i.test(String(url || ''));
@@ -420,11 +422,15 @@ export default function EventClient({ id }) {
         ? window.location.origin
         : SITE_ORIGIN;
     const walkInUrl = `${origin}${getEventPath(event, events)}?walkin=1`;
-    QRCode.toDataURL(walkInUrl, {
-      width: 340,
-      margin: 2,
-      color: { dark: '#111111', light: '#FFFFFF' },
-    })
+    import('qrcode')
+      .then((mod) => {
+        const qr = mod.default || mod;
+        return qr.toDataURL(walkInUrl, {
+          width: 340,
+          margin: 2,
+          color: { dark: '#111111', light: '#FFFFFF' },
+        });
+      })
       .then((url) => {
         if (!cancelled) setLeaderQrDataUrl(url);
       })

@@ -276,12 +276,18 @@ export default function AiCoverGeneratorModal({
 
   return createPortal(
     <div
-      className="modal-overlay"
-      onClick={onClose}
+      className="modal-overlay ai-cover-modal-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="AI Event Cover Creator"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose?.();
+      }}
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 100090,
+        zIndex: 2147483500,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

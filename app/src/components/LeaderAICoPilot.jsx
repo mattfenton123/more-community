@@ -4256,6 +4256,12 @@ export default function LeaderAICoPilot({
           </>
         )}
       </div>
+    </div>
+  );
+
+  return (
+    <>
+      {createPortal(modalContent, document.body)}
       {coverModalTarget && (
         <AiCoverGeneratorModal
           isOpen={true}
@@ -4281,8 +4287,6 @@ export default function LeaderAICoPilot({
           }}
         />
       )}
-    </div>
+    </>
   );
-
-  return createPortal(modalContent, document.body);
 }
