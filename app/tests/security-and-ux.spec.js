@@ -69,12 +69,27 @@ test.describe('Security Headers, CSP, API Gates & UX Polish', () => {
     await expect(page.getByPlaceholder(/Search groups/i)).toHaveValue('walking', { timeout: 15000 });
   });
 
-  test('renders Not Found states instead of infinite Loading for missing event and community IDs', async ({ page }) => {
+  test('renders Not Found states for missing public event/community IDs and protects /profile & /chat routes', async ({ page }) => {
     await page.goto('/events/non-existent-event-test-999999', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: /Event Not Found/i })).toBeVisible({ timeout: 15000 });
 
     await page.goto('/community/non-existent-community-test-999999', { waitUntil: 'domcontentloaded' });
     await expect(page.getByRole('heading', { name: /Community Not Found/i })).toBeVisible({ timeout: 15000 });
+
+    await page.goto('/profile/non-existent-member-test-999999', { waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/\/login/, { timeout: 15000 });
+
+    await page.goto('/chat/non-existent-community-test-999999/general', { waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/\/login/, { timeout: 15000 });
+  });
+
+  test('exposes Dark, Light, and Auto theme options on /settings', async ({ page }) => {
+    await page.goto('/settings', { waitUntil: 'domcontentloaded' });
+    const themeGroup = page.getByRole('group', { name: /Color theme/i });
+    await expect(themeGroup).toBeVisible({ timeout: 15000 });
+    await expect(themeGroup.getByRole('button', { name: 'Dark' })).toBeVisible();
+    await expect(themeGroup.getByRole('button', { name: 'Light' })).toBeVisible();
+    await expect(themeGroup.getByRole('button', { name: 'Auto' })).toBeVisible();
   });
 
   test('gates private user calendar feeds without a valid token', async ({ request }) => {

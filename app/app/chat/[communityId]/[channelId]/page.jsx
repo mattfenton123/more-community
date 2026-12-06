@@ -69,6 +69,7 @@ export default function Chat() {
     isLoading,
     whatsappSettings,
     theme,
+    isUserBlocked,
   } = useAppContext();
   const {
     messages,
@@ -88,18 +89,27 @@ export default function Chat() {
     markChatReadRef.current = markChatRead;
   }, [markChatRead]);
 
-  const isLight = theme === 'light';
+  const isLight =
+    theme === 'light' ||
+    (theme === 'system' &&
+      typeof document !== 'undefined' &&
+      document.documentElement.getAttribute('data-theme') === 'light');
   const pickerTheme = isLight ? 'light' : 'dark';
   const isDirectMessage = Boolean(targetUserId);
 
-  const activeMessages =
+  const activeMessages = (
     targetUserId && user
       ? directMessages.filter(
           (m) =>
             (m.senderId === user.id && m.receiverId === targetUserId) ||
             (m.senderId === targetUserId && m.receiverId === user.id)
         )
-      : messages.filter((m) => m.communityId === communityId && m.channel === channelId);
+      : messages.filter((m) => m.communityId === communityId && m.channel === channelId)
+  ).filter((m) => {
+    if (user?.isAdmin) return true;
+    const sender = m.authorId || m.senderId;
+    return !(sender && sender !== user?.id && isUserBlocked?.(sender));
+  });
 
   const rawChannelObj = useMemo(() => {
     const found = (channels || []).find((c) => c.id === channelId);
@@ -205,6 +215,77 @@ export default function Chat() {
 
   if (!communityId && !channelId && !targetUserId) {
     return null;
+  }
+
+  if (!isDirectMessage && !community) {
+    if (isLoading || (communities || []).length === 0) {
+      return (
+        <div
+          aria-busy="true"
+          aria-label="Loading chat room"
+          style={{
+            minHeight: '100dvh',
+            background: 'var(--surface-canvas)',
+            maxWidth: '960px',
+            margin: '0 auto',
+            padding: '24px 16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+          }}
+        >
+          <div className="skeleton skeleton-line medium" style={{ height: '24px', marginBottom: '12px' }} />
+          <div className="skeleton skeleton-chat-bubble left" style={{ height: '52px' }} />
+          <div className="skeleton skeleton-chat-bubble right" style={{ height: '44px' }} />
+          <div className="skeleton skeleton-chat-bubble left" style={{ height: '60px', width: '62%' }} />
+        </div>
+      );
+    }
+    return (
+      <div
+        style={{
+          minHeight: '100dvh',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '12px',
+          padding: '24px',
+          background: 'var(--surface-canvas)',
+          color: 'var(--ink-primary)',
+          textAlign: 'center',
+        }}
+      >
+        <div
+          style={{
+            width: '54px',
+            height: '54px',
+            borderRadius: '50%',
+            background: 'var(--surface-card)',
+            border: '1px solid var(--hairline-border-strong)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'var(--brand-accent)',
+          }}
+        >
+          <Hash size={24} />
+        </div>
+        <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.25rem' }}>
+          Community chat not found
+        </h2>
+        <p style={{ margin: 0, color: 'var(--ink-secondary)', fontSize: '0.9rem', maxWidth: '320px' }}>
+          This community channel may have been removed or the link may be out of date.
+        </p>
+        <Link
+          href="/chat"
+          className="btn btn-primary"
+          style={{ padding: '10px 20px', borderRadius: '999px', textDecoration: 'none', color: '#FFFFFF', marginTop: '6px' }}
+        >
+          Back to Messages
+        </Link>
+      </div>
+    );
   }
 
   const hasPrivateAccess =

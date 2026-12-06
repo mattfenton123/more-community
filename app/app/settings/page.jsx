@@ -10,6 +10,8 @@ import {
   LogOut,
   Sun,
   Moon,
+  Monitor,
+  Activity,
   Heart,
   Check,
   Type,
@@ -503,66 +505,87 @@ export default function SettingsScreen() {
                 borderRadius: '14px',
               }}
             >
-              <div
-                style={{
-                  width: '38px',
-                  height: '38px',
-                  borderRadius: '10px',
-                  background: 'var(--surface-elevated)',
-                  border: '1px solid var(--hairline-border)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#D97706',
-                  flexShrink: 0,
-                }}
-              >
-                {theme === 'light' ? <Sun size={18} /> : <Moon size={18} />}
-              </div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--ink-primary)' }}>
-                  Theme
-                </div>
-                <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
-                  {theme === 'light' ? 'Day Mode (Warm Paper)' : 'Night Mode (Gallery Dark)'}
-                </div>
-              </div>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  background: 'var(--surface-elevated)',
-                  border: '1px solid var(--hairline-border)',
-                  borderRadius: '10px',
-                  padding: '3px',
-                  gap: '2px',
-                }}
-              >
-                {[
-                  { id: 'dark', label: 'Dark' },
-                  { id: 'light', label: 'Light' },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      setTheme(opt.id);
-                      toast.info('Theme updated', `${opt.label} mode enabled.`);
-                    }}
+            {(() => {
+              const isEffectiveLight =
+                theme === 'light' ||
+                (theme === 'system' &&
+                  typeof document !== 'undefined' &&
+                  document.documentElement.getAttribute('data-theme') === 'light');
+              const themeLabel =
+                theme === 'system'
+                  ? `Following System (${isEffectiveLight ? 'Day' : 'Night'})`
+                  : theme === 'light'
+                    ? 'Day Mode (Warm Paper)'
+                    : 'Night Mode (Gallery Dark)';
+              return (
+                <>
+                  <div
                     style={{
-                      padding: '5px 11px',
-                      borderRadius: '7px',
-                      border: 'none',
-                      background: theme === opt.id ? 'var(--brand-accent)' : 'transparent',
-                      color: theme === opt.id ? '#FFFFFF' : 'var(--ink-secondary)',
-                      fontSize: '0.76rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
+                      width: '38px',
+                      height: '38px',
+                      borderRadius: '10px',
+                      background: 'var(--surface-elevated)',
+                      border: '1px solid var(--hairline-border)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: '#D97706',
+                      flexShrink: 0,
                     }}
                   >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+                    {theme === 'system' ? <Monitor size={18} /> : isEffectiveLight ? <Sun size={18} /> : <Moon size={18} />}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: '0.92rem', color: 'var(--ink-primary)' }}>
+                      Theme
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
+                      {themeLabel}
+                    </div>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Color theme"
+                    style={{
+                      display: 'inline-flex',
+                      background: 'var(--surface-elevated)',
+                      border: '1px solid var(--hairline-border)',
+                      borderRadius: '10px',
+                      padding: '3px',
+                      gap: '2px',
+                    }}
+                  >
+                    {[
+                      { id: 'dark', label: 'Dark' },
+                      { id: 'light', label: 'Light' },
+                      { id: 'system', label: 'Auto' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={theme === opt.id}
+                        onClick={() => {
+                          setTheme(opt.id);
+                          toast.info('Theme updated', `${opt.label} mode enabled.`);
+                        }}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: '7px',
+                          border: 'none',
+                          background: theme === opt.id ? 'var(--brand-accent)' : 'transparent',
+                          color: theme === opt.id ? '#FFFFFF' : 'var(--ink-secondary)',
+                          fontSize: '0.76rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              );
+            })()}
             </div>
 
             <MenuItem
@@ -597,7 +620,7 @@ export default function SettingsScreen() {
 
             {typeof setReduceMotion === 'function' && (
               <MenuItem
-                icon={<Contrast size={18} />}
+                icon={<Activity size={18} />}
                 label="Reduce Motion"
                 subtext="Minimise animations and transitions"
                 color="#7C3AED"

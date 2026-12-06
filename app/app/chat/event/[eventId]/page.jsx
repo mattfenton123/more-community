@@ -60,6 +60,7 @@ export default function EventChatPage() {
     addEventComment,
     deleteEventComment,
     isLoading,
+    isUserBlocked,
   } = useAppContext();
   const { markChatRead } = useChat() || {};
 
@@ -80,10 +81,14 @@ export default function EventChatPage() {
     [communities, event]
   );
 
-  const comments = useMemo(
-    () => (event?.id ? eventComments?.[event.id] || [] : []),
-    [event?.id, eventComments]
-  );
+  const comments = useMemo(() => {
+    const raw = event?.id ? eventComments?.[event.id] || [] : [];
+    if (user?.isAdmin) return raw;
+    return raw.filter((c) => {
+      const author = c.authorId || c.author_id;
+      return !(author && author !== user?.id && isUserBlocked?.(author));
+    });
+  }, [event?.id, eventComments, user?.id, user?.isAdmin, isUserBlocked]);
 
   const goingUserIds = useMemo(() => {
     if (!event?.id) return [];
@@ -153,16 +158,23 @@ export default function EventChatPage() {
   if (isLoading && !event) {
     return (
       <div
+        aria-busy="true"
+        aria-label="Loading event chat"
         style={{
           minHeight: '100dvh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
           background: 'var(--surface-canvas)',
-          color: 'var(--ink-muted)',
+          maxWidth: '960px',
+          margin: '0 auto',
+          padding: '24px 16px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '14px',
         }}
       >
-        Loading event chat...
+        <div className="skeleton skeleton-line medium" style={{ height: '24px', marginBottom: '12px' }} />
+        <div className="skeleton skeleton-chat-bubble left" style={{ height: '50px' }} />
+        <div className="skeleton skeleton-chat-bubble right" style={{ height: '42px' }} />
+        <div className="skeleton skeleton-chat-bubble left" style={{ height: '58px', width: '60%' }} />
       </div>
     );
   }

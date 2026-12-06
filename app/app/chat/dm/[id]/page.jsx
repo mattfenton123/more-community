@@ -69,7 +69,11 @@ export default function DirectMessage() {
   } = useAppContext();
   const { directMessages, sendDirectMessage, deleteDirectMessage, reactToMessage, markChatRead } = useChat();
 
-  const isLight = theme === 'light';
+  const isLight =
+    theme === 'light' ||
+    (theme === 'system' &&
+      typeof document !== 'undefined' &&
+      document.documentElement.getAttribute('data-theme') === 'light');
   const pickerTheme = isLight ? 'light' : 'dark';
 
   const targetUser = (users || []).find((u) => u.id === targetUserId);
@@ -191,16 +195,23 @@ export default function DirectMessage() {
   if (isLoading && !targetUser) {
     return (
       <div
+        aria-busy="true"
+        aria-label="Loading conversation"
         style={{
           minHeight: '100dvh',
           background: 'var(--surface-canvas)',
+          maxWidth: '960px',
+          margin: '0 auto',
+          padding: '24px 16px',
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: 'var(--ink-muted)',
+          flexDirection: 'column',
+          gap: '14px',
         }}
       >
-        Loading conversation...
+        <div className="skeleton skeleton-line medium" style={{ height: '24px', marginBottom: '12px' }} />
+        <div className="skeleton skeleton-chat-bubble left" style={{ height: '50px' }} />
+        <div className="skeleton skeleton-chat-bubble right" style={{ height: '42px' }} />
+        <div className="skeleton skeleton-chat-bubble left" style={{ height: '58px', width: '60%' }} />
       </div>
     );
   }

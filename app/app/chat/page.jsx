@@ -54,7 +54,11 @@ export default function ChatIndex() {
   const communityFilterId = searchParams?.get('communityId');
   const { toast } = useToast();
 
-  const isLight = theme === 'light';
+  const isLight =
+    theme === 'light' ||
+    (theme === 'system' &&
+      typeof document !== 'undefined' &&
+      document.documentElement.getAttribute('data-theme') === 'light');
 
   const [inboxSearch, setInboxSearch] = useState('');
   const [remoteSearchHits, setRemoteSearchHits] = useState({ channelHits: [], dmHits: [] });

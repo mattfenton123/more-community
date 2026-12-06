@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAppContext } from '../../src/context/AppContext';
 import { useFeed } from '../../src/context/FeedContext';
@@ -83,6 +83,7 @@ export default function HomeFeed() {
     sponsors,
     sponsorshipAssignments,
     communityMemberships,
+    isUserBlocked,
   } = useAppContext();
   const { feedPosts, likeFeedPost } = useFeed();
   const router = useRouter();
@@ -90,6 +91,28 @@ export default function HomeFeed() {
 
   const [expandedComments, setExpandedComments] = useState({});
   const [activeFeedTab, setActiveFeedTab] = useState('Feed');
+  const feedTabHydratedRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const tab = new URLSearchParams(window.location.search).get('tab');
+      if (tab === 'Feed' || tab === 'Events' || tab === 'Ideas') setActiveFeedTab(tab);
+    } catch {}
+    feedTabHydratedRef.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!feedTabHydratedRef.current || typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      if (activeFeedTab && activeFeedTab !== 'Feed') url.searchParams.set('tab', activeFeedTab);
+      else url.searchParams.delete('tab');
+      const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+      const curUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (nextUrl !== curUrl) window.history.replaceState(window.history.state, '', nextUrl);
+    } catch {}
+  }, [activeFeedTab]);
   const [showIdeaModal, setShowIdeaModal] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [showInstallBanner, setShowInstallBanner] = useState(
@@ -254,15 +277,17 @@ export default function HomeFeed() {
     const cutoff = Date.now() - 24 * 60 * 60 * 1000;
     return (feedPosts || []).filter((p) => {
       if (!user?.joinedCommunities?.includes(p.communityId)) return false;
+      if (!user?.isAdmin && isUserBlocked?.(p.authorId || p.author_id)) return false;
       const ts = new Date(p.timestamp || p.createdAt).getTime();
       return !isNaN(ts) && ts > cutoff;
     });
-  }, [feedPosts, user?.joinedCommunities]);
+  }, [feedPosts, user?.joinedCommunities, user?.isAdmin, isUserBlocked]);
 
   const feedItems = useMemo(() => {
     let items = [];
     if (feedPosts && user?.joinedCommunities) {
       feedPosts.forEach((post) => {
+        if (!user?.isAdmin && isUserBlocked?.(post.authorId || post.author_id)) return;
         if (user?.joinedCommunities?.includes(post.communityId)) {
           let isIdea = false;
           let ideaData = null;

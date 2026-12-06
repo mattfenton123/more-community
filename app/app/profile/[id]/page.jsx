@@ -299,10 +299,21 @@ export default function UserProfile() {
 
   if (isLoading && !profileUser) {
     return (
-      <div style={{ minHeight: '100dvh', background: 'var(--surface-canvas)', paddingBottom: '100px' }}>
+      <div style={{ minHeight: '100dvh', background: 'var(--surface-canvas)', paddingBottom: '100px' }} aria-busy="true" aria-label="Loading profile">
         <AppHeader title="Profile" showBack={true} />
-        <div style={{ padding: '60px 20px', textAlign: 'center', color: 'var(--ink-muted)' }}>
-          Loading profile...
+        <div style={{ maxWidth: '760px', margin: '0 auto', padding: '16px 20px' }}>
+          <div className="skeleton" style={{ width: '100%', height: '168px', borderRadius: '20px', marginBottom: '16px' }} />
+          <div className="skeleton-card" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+              <div className="skeleton skeleton-avatar round" style={{ width: '64px', height: '64px' }} />
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div className="skeleton skeleton-line medium" style={{ height: '20px' }} />
+                <div className="skeleton skeleton-line short" style={{ height: '12px' }} />
+              </div>
+            </div>
+            <div className="skeleton skeleton-line full" style={{ height: '14px' }} />
+            <div className="skeleton skeleton-line medium" style={{ height: '14px' }} />
+          </div>
         </div>
       </div>
     );
@@ -892,7 +903,7 @@ export default function UserProfile() {
                   </div>
 
                   {/* Identity &Headline */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '12px' }}>
                     <div>
                       <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: '5px' }}>
                         Display Name *
@@ -1120,7 +1131,7 @@ export default function UserProfile() {
                   </div>
 
                   {/* Optional Social Links */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '12px' }}>
                     <div>
                       <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: '5px' }}>
                         Instagram Handle (optional)
@@ -1786,7 +1797,7 @@ export default function UserProfile() {
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(min(220px, 100%), 1fr))',
                   gap: '14px',
                 }}
               >
