@@ -164,12 +164,20 @@ async function callGeminiJson({
   temperature = 0.7,
   maxOutputTokens = 4096,
   thinkingLevel = 'minimal',
-  timeoutMs = 12000,
+  timeoutMs = 9000,
+  totalBudgetMs = 15000,
 }) {
   let lastError = null;
+  const deadline = Date.now() + totalBudgetMs;
   for (const model of models) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs < 1500) {
+      lastError = lastError || 'AI request timed out';
+      break;
+    }
+    const effectiveTimeout = Math.min(timeoutMs, remainingMs);
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = setTimeout(() => controller.abort(), effectiveTimeout);
     try {
       const thinkingConfig = getThinkingConfigForModel(model, thinkingLevel);
       const generationConfig = {
@@ -665,7 +673,8 @@ RETURN ONLY a valid JSON object with these exact keys:
       temperature: 0.75,
       maxOutputTokens: 3072,
       thinkingLevel: 'minimal',
-      timeoutMs: 11000,
+      timeoutMs: 7500,
+      totalBudgetMs: 14000,
     });
 
     if (aiRes.ok && aiRes.parsed) {

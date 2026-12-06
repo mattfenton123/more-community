@@ -875,10 +875,23 @@ export default function LeaderAICoPilot({
             : m.reply,
       }));
 
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData?.session?.access_token;
+      let token = null;
+      try {
+        const sessionData = await Promise.race([
+          supabase.auth.getSession(),
+          new Promise((resolve) => setTimeout(() => resolve(null), 2500)),
+        ]);
+        token = sessionData?.data?.session?.access_token || null;
+        if (!token && typeof window !== 'undefined') {
+          const storageKey = Object.keys(window.localStorage).find((k) => k.startsWith('sb-') && k.endsWith('-auth-token'));
+          if (storageKey) {
+            const parsed = JSON.parse(window.localStorage.getItem(storageKey) || '{}');
+            token = parsed?.access_token || parsed?.currentSession?.access_token || null;
+          }
+        }
+      } catch {}
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 35000);
+      const timeoutId = setTimeout(() => controller.abort(), 25000);
       let res;
       try {
         res = await fetch('/api/ai/generate-event', {

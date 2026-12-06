@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { checkRateLimit } from '../../../../src/lib/rateLimit';
 
 export const runtime = 'nodejs';
+export const maxDuration = 30;
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co';
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -77,16 +78,22 @@ Rules:
 - Remove filler stutters only if clearly accidental, keeping the speaker's exact meaning.
 - If the audio is silent or unintelligible, return an empty string.`;
 
-    const models = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-2.5-flash'];
+    const models = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'];
     let lastError = 'Could not transcribe audio.';
 
     for (const model of models) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
       try {
+        const thinkingConfig = model.startsWith('gemini-3.8')
+          ? { thinkingLevel: 'low' }
+          : { thinkingLevel: 'minimal' };
         const res = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
             body: JSON.stringify({
               contents: [
                 {
@@ -100,6 +107,7 @@ Rules:
               generationConfig: {
                 temperature: 0.1,
                 maxOutputTokens: 512,
+                thinkingConfig,
               },
             }),
           }
@@ -107,9 +115,11 @@ Rules:
 
         if (res.ok) {
           const data = await res.json();
-          const transcript = String(
-            data?.candidates?.[0]?.content?.parts?.[0]?.text || ''
-          )
+          const parts = data?.candidates?.[0]?.content?.parts || [];
+          const transcript = parts
+            .filter((p) => p && !p.thought && typeof p.text === 'string')
+            .map((p) => p.text)
+            .join('')
             .replace(/^["'`]+|["'`]+$/g, '')
             .trim();
           return NextResponse.json({
@@ -122,7 +132,9 @@ Rules:
           lastError = `Gemini status ${res.status}: ${errText.slice(0, 120)}`;
         }
       } catch (err) {
-        lastError = err?.message || lastError;
+        lastError = err?.name === 'AbortError' ? 'Voice transcription timed out' : (err?.message || lastError);
+      } finally {
+        clearTimeout(timer);
       }
     }
 

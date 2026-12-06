@@ -467,14 +467,25 @@ export default function LeaderDashboard({ initialCommunityId }) {
     try {
       let authHeaders = { 'Content-Type': 'application/json' };
       try {
-        const { data: { session: curSession } } = await supabase.auth.getSession();
-        if (curSession?.access_token) {
-          authHeaders['Authorization'] = `Bearer ${curSession.access_token}`;
+        const sessionRes = await Promise.race([
+          supabase.auth.getSession(),
+          new Promise((resolve) => setTimeout(() => resolve(null), 2500)),
+        ]);
+        let accessToken = sessionRes?.data?.session?.access_token;
+        if (!accessToken && typeof window !== 'undefined') {
+          const storageKey = Object.keys(window.localStorage).find((k) => k.startsWith('sb-') && k.endsWith('-auth-token'));
+          if (storageKey) {
+            const parsed = JSON.parse(window.localStorage.getItem(storageKey) || '{}');
+            accessToken = parsed?.access_token || parsed?.currentSession?.access_token || null;
+          }
+        }
+        if (accessToken) {
+          authHeaders['Authorization'] = `Bearer ${accessToken}`;
         }
       } catch (e) {}
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 30000);
+      const timeoutId = setTimeout(() => controller.abort(), 20000);
       let res;
       try {
         res = await fetch('/api/ai/generate-event', {
@@ -1634,14 +1645,25 @@ export default function LeaderDashboard({ initialCommunityId }) {
     try {
       let authHeaders = { 'Content-Type': 'application/json' };
       try {
-        const { data: { session: curSession } } = await supabase.auth.getSession();
-        if (curSession?.access_token) {
-          authHeaders['Authorization'] = `Bearer ${curSession.access_token}`;
+        const sessionRes = await Promise.race([
+          supabase.auth.getSession(),
+          new Promise((resolve) => setTimeout(() => resolve(null), 2500)),
+        ]);
+        let accessToken = sessionRes?.data?.session?.access_token;
+        if (!accessToken && typeof window !== 'undefined') {
+          const storageKey = Object.keys(window.localStorage).find((k) => k.startsWith('sb-') && k.endsWith('-auth-token'));
+          if (storageKey) {
+            const parsed = JSON.parse(window.localStorage.getItem(storageKey) || '{}');
+            accessToken = parsed?.access_token || parsed?.currentSession?.access_token || null;
+          }
+        }
+        if (accessToken) {
+          authHeaders['Authorization'] = `Bearer ${accessToken}`;
         }
       } catch (e) {}
 
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 30000);
+      const timeoutId = setTimeout(() => controller.abort(), 20000);
       let res;
       try {
         res = await fetch('/api/ai/generate-event', {
