@@ -149,7 +149,8 @@ function extractTownFromCommunity(comm) {
 
 function stripEmojiAndNormalize(str) {
   return String(str || '')
-    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
+    .replace(/\uFE0F/g, '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
@@ -189,11 +190,57 @@ export default function Discover() {
   const { toast } = useToast();
   const navigate = useNavigate();
 
-  const isLight = theme === 'light';
+  const isLight =
+    theme === 'light' ||
+    (theme === 'system' &&
+      typeof document !== 'undefined' &&
+      document.documentElement.getAttribute('data-theme') === 'light');
   const isLeader = (user?.ledCommunities?.length || 0) > 0;
   const isAdmin = Boolean(user?.isAdmin);
   const [vectorRanks, setVectorRanks] = useState({});
   const [dismissedFeaturedIds, setDismissedFeaturedIds] = useState(() => getDismissedFeaturedIds('community'));
+  const filtersHydratedRef = useRef(false);
+
+  // Restore Discover filters from URL on mount so browser Back preserves the user's filtered list
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const q = params.get('q');
+      const cat = params.get('category');
+      const town = params.get('town');
+      const view = params.get('view');
+      const sort = params.get('sort');
+      if (q) setSearchQuery(q);
+      if (cat) setActivePill(cat);
+      if (town) setSelectedTown(town);
+      if (view === 'map' || view === 'list') setViewMode(view);
+      if (sort === 'trending' || sort === 'active' || sort === 'newest') setSortBy(sort);
+    } catch {}
+    filtersHydratedRef.current = true;
+  }, []);
+
+  // Persist active filters into the URL without adding extra history entries
+  useEffect(() => {
+    if (!filtersHydratedRef.current || typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      const setOrDelete = (key, val, defaultVal) => {
+        if (val && val !== defaultVal) url.searchParams.set(key, val);
+        else url.searchParams.delete(key);
+      };
+      setOrDelete('q', searchQuery.trim(), '');
+      setOrDelete('category', activePill, 'All');
+      setOrDelete('town', selectedTown, 'All');
+      setOrDelete('view', viewMode, 'list');
+      setOrDelete('sort', sortBy, 'trending');
+      const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+      const curUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (nextUrl !== curUrl) {
+        window.history.replaceState(window.history.state, '', nextUrl);
+      }
+    } catch {}
+  }, [searchQuery, activePill, selectedTown, viewMode, sortBy]);
 
   // Tier 2: debounced AI vector search (pgvector + Gemini embeddings) for natural-language queries
   useEffect(() => {
@@ -1697,7 +1744,7 @@ export default function Discover() {
                 className="desktop-grid-layout"
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))',
                   gap: '18px',
                 }}
               >

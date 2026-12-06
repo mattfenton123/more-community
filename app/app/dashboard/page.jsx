@@ -1606,7 +1606,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const handlePromote = async (memberUser) => {
     try {
       await promoteMember(community.id, memberUser.id, 'Co-Leader');
-      toast.success('Co-Leader Appointed! ??', `${memberUser.name} is now a Co-Leader of ${community.name}`);
+      toast.success('Co-Leader Appointed! 🛡️', `${memberUser.name} is now a Co-Leader of ${community.name}`);
     } catch (err) {
       toast.error('Could not appoint co-leader', err.message || 'Please try again.');
     }
@@ -1818,28 +1818,36 @@ export default function LeaderDashboard({ initialCommunityId }) {
       </div>
 
       {/* Step 0: Details */}
-      {eventStep === 0 && (
+      {eventStep === 0 && (() => {
+        const isLightUi =
+          theme === 'light' ||
+          (theme === 'system' &&
+            typeof document !== 'undefined' &&
+            document.documentElement.getAttribute('data-theme') === 'light');
+        return (
         <>
           <div style={{
-            background: 'linear-gradient(135deg, rgba(99,102,241,0.12), rgba(168,85,247,0.12), rgba(236,72,153,0.08))',
-            border: '1px solid rgba(168,85,247,0.35)',
+            background: isLightUi
+              ? 'linear-gradient(135deg, rgba(124, 58, 237, 0.08), rgba(168, 85, 247, 0.07), rgba(235, 87, 56, 0.05))'
+              : 'linear-gradient(135deg, rgba(99,102,241,0.12), rgba(168,85,247,0.12), rgba(236,72,153,0.08))',
+            border: isLightUi ? '1px solid rgba(124, 58, 237, 0.28)' : '1px solid rgba(168,85,247,0.35)',
             borderRadius: '16px',
             padding: '16px',
             marginBottom: '20px',
-            boxShadow: '0 8px 24px -6px rgba(0,0,0,0.3)'
+            boxShadow: isLightUi ? '0 6px 20px -6px rgba(28, 25, 21, 0.08)' : '0 8px 24px -6px rgba(0,0,0,0.3)'
           }}>
             {/* Header with Title and Mode pill */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span style={{ fontSize: '1.3rem' }}>⚡</span>
                 <div>
-                  <div style={{ fontWeight: 700, color: '#f3e8ff', fontSize: '0.98rem', letterSpacing: '-0.01em', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div style={{ fontWeight: 700, color: isLightUi ? '#4c1d95' : '#f3e8ff', fontSize: '0.98rem', letterSpacing: '-0.01em', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     Way 1: Draft Full Event with AI
-                    <span style={{ fontSize: '0.62rem', padding: '2px 8px', borderRadius: '999px', background: 'rgba(168,85,247,0.3)', color: '#e9d5ff', border: '1px solid rgba(168,85,247,0.5)', textTransform: 'uppercase', fontWeight: 700 }}>
+                    <span style={{ fontSize: '0.62rem', padding: '2px 8px', borderRadius: '999px', background: isLightUi ? 'rgba(124, 58, 237, 0.14)' : 'rgba(168,85,247,0.3)', color: isLightUi ? '#5b21b6' : '#e9d5ff', border: isLightUi ? '1px solid rgba(124, 58, 237, 0.35)' : '1px solid rgba(168,85,247,0.5)', textTransform: 'uppercase', fontWeight: 700 }}>
                       Fastest
                     </span>
                   </div>
-                  <div style={{ fontSize: '0.76rem', color: '#c4b5fd', marginTop: '2px' }}>
+                  <div style={{ fontSize: '0.76rem', color: isLightUi ? '#6d28d9' : '#c4b5fd', marginTop: '2px' }}>
                     Speak or type a rough idea. AI sets up the Title, Date, Time, Location, and Description.
                   </div>
                 </div>
@@ -1849,7 +1857,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
             {/* Active Voice Listening Banner */}
             {isListening && (
               <div style={{
-                background: 'rgba(239,68,68,0.18)',
+                background: isLightUi ? 'rgba(220, 38, 38, 0.1)' : 'rgba(239,68,68,0.18)',
                 border: '1px solid rgba(239,68,68,0.45)',
                 borderRadius: '10px',
                 padding: '9px 12px',
@@ -1861,7 +1869,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span style={{ width: '10px', height: '10px', borderRadius: '50%', background: '#ef4444', display: 'inline-block', boxShadow: '0 0 8px #ef4444' }} />
-                  <span style={{ fontSize: '0.82rem', color: '#fecaca', fontWeight: 600 }}>
+                  <span style={{ fontSize: '0.82rem', color: isLightUi ? '#b91c1c' : '#fecaca', fontWeight: 600 }}>
                     Listening... Speak naturally. Pauses are safe!
                   </span>
                 </div>
@@ -1870,7 +1878,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                   onClick={toggleSpeechRecognition}
                   style={{
                     background: '#ef4444',
-                    color: 'var(--ink-primary)',
+                    color: '#FFFFFF',
                     border: 'none',
                     borderRadius: '6px',
                     padding: '4px 12px',
@@ -1895,8 +1903,8 @@ export default function LeaderDashboard({ initialCommunityId }) {
                   width: '100%',
                   padding: '14px 16px',
                   borderRadius: '12px',
-                  border: isListening ? '1px solid #ef4444' : '1px solid rgba(255,255,255,0.18)',
-                  background: isListening ? 'rgba(239,68,68,0.08)' : 'rgba(0,0,0,0.45)',
+                  border: isListening ? '1px solid #ef4444' : '1px solid var(--hairline-border-strong)',
+                  background: isListening ? 'rgba(239,68,68,0.08)' : 'var(--surface-card)',
                   color: 'var(--ink-primary)',
                   fontSize: '0.94rem',
                   lineHeight: 1.55,
@@ -1916,15 +1924,15 @@ export default function LeaderDashboard({ initialCommunityId }) {
                       type="button"
                       onClick={toggleSpeechRecognition}
                       style={{
-                        background: isListening ? '#ef4444' : 'var(--hairline-border)',
-                        border: '1px solid ' + (isListening ? '#ef4444' : 'rgba(255,255,255,0.18)'),
+                        background: isListening ? '#ef4444' : 'var(--surface-card)',
+                        border: '1px solid ' + (isListening ? '#ef4444' : 'var(--hairline-border-strong)'),
                         borderRadius: '8px',
                         padding: '8px 14px',
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '6px',
                         cursor: 'pointer',
-                        color: isListening ? '#ffffff' : '#c4b5fd',
+                        color: isListening ? '#ffffff' : (isLightUi ? '#6d28d9' : '#c4b5fd'),
                         fontSize: '0.8rem',
                         fontWeight: 600,
                         transition: 'all 0.2s'
@@ -2062,15 +2070,15 @@ export default function LeaderDashboard({ initialCommunityId }) {
                     onClick={handleToggleDictateDescription}
                     title={isDictatingDescription ? "Stop dictation" : "Dictate your description or bullet points"}
                     style={{
-                      background: isDictatingDescription ? '#ef4444' : 'var(--hairline-border)',
-                      border: '1px solid ' + (isDictatingDescription ? '#ef4444' : 'rgba(255,255,255,0.14)'),
+                      background: isDictatingDescription ? '#ef4444' : 'var(--surface-elevated)',
+                      border: '1px solid ' + (isDictatingDescription ? '#ef4444' : 'var(--hairline-border-strong)'),
                       borderRadius: '999px',
                       padding: '3px 9px',
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '4px',
                       cursor: 'pointer',
-                      color: isDictatingDescription ? '#ffffff' : '#c4b5fd',
+                      color: isDictatingDescription ? '#ffffff' : (isLightUi ? '#6d28d9' : '#c4b5fd'),
                       fontSize: '0.72rem',
                       fontWeight: 600,
                       transition: 'all 0.2s'
@@ -2086,15 +2094,17 @@ export default function LeaderDashboard({ initialCommunityId }) {
                   disabled={isExpandingDescription || !(eventForm.description || '').trim()}
                   title="Turn rough notes or bullet points into an engaging, structured community description"
                   style={{
-                    background: 'linear-gradient(135deg, rgba(139,92,246,0.3), rgba(217,70,239,0.3))',
-                    border: '1px solid rgba(168,85,247,0.5)',
+                    background: isLightUi
+                      ? 'linear-gradient(135deg, rgba(124, 58, 237, 0.14), rgba(192, 38, 211, 0.14))'
+                      : 'linear-gradient(135deg, rgba(139,92,246,0.3), rgba(217,70,239,0.3))',
+                    border: isLightUi ? '1px solid rgba(124, 58, 237, 0.4)' : '1px solid rgba(168,85,247,0.5)',
                     borderRadius: '999px',
                     padding: '3px 11px',
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '5px',
                     cursor: isExpandingDescription ? 'wait' : 'pointer',
-                    color: '#f3e8ff',
+                    color: isLightUi ? '#5b21b6' : '#f3e8ff',
                     fontSize: '0.72rem',
                     fontWeight: 600,
                     opacity: !(eventForm.description || '').trim() && !isExpandingDescription ? 0.5 : 1,
@@ -2103,9 +2113,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
                   className="interactive-press"
                 >
                   {isExpandingDescription ? (
-                    <div className="spinner" style={{ width: '12px', height: '12px', border: '2px solid rgba(255,255,255,0.3)', borderTopColor: '#ffffff', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+                    <div className="spinner" style={{ width: '12px', height: '12px', border: '2px solid rgba(255,255,255,0.3)', borderTopColor: isLightUi ? '#5b21b6' : '#ffffff', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
                   ) : (
-                    <Sparkles size={12} color="#d8b4fe" />
+                    <Sparkles size={12} color={isLightUi ? '#7c3aed' : '#d8b4fe'} />
                   )}
                   <span>{isExpandingDescription ? 'Expanding...' : '✨ Expand Bullets with AI'}</span>
                 </button>
@@ -2114,7 +2124,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
             {/* Active Description Dictating Banner if listening */}
             {isDictatingDescription && (
               <div style={{
-                background: 'rgba(239,68,68,0.18)',
+                background: isLightUi ? 'rgba(220, 38, 38, 0.1)' : 'rgba(239,68,68,0.18)',
                 border: '1px solid rgba(239,68,68,0.45)',
                 borderRadius: '8px',
                 padding: '8px 12px',
@@ -2126,7 +2136,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#ef4444', display: 'inline-block', boxShadow: '0 0 6px #ef4444' }} />
-                  <span style={{ fontSize: '0.78rem', color: '#fecaca', fontWeight: 600 }}>
+                  <span style={{ fontSize: '0.78rem', color: isLightUi ? '#b91c1c' : '#fecaca', fontWeight: 600 }}>
                     Recording notes... Each phrase becomes a bullet point. Pauses are safe!
                   </span>
                 </div>
@@ -2135,7 +2145,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                   onClick={handleToggleDictateDescription}
                   style={{
                     background: '#ef4444',
-                    color: 'var(--ink-primary)',
+                    color: '#FFFFFF',
                     border: 'none',
                     borderRadius: '5px',
                     padding: '3px 10px',
@@ -2196,14 +2206,15 @@ export default function LeaderDashboard({ initialCommunityId }) {
             </div>
           </div>
         </>
-      )}
+        );
+      })()}
 
       {/* Step 1: When & Where */}
       {eventStep === 1 && (
         <>
-          <div style={{ background: 'rgba(59,130,246,0.05)', border: '1px solid rgba(59,130,246,0.15)', borderRadius: '12px', padding: '14px', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.22)', borderRadius: '12px', padding: '14px', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '10px' }}>
             <MapPin size={16} color="#3b82f6" style={{ flexShrink: 0 }} />
-            <span style={{ fontSize: '0.8rem', color: '#93c5fd', lineHeight: 1.4 }}>Pick a single date, repeating schedule, or variety of dates.</span>
+            <span style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>Pick a single date, repeating schedule, or variety of dates.</span>
           </div>
 
           <RecurringSchedulePicker
@@ -2665,24 +2676,27 @@ export default function LeaderDashboard({ initialCommunityId }) {
               )}
             </div>
 
-            <div 
+            <button 
+              type="button"
+              role="switch"
+              aria-checked={eventForm.requireWaiver !== false}
               className="interactive-press"
               onClick={() => setEventForm({...eventForm, requireWaiver: eventForm.requireWaiver === false ? true : false})}
-              style={{ padding: '16px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}
+              style={{ width: '100%', textAlign: 'left', padding: '16px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '40px', height: '40px', background: 'rgba(235, 87, 56,0.1)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Shield size={18} color="var(--teal-400)" />
+                <div style={{ width: '40px', height: '40px', background: 'var(--brand-accent-soft)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Shield size={18} color="var(--brand-accent)" />
                 </div>
                 <div>
                   <div style={{ fontWeight: 600, color: 'var(--ink-primary)', fontSize: '0.9rem' }}>Attendee Safety & Liability Waiver</div>
                   <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>Require member safety declaration on RSVP</div>
                 </div>
               </div>
-              <div style={{ width: '44px', height: '24px', background: eventForm.requireWaiver !== false ? 'var(--teal-500)' : 'rgba(255,255,255,0.1)', borderRadius: '12px', position: 'relative', transition: 'all 0.3s' }}>
-                <div style={{ position: 'absolute', width: '20px', height: '20px', background: 'white', borderRadius: '50%', top: '2px', left: eventForm.requireWaiver !== false ? '22px' : '2px', transition: 'all 0.3s' }} />
+              <div style={{ width: '44px', height: '24px', background: eventForm.requireWaiver !== false ? 'var(--brand-accent)' : 'var(--slate-700)', borderRadius: '12px', position: 'relative', transition: 'all 0.3s', flexShrink: 0 }}>
+                <div style={{ position: 'absolute', width: '20px', height: '20px', background: '#FFFFFF', borderRadius: '50%', top: '2px', left: eventForm.requireWaiver !== false ? '22px' : '2px', transition: 'all 0.3s' }} />
               </div>
-            </div>
+            </button>
           </div>
         </>
       )}
@@ -2787,29 +2801,38 @@ export default function LeaderDashboard({ initialCommunityId }) {
             >
               <Sparkles size={15} /> AI Assistant
             </button>
-            <button
-              type="button"
-              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-              className="interactive-press"
-              style={{
-                width: '100%',
-                padding: '9px 12px',
-                borderRadius: '10px',
-                background: 'var(--surface-elevated)',
-                border: '1px solid var(--hairline-border)',
-                color: 'var(--ink-secondary)',
-                fontSize: '0.78rem',
-                fontWeight: 700,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '7px',
-                cursor: 'pointer',
-              }}
-            >
-              {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
-              {theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
-            </button>
+            {(() => {
+              const isLightSidebar =
+                theme === 'light' ||
+                (theme === 'system' &&
+                  typeof document !== 'undefined' &&
+                  document.documentElement.getAttribute('data-theme') === 'light');
+              return (
+                <button
+                  type="button"
+                  onClick={() => setTheme(isLightSidebar ? 'dark' : 'light')}
+                  className="interactive-press"
+                  style={{
+                    width: '100%',
+                    padding: '9px 12px',
+                    borderRadius: '10px',
+                    background: 'var(--surface-elevated)',
+                    border: '1px solid var(--hairline-border)',
+                    color: 'var(--ink-secondary)',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '7px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {isLightSidebar ? <Moon size={14} /> : <Sun size={14} />}
+                  {isLightSidebar ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+                </button>
+              );
+            })()}
           </div>
         </div>
       )}

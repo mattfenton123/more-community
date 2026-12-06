@@ -53,7 +53,8 @@ import { getMetInPersonMap, getFamiliarFacesGoing } from '../../src/lib/inPerson
 
 function stripEmojiAndNormalize(str) {
   return String(str || '')
-    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '')
+    .replace(/\uFE0F/g, '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
@@ -117,7 +118,11 @@ export default function EventsHub() {
   } = useAppContext();
   const { toast } = useToast();
 
-  const isLight = theme === 'light';
+  const isLight =
+    theme === 'light' ||
+    (theme === 'system' &&
+      typeof document !== 'undefined' &&
+      document.documentElement.getAttribute('data-theme') === 'light');
   const isLeader = (user?.ledCommunities?.length || 0) > 0;
   const isAdmin = Boolean(user?.isAdmin);
 
@@ -133,6 +138,57 @@ export default function EventsHub() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [showPastEvents, setShowPastEvents] = useState(false);
+  const filtersHydratedRef = useRef(false);
+
+  // Restore Events filters & tab from URL on mount so browser Back preserves the user's state
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const tab = params.get('tab');
+      const q = params.get('q');
+      const date = params.get('date');
+      const price = params.get('price');
+      const tod = params.get('time');
+      const cat = params.get('cat');
+      if (tab === 'All Upcoming' || tab === 'My Schedule' || tab === 'Recommended') setActiveTab(tab);
+      if (q) setSearchQuery(q);
+      if (date) setDateFilter(date);
+      if (price === 'free' || price === 'paid') setPriceFilter(price);
+      if (tod === 'morning' || tod === 'afternoon' || tod === 'evening') {
+        setTimeOfDayFilter(tod);
+        setShowAdvancedFilters(true);
+      }
+      if (cat) {
+        setCategoryFilter(cat);
+        setShowAdvancedFilters(true);
+      }
+    } catch {}
+    filtersHydratedRef.current = true;
+  }, []);
+
+  // Persist active filters into the URL without adding extra history entries
+  useEffect(() => {
+    if (!filtersHydratedRef.current || typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      const setOrDelete = (key, val, defaultVal) => {
+        if (val && val !== defaultVal) url.searchParams.set(key, val);
+        else url.searchParams.delete(key);
+      };
+      setOrDelete('tab', activeTab, 'All Upcoming');
+      setOrDelete('q', searchQuery.trim(), '');
+      setOrDelete('date', dateFilter, 'all');
+      setOrDelete('price', priceFilter, 'all');
+      setOrDelete('time', timeOfDayFilter, 'all');
+      setOrDelete('cat', categoryFilter, 'all');
+      const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+      const curUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      if (nextUrl !== curUrl) {
+        window.history.replaceState(window.history.state, '', nextUrl);
+      }
+    } catch {}
+  }, [activeTab, searchQuery, dateFilter, priceFilter, timeOfDayFilter, categoryFilter]);
 
   // AI Matchmaker (collapsible drawer so events sit right above the fold)
   const [showAiDrawer, setShowAiDrawer] = useState(false);
@@ -2019,7 +2075,7 @@ export default function EventsHub() {
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(min(310px, 100%), 1fr))',
                   gap: '18px',
                 }}
               >
@@ -2128,7 +2184,7 @@ export default function EventsHub() {
                   <div
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(min(310px, 100%), 1fr))',
                       gap: '18px',
                     }}
                   >
@@ -2158,7 +2214,7 @@ export default function EventsHub() {
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(min(310px, 100%), 1fr))',
                   gap: '18px',
                 }}
               >
@@ -2290,7 +2346,7 @@ export default function EventsHub() {
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        <Clock size={12} /> {best.date}{best.time ? ` · ${best.time}` : ''}
+                        <Clock size={12} /> {formatReadableDate(best.date, best.time)}{best.time ? ` · ${best.time}` : ''}
                       </span>
                       {best.location && (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -2339,7 +2395,7 @@ export default function EventsHub() {
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(min(310px, 100%), 1fr))',
                   gap: '18px',
                 }}
               >
@@ -2420,7 +2476,7 @@ export default function EventsHub() {
                   <div
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(min(310px, 100%), 1fr))',
                       gap: '18px',
                     }}
                   >

@@ -126,6 +126,20 @@ export default function OnboardingFlow({ onComplete }) {
   const [swipedPassed, setSwipedPassed] = useState([]);
   const [swipeLeaveDir, setSwipeLeaveDir] = useState(null);
 
+  const isLightTheme =
+    theme === 'light' ||
+    (theme === 'system' &&
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-color-scheme: light)').matches);
+
+  const formatMeetupDate = (dateStr, timeStr) => {
+    const dt = parseEventDateTime(dateStr, timeStr);
+    if (dt && !Number.isNaN(dt.getTime())) {
+      return dt.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+    }
+    return dateStr || 'Upcoming';
+  };
+
   // Filter communities by selected interests for the swipe step, guaranteeing cards to swipe
   const matchingCommunities = useMemo(() => {
     if (!communities || communities.length === 0) return [];
@@ -357,7 +371,7 @@ export default function OnboardingFlow({ onComplete }) {
       <div style={{ borderRadius: '16px', overflow: 'hidden', height: '120px', marginBottom: '8px', position: 'relative' }}>
         <video src={STEP_VIDEOS[1]} autoPlay loop muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, transparent, rgba(18, 18, 18,0.8))' }}></div>
-        <div style={{ position: 'absolute', bottom: '12px', left: '16px', fontSize: '0.8rem', color: 'var(--teal-300)', fontWeight: 600 }}>We'll match you to the right groups ✨</div>
+        <div style={{ position: 'absolute', bottom: '12px', left: '16px', fontSize: '0.8rem', color: '#F79984', fontWeight: 700 }}>We'll match you to the right groups ✨</div>
       </div>
 
       <div style={{ textAlign: 'center' }}>
@@ -442,8 +456,8 @@ export default function OnboardingFlow({ onComplete }) {
                   height: '315px',
                   borderRadius: '20px',
                   overflow: 'hidden',
-                  background: 'var(--slate-900)',
-                  border: '1px solid rgba(255,255,255,0.06)',
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border-strong)',
                   transform: `scale(${0.94 + Math.min(0.06, Math.abs(swipeOffset) / 1200)}) translateY(10px)`,
                   opacity: 0.45 + Math.min(0.35, Math.abs(swipeOffset) / 600),
                   transition: isDragging ? 'none' : 'transform 0.25s ease, opacity 0.25s ease',
@@ -706,7 +720,7 @@ export default function OnboardingFlow({ onComplete }) {
       <div style={{ borderRadius: '16px', overflow: 'hidden', height: '120px', marginBottom: '8px', position: 'relative' }}>
         <video src={STEP_VIDEOS[0]} autoPlay loop muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
         <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, transparent, rgba(18, 18, 18,0.8))' }}></div>
-        <div style={{ position: 'absolute', bottom: '12px', left: '16px', fontSize: '0.8rem', color: 'var(--teal-300)', fontWeight: 600 }}>Join your local community 🤝</div>
+        <div style={{ position: 'absolute', bottom: '12px', left: '16px', fontSize: '0.8rem', color: '#F79984', fontWeight: 700 }}>Join your local community 🤝</div>
       </div>
 
       <div style={{ textAlign: 'center' }}>
@@ -729,8 +743,8 @@ export default function OnboardingFlow({ onComplete }) {
           <div style={{
             position: 'absolute', bottom: '0', right: '0',
             width: '30px', height: '30px', borderRadius: '50%',
-            background: 'var(--teal-500)', color: '#042f2e',
-            border: '2px solid var(--slate-950)',
+            background: 'var(--brand-accent)', color: '#FFFFFF',
+            border: '2px solid var(--surface-canvas)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             boxShadow: '0 4px 10px rgba(0,0,0,0.4)'
           }}>
@@ -783,8 +797,8 @@ export default function OnboardingFlow({ onComplete }) {
         />
       </div>
 
-      <div style={{ display: 'flex', gap: '12px' }}>
-        <div style={{ flex: 1 }}>
+      <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+        <div style={{ flex: '1 1 150px', minWidth: '140px' }}>
           <label style={{ display: 'block', marginBottom: '8px', color: 'var(--slate-300)', fontSize: '0.85rem', fontWeight: 500 }}>Location</label>
           <input
             type="text"
@@ -795,13 +809,13 @@ export default function OnboardingFlow({ onComplete }) {
               width: '100%', padding: '14px 16px',
               background: 'var(--surface-card)', border: '1px solid var(--slate-700)',
               borderRadius: '12px', color: 'var(--white)', fontSize: '1rem',
-              transition: 'border-color 0.2s',
+              transition: 'border-color 0.2s', boxSizing: 'border-box',
             }}
             onFocus={e => e.target.style.borderColor = 'rgba(235, 87, 56,0.4)'}
             onBlur={e => e.target.style.borderColor = 'var(--slate-700)'}
           />
         </div>
-        <div style={{ flex: 1 }}>
+        <div style={{ flex: '1 1 150px', minWidth: '140px' }}>
           <label style={{ display: 'block', marginBottom: '8px', color: 'var(--slate-300)', fontSize: '0.85rem', fontWeight: 500 }}>Date of Birth</label>
           <input
             type="date"
@@ -811,7 +825,8 @@ export default function OnboardingFlow({ onComplete }) {
               width: '100%', padding: '14px 16px',
               background: 'var(--surface-card)', border: '1px solid var(--slate-700)',
               borderRadius: '12px', color: 'var(--white)', fontSize: '1rem',
-              transition: 'border-color 0.2s', fontFamily: 'inherit'
+              transition: 'border-color 0.2s', fontFamily: 'inherit', boxSizing: 'border-box',
+              colorScheme: isLightTheme ? 'light' : 'dark',
             }}
             onFocus={e => e.target.style.borderColor = 'rgba(235, 87, 56,0.4)'}
             onBlur={e => e.target.style.borderColor = 'var(--slate-700)'}
@@ -829,61 +844,61 @@ export default function OnboardingFlow({ onComplete }) {
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         <div>
-          <label style={{ display: 'block', marginBottom: '8px', color: 'var(--slate-300)', fontSize: '0.85rem', fontWeight: 500 }}>Theme</label>
+          <label style={{ display: 'block', marginBottom: '8px', color: 'var(--ink-secondary)', fontSize: '0.85rem', fontWeight: 600 }}>Theme</label>
           <div style={{ display: 'flex', gap: '8px' }}>
-            <button onClick={() => setTheme('light')} className="interactive-press" style={{ flex: 1, padding: '12px', borderRadius: '12px', border: theme === 'light' ? '1px solid var(--teal-500)' : '1px solid rgba(255,255,255,0.1)', background: theme === 'light' ? 'rgba(235, 87, 56,0.12)' : 'var(--surface-card)', color: theme === 'light' ? 'var(--teal-300)' : 'var(--slate-400)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
+            <button type="button" onClick={() => setTheme('light')} aria-pressed={theme === 'light'} className="interactive-press" style={{ flex: 1, padding: '12px', borderRadius: '12px', border: theme === 'light' ? '1.5px solid var(--brand-accent)' : '1px solid var(--hairline-border-strong)', background: theme === 'light' ? 'var(--brand-accent-soft)' : 'var(--surface-card)', color: theme === 'light' ? 'var(--brand-accent)' : 'var(--ink-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: theme === 'light' ? 700 : 500 }}>
               <Sun size={20} /> <span style={{ fontSize: '0.8rem' }}>Light</span>
             </button>
-            <button onClick={() => setTheme('dark')} className="interactive-press" style={{ flex: 1, padding: '12px', borderRadius: '12px', border: theme === 'dark' ? '1px solid var(--teal-500)' : '1px solid rgba(255,255,255,0.1)', background: theme === 'dark' ? 'rgba(235, 87, 56,0.12)' : 'var(--surface-card)', color: theme === 'dark' ? 'var(--teal-300)' : 'var(--slate-400)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
+            <button type="button" onClick={() => setTheme('dark')} aria-pressed={theme === 'dark'} className="interactive-press" style={{ flex: 1, padding: '12px', borderRadius: '12px', border: theme === 'dark' ? '1.5px solid var(--brand-accent)' : '1px solid var(--hairline-border-strong)', background: theme === 'dark' ? 'var(--brand-accent-soft)' : 'var(--surface-card)', color: theme === 'dark' ? 'var(--brand-accent)' : 'var(--ink-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: theme === 'dark' ? 700 : 500 }}>
               <Moon size={20} /> <span style={{ fontSize: '0.8rem' }}>Dark</span>
             </button>
-            <button onClick={() => setTheme('system')} className="interactive-press" style={{ flex: 1, padding: '12px', borderRadius: '12px', border: theme === 'system' ? '1px solid var(--teal-500)' : '1px solid rgba(255,255,255,0.1)', background: theme === 'system' ? 'rgba(235, 87, 56,0.12)' : 'var(--surface-card)', color: theme === 'system' ? 'var(--teal-300)' : 'var(--slate-400)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
+            <button type="button" onClick={() => setTheme('system')} aria-pressed={theme === 'system'} className="interactive-press" style={{ flex: 1, padding: '12px', borderRadius: '12px', border: theme === 'system' ? '1.5px solid var(--brand-accent)' : '1px solid var(--hairline-border-strong)', background: theme === 'system' ? 'var(--brand-accent-soft)' : 'var(--surface-card)', color: theme === 'system' ? 'var(--brand-accent)' : 'var(--ink-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', cursor: 'pointer', fontWeight: theme === 'system' ? 700 : 500 }}>
               <Monitor size={20} /> <span style={{ fontSize: '0.8rem' }}>Auto</span>
             </button>
           </div>
         </div>
 
         <div>
-          <label style={{ display: 'block', marginBottom: '8px', color: 'var(--slate-300)', fontSize: '0.85rem', fontWeight: 500 }}>Accessibility</label>
+          <label style={{ display: 'block', marginBottom: '8px', color: 'var(--ink-secondary)', fontSize: '0.85rem', fontWeight: 600 }}>Accessibility</label>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div onClick={() => setHighContrast(!highContrast)} className="interactive-press" style={{ padding: '12px 16px', borderRadius: '12px', background: 'var(--surface-card)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', border: '1px solid rgba(255,255,255,0.05)' }}>
+            <button type="button" role="switch" aria-checked={highContrast} onClick={() => setHighContrast(!highContrast)} className="interactive-press" style={{ width: '100%', padding: '12px 16px', borderRadius: '12px', background: 'var(--surface-card)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', border: '1px solid var(--hairline-border-strong)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <Eye size={18} color="var(--teal-400)" />
-                <span style={{ fontSize: '0.9rem', color: 'var(--slate-200)' }}>High Contrast</span>
+                <Eye size={18} color="var(--brand-accent)" />
+                <span style={{ fontSize: '0.9rem', color: 'var(--ink-primary)', fontWeight: 500 }}>High Contrast</span>
               </div>
-              <div style={{ width: '40px', height: '22px', borderRadius: '11px', background: highContrast ? 'var(--teal-500)' : 'var(--slate-700)', position: 'relative', transition: '0.2s' }}>
-                <div style={{ position: 'absolute', top: '2px', left: highContrast ? '20px' : '2px', width: '18px', height: '18px', borderRadius: '50%', background: 'white', transition: '0.2s' }}></div>
+              <div style={{ width: '40px', height: '22px', borderRadius: '11px', background: highContrast ? 'var(--brand-accent)' : 'var(--slate-700)', position: 'relative', transition: '0.2s', flexShrink: 0 }}>
+                <div style={{ position: 'absolute', top: '2px', left: highContrast ? '20px' : '2px', width: '18px', height: '18px', borderRadius: '50%', background: '#FFFFFF', transition: '0.2s' }}></div>
               </div>
-            </div>
+            </button>
             
-            <div onClick={() => setLargeText(!largeText)} className="interactive-press" style={{ padding: '12px 16px', borderRadius: '12px', background: 'var(--surface-card)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', border: '1px solid rgba(255,255,255,0.05)' }}>
+            <button type="button" role="switch" aria-checked={largeText} onClick={() => setLargeText(!largeText)} className="interactive-press" style={{ width: '100%', padding: '12px 16px', borderRadius: '12px', background: 'var(--surface-card)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', border: '1px solid var(--hairline-border-strong)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <Type size={18} color="var(--teal-400)" />
-                <span style={{ fontSize: '0.9rem', color: 'var(--slate-200)' }}>Large Text</span>
+                <Type size={18} color="var(--brand-accent)" />
+                <span style={{ fontSize: '0.9rem', color: 'var(--ink-primary)', fontWeight: 500 }}>Large Text</span>
               </div>
-              <div style={{ width: '40px', height: '22px', borderRadius: '11px', background: largeText ? 'var(--teal-500)' : 'var(--slate-700)', position: 'relative', transition: '0.2s' }}>
-                <div style={{ position: 'absolute', top: '2px', left: largeText ? '20px' : '2px', width: '18px', height: '18px', borderRadius: '50%', background: 'white', transition: '0.2s' }}></div>
+              <div style={{ width: '40px', height: '22px', borderRadius: '11px', background: largeText ? 'var(--brand-accent)' : 'var(--slate-700)', position: 'relative', transition: '0.2s', flexShrink: 0 }}>
+                <div style={{ position: 'absolute', top: '2px', left: largeText ? '20px' : '2px', width: '18px', height: '18px', borderRadius: '50%', background: '#FFFFFF', transition: '0.2s' }}></div>
               </div>
-            </div>
+            </button>
             
-            <div onClick={() => setReduceMotion(!reduceMotion)} className="interactive-press" style={{ padding: '12px 16px', borderRadius: '12px', background: 'var(--surface-card)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', border: '1px solid rgba(255,255,255,0.05)' }}>
+            <button type="button" role="switch" aria-checked={reduceMotion} onClick={() => setReduceMotion(!reduceMotion)} className="interactive-press" style={{ width: '100%', padding: '12px 16px', borderRadius: '12px', background: 'var(--surface-card)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer', border: '1px solid var(--hairline-border-strong)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <Activity size={18} color="var(--teal-400)" />
-                <span style={{ fontSize: '0.9rem', color: 'var(--slate-200)' }}>Reduce Motion</span>
+                <Activity size={18} color="var(--brand-accent)" />
+                <span style={{ fontSize: '0.9rem', color: 'var(--ink-primary)', fontWeight: 500 }}>Reduce Motion</span>
               </div>
-              <div style={{ width: '40px', height: '22px', borderRadius: '11px', background: reduceMotion ? 'var(--teal-500)' : 'var(--slate-700)', position: 'relative', transition: '0.2s' }}>
-                <div style={{ position: 'absolute', top: '2px', left: reduceMotion ? '20px' : '2px', width: '18px', height: '18px', borderRadius: '50%', background: 'white', transition: '0.2s' }}></div>
+              <div style={{ width: '40px', height: '22px', borderRadius: '11px', background: reduceMotion ? 'var(--brand-accent)' : 'var(--slate-700)', position: 'relative', transition: '0.2s', flexShrink: 0 }}>
+                <div style={{ position: 'absolute', top: '2px', left: reduceMotion ? '20px' : '2px', width: '18px', height: '18px', borderRadius: '50%', background: '#FFFFFF', transition: '0.2s' }}></div>
               </div>
-            </div>
+            </button>
           </div>
         </div>
       </div>
     </div>,
 
-    // Step 3: Welcome
+    // Step 4: Welcome
     <div key="welcome" className="page-wrapper" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '20px' }}>
       {/* Embedded explainer */}
-      <div style={{ borderRadius: '16px', overflow: 'hidden', width: '100%', aspectRatio: '16/9', background: 'var(--slate-900)', border: '1px solid rgba(255,255,255,0.06)' }}>
+      <div style={{ borderRadius: '16px', overflow: 'hidden', width: '100%', aspectRatio: '16/9', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)' }}>
         <iframe
           src="/explainer.html"
           style={{ width: '100%', height: '100%', border: 'none' }}
@@ -934,8 +949,8 @@ export default function OnboardingFlow({ onComplete }) {
               <div style={{ fontSize: '0.98rem', fontWeight: 800, color: 'var(--white)', lineHeight: 1.25 }}>
                 {firstMeetupPick.title}
               </div>
-              <div style={{ fontSize: '0.76rem', color: 'var(--slate-300)', marginTop: '4px' }}>
-                📅 {firstMeetupPick.date} {firstMeetupPick.time ? `· ${firstMeetupPick.time}` : ''}
+              <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', marginTop: '4px' }}>
+                📅 {formatMeetupDate(firstMeetupPick.date, firstMeetupPick.time)} {firstMeetupPick.time ? `· ${firstMeetupPick.time}` : ''}
                 {firstMeetupPick.location ? ` · 📍 ${cleanLocationName(firstMeetupPick.location)}` : ''}
               </div>
             </div>
@@ -980,51 +995,75 @@ export default function OnboardingFlow({ onComplete }) {
       })()}
 
       <div style={{ width: '100%', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', textAlign: 'left' }}>
-        <div style={{ padding: '12px', borderRadius: '14px', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--hairline-border-strong)' }}>
+        <div style={{ padding: '12px', borderRadius: '14px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)' }}>
           <div style={{ fontSize: '1.1rem', marginBottom: '4px' }}>📅</div>
-          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--white)', marginBottom: '2px' }}>1-Tap RSVP &amp; Sync</div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', lineHeight: 1.35 }}>Browse by List or Map, RSVP in one tap, and add straight to your calendar.</div>
+          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '2px' }}>1-Tap RSVP &amp; Sync</div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', lineHeight: 1.35 }}>Browse by List or Map, RSVP in one tap, and add straight to your calendar.</div>
         </div>
-        <div style={{ padding: '12px', borderRadius: '14px', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--hairline-border-strong)' }}>
+        <div style={{ padding: '12px', borderRadius: '14px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)' }}>
           <div style={{ fontSize: '1.1rem', marginBottom: '4px' }}>🎟️</div>
-          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--white)', marginBottom: '2px' }}>+1 Guest Pass</div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', lineHeight: 1.35 }}>Nervous coming alone? Reserve a +1 spot for a friend without extra sign-up.</div>
+          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '2px' }}>+1 Guest Pass</div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', lineHeight: 1.35 }}>Nervous coming alone? Reserve a +1 spot for a friend without extra sign-up.</div>
         </div>
-        <div style={{ padding: '12px', borderRadius: '14px', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--hairline-border-strong)' }}>
+        <div style={{ padding: '12px', borderRadius: '14px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)' }}>
           <div style={{ fontSize: '1.1rem', marginBottom: '4px' }}>🚗</div>
-          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--white)', marginBottom: '2px' }}>Share a Lift</div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', lineHeight: 1.35 }}>Offer or request a carpool seat safely without sharing phone numbers.</div>
+          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '2px' }}>Share a Lift</div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', lineHeight: 1.35 }}>Offer or request a carpool seat safely without sharing phone numbers.</div>
         </div>
-        <div style={{ padding: '12px', borderRadius: '14px', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--hairline-border-strong)' }}>
+        <div style={{ padding: '12px', borderRadius: '14px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)' }}>
           <div style={{ fontSize: '1.1rem', marginBottom: '4px' }}>💡</div>
-          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--white)', marginBottom: '2px' }}>Polls, Ideas &amp; Standing</div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', lineHeight: 1.35 }}>Vote in polls, pitch event ideas, and unlock Verified Local standing after your 1st meetup.</div>
+          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '2px' }}>Polls, Ideas &amp; Standing</div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', lineHeight: 1.35 }}>Vote in polls, pitch event ideas, and unlock Verified Member standing after your 1st meetup.</div>
         </div>
       </div>
     </div>,
   ];
 
   const canProceed = step === 0 ? interests.length > 0 : step === 1 ? true : step === 2 ? name.trim().length > 0 : true;
+  const primaryButtonLabel = isSubmitting
+    ? 'Setting up...'
+    : step === 0 && interests.length === 0
+      ? 'Pick at least 1 interest'
+      : step === 1
+        ? swipedLiked.length > 0
+          ? `Continue with ${swipedLiked.length} ${swipedLiked.length === 1 ? 'group' : 'groups'}`
+          : currentSwipeCommunity
+            ? 'Skip for now'
+            : 'Continue'
+        : step === 2 && !name.trim()
+          ? 'Enter your name to continue'
+          : step < 4
+            ? 'Continue'
+            : "Let's Go!";
 
   return (
     <div style={{
       minHeight: '100dvh',
       display: 'flex',
       flexDirection: 'column',
-      background: 'var(--slate-950)',
+      background: 'var(--surface-canvas)',
       maxWidth: '480px',
       margin: '0 auto',
     }}>
       {/* Progress bar and header */}
       <div style={{ padding: '20px 24px 0', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <img src={`/images/logo.webp`} alt="More Community" style={{ height: '24px', opacity: 0.9, filter: 'brightness(0) invert(1)' }} />
+          <img
+            src={`/images/logo.webp`}
+            alt="More Community"
+            style={{
+              height: '24px',
+              opacity: 0.92,
+              filter: isLightTheme ? 'none' : 'brightness(0) invert(1)',
+            }}
+          />
           <button 
+            type="button"
             onClick={handleSignOut}
             className="interactive-press"
             style={{ 
-              background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.2)', 
-              color: 'var(--white)', padding: '6px 12px', borderRadius: '99px', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' 
+              background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', 
+              color: 'var(--ink-primary)', padding: '6px 12px', borderRadius: '99px', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' 
             }}
           >
             Sign Out
@@ -1039,13 +1078,13 @@ export default function OnboardingFlow({ onComplete }) {
                   flex: 1,
                   height: '3px',
                   borderRadius: '99px',
-                  background: i <= step ? 'var(--teal-500)' : 'rgba(255,255,255,0.08)',
+                  background: i <= step ? 'var(--brand-accent)' : 'var(--hairline-border-strong)',
                   transition: 'background 0.3s ease',
                 }}
               />
             ))}
           </div>
-          <div style={{ fontSize: '0.75rem', color: 'var(--slate-500)', marginTop: '12px' }}>
+          <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)', marginTop: '12px' }}>
             Step {step + 1} of 5
           </div>
         </div>
@@ -1059,6 +1098,7 @@ export default function OnboardingFlow({ onComplete }) {
       {/* Bottom button */}
       <div style={{ padding: '16px 24px 32px' }}>
         <button
+          type="button"
           onClick={() => {
             if (step < 4) setStep(step + 1);
             else handleFinish();
@@ -1074,14 +1114,12 @@ export default function OnboardingFlow({ onComplete }) {
             alignItems: 'center',
             justifyContent: 'center',
             gap: '8px',
-            opacity: canProceed && !isSubmitting ? 1 : 0.4,
+            opacity: canProceed && !isSubmitting ? 1 : 0.5,
+            cursor: canProceed && !isSubmitting ? 'pointer' : 'not-allowed',
           }}
         >
-          {isSubmitting ? 'Setting up...' : step < 4 ? (
-            <>Continue <ArrowRight size={18} /></>
-          ) : (
-            <>Let's Go! <ArrowRight size={18} /></>
-          )}
+          {primaryButtonLabel}
+          {!isSubmitting && canProceed && <ArrowRight size={18} />}
         </button>
 
         {step > 0 && (
