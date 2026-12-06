@@ -6,6 +6,13 @@ export const metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || SITE_ORIGIN),
 };
 
+export const viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  themeColor: '#121212',
+};
+
 export default function RootLayout({ children }) {
   return (
     <html lang="en" suppressHydrationWarning>
@@ -34,8 +41,6 @@ export default function RootLayout({ children }) {
         <meta name="twitter:image" content="https://www.morecommunity.app/images/og-share.png" />
         <meta name="twitter:image:alt" content="More Community Logo" />
         <meta name="color-scheme" content="dark light" />
-        <meta name="theme-color" content="#121212" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="apple-mobile-web-app-title" content="More" />

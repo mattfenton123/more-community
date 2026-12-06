@@ -9,7 +9,7 @@ test.describe('Public Routes, Security Guards & Clean Formatting', () => {
   test('/discover and /experiences are publicly accessible without redirecting to /login', async ({ page }) => {
     await page.goto('/discover');
     await expect(page).toHaveURL(/\/discover/);
-    await expect(page.getByPlaceholder(/Search communities/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByPlaceholder(/Search groups/i)).toBeVisible({ timeout: 15000 });
 
     await page.goto('/experiences');
     await expect(page).toHaveURL(/\/experiences/);

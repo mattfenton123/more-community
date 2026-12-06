@@ -1,0 +1,84 @@
+import { test, expect } from '@playwright/test';
+
+test.describe('Security Headers, CSP, API Gates & UX Polish', () => {
+  test('serves HSTS, CSP and security headers without browser CSP violations on core routes', async ({ page }) => {
+    const cspViolations = [];
+    await page.addInitScript(() => {
+      window.__cspViolations = [];
+      window.addEventListener('securitypolicyviolation', (e) => {
+        window.__cspViolations.push({
+          blockedURI: e.blockedURI,
+          violatedDirective: e.violatedDirective,
+          effectiveDirective: e.effectiveDirective,
+        });
+      });
+    });
+
+    for (const route of ['/discover', '/events', '/login']) {
+      const response = await page.goto(route, { waitUntil: 'domcontentloaded' });
+      expect(response, `Response missing for ${route}`).toBeTruthy();
+      const headers = response.headers();
+      expect(headers['strict-transport-security']).toContain('max-age=');
+      expect(headers['content-security-policy']).toContain("frame-ancestors 'self'");
+      expect(headers['x-frame-options']).toBe('SAMEORIGIN');
+      expect(headers['x-content-type-options']).toBe('nosniff');
+      expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+
+      await page.waitForTimeout(1200);
+      const violations = await page.evaluate(() => window.__cspViolations || []);
+      for (const v of violations) {
+        cspViolations.push({ route, ...v });
+      }
+    }
+
+    expect(cspViolations, `Unexpected CSP violations: ${JSON.stringify(cspViolations)}`).toEqual([]);
+  });
+
+  test('allows mobile pinch-to-zoom and prevents horizontal overflow on 375px screens', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+
+    await page.goto('/discover', { waitUntil: 'domcontentloaded' });
+    const viewportContent = await page.locator('meta[name="viewport"]').getAttribute('content');
+    expect(viewportContent).toContain('width=device-width');
+    expect(viewportContent).not.toContain('user-scalable=0');
+    expect(viewportContent).not.toContain('maximum-scale=1');
+
+    await page.waitForTimeout(1500);
+    const discoverOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(discoverOverflow).toBeLessThanOrEqual(2);
+
+    await page.goto('/events', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(1500);
+    const eventsOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(eventsOverflow).toBeLessThanOrEqual(2);
+  });
+
+  test('persists Discover search filters in URL across reload', async ({ page }) => {
+    await page.goto('/discover', { waitUntil: 'domcontentloaded' });
+    const searchInput = page.getByPlaceholder(/Search groups/i);
+    await expect(searchInput).toBeVisible({ timeout: 15000 });
+    await searchInput.fill('walking');
+    await page.waitForTimeout(300);
+    expect(page.url()).toContain('q=walking');
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.getByPlaceholder(/Search groups/i)).toHaveValue('walking', { timeout: 15000 });
+  });
+
+  test('renders Not Found states instead of infinite Loading for missing event and community IDs', async ({ page }) => {
+    await page.goto('/events/non-existent-event-test-999999', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Event Not Found/i })).toBeVisible({ timeout: 15000 });
+
+    await page.goto('/community/non-existent-community-test-999999', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('heading', { name: /Community Not Found/i })).toBeVisible({ timeout: 15000 });
+  });
+
+  test('gates private user calendar feeds without a valid token', async ({ request }) => {
+    const res = await request.get('/api/calendar/user/00000000-0000-0000-0000-000000000000');
+    expect([401, 403, 404]).toContain(res.status());
+  });
+});

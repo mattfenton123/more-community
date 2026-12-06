@@ -16,6 +16,7 @@ import {
   Plus,
   Compass,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter as useNavigate } from 'next/navigation';
 import { useAppContext } from '../../src/context/AppContext';
 import { useChat } from '../../src/context/ChatContext';
@@ -1408,7 +1409,13 @@ export default function Discover() {
                               letterSpacing: '-0.02em',
                             }}
                           >
-                            {feat.name}
+                            <Link
+                              href={`/community/${getCommunitySlug(feat, communities)}`}
+                              onClick={(e) => e.stopPropagation()}
+                              style={{ color: 'inherit', textDecoration: 'none' }}
+                            >
+                              {feat.name}
+                            </Link>
                           </h2>
 
                           <p
@@ -2007,7 +2014,13 @@ export default function Discover() {
                                 lineHeight: 1.25,
                               }}
                             >
-                              {community.name}
+                              <Link
+                                href={`/community/${getCommunitySlug(community, communities)}`}
+                                onClick={(e) => e.stopPropagation()}
+                                style={{ color: 'inherit', textDecoration: 'none' }}
+                              >
+                                {community.name}
+                              </Link>
                             </h3>
                             {community.verified && (
                               <BadgeCheck size={15} color="var(--brand-secondary)" style={{ flexShrink: 0 }} />
