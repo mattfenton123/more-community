@@ -10,6 +10,7 @@ import ConnectQRModal from './ConnectQRModal';
 import { useAppContext } from '../context/AppContext';
 import { resolveUserAvatar } from '../lib/avatar';
 import { getProfilePath } from '../lib/profileLinks';
+import { countUnreadChatThreads } from '../lib/chatUnread';
 
 export default function AppHeader({ title, subtitle, rightElement, showBack = false, onBack, avatar, onAvatarClick }) {
   const [showNotificationsModal, setShowNotificationsModal] = useState(false);
@@ -37,32 +38,24 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
   };
   const navigate = useNavigate();
   const currentPath = usePathname();
-  const { user, users = [], notifications, theme, setTheme } = useAppContext();
+  const { user, users = [], channels = [], events = [], eventRsvps = {}, eventComments = {}, isUserBlocked, notifications, theme, setTheme } = useAppContext();
   const chatCtx = useChat() || {};
   const directMessages = Array.isArray(chatCtx.directMessages) ? chatCtx.directMessages : [];
+  const messages = Array.isArray(chatCtx.messages) ? chatCtx.messages : [];
   const chatReadReceipts = Array.isArray(chatCtx.chatReadReceipts) ? chatCtx.chatReadReceipts : [];
   const unreadCount = Array.isArray(notifications) ? notifications.filter(n => !n.is_read).length : 0;
 
-  let unreadChatCount = 0;
-  if (user?.id && directMessages.length > 0) {
-    const dmUsers = new Set();
-    directMessages.forEach(dm => {
-      if (dm.senderId === user.id) dmUsers.add(dm.receiverId);
-      if (dm.receiverId === user.id) dmUsers.add(dm.senderId);
-    });
-    dmUsers.forEach(otherId => {
-      const latestDm = directMessages.filter(m => (m.senderId === otherId && m.receiverId === user.id) || (m.senderId === user.id && m.receiverId === otherId)).pop();
-      if (latestDm && latestDm.senderId !== user.id) {
-        const lastReadMs = chatReadReceipts
-          .filter(r => !r.community_id && r.channel_id === otherId)
-          .reduce((max, r) => Math.max(max, new Date(r.last_read_at || 0).getTime()), 0);
-        const latestMsgMs = new Date(latestDm.createdAt || latestDm.created_at || new Date().toISOString()).getTime();
-        if (!lastReadMs || lastReadMs < latestMsgMs) {
-          unreadChatCount++;
-        }
-      }
-    });
-  }
+  const unreadChatCount = countUnreadChatThreads({
+    user,
+    directMessages,
+    messages,
+    channels,
+    events,
+    eventRsvps,
+    eventComments,
+    chatReadReceipts,
+    isUserBlocked,
+  });
 
   const isLeader = Array.isArray(user?.ledCommunities) && user.ledCommunities.length > 0;
   const desktopNavItems = [

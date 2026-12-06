@@ -63,6 +63,8 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
   const [notes, setNotes] = useState('');
   const [chipIn, setChipIn] = useState('Free');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState(null);
+  const [isConfirmBusy, setIsConfirmBusy] = useState(false);
 
   // Use AppContext carpools (hydrated from Supabase) whenever available, with localStorage initial cache fallback
   const hasContextCarpools = Boolean(carpools && Array.isArray(carpools[event?.id]));
@@ -180,8 +182,7 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
     }
   };
 
-  const handleCancelSeat = async (carpool) => {
-    if (!window.confirm(`Release your seat with ${carpool.driverName}?`)) return;
+  const executeCancelSeat = async (carpool) => {
     try {
       if (typeof cancelCarpoolSeat === 'function') {
         await cancelCarpoolSeat(event.id, carpool.id);
@@ -207,8 +208,17 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
     }
   };
 
-  const handleDeleteOffer = async (carpoolId) => {
-    if (!window.confirm('Are you sure you want to cancel this carpool offer?')) return;
+  const handleCancelSeat = (carpool) => {
+    setPendingConfirm({
+      type: 'cancel_seat',
+      carpool,
+      title: 'Release Carpool Seat?',
+      body: `Release your reserved seat with ${carpool.driverName}? Another attendee will be able to claim this spot.`,
+      confirmLabel: 'Release Seat',
+    });
+  };
+
+  const executeDeleteOffer = async (carpoolId) => {
     try {
       if (typeof deleteCarpoolOffer === 'function') {
         await deleteCarpoolOffer(event.id, carpoolId);
@@ -224,16 +234,41 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
     }
   };
 
+  const handleDeleteOffer = (carpoolId) => {
+    setPendingConfirm({
+      type: 'delete_offer',
+      carpoolId,
+      title: 'Cancel Carpool Offer?',
+      body: 'Are you sure you want to remove this ride offer? Any passengers who reserved a seat will need to arrange another lift.',
+      confirmLabel: 'Cancel Offer',
+    });
+  };
+
+  const handleRunPendingConfirm = async () => {
+    if (!pendingConfirm || isConfirmBusy) return;
+    setIsConfirmBusy(true);
+    try {
+      if (pendingConfirm.type === 'cancel_seat') {
+        await executeCancelSeat(pendingConfirm.carpool);
+      } else if (pendingConfirm.type === 'delete_offer') {
+        await executeDeleteOffer(pendingConfirm.carpoolId);
+      }
+      setPendingConfirm(null);
+    } finally {
+      setIsConfirmBusy(false);
+    }
+  };
+
   const getHandshakeMessage = (carpool) => getCarpoolHandshakeMessage(carpool, event);
 
   return (
     <div id="carpool" className="carpool-hub-card" style={{
-      background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.08) 0%, rgba(27, 27, 27, 0.7) 100%)',
+      background: 'var(--surface-card)',
       border: '1px solid rgba(235, 87, 56, 0.25)',
       borderRadius: '20px',
       padding: '22px',
       marginBottom: '32px',
-      boxShadow: '0 8px 32px rgba(0,0,0,0.25)',
+      boxShadow: '0 8px 28px rgba(0,0,0,0.14)',
       backdropFilter: 'blur(12px)',
       position: 'relative'
     }}>
@@ -547,32 +582,34 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
 
       {/* Offer a Lift Modal */}
       {showOfferModal && (
-        <div style={{
+        <div role="dialog" aria-modal="true" className="modal-overlay" style={{
           position: 'fixed', inset: 0, zIndex: 100000,
-          background: 'rgba(18, 18, 18, 0.85)', backdropFilter: 'blur(16px)',
+          background: 'rgba(18, 18, 18, 0.75)', backdropFilter: 'blur(16px)',
           display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
         }}>
           <div style={{
             width: '100%', maxWidth: '460px',
             background: 'var(--surface-card)',
-            border: '1px solid rgba(235, 87, 56, 0.35)',
+            border: '1px solid var(--hairline-border-strong)',
             borderRadius: '24px', padding: '24px',
-            boxShadow: '0 20px 50px rgba(0,0,0,0.7)',
+            boxShadow: '0 20px 50px rgba(0,0,0,0.45)',
             position: 'relative'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: 'var(--white)' }}>
+                <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
                   Offer a Carpool Ride 🚗
                 </h3>
-                <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginTop: '2px' }}>
+                <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', marginTop: '2px' }}>
                   {event.title}
                 </div>
               </div>
               <button
+                type="button"
+                aria-label="Close modal"
                 onClick={() => setShowOfferModal(false)}
                 className="interactive-press"
-                style={{ background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: '50%', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--slate-400)', cursor: 'pointer' }}
+                style={{ background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '50%', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-muted)', cursor: 'pointer' }}
               >
                 <X size={18} />
               </button>
@@ -581,7 +618,7 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
             <form onSubmit={handleCreateOffer}>
               {/* Departure Area */}
               <div style={{ marginBottom: '16px' }}>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--slate-200)', marginBottom: '6px' }}>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '6px' }}>
                   Departure Area / Neighborhood *
                 </label>
                 <input
@@ -591,8 +628,8 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
                   onChange={e => setOrigin(e.target.value)}
                   style={{
                     width: '100%', padding: '11px 14px', borderRadius: '12px',
-                    background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.12)',
-                    color: 'var(--white)', fontSize: '0.9rem', outline: 'none'
+                    background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
+                    color: 'var(--ink-primary)', fontSize: '0.9rem', outline: 'none'
                   }}
                   required
                 />
@@ -635,8 +672,8 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
                     placeholder="e.g. 09:15 AM"
                     style={{
                       width: '100%', padding: '10px 12px', borderRadius: '10px',
-                      background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.12)',
-                      color: 'var(--white)', fontSize: '0.88rem', outline: 'none'
+                      background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
+                      color: 'var(--ink-primary)', fontSize: '0.88rem', outline: 'none'
                     }}
                   />
                 </div>
@@ -650,8 +687,8 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
                     onChange={e => setSeatsTotal(Number(e.target.value))}
                     style={{
                       width: '100%', padding: '10px 12px', borderRadius: '10px',
-                      background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.12)',
-                      color: 'var(--white)', fontSize: '0.88rem', outline: 'none'
+                      background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
+                      color: 'var(--ink-primary)', fontSize: '0.88rem', outline: 'none'
                     }}
                   >
                     <option value={1}>1 Seat</option>
@@ -666,14 +703,14 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
               <label style={{
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                 padding: '12px 14px', borderRadius: '12px',
-                background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.2)',
+                background: 'var(--brand-secondary-soft)', border: '1px solid var(--hairline-border-strong)',
                 marginBottom: '16px', cursor: 'pointer'
               }}>
                 <div>
-                  <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#7dd3fc' }}>
+                  <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--brand-secondary)' }}>
                     🛣️ Can pick up along my route
                   </div>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--slate-300)' }}>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--ink-secondary)' }}>
                     Willing to stop on main road if rider is along the way
                   </div>
                 </div>
@@ -681,7 +718,7 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
                   type="checkbox"
                   checked={flexibleOnRoute}
                   onChange={e => setFlexibleOnRoute(e.target.checked)}
-                  style={{ width: '18px', height: '18px', accentColor: '#38bdf8', cursor: 'pointer' }}
+                  style={{ width: '18px', height: '18px', accentColor: 'var(--brand-secondary)', cursor: 'pointer' }}
                 />
               </label>
 
@@ -722,8 +759,8 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
                   onChange={e => setNotes(e.target.value)}
                   style={{
                     width: '100%', padding: '10px 14px', borderRadius: '10px',
-                    background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.12)',
-                    color: 'var(--white)', fontSize: '0.86rem', outline: 'none'
+                    background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
+                    color: 'var(--ink-primary)', fontSize: '0.86rem', outline: 'none'
                   }}
                 />
               </div>
@@ -742,6 +779,66 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
                 <Car size={18} /> {isSubmitting ? 'Publishing...' : 'Publish Ride Offer 🚗'}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* In-app Confirmation Modal (replaces browser window.confirm) */}
+      {pendingConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="carpool-confirm-title"
+          className="modal-overlay"
+          onClick={() => !isConfirmBusy && setPendingConfirm(null)}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 100060,
+            background: 'rgba(12, 12, 12, 0.72)', backdropFilter: 'blur(8px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '18px'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%', maxWidth: '400px', borderRadius: '22px', padding: '24px',
+              background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)',
+              boxShadow: '0 24px 60px rgba(0,0,0,0.45)'
+            }}
+          >
+            <h4 id="carpool-confirm-title" style={{ margin: '0 0 10px', fontFamily: 'var(--font-heading)', fontSize: '1.2rem', color: 'var(--ink-primary)' }}>
+              {pendingConfirm.title}
+            </h4>
+            <p style={{ margin: '0 0 22px', fontSize: '0.88rem', lineHeight: 1.5, color: 'var(--ink-secondary)' }}>
+              {pendingConfirm.body}
+            </p>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button
+                type="button"
+                disabled={isConfirmBusy}
+                onClick={() => setPendingConfirm(null)}
+                className="btn interactive-press"
+                style={{
+                  flex: 1, padding: '12px 14px', borderRadius: '12px',
+                  background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
+                  color: 'var(--ink-primary)', fontWeight: 600, cursor: 'pointer'
+                }}
+              >
+                Keep It
+              </button>
+              <button
+                type="button"
+                disabled={isConfirmBusy}
+                onClick={handleRunPendingConfirm}
+                className="btn interactive-press"
+                style={{
+                  flex: 1, padding: '12px 14px', borderRadius: '12px',
+                  background: 'var(--red-500)', border: 'none',
+                  color: '#FFFFFF', fontWeight: 700, cursor: 'pointer'
+                }}
+              >
+                {isConfirmBusy ? 'Updating...' : pendingConfirm.confirmLabel}
+              </button>
+            </div>
           </div>
         </div>
       )}

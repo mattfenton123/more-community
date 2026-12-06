@@ -824,13 +824,13 @@ export default function LocationPicker({ locationName, setLocationName, coords: 
             {!useLeafletFallback ? (
               <div
                 ref={googleMapContainerRef}
-                style={{ height: '100%', width: '100%', background: '#121212' }}
+                style={{ height: '100%', width: '100%', background: 'var(--surface-canvas)' }}
               />
             ) : (
               <MapContainer
                 center={coords}
                 zoom={targetZoom}
-                style={{ height: '100%', width: '100%', backgroundColor: '#121212' }}
+                style={{ height: '100%', width: '100%', backgroundColor: 'var(--surface-canvas)' }}
                 zoomControl={true}
                 attributionControl={false}
               >

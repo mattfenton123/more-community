@@ -2695,6 +2695,25 @@ button:disabled, [role="button"][aria-disabled="true"] {
 }
 
 
+/* Login Hero Gradient Fade (Theme-Aware) */
+.login-hero-fade {
+  background: linear-gradient(
+    to bottom,
+    rgba(18, 18, 18, 0.30) 0%,
+    rgba(18, 18, 18, 0.65) 55%,
+    #121212 100%
+  );
+}
+
+[data-theme="light"] .login-hero-fade {
+  background: linear-gradient(
+    to bottom,
+    rgba(247, 243, 236, 0.25) 0%,
+    rgba(247, 243, 236, 0.72) 55%,
+    #F7F3EC 100%
+  );
+}
+
 /* ─── Day / Light Mode Skeletons & Refinements ─── */
 [data-theme="light"] .skeleton {
   background: linear-gradient(

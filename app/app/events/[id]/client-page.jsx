@@ -321,7 +321,7 @@ function EventLocationMap({ location, event, isLocationShielded = false }) {
 
 export default function EventClient({ id }) {
   const router = useRouter();
-  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData } = useAppContext();
+  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData, isLoading: isAppLoading } = useAppContext();
   const { toast } = useToast();
   const [event, setEvent] = useState(null);
   const [community, setCommunity] = useState(null);
@@ -708,7 +708,52 @@ export default function EventClient({ id }) {
   }, [promptParam, event?.id, community?.id, id, events]);
 
   if (!event || !community) {
-    return <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100dvh', color: 'var(--slate-400)' }}>Loading event...</div>;
+    if (isAppLoading || (events.length === 0 && communities.length === 0)) {
+      return (
+        <div style={{ maxWidth: '820px', margin: '0 auto', padding: '24px 16px 80px', minHeight: '100dvh' }} aria-busy="true" aria-label="Loading event">
+          <div className="skeleton" style={{ width: '100%', height: '260px', borderRadius: '20px', marginBottom: '20px' }} />
+          <div className="skeleton-card" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div className="skeleton skeleton-line medium" style={{ height: '24px' }} />
+            <div className="skeleton skeleton-line short" style={{ height: '14px' }} />
+            <div className="skeleton skeleton-line full" style={{ height: '14px' }} />
+            <div className="skeleton skeleton-line full" style={{ height: '14px' }} />
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '75dvh', padding: '24px' }}>
+        <div className="glass-panel" style={{ maxWidth: '420px', width: '100%', padding: '32px 24px', borderRadius: '24px', textAlign: 'center' }}>
+          <div style={{ width: '56px', height: '56px', borderRadius: '18px', background: 'var(--brand-accent-soft)', color: 'var(--brand-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+            <Calendar size={26} />
+          </div>
+          <h2 style={{ margin: '0 0 8px', fontFamily: 'var(--font-heading)', fontSize: '1.35rem', color: 'var(--ink-primary)' }}>
+            Event Not Found
+          </h2>
+          <p style={{ margin: '0 0 22px', fontSize: '0.9rem', lineHeight: 1.5, color: 'var(--ink-muted)' }}>
+            This event may have been removed or the link may be out of date.
+          </p>
+          <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => router.back()}
+              className="btn interactive-press"
+              style={{ padding: '11px 18px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-primary)', fontWeight: 600, cursor: 'pointer' }}
+            >
+              Go Back
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push('/events')}
+              className="btn btn-primary interactive-press"
+              style={{ padding: '11px 20px', borderRadius: '12px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              Browse Events
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const myRsvp = rsvps.find(r => r.userId === user?.id);

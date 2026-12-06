@@ -90,7 +90,7 @@ function getGalleryType(tags) {
 export default function CommunityProfile() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, communities, events, communityMemberships, users, eventRsvps, uploadImage, addEventPhoto, joinCommunity, leaveCommunity, experiences, services, updateServiceStatus, reviews, updateCommunity, approveChapter, declineChapter, sponsors, sponsorshipAssignments, addCommunityHighlight, polls, pollVotes, votePoll, deletePoll, theme } = useAppContext();
+  const { user, communities, events, communityMemberships, users, eventRsvps, uploadImage, addEventPhoto, joinCommunity, leaveCommunity, experiences, services, updateServiceStatus, reviews, updateCommunity, approveChapter, declineChapter, sponsors, sponsorshipAssignments, addCommunityHighlight, polls, pollVotes, votePoll, deletePoll, theme, isLoading: isAppLoading } = useAppContext();
   const { feedPosts, createFeedPost, likeFeedPost, deleteFeedPost } = useFeed();
   const { toast } = useToast();
   const searchParams = useSearchParams();
@@ -157,7 +157,51 @@ export default function CommunityProfile() {
   }, [user, communityId, autoJoinParam]);
 
   if (!community) {
-    return <div style={{ padding: '40px', color: 'var(--white)', textAlign: 'center' }}>Loading...</div>;
+    if (isAppLoading || communities.length === 0) {
+      return (
+        <div style={{ maxWidth: '860px', margin: '0 auto', padding: '24px 16px 80px', minHeight: '100dvh' }} aria-busy="true" aria-label="Loading community">
+          <div className="skeleton" style={{ width: '100%', height: '240px', borderRadius: '20px', marginBottom: '20px' }} />
+          <div className="skeleton-card" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div className="skeleton skeleton-line medium" style={{ height: '24px' }} />
+            <div className="skeleton skeleton-line short" style={{ height: '14px' }} />
+            <div className="skeleton skeleton-line full" style={{ height: '14px' }} />
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '75dvh', padding: '24px' }}>
+        <div className="glass-panel" style={{ maxWidth: '420px', width: '100%', padding: '32px 24px', borderRadius: '24px', textAlign: 'center' }}>
+          <div style={{ width: '56px', height: '56px', borderRadius: '18px', background: 'var(--brand-accent-soft)', color: 'var(--brand-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+            <Compass size={26} />
+          </div>
+          <h2 style={{ margin: '0 0 8px', fontFamily: 'var(--font-heading)', fontSize: '1.35rem', color: 'var(--ink-primary)' }}>
+            Community Not Found
+          </h2>
+          <p style={{ margin: '0 0 22px', fontSize: '0.9rem', lineHeight: 1.5, color: 'var(--ink-muted)' }}>
+            This community may have been removed or the link may be out of date.
+          </p>
+          <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => navigate.back()}
+              className="btn interactive-press"
+              style={{ padding: '11px 18px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-primary)', fontWeight: 600, cursor: 'pointer' }}
+            >
+              Go Back
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate.push('/discover')}
+              className="btn btn-primary interactive-press"
+              style={{ padding: '11px 20px', borderRadius: '12px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              Discover Groups
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const isMember = Boolean(

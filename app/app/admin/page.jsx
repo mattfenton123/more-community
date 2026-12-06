@@ -163,6 +163,8 @@ export default function AdminDashboard() {
   const [communityFilter, setCommunityFilter] = useState('all');
   const [userFilter, setUserFilter] = useState('all');
   const [eventFilter, setEventFilter] = useState('all');
+  const [pendingReminderEvent, setPendingReminderEvent] = useState(null);
+  const [isSendingReminder, setIsSendingReminder] = useState(false);
   const [broadcastText, setBroadcastText] = useState('');
   const [broadcastAudience, setBroadcastAudience] = useState('all'); // 'all' | 'leaders'
   const [confirmBroadcastStep, setConfirmBroadcastStep] = useState(false);
@@ -2272,15 +2274,8 @@ const ADMIN_EMAILS = [
 
                           {e.status !== 'cancelled' && !isEventPast(e) && (
                             <button 
-                              onClick={async () => {
-                                if (!window.confirm(`Send a reminder notification to all ${rsvps.length} attendees of "${e.title}"?`)) return;
-                                try {
-                                  await sendEventReminder(e.id);
-                                  toast.success('Reminder Dispatched', `Reminder sent to ${rsvps.length} attendees.`);
-                                } catch (err) {
-                                  toast.error('Reminder Failed', err.message || 'Could not send reminder.');
-                                }
-                              }}
+                              type="button"
+                              onClick={() => setPendingReminderEvent({ event: e, attendeeCount: rsvps.length })}
                               className="btn interactive-press"
                               style={{ flex: 1, minWidth: '140px', padding: '9px', borderRadius: '8px', fontSize: '0.78rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', cursor: 'pointer', background: 'rgba(235, 87, 56,0.15)', border: 'none', color: 'var(--teal-300)', fontWeight: 600 }}
                             >
@@ -2636,6 +2631,75 @@ const ADMIN_EMAILS = [
 
       </div>
       </div>
+
+      {pendingReminderEvent && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-reminder-confirm-title"
+          className="modal-overlay"
+          onClick={() => !isSendingReminder && setPendingReminderEvent(null)}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 100060,
+            background: 'rgba(12, 12, 12, 0.72)', backdropFilter: 'blur(8px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '18px'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%', maxWidth: '420px', borderRadius: '22px', padding: '24px',
+              background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)',
+              boxShadow: '0 24px 60px rgba(0,0,0,0.45)'
+            }}
+          >
+            <h3 id="admin-reminder-confirm-title" style={{ margin: '0 0 10px', fontFamily: 'var(--font-heading)', fontSize: '1.2rem', color: 'var(--ink-primary)' }}>
+              Send Event Reminder?
+            </h3>
+            <p style={{ margin: '0 0 22px', fontSize: '0.9rem', lineHeight: 1.5, color: 'var(--ink-secondary)' }}>
+              Send a reminder notification to all <strong>{pendingReminderEvent.attendeeCount}</strong> attendees of <strong>{pendingReminderEvent.event.title}</strong>?
+            </p>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button
+                type="button"
+                disabled={isSendingReminder}
+                onClick={() => setPendingReminderEvent(null)}
+                className="btn interactive-press"
+                style={{
+                  flex: 1, padding: '12px 14px', borderRadius: '12px',
+                  background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
+                  color: 'var(--ink-primary)', fontWeight: 600, cursor: 'pointer'
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSendingReminder}
+                onClick={async () => {
+                  setIsSendingReminder(true);
+                  try {
+                    await sendEventReminder(pendingReminderEvent.event.id);
+                    toast.success('Reminder Dispatched', `Reminder sent to ${pendingReminderEvent.attendeeCount} attendees.`);
+                    setPendingReminderEvent(null);
+                  } catch (err) {
+                    toast.error('Reminder Failed', err.message || 'Could not send reminder.');
+                  } finally {
+                    setIsSendingReminder(false);
+                  }
+                }}
+                className="btn btn-primary interactive-press"
+                style={{
+                  flex: 1, padding: '12px 14px', borderRadius: '12px',
+                  fontWeight: 700, cursor: 'pointer'
+                }}
+              >
+                {isSendingReminder ? 'Sending...' : 'Send Reminder'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

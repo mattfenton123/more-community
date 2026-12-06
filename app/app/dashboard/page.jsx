@@ -114,6 +114,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const [eventsSubTab, setEventsSubTab] = useState(() => (searchParams?.get('tab') === 'network' ? 'network' : searchParams?.get('tab') === 'experiences' ? 'trips' : 'my-events')); // 'my-events' | 'calendar' | 'network' | 'trips'
   const [openEventMenuId, setOpenEventMenuId] = useState(null);
   const [showAICoPilot, setShowAICoPilot] = useState(false);
+  const [showPastDateConfirm, setShowPastDateConfirm] = useState(false);
   const [activeCommunityId, setActiveCommunityId] = useState(
     initialCommunityId || searchParams?.get('community') || user?.ledCommunities?.[0] || null
   );
@@ -1207,7 +1208,8 @@ export default function LeaderDashboard({ initialCommunityId }) {
     }
   };
 
-  const handleCreateEvent = async () => {
+  const handleCreateEvent = async (maybeOpts) => {
+    const allowPastDate = Boolean(maybeOpts && typeof maybeOpts === 'object' && maybeOpts.allowPastDate === true);
     const dates = (eventForm.resolvedDates && eventForm.resolvedDates.length > 0)
       ? eventForm.resolvedDates
       : (eventForm.date ? [eventForm.date] : []);
@@ -1235,9 +1237,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
     }
 
     const todayStr = new Date().toISOString().split('T')[0];
-    if (dates.length === 1 && dates[0] < todayStr) {
-      const proceed = window.confirm('The date you selected is in the past. This event will be archived immediately under Past Events. Do you wish to publish it anyway?');
-      if (!proceed) return;
+    if (!allowPastDate && dates.length === 1 && dates[0] < todayStr) {
+      setShowPastDateConfirm(true);
+      return;
     }
 
     if (isUploading) return;
@@ -5176,6 +5178,65 @@ export default function LeaderDashboard({ initialCommunityId }) {
           }}
           onClose={() => setShowAICoPilot(false)}
         />
+      )}
+
+      {showPastDateConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="past-date-confirm-title"
+          className="modal-overlay"
+          onClick={() => setShowPastDateConfirm(false)}
+          style={{
+            position: 'fixed', inset: 0, zIndex: 100060,
+            background: 'rgba(12, 12, 12, 0.72)', backdropFilter: 'blur(8px)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '18px'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%', maxWidth: '420px', borderRadius: '22px', padding: '24px',
+              background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)',
+              boxShadow: '0 24px 60px rgba(0,0,0,0.45)'
+            }}
+          >
+            <h3 id="past-date-confirm-title" style={{ margin: '0 0 10px', fontFamily: 'var(--font-heading)', fontSize: '1.2rem', color: 'var(--ink-primary)' }}>
+              Publish Event in the Past?
+            </h3>
+            <p style={{ margin: '0 0 22px', fontSize: '0.9rem', lineHeight: 1.5, color: 'var(--ink-secondary)' }}>
+              The date you selected has already passed. This event will be archived immediately under Past Events.
+            </p>
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button
+                type="button"
+                onClick={() => setShowPastDateConfirm(false)}
+                className="btn interactive-press"
+                style={{
+                  flex: 1, padding: '12px 14px', borderRadius: '12px',
+                  background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
+                  color: 'var(--ink-primary)', fontWeight: 600, cursor: 'pointer'
+                }}
+              >
+                Change Date
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPastDateConfirm(false);
+                  handleCreateEvent({ allowPastDate: true });
+                }}
+                className="btn btn-primary interactive-press"
+                style={{
+                  flex: 1, padding: '12px 14px', borderRadius: '12px',
+                  fontWeight: 700, cursor: 'pointer'
+                }}
+              >
+                Publish Anyway
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       <style dangerouslySetInnerHTML={{__html: `

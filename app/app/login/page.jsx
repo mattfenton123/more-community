@@ -194,11 +194,13 @@ function LoginScreenContent() {
         backgroundSize: 'cover',
         backgroundPosition: 'center 30%',
       }}>
-        <div style={{
-          position: 'absolute',
-          inset: 0,
-          background: 'linear-gradient(to bottom, rgba(18, 18, 18,0.3) 0%, rgba(18, 18, 18,0.6) 50%, rgba(18, 18, 18,1) 100%)',
-        }} />
+        <div
+          className="login-hero-fade"
+          style={{
+            position: 'absolute',
+            inset: 0,
+          }}
+        />
       </div>
 
       <div style={{
@@ -288,8 +290,8 @@ function LoginScreenContent() {
                     <p style={{ color: 'var(--slate-300)', fontSize: '0.9rem', marginBottom: '12px', lineHeight: 1.4 }}>
                       Enter your email address and we'll send you a link to reset your password.
                     </p>
-                    <div style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', backdropFilter: 'blur(8px)' }}>
-                      <input type="email" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--white)', fontSize: '1rem', outline: 'none' }} />
+                    <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', backdropFilter: 'blur(8px)' }}>
+                      <input type="email" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--ink-primary)', fontSize: '1rem', outline: 'none' }} />
                     </div>
                   </div>
 
@@ -347,9 +349,9 @@ function LoginScreenContent() {
                     onClick={handleResendConfirmation}
                     disabled={isLoading}
                     style={{
-                      background: 'rgba(255,255,255,0.06)',
-                      border: '1px solid rgba(255,255,255,0.15)',
-                      color: 'var(--slate-200)',
+                      background: 'var(--surface-elevated)',
+                      border: '1px solid var(--hairline-border-strong)',
+                      color: 'var(--ink-primary)',
                       padding: '10px',
                       borderRadius: '10px',
                       fontSize: '0.85rem',
@@ -380,15 +382,15 @@ function LoginScreenContent() {
             <form onSubmit={handleAuth} style={{ marginBottom: '20px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '10px' }}>
                 {isSignUp && (
-                  <div style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', backdropFilter: 'blur(8px)' }}>
-                    <input type="text" placeholder="Full Name" value={name} onChange={e => setName(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--white)', fontSize: '1rem', outline: 'none' }} />
+                  <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', backdropFilter: 'blur(8px)' }}>
+                    <input type="text" placeholder="Full Name" value={name} onChange={e => setName(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--ink-primary)', fontSize: '1rem', outline: 'none' }} />
                   </div>
                 )}
-                <div style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', backdropFilter: 'blur(8px)' }}>
-                  <input type="email" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--white)', fontSize: '1rem', outline: 'none' }} />
+                <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', backdropFilter: 'blur(8px)' }}>
+                  <input type="email" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--ink-primary)', fontSize: '1rem', outline: 'none' }} />
                 </div>
-                <div style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '8px', backdropFilter: 'blur(8px)' }}>
-                  <input type={showPassword ? 'text' : 'password'} autoComplete={isSignUp ? 'new-password' : 'current-password'} placeholder="Password (min 6 chars)" value={password} onChange={e => setPassword(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--white)', fontSize: '1rem', outline: 'none' }} />
+                <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '8px', backdropFilter: 'blur(8px)' }}>
+                  <input type={showPassword ? 'text' : 'password'} autoComplete={isSignUp ? 'new-password' : 'current-password'} placeholder={isSignUp ? 'Password (min 8 chars)' : 'Password'} value={password} onChange={e => setPassword(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--ink-primary)', fontSize: '1rem', outline: 'none' }} />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
@@ -434,9 +436,9 @@ function LoginScreenContent() {
               </button>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '14px 0' }}>
-                <div style={{ flex: 1, height: '1px', background: 'rgba(255,255,255,0.12)' }} />
-                <span style={{ color: 'var(--slate-400)', fontSize: '0.76rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>or</span>
-                <div style={{ flex: 1, height: '1px', background: 'rgba(255,255,255,0.12)' }} />
+                <div style={{ flex: 1, height: '1px', background: 'var(--hairline-border-strong)' }} />
+                <span style={{ color: 'var(--ink-muted)', fontSize: '0.76rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>or</span>
+                <div style={{ flex: 1, height: '1px', background: 'var(--hairline-border-strong)' }} />
               </div>
 
               <button
@@ -452,7 +454,7 @@ function LoginScreenContent() {
                   fontWeight: 700,
                   background: '#FFFFFF',
                   color: '#1F2937',
-                  border: '1px solid rgba(255,255,255,0.18)',
+                  border: '1px solid var(--hairline-border-strong)',
                   display: 'flex',
                   justifyContent: 'center',
                   alignItems: 'center',

@@ -7,11 +7,12 @@ import { Compass, MessageCircle, User, Activity, Calendar, Shield, Crown } from 
 import { useAppContext } from '../context/AppContext';
 import { useChat } from '../context/ChatContext';
 import { getProfilePath } from '../lib/profileLinks';
+import { countUnreadChatThreads } from '../lib/chatUnread';
 
 export default function BottomNav() {
   const currentPath = usePathname();
-  const { user, users } = useAppContext();
-  const { directMessages, chatReadReceipts } = useChat();
+  const { user, users, channels, events, eventRsvps, eventComments, isUserBlocked } = useAppContext();
+  const { directMessages, messages, chatReadReceipts } = useChat();
   const isLeader = user?.ledCommunities?.length > 0;
 
   const [hasModalOpen, setHasModalOpen] = React.useState(false);
@@ -38,14 +39,16 @@ export default function BottomNav() {
   }, []);
 
   // Hide bottom nav on specific pages, particularly deep pages where fixed footers or chat inputs shouldn't be obscured
-  const isDeepPage = currentPath.match(/^\/events\/[^/]+$/) || 
-                     currentPath.match(/^\/community\/[^/]+$/) || 
-                     currentPath.match(/^\/chat\/[^/]+\/[^/]+$/) || 
-                     currentPath.match(/^\/chat\/dm\/[^/]+$/) ||
-                     currentPath.match(/^\/chat\/event\/[^/]+$/) ||
-                     currentPath.match(/^\/experiences\/[^/]+$/) ||
-                     currentPath.match(/^\/checkout\/experience\/[^/]+$/) ||
-                     currentPath === '/settings';
+  const isDeepPage = currentPath?.match(/^\/events\/[^/]+$/) || 
+                     currentPath?.match(/^\/community\/[^/]+$/) || 
+                     currentPath?.match(/^\/chat\/[^/]+\/[^/]+$/) || 
+                     currentPath?.match(/^\/chat\/dm\/[^/]+$/) ||
+                     currentPath?.match(/^\/chat\/event\/[^/]+$/) ||
+                     currentPath?.match(/^\/experiences\/[^/]+$/) ||
+                     currentPath?.match(/^\/checkout\/experience\/[^/]+$/) ||
+                     currentPath?.startsWith('/settings') ||
+                     currentPath === '/update-password' ||
+                     currentPath === '/notifications';
   
   const isDashboardPage = currentPath?.startsWith('/dashboard') || 
                           currentPath?.startsWith('/admin') || 
@@ -55,44 +58,36 @@ export default function BottomNav() {
   
   if (hideBottomNav) return null;
 
-  let unreadChatCount = 0;
-  if (user && user.id) {
-    const dmUsers = new Set();
-    directMessages.forEach(dm => {
-      if (dm.senderId === user.id) dmUsers.add(dm.receiverId);
-      if (dm.receiverId === user.id) dmUsers.add(dm.senderId);
-    });
-    dmUsers.forEach(otherId => {
-      const latestDm = directMessages.filter(m => (m.senderId === otherId && m.receiverId === user.id) || (m.senderId === user.id && m.receiverId === otherId)).pop();
-      if (latestDm && latestDm.senderId !== user.id) {
-        const lastReadMs = chatReadReceipts
-          .filter(r => !r.community_id && r.channel_id === otherId)
-          .reduce((max, r) => Math.max(max, new Date(r.last_read_at || 0).getTime()), 0);
-        const latestMsgMs = new Date(latestDm.createdAt || latestDm.created_at || new Date().toISOString()).getTime();
-        if (!lastReadMs || lastReadMs < latestMsgMs) {
-          unreadChatCount++;
-        }
-      }
-    });
-  }
+  const unreadChatCount = countUnreadChatThreads({
+    user,
+    directMessages,
+    messages,
+    channels,
+    events,
+    eventRsvps,
+    eventComments,
+    chatReadReceipts,
+    isUserBlocked,
+  });
 
   const isAdmin = Boolean(user?.isAdmin || currentPath?.startsWith('/admin'));
+  const showAdminSlot = Boolean(isAdmin && (!isLeader || currentPath?.startsWith('/admin')));
 
   const navItems = [
     { id: 'home', label: 'Home', icon: Activity, href: '/app' },
     { id: 'discover', label: 'Discover', icon: Compass, href: '/discover' },
     { id: 'events', label: 'Events', icon: Calendar, href: '/events' },
     { id: 'chat', label: 'Chat', icon: MessageCircle, href: '/chat', badge: unreadChatCount },
-    ...(isLeader
-      ? [{ id: 'leader', label: 'Leader', icon: Crown, href: '/dashboard' }]
-      : isAdmin
-        ? [{ id: 'admin', label: 'Admin', icon: Shield, href: '/admin' }]
+    ...(showAdminSlot
+      ? [{ id: 'admin', label: 'Admin', icon: Shield, href: '/admin' }]
+      : isLeader
+        ? [{ id: 'leader', label: 'Leader', icon: Crown, href: '/dashboard' }]
         : []),
     { id: 'profile', label: 'Profile', icon: User, href: user?.id ? getProfilePath(user, users) : '/login' },
   ];
 
   return (
-    <div className="bottom-nav" style={{ maxWidth: navItems.length > 5 ? '440px' : '400px' }}>
+    <nav aria-label="Primary navigation" className="bottom-nav" style={{ maxWidth: navItems.length > 5 ? '440px' : '400px' }}>
       {navItems.map(item => {
         const isActive = currentPath === item.href || 
           (item.id === 'home' && (currentPath === '/app' || currentPath === '/')) || 
@@ -103,11 +98,11 @@ export default function BottomNav() {
         const Icon = item.icon;
         
         return (
-          <Link key={item.id} href={item.href} className={`bottom-nav-item ${isActive ? 'active' : ''}`}>
+          <Link key={item.id} href={item.href} aria-current={isActive ? 'page' : undefined} className={`bottom-nav-item ${isActive ? 'active' : ''}`}>
             <div className="icon-wrapper">
               <Icon size={24} strokeWidth={isActive ? 2.5 : 2} />
               {item.badge > 0 && (
-                <div className="nav-badge">
+                <div className="nav-badge" aria-label={`${item.badge} unread`}>
                   {item.badge > 9 ? '9+' : item.badge}
                 </div>
               )}
@@ -116,6 +111,6 @@ export default function BottomNav() {
           </Link>
         );
       })}
-    </div>
+    </nav>
   );
 }
