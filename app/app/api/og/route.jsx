@@ -2,19 +2,38 @@ import { ImageResponse } from 'next/og';
 
 export const runtime = 'edge';
 
+const ALLOWED_OG_IMAGE_HOSTS = new Set([
+  'xasaxxjxxkdruuqbrcmf.supabase.co',
+  'images.unsplash.com',
+  'www.morecommunity.app',
+  'morecommunity.app',
+]);
+
+function getSafeOgImageUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string' || rawUrl.length > 2048) return null;
+  if (rawUrl.includes('1544367567-0f2fcb009e0b')) return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return null;
+    if (!ALLOWED_OG_IMAGE_HOSTS.has(parsed.hostname.toLowerCase())) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
 
-    const title = searchParams.get('title') || 'Find Your People, Connect in Real Life';
-    const date = searchParams.get('date');
-    const location = searchParams.get('location') || '';
-    const members = searchParams.get('members') || searchParams.get('socialProof') || '';
-    const community = searchParams.get('community') || 'More Community';
-    const invitedBy = searchParams.get('invitedBy') || '';
-    const type = searchParams.get('type') || (date ? 'event' : 'community');
-    const rawImage = searchParams.get('image');
-    const image = (rawImage && !rawImage.includes('1544367567-0f2fcb009e0b')) ? rawImage : null;
+    const title = (searchParams.get('title') || 'Find Your People, Connect in Real Life').slice(0, 120);
+    const date = searchParams.get('date') ? searchParams.get('date').slice(0, 60) : null;
+    const location = (searchParams.get('location') || '').slice(0, 80);
+    const members = (searchParams.get('members') || searchParams.get('socialProof') || '').slice(0, 60);
+    const community = (searchParams.get('community') || 'More Community').slice(0, 80);
+    const invitedBy = (searchParams.get('invitedBy') || '').slice(0, 40);
+    const type = searchParams.get('type') === 'community' ? 'community' : (date ? 'event' : 'community');
+    const image = getSafeOgImageUrl(searchParams.get('image'));
 
     const topRightLabel = location ? location.split(',')[0].trim() : 'morecommunity.app';
 

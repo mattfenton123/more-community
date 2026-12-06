@@ -1899,7 +1899,7 @@ export default function EventsHub() {
 
         {/* Live Calendar Sync Modal */}
         {showCalendarSyncModal && user?.id && (() => {
-          const feeds = getUserCalendarFeedUrls(user.id);
+          const feeds = getUserCalendarFeedUrls(user.id, user.calendar_token);
           return (
             <div
               className="modal-overlay"

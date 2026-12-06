@@ -31,7 +31,7 @@ export async function GET(request) {
 
     const { data: rows, error } = await supabase
       .from('events')
-      .select('id, community_id, title, description, date, time, location, image, status, max_capacity, ticket_price, cohost_community_ids, communities(id, name, image, category, verified)')
+      .select('id, community_id, title, description, date, time, location, image, status, max_capacity, ticket_price, cohost_community_ids, communities(id, name, image, category, verified, visibility, is_private, is_banned)')
       .eq('status', 'published')
       .gte('date', todayIso)
       .order('date', { ascending: true })
@@ -39,10 +39,18 @@ export async function GET(request) {
       .limit(50);
 
     if (error) {
-      return NextResponse.json({ events: [], error: error.message }, { status: 200 });
+      console.error('Upcoming events query error:', error.message);
+      return NextResponse.json({ events: [] }, { status: 200 });
     }
 
-    const upcoming = (rows || []).filter((e) => isEventUpcoming(e));
+    const upcoming = (rows || []).filter((e) => {
+      if (!isEventUpcoming(e)) return false;
+      const c = e.communities;
+      if (!c) return true;
+      if (c.is_banned || c.is_private) return false;
+      if (c.visibility && c.visibility !== 'public') return false;
+      return true;
+    });
 
     // Showcase diverse real communities first while preserving chronological order
     const picked = [];
@@ -91,7 +99,9 @@ export async function GET(request) {
       title: e.title,
       date: e.date,
       time: e.time || '',
-      location: cleanLocationName(e.location) || 'Local Venue',
+      location: String(e.description || '').includes('[Host Approval Required]')
+        ? 'Revealed on RSVP approval'
+        : (cleanLocationName(e.location) || 'Local Venue'),
       summary: summarizeDesc(e.description),
       image: e.image || e.communities?.image || '/images/hero.png',
       communityId: e.community_id,
@@ -119,8 +129,9 @@ export async function GET(request) {
       }
     );
   } catch (err) {
+    console.error('Upcoming events error:', err?.message || err);
     return NextResponse.json(
-      { events: [], error: err?.message || 'Failed to load events' },
+      { events: [] },
       { status: 200 }
     );
   }

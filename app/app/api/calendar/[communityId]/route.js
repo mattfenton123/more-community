@@ -1,8 +1,16 @@
+import { timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { initialExperiences } from '../../../../src/lib/constants';
 import { parseEventDateTime, parseEventEndDateTime } from '../../../../src/lib/calendar';
 import { cleanLocationName } from '../../../../src/lib/location';
 import { getEventUrl } from '../../../../src/lib/eventLinks';
+
+function safeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +45,25 @@ export async function GET(request, { params }) {
   const { data: dbComm } = await supabase.from('communities').select('*').eq('id', communityId).maybeSingle();
   if (dbComm) {
     community = dbComm;
+  }
+
+  if (community?.is_banned) {
+    return new Response('Calendar unavailable', { status: 404 });
+  }
+
+  const isRestrictedComm = Boolean(
+    community && (community.visibility === 'private' || community.visibility === 'invite-only' || community.is_private)
+  );
+  if (isRestrictedComm) {
+    const { searchParams } = new URL(request.url);
+    const providedToken = (searchParams.get('token') || '').trim();
+    const tokenValid = Boolean(
+      (community.calendar_token && safeEqual(providedToken, community.calendar_token)) ||
+      (community.invite_code && safeEqual(providedToken, community.invite_code))
+    );
+    if (!tokenValid) {
+      return new Response('Unauthorized: Valid private calendar token required', { status: 401 });
+    }
   }
 
   const communityName = community?.name || 'More Community';
@@ -122,12 +149,16 @@ export async function GET(request, { params }) {
 
   const icsBody = lines.join('\r\n');
 
+  const safeFilenameId = String(communityId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'community';
+
   return new Response(icsBody, {
     status: 200,
     headers: {
       'Content-Type': 'text/calendar; charset=utf-8',
-      'Content-Disposition': `inline; filename="${communityId}.ics"`,
-      'Cache-Control': 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
+      'Content-Disposition': `inline; filename="${safeFilenameId}.ics"`,
+      'Cache-Control': isRestrictedComm
+        ? 'private, no-store, max-age=0'
+        : 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
     },
   });
 }

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { Lock, ArrowRight, CheckCircle2, Eye, EyeOff, AlertTriangle, ArrowLeft } from 'lucide-react';
 import { supabase } from '../../src/lib/supabaseClient';
 import { useToast } from '../../src/components/Toast';
+import { checkPasswordStrengthAndBreach } from '../../src/lib/passwordSecurity';
 
 export default function UpdatePasswordPage() {
   const [password, setPassword] = useState('');
@@ -45,8 +46,8 @@ export default function UpdatePasswordPage() {
   const handleUpdate = async (e) => {
     e.preventDefault();
     if (!password.trim()) return;
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters long.');
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters long.');
       return;
     }
     if (password !== confirmPassword) {
@@ -58,6 +59,13 @@ export default function UpdatePasswordPage() {
     setError('');
 
     try {
+      const pwCheck = await checkPasswordStrengthAndBreach(password);
+      if (!pwCheck.ok) {
+        setError(pwCheck.message);
+        setIsLoading(false);
+        return;
+      }
+
       const { error: updateError } = await supabase.auth.updateUser({
         password: password
       });
@@ -169,7 +177,7 @@ export default function UpdatePasswordPage() {
               <input
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
-                placeholder="New password (min 6 chars)"
+                placeholder="New password (min 8 chars)"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 style={{

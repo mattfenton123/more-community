@@ -32,6 +32,15 @@ function sanitizeText(val, maxLen = 160) {
     .slice(0, maxLen);
 }
 
+const ALLOWED_REFERENCE_IMAGE_HOSTS = new Set([
+  'xasaxxjxxkdruuqbrcmf.supabase.co',
+  'images.unsplash.com',
+  'upload.wikimedia.org',
+  'www.morecommunity.app',
+  'morecommunity.app',
+  'ui-avatars.com',
+]);
+
 function isSafeExternalImageUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return false;
   const trimmed = rawUrl.trim();
@@ -40,21 +49,7 @@ function isSafeExternalImageUrl(rawUrl) {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'https:') return false;
     const host = parsed.hostname.toLowerCase();
-    if (
-      host === 'localhost' ||
-      host === '0.0.0.0' ||
-      host === '::1' ||
-      host.endsWith('.local') ||
-      host.endsWith('.internal') ||
-      /^127\./.test(host) ||
-      /^10\./.test(host) ||
-      /^192\.168\./.test(host) ||
-      /^169\.254\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
-    ) {
-      return false;
-    }
-    return true;
+    return ALLOWED_REFERENCE_IMAGE_HOSTS.has(host);
   } catch {
     return false;
   }
@@ -65,7 +60,7 @@ async function fetchReferenceImageAsInline(rawUrl, { preserveAlpha = false } = {
   try {
     const res = await fetch(rawUrl.trim(), {
       method: 'GET',
-      redirect: 'follow',
+      redirect: 'manual',
       signal: AbortSignal.timeout(8000),
       headers: { Accept: 'image/*' },
     });

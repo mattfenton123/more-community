@@ -6,7 +6,7 @@ import { cleanLocationName } from '../../../src/lib/location';
 import { SITE_ORIGIN, getEventUrl, eventMatchesSlug, isUuidLike, parseSlugDate } from '../../../src/lib/eventLinks';
 import { stripExperienceMeta } from '../../../src/lib/experiencePricing';
 
-const EVENT_SELECT = '*, communities(name, image)';
+const EVENT_SELECT = '*, communities(name, image, visibility, is_private)';
 
 // Resolve the URL segment to an event. It can be a clean slug
 // (bewl-water-community-walk-31st-october-2026) or a legacy id / UUID.
@@ -97,7 +97,19 @@ export async function generateMetadata({ params, searchParams }) {
   if (!event) {
     return {
       title: 'Community Event | More Community',
-      description: 'Discover events, connect with local people, and experience real-life community.'
+      description: 'Discover events, connect with people, and experience real-life community.'
+    };
+  }
+
+  const hostComm = event.communities;
+  const isPrivateEvent = Boolean(
+    hostComm && (hostComm.visibility === 'private' || hostComm.visibility === 'invite-only' || hostComm.is_private)
+  );
+  if (isPrivateEvent) {
+    return {
+      title: 'Private Community Event | More Community',
+      description: 'Sign in to view this private community event on More Community.',
+      robots: { index: false, follow: false },
     };
   }
 
@@ -109,11 +121,11 @@ export async function generateMetadata({ params, searchParams }) {
     const spotsLeft = maxCap > 0 ? Math.max(0, maxCap - goingCount) : null;
     socialProof = spotsLeft !== null && spotsLeft > 0 && spotsLeft <= 8
       ? `🔥 ${goingCount} going · ${spotsLeft} spots left`
-      : `🔥 ${goingCount} locals going`;
+      : `🔥 ${goingCount} people going`;
   } else if (communityMemberCount >= 5) {
-    socialProof = `✨ ${communityMemberCount} local members`;
+    socialProof = `✨ ${communityMemberCount} members`;
   } else {
-    socialProof = ticketPrice > 0 ? `✨ New Meetup · £${ticketPrice}` : '✨ New Local Meetup · Free';
+    socialProof = ticketPrice > 0 ? `✨ New Meetup · £${ticketPrice}` : '✨ New Meetup · Free';
   }
 
   // Construct OG image URL
@@ -123,7 +135,12 @@ export async function generateMetadata({ params, searchParams }) {
   ogUrl.searchParams.set('community', communityName);
   ogUrl.searchParams.set('type', 'event');
   ogUrl.searchParams.set('date', event.date ? `${formatEventDate(event.date)}${event.time ? ` at ${event.time}` : ''}` : (event.duration || ''));
-  if (event.location) ogUrl.searchParams.set('location', cleanLocationName(event.location));
+  const hasSecretLocation = String(event.description || '').includes('[Host Approval Required]');
+  if (event.location && !hasSecretLocation) {
+    ogUrl.searchParams.set('location', cleanLocationName(event.location));
+  } else if (hasSecretLocation) {
+    ogUrl.searchParams.set('location', 'Revealed on RSVP approval');
+  }
   if (socialProof) ogUrl.searchParams.set('socialProof', socialProof);
   if (invitedBy) ogUrl.searchParams.set('invitedBy', invitedBy);
   const eventImg = event.image || event.communities?.image;

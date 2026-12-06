@@ -557,17 +557,296 @@ export function AppProvider({ children }) {
     return true;
   }, [authUser?.id]);
 
+  const usersRef = useRef([]);
+  const joinedCommunitiesRef = useRef(new Set());
+  const userIsAdminRef = useRef(false);
+  useEffect(() => {
+    usersRef.current = users;
+    joinedCommunitiesRef.current = new Set(user?.joinedCommunities || []);
+    userIsAdminRef.current = Boolean(user?.isAdmin);
+  });
+
   const fetchAllDataRef = useRef(null);
   const refreshData = async () => {
     if (fetchAllDataRef.current) {
-      await fetchAllDataRef.current();
+      await fetchAllDataRef.current({ silent: true });
     }
   };
 
   // Supabase Real-time Setup & Initial Fetch
   useEffect(() => {
-    const fetchAllData = async () => {
-      setIsLoading(true);
+    let isMounted = true;
+    const ALEX_ID = 'a31edbf0-db87-4a32-b108-c13d365adbf8';
+
+    const hydrateCommunities = (commsData, memData) => {
+      let comms = commsData.map(c => {
+        if (c.id === 'more-leaders-network') {
+          return {
+            ...c,
+            name: (c.name && c.name !== 'more community Network' && c.name !== 'The More. Community Leaders Network')
+              ? c.name
+              : 'More Community Leaders Network',
+            leader_id: c.leader_id || ALEX_ID
+          };
+        }
+        return c;
+      });
+
+      // Ensure Leaders Network is in state (and seed DB if missing)
+      if (!comms.find(c => c.id === 'more-leaders-network')) {
+        const leadersComm = {
+           id: 'more-leaders-network',
+           name: 'More Community Leaders Network',
+           description: 'A private space for More Community leaders to collaborate, share tips, and organize cross-community events.',
+           tags: ['leadership', 'network'],
+           image: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80',
+           category: 'leadership',
+           leader_id: ALEX_ID,
+           is_private: true
+        };
+        comms.push(leadersComm);
+        if (authUser?.email && ['msf199@hotmail.com', 'mattfenton123@gmail.com', 'matthewfenton123@gmail.com', 'matt@inspiredventures.co.uk', 'alex@morecommunity.co.uk', 'matt@morecommunity.app', 'alex@morecommunity.app'].includes(authUser.email.toLowerCase())) {
+          supabase.auth.getSession().then(({ data: { session } }) => {
+            if (session?.access_token) {
+              ensureLeadersNetworkAction(session.access_token).catch(e => console.error("Error ensuring leaders network:", e));
+            }
+          }).catch(() => {});
+        }
+      }
+
+      const memberCountsMap = {};
+      if (memData) {
+        memData.forEach(m => {
+          if (m.community_id && !String(m.community_id).startsWith('_')) {
+            memberCountsMap[m.community_id] = (memberCountsMap[m.community_id] || 0) + 1;
+          }
+        });
+      }
+
+      setCommunities(comms.map((c) => {
+        let storedGuidelines = [];
+        if (Array.isArray(c.guidelines) && c.guidelines.length > 0) {
+          storedGuidelines = c.guidelines;
+        } else if (typeof window !== 'undefined') {
+          try {
+            const raw = localStorage.getItem(`more_community_guidelines_${c.id}`);
+            if (raw) storedGuidelines = JSON.parse(raw);
+          } catch (e) {}
+        }
+
+        const count = memberCountsMap[c.id] || (c.leader_id ? 1 : 1);
+
+        const rawTags = Array.isArray(c.tags) ? c.tags : [];
+        const cfgTag = rawTags.find(t => typeof t === 'string' && t.startsWith('__cfg:'));
+        const visibleTags = rawTags.filter(t => !(typeof t === 'string' && t.startsWith('__cfg:')));
+        const tagSettingsObj = {};
+        if (cfgTag) {
+          cfgTag.replace('__cfg:', '').split(',').forEach(pair => {
+            const [k, v] = pair.split('=');
+            if (k === 'chapters') tagSettingsObj.allow_chapters = v === '1' || v === 'true';
+            if (k === 'pitches') tagSettingsObj.accepts_pitches = v === '1' || v === 'true';
+            if (k === 'carpool') tagSettingsObj.allow_carpool = v === '1' || v === 'true';
+            if (k === 'guests') tagSettingsObj.allow_guests = v === '1' || v === 'true';
+            if (k === 'member_groups') tagSettingsObj.allow_member_groups = v === '1' || v === 'true';
+            if (k === 'parent') tagSettingsObj.parent_community_id = v;
+            if (k === 'status') tagSettingsObj.chapter_status = v;
+            if (k === 'royalty') tagSettingsObj.chapter_royalty = Number(v);
+          });
+        }
+
+        const rawLinks = Array.isArray(c.external_links) ? c.external_links : [];
+        const dbSettingsObj = rawLinks.find(item => item && item.__type === 'community_settings') || {};
+        const cleanExternalLinks = rawLinks.filter(item => !item || item.__type !== 'community_settings');
+
+        let localSettingsObj = {};
+        if (typeof window !== 'undefined') {
+          try {
+            const rawSettings = localStorage.getItem(`more_community_settings_${c.id}`);
+            if (rawSettings) localSettingsObj = JSON.parse(rawSettings);
+          } catch (e) {}
+        }
+
+        // Priority: localSettingsObj (latest on this device) + tagSettingsObj / dbSettingsObj (persisted in Supabase)
+        const mergedSettings = { ...localSettingsObj, ...dbSettingsObj, ...tagSettingsObj };
+        const defaultAllowChapters = c.id === 'more-leaders-network' ? false : true;
+        const allowChaptersVal = mergedSettings.allow_chapters !== undefined
+          ? Boolean(mergedSettings.allow_chapters)
+          : (c.allow_chapters !== undefined ? Boolean(c.allow_chapters) : defaultAllowChapters);
+        const acceptsPitchesVal = mergedSettings.accepts_pitches !== undefined
+          ? Boolean(mergedSettings.accepts_pitches)
+          : (c.accepts_pitches !== undefined ? Boolean(c.accepts_pitches) : (c.id === 'more-leaders-network' ? false : true));
+        const allowCarpoolVal = mergedSettings.allow_carpool !== undefined
+          ? Boolean(mergedSettings.allow_carpool)
+          : (c.allow_carpool !== undefined ? Boolean(c.allow_carpool) : true);
+        const allowGuestsVal = mergedSettings.allow_guests !== undefined
+          ? Boolean(mergedSettings.allow_guests)
+          : (c.allow_guests !== undefined ? Boolean(c.allow_guests) : true);
+        const allowMemberGroupsVal = mergedSettings.allow_member_groups !== undefined
+          ? Boolean(mergedSettings.allow_member_groups)
+          : (c.allow_member_groups !== undefined ? Boolean(c.allow_member_groups) : true);
+
+        return {
+          ...c, // pass through ALL columns from Supabase
+          external_links: cleanExternalLinks,
+          allow_chapters: allowChaptersVal,
+          allowChapters: allowChaptersVal,
+          accepts_pitches: acceptsPitchesVal,
+          allow_carpool: allowCarpoolVal,
+          allowCarpool: allowCarpoolVal,
+          allow_guests: allowGuestsVal,
+          allowGuests: allowGuestsVal,
+          allow_member_groups: allowMemberGroupsVal,
+          allowMemberGroups: allowMemberGroupsVal,
+          parent_community_id: mergedSettings.parent_community_id || c.parent_community_id || null,
+          chapter_status: mergedSettings.chapter_status || (mergedSettings.parent_community_id || c.parent_community_id ? 'pending_approval' : 'approved'),
+          chapter_royalty: mergedSettings.chapter_royalty !== undefined ? mergedSettings.chapter_royalty : 5,
+          cover_brand_kit: mergedSettings.cover_brand_kit || c.cover_brand_kit || null,
+          members: count,
+          memberCount: count,
+          guidelines: storedGuidelines,
+          tags: visibleTags,
+          image: c.image || c.cover_image, // support both column names
+          category: visibleTags.length > 0 ? visibleTags[0] : 'All',
+          metrics: { members: count, cost: c.cost || 'Free', eventsRun: 0 },
+          colors: ['#3b82f6', '#EB5738'], // fallback gradient
+          highlights: Array.isArray(c.highlights) ? c.highlights : []
+        };
+      }));
+    };
+
+    const hydrateEvents = (evData) => {
+      setEvents(evData.map(e => ({
+        id: e.id,
+        communityId: e.community_id,
+        collabCommunityIds: e.cohost_community_ids || [],
+        pendingCollabCommunityIds: e.pending_cohost_community_ids || [],
+        title: e.title,
+        description: e.description || '',
+        date: e.date,
+        time: e.time,
+        location: e.location,
+        image: e.image,
+        attendees: e.attendees,
+        status: e.status || 'published',
+        maxCapacity: e.max_capacity || null,
+        ticketPrice: e.ticket_price || 0,
+        meetingPoint: e.meeting_point || '',
+        itinerary: e.itinerary || '',
+        whatToBring: e.what_to_bring || '',
+        activityLevel: e.activity_level || 'All Levels',
+        profitShareEnabled: e.profit_share_enabled || false,
+        profitShareAmount: e.profit_share_amount || 0,
+        requireApproval: Boolean(e.require_approval || (e.description && e.description.includes('[Host Approval Required]'))),
+        rsvpQuestion: e.rsvp_question || (e.description?.match(/\[RSVP Question: ([^\]]+)\]/)?.[1] || ''),
+          whatsappGroup: e.whatsapp_group || (e.description?.match(/\[WhatsApp: ([^\]]+)\]/)?.[1] || ''),
+        allowCarpool: e.allow_carpool !== undefined ? Boolean(e.allow_carpool) : (e.description && e.description.includes('[Carpool: disabled]') ? false : true),
+        allowGuests: e.allow_guests !== undefined ? Boolean(e.allow_guests) : (e.description && e.description.includes('[Guests: disabled]') ? false : true),
+        galleryImages: Array.isArray(e.gallery_images) ? e.gallery_images : (Array.isArray(e.galleryImages) ? e.galleryImages : []),
+        createdAt: e.created_at
+      })));
+    };
+
+    const hydrateCarpools = (cpData, cpPassData, usersList) => {
+      const syncedCarpools = buildCarpoolsByEvent(cpData, cpPassData || [], usersList || []);
+      setCarpools(syncedCarpools);
+      if (typeof window !== 'undefined') {
+        try {
+          Object.entries(syncedCarpools).forEach(([evId, list]) => {
+            localStorage.setItem(`more_event_carpools_${evId}`, JSON.stringify(list));
+          });
+        } catch (e) {}
+      }
+    };
+
+    const hydrateEventComments = (evCommentsData, usersList) => {
+      const syncedComments = buildEventCommentsByEvent(evCommentsData, usersList || []);
+      setEventComments(syncedComments);
+      if (typeof window !== 'undefined') {
+        try {
+          for (let i = localStorage.length - 1; i >= 0; i--) {
+            const key = localStorage.key(i);
+            if (key && key.startsWith('more_event_comments_')) {
+              const evId = key.replace('more_event_comments_', '');
+              if (!syncedComments[evId]) localStorage.removeItem(key);
+            }
+          }
+          Object.entries(syncedComments).forEach(([evId, list]) => {
+            localStorage.setItem(`more_event_comments_${evId}`, JSON.stringify(list));
+          });
+        } catch (e) {}
+      }
+    };
+
+    const hydrateEventRsvps = (rsvpData) => {
+      const rsvpMap = {};
+      rsvpData.forEach(r => {
+        if (!rsvpMap[r.event_id]) rsvpMap[r.event_id] = [];
+        let guestName = r.guest_name || null;
+        let answer = r.answer || null;
+        let refBy = r.referred_by || null;
+        if (r.referred_by?.startsWith('meta:')) {
+          const parts = r.referred_by.replace('meta:', '').split(';;');
+          for (const p of parts) {
+            if (p.startsWith('guest:')) guestName = p.replace('guest:', '');
+            if (p.startsWith('ans:')) answer = p.replace('ans:', '');
+            if (p.startsWith('ref:')) refBy = p.replace('ref:', '');
+          }
+        }
+        rsvpMap[r.event_id].push({
+          userId: r.user_id,
+          status: r.status,
+          referredBy: refBy,
+          guestName: guestName,
+          answer: answer,
+          ticketType: r.ticket_type || 'free',
+          paymentStatus: r.payment_status || 'unpaid',
+          payment_status: r.payment_status || 'unpaid',
+          hasStripeSession: Boolean(r.stripe_session_id && String(r.stripe_session_id).startsWith('cs_')),
+          checkedIn: Boolean(r.checked_in || r.checkedIn),
+          createdAt: r.created_at || null
+        });
+      });
+      setEventRsvps(rsvpMap);
+    };
+
+    const hydrateMemberships = (memData) => {
+      const memMap = {};
+      memData.forEach(m => {
+        if (!m.community_id || String(m.community_id).startsWith('_')) return;
+        if (!memMap[m.community_id]) memMap[m.community_id] = [];
+        memMap[m.community_id].push({ userId: m.user_id, role: m.role, joinedAt: m.created_at || m.joined_at || null, createdAt: m.created_at || null });
+      });
+
+      // Ensure Alex is always registered as Leader in more-leaders-network
+      if (!memMap['more-leaders-network']) memMap['more-leaders-network'] = [];
+      if (!memMap['more-leaders-network'].some(m => m.userId === ALEX_ID)) {
+        memMap['more-leaders-network'].push({ userId: ALEX_ID, role: 'Leader' });
+      }
+
+      // --- Leaders Network Auto-Join Logic ---
+      if (authUser?.id && user?.ledCommunities?.length > 0) {
+        if (!memMap['more-leaders-network']) memMap['more-leaders-network'] = [];
+
+        // If they aren't in the network yet, add them optimistically and in DB
+        if (!memMap['more-leaders-network'].some(m => m.userId === authUser.id)) {
+          memMap['more-leaders-network'].push({ userId: authUser.id, role: 'Member' });
+
+          // Fire and forget join action
+          joinCommunityAction(authUser.id, 'more-leaders-network', session?.access_token)
+            .catch(e => console.error('Failed auto-join Leaders Network:', e));
+
+          // Also ensure it's in their local user profile joined list
+          if (!user.joinedCommunities.includes('more-leaders-network')) {
+            user.joinedCommunities.push('more-leaders-network');
+          }
+        }
+      }
+
+      setCommunityMemberships(memMap);
+    };
+
+    const fetchAllData = async ({ silent = false } = {}) => {
+      if (!silent) setIsLoading(true);
 
       // Batch 1: All independent queries run in parallel
       const [usersRes, commsRes, chanRes, evRes, rsvpRes, memRes, revRes, pollsRes, pollVotesRes, cpRes, cpPassRes, evCommentsRes] =
@@ -585,10 +864,10 @@ export function AppProvider({ children }) {
           supabase.from('event_carpool_passengers').select('*'),
           supabase.from('event_comments').select('*'),
         ]);
+      if (!isMounted) return;
 
       // Process results
       if (usersRes.data) {
-        const ALEX_ID = 'a31edbf0-db87-4a32-b108-c13d365adbf8';
         const processedUsers = usersRes.data.map(rawU => {
           const u = unpackUserWithProfileMeta(rawU);
           if (u.id === ALEX_ID) {
@@ -612,6 +891,7 @@ export function AppProvider({ children }) {
             onboarded: true
           });
         }
+        usersRef.current = processedUsers;
         setUsers(processedUsers);
       }
       if (revRes && revRes.data) setReviews(revRes.data);
@@ -625,282 +905,17 @@ export function AppProvider({ children }) {
         setPollVotes(pVotes);
       }
 
-      if (commsRes.data) {
-        const ALEX_ID = 'a31edbf0-db87-4a32-b108-c13d365adbf8';
-        let comms = commsRes.data.map(c => {
-          if (c.id === 'more-leaders-network') {
-            return {
-              ...c,
-              name: (c.name && c.name !== 'more community Network' && c.name !== 'The More. Community Leaders Network')
-                ? c.name
-                : 'More Community Leaders Network',
-              leader_id: c.leader_id || ALEX_ID
-            };
-          }
-          return c;
-        });
-
-        // Ensure Leaders Network is in state (and seed DB if missing)
-        if (!comms.find(c => c.id === 'more-leaders-network')) {
-          const leadersComm = {
-             id: 'more-leaders-network',
-             name: 'More Community Leaders Network',
-             description: 'A private space for More Community leaders to collaborate, share tips, and organize cross-community events.',
-             tags: ['leadership', 'network'],
-             image: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80',
-             category: 'leadership',
-             leader_id: ALEX_ID,
-             is_private: true
-          };
-          comms.push(leadersComm);
-          if (authUser?.email && ['msf199@hotmail.com', 'mattfenton123@gmail.com', 'matthewfenton123@gmail.com', 'matt@inspiredventures.co.uk', 'alex@morecommunity.co.uk', 'matt@morecommunity.app', 'alex@morecommunity.app'].includes(authUser.email.toLowerCase())) {
-            supabase.auth.getSession().then(({ data: { session } }) => {
-              if (session?.access_token) {
-                ensureLeadersNetworkAction(session.access_token).catch(e => console.error("Error ensuring leaders network:", e));
-              }
-            }).catch(() => {});
-          }
-        }
-
-        const memberCountsMap = {};
-        if (memRes?.data) {
-          memRes.data.forEach(m => {
-            if (m.community_id && !String(m.community_id).startsWith('_')) {
-              memberCountsMap[m.community_id] = (memberCountsMap[m.community_id] || 0) + 1;
-            }
-          });
-        }
-
-        setCommunities(comms.map((c) => {
-          let storedGuidelines = [];
-          if (Array.isArray(c.guidelines) && c.guidelines.length > 0) {
-            storedGuidelines = c.guidelines;
-          } else if (typeof window !== 'undefined') {
-            try {
-              const raw = localStorage.getItem(`more_community_guidelines_${c.id}`);
-              if (raw) storedGuidelines = JSON.parse(raw);
-            } catch (e) {}
-          }
-
-          const count = memberCountsMap[c.id] || (c.leader_id ? 1 : 1);
-
-          const rawTags = Array.isArray(c.tags) ? c.tags : [];
-          const cfgTag = rawTags.find(t => typeof t === 'string' && t.startsWith('__cfg:'));
-          const visibleTags = rawTags.filter(t => !(typeof t === 'string' && t.startsWith('__cfg:')));
-          const tagSettingsObj = {};
-          if (cfgTag) {
-            cfgTag.replace('__cfg:', '').split(',').forEach(pair => {
-              const [k, v] = pair.split('=');
-              if (k === 'chapters') tagSettingsObj.allow_chapters = v === '1' || v === 'true';
-              if (k === 'pitches') tagSettingsObj.accepts_pitches = v === '1' || v === 'true';
-              if (k === 'carpool') tagSettingsObj.allow_carpool = v === '1' || v === 'true';
-              if (k === 'guests') tagSettingsObj.allow_guests = v === '1' || v === 'true';
-              if (k === 'member_groups') tagSettingsObj.allow_member_groups = v === '1' || v === 'true';
-              if (k === 'parent') tagSettingsObj.parent_community_id = v;
-              if (k === 'status') tagSettingsObj.chapter_status = v;
-              if (k === 'royalty') tagSettingsObj.chapter_royalty = Number(v);
-            });
-          }
-
-          const rawLinks = Array.isArray(c.external_links) ? c.external_links : [];
-          const dbSettingsObj = rawLinks.find(item => item && item.__type === 'community_settings') || {};
-          const cleanExternalLinks = rawLinks.filter(item => !item || item.__type !== 'community_settings');
-
-          let localSettingsObj = {};
-          if (typeof window !== 'undefined') {
-            try {
-              const rawSettings = localStorage.getItem(`more_community_settings_${c.id}`);
-              if (rawSettings) localSettingsObj = JSON.parse(rawSettings);
-            } catch (e) {}
-          }
-
-          // Priority: localSettingsObj (latest on this device) + tagSettingsObj / dbSettingsObj (persisted in Supabase)
-          const mergedSettings = { ...localSettingsObj, ...dbSettingsObj, ...tagSettingsObj };
-          const defaultAllowChapters = c.id === 'more-leaders-network' ? false : true;
-          const allowChaptersVal = mergedSettings.allow_chapters !== undefined
-            ? Boolean(mergedSettings.allow_chapters)
-            : (c.allow_chapters !== undefined ? Boolean(c.allow_chapters) : defaultAllowChapters);
-          const acceptsPitchesVal = mergedSettings.accepts_pitches !== undefined
-            ? Boolean(mergedSettings.accepts_pitches)
-            : (c.accepts_pitches !== undefined ? Boolean(c.accepts_pitches) : (c.id === 'more-leaders-network' ? false : true));
-          const allowCarpoolVal = mergedSettings.allow_carpool !== undefined
-            ? Boolean(mergedSettings.allow_carpool)
-            : (c.allow_carpool !== undefined ? Boolean(c.allow_carpool) : true);
-          const allowGuestsVal = mergedSettings.allow_guests !== undefined
-            ? Boolean(mergedSettings.allow_guests)
-            : (c.allow_guests !== undefined ? Boolean(c.allow_guests) : true);
-          const allowMemberGroupsVal = mergedSettings.allow_member_groups !== undefined
-            ? Boolean(mergedSettings.allow_member_groups)
-            : (c.allow_member_groups !== undefined ? Boolean(c.allow_member_groups) : true);
-
-          return {
-            ...c, // pass through ALL columns from Supabase
-            external_links: cleanExternalLinks,
-            allow_chapters: allowChaptersVal,
-            allowChapters: allowChaptersVal,
-            accepts_pitches: acceptsPitchesVal,
-            allow_carpool: allowCarpoolVal,
-            allowCarpool: allowCarpoolVal,
-            allow_guests: allowGuestsVal,
-            allowGuests: allowGuestsVal,
-            allow_member_groups: allowMemberGroupsVal,
-            allowMemberGroups: allowMemberGroupsVal,
-            parent_community_id: mergedSettings.parent_community_id || c.parent_community_id || null,
-            chapter_status: mergedSettings.chapter_status || (mergedSettings.parent_community_id || c.parent_community_id ? 'pending_approval' : 'approved'),
-            chapter_royalty: mergedSettings.chapter_royalty !== undefined ? mergedSettings.chapter_royalty : 5,
-            cover_brand_kit: mergedSettings.cover_brand_kit || c.cover_brand_kit || null,
-            members: count,
-            memberCount: count,
-            guidelines: storedGuidelines,
-            tags: visibleTags,
-            image: c.image || c.cover_image, // support both column names
-            category: visibleTags.length > 0 ? visibleTags[0] : 'All',
-            metrics: { members: count, cost: c.cost || 'Free', eventsRun: 0 },
-            colors: ['#3b82f6', '#EB5738'], // fallback gradient
-            highlights: Array.isArray(c.highlights) ? c.highlights : []
-          };
-        }));
-      }
-
+      if (commsRes.data) hydrateCommunities(commsRes.data, memRes?.data || null);
       if (chanRes.data) setChannels(chanRes.data.map(parseChannel).filter(Boolean));
-
-      if (evRes.data) {
-        setEvents(evRes.data.map(e => ({
-          id: e.id,
-          communityId: e.community_id,
-          collabCommunityIds: e.cohost_community_ids || [],
-          pendingCollabCommunityIds: e.pending_cohost_community_ids || [],
-          title: e.title,
-          description: e.description || '',
-          date: e.date,
-          time: e.time,
-          location: e.location,
-          image: e.image,
-          attendees: e.attendees,
-          status: e.status || 'published',
-          maxCapacity: e.max_capacity || null,
-          ticketPrice: e.ticket_price || 0,
-          meetingPoint: e.meeting_point || '',
-          itinerary: e.itinerary || '',
-          whatToBring: e.what_to_bring || '',
-          activityLevel: e.activity_level || 'All Levels',
-          profitShareEnabled: e.profit_share_enabled || false,
-          profitShareAmount: e.profit_share_amount || 0,
-          requireApproval: Boolean(e.require_approval || (e.description && e.description.includes('[Host Approval Required]'))),
-          rsvpQuestion: e.rsvp_question || (e.description?.match(/\[RSVP Question: ([^\]]+)\]/)?.[1] || ''),
-            whatsappGroup: e.whatsapp_group || (e.description?.match(/\[WhatsApp: ([^\]]+)\]/)?.[1] || ''),
-          allowCarpool: e.allow_carpool !== undefined ? Boolean(e.allow_carpool) : (e.description && e.description.includes('[Carpool: disabled]') ? false : true),
-          allowGuests: e.allow_guests !== undefined ? Boolean(e.allow_guests) : (e.description && e.description.includes('[Guests: disabled]') ? false : true),
-          galleryImages: Array.isArray(e.gallery_images) ? e.gallery_images : (Array.isArray(e.galleryImages) ? e.galleryImages : []),
-          createdAt: e.created_at
-        })));
-      }
-
+      if (evRes.data) hydrateEvents(evRes.data);
       if (cpRes && !cpRes.error && Array.isArray(cpRes.data)) {
-        const syncedCarpools = buildCarpoolsByEvent(
-          cpRes.data,
-          cpPassRes && !cpPassRes.error ? cpPassRes.data : [],
-          usersRes?.data || []
-        );
-        setCarpools(syncedCarpools);
-        if (typeof window !== 'undefined') {
-          try {
-            Object.entries(syncedCarpools).forEach(([evId, list]) => {
-              localStorage.setItem(`more_event_carpools_${evId}`, JSON.stringify(list));
-            });
-          } catch (e) {}
-        }
+        hydrateCarpools(cpRes.data, cpPassRes && !cpPassRes.error ? cpPassRes.data : [], usersRes?.data || usersRef.current);
       }
-
       if (evCommentsRes && !evCommentsRes.error && Array.isArray(evCommentsRes.data)) {
-        const syncedComments = buildEventCommentsByEvent(evCommentsRes.data, usersRes?.data || []);
-        setEventComments(syncedComments);
-        if (typeof window !== 'undefined') {
-          try {
-            for (let i = localStorage.length - 1; i >= 0; i--) {
-              const key = localStorage.key(i);
-              if (key && key.startsWith('more_event_comments_')) {
-                const evId = key.replace('more_event_comments_', '');
-                if (!syncedComments[evId]) localStorage.removeItem(key);
-              }
-            }
-            Object.entries(syncedComments).forEach(([evId, list]) => {
-              localStorage.setItem(`more_event_comments_${evId}`, JSON.stringify(list));
-            });
-          } catch (e) {}
-        }
+        hydrateEventComments(evCommentsRes.data, usersRes?.data || usersRef.current);
       }
-
-      if (rsvpRes.data) {
-        const rsvpMap = {};
-        rsvpRes.data.forEach(r => {
-          if (!rsvpMap[r.event_id]) rsvpMap[r.event_id] = [];
-          let guestName = r.guest_name || null;
-          let answer = r.answer || null;
-          let refBy = r.referred_by || null;
-          if (r.referred_by?.startsWith('meta:')) {
-            const parts = r.referred_by.replace('meta:', '').split(';;');
-            for (const p of parts) {
-              if (p.startsWith('guest:')) guestName = p.replace('guest:', '');
-              if (p.startsWith('ans:')) answer = p.replace('ans:', '');
-              if (p.startsWith('ref:')) refBy = p.replace('ref:', '');
-            }
-          }
-          rsvpMap[r.event_id].push({
-            userId: r.user_id,
-            status: r.status,
-            referredBy: refBy,
-            guestName: guestName,
-            answer: answer,
-            ticketType: r.ticket_type || 'free',
-            paymentStatus: r.payment_status || 'unpaid',
-            payment_status: r.payment_status || 'unpaid',
-            hasStripeSession: Boolean(r.stripe_session_id && String(r.stripe_session_id).startsWith('cs_')),
-            checkedIn: Boolean(r.checked_in || r.checkedIn),
-            createdAt: r.created_at || null
-          });
-        });
-        setEventRsvps(rsvpMap);
-      }
-
-      if (memRes.data) {
-        const memMap = {};
-        memRes.data.forEach(m => {
-          if (!m.community_id || String(m.community_id).startsWith('_')) return;
-          if (!memMap[m.community_id]) memMap[m.community_id] = [];
-          memMap[m.community_id].push({ userId: m.user_id, role: m.role, joinedAt: m.created_at || m.joined_at || null, createdAt: m.created_at || null });
-        });
-
-        // Ensure Alex is always registered as Leader in more-leaders-network
-        const ALEX_ID = 'a31edbf0-db87-4a32-b108-c13d365adbf8';
-        if (!memMap['more-leaders-network']) memMap['more-leaders-network'] = [];
-        if (!memMap['more-leaders-network'].some(m => m.userId === ALEX_ID)) {
-          memMap['more-leaders-network'].push({ userId: ALEX_ID, role: 'Leader' });
-        }
-
-        // --- Leaders Network Auto-Join Logic ---
-        if (authUser?.id && user?.ledCommunities?.length > 0) {
-          if (!memMap['more-leaders-network']) memMap['more-leaders-network'] = [];
-          
-          // If they aren't in the network yet, add them optimistically and in DB
-          if (!memMap['more-leaders-network'].some(m => m.userId === authUser.id)) {
-            memMap['more-leaders-network'].push({ userId: authUser.id, role: 'Member' });
-            
-            // Fire and forget join action
-            joinCommunityAction(authUser.id, 'more-leaders-network', session?.access_token)
-              .catch(e => console.error('Failed auto-join Leaders Network:', e));
-              
-            // Also ensure it's in their local user profile joined list
-            if (!user.joinedCommunities.includes('more-leaders-network')) {
-              user.joinedCommunities.push('more-leaders-network');
-            }
-          }
-        }
-
-        setCommunityMemberships(memMap);
-      }
-
-
+      if (rsvpRes.data) hydrateEventRsvps(rsvpRes.data);
+      if (memRes.data) hydrateMemberships(memRes.data);
 
       // Unblock UI immediately once core tables (users, communities, events, RSVPs, comments) are loaded!
       setIsLoading(false);
@@ -953,10 +968,12 @@ export function AppProvider({ children }) {
     // Realtime Subscriptions
     const subMessages = supabase.channel('public:messages')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
+        const isMember = joinedCommunitiesRef.current.has(payload.new?.community_id);
+        if (!userIsAdminRef.current && !isMember) return;
         setMessages(prev => {
           if (prev.find(m => m.id === payload.new.id)) return prev;
-          // Fire browser notification if message is from someone else
-          if (payload.new.author_id !== authUser?.id && 'Notification' in window && Notification.permission === 'granted') {
+          // Fire browser notification only for joined communities when message is from someone else
+          if (authUser?.id && isMember && payload.new.author_id !== authUser.id && 'Notification' in window && Notification.permission === 'granted') {
             showSafeNotification('New message in More Community', {
               body: payload.new.text?.substring(0, 100) || 'New message',
             });
@@ -976,6 +993,7 @@ export function AppProvider({ children }) {
 
     const subDMs = supabase.channel('public:direct_messages')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'direct_messages' }, payload => {
+        if (!authUser?.id || (payload.new.sender_id !== authUser.id && payload.new.receiver_id !== authUser.id)) return;
         setDirectMessages(prev => {
           if (prev.find(m => m.id === payload.new.id)) return prev;
           return [...prev, {
@@ -1048,17 +1066,90 @@ export function AppProvider({ children }) {
       })
       .subscribe();
 
-    // Still keep a basic refetch for other tables, but exclude messages to avoid heavy refetches
+    // Debounced, table-scoped realtime refreshes (prevents 12-table refetch storms & loading flashes)
+    let domainRefreshTimer = null;
+    const pendingDomains = new Set();
+
+    const flushDomainRefreshes = async () => {
+      if (!isMounted || pendingDomains.size === 0) return;
+      const domains = new Set(pendingDomains);
+      pendingDomains.clear();
+      try {
+        const tasks = [];
+        if (domains.has('events')) {
+          tasks.push(
+            Promise.all([
+              supabase.from('events').select('*'),
+              supabase.from('event_rsvps').select('*'),
+            ]).then(([evRes, rsvpRes]) => {
+              if (!isMounted) return;
+              if (!evRes.error && evRes.data) hydrateEvents(evRes.data);
+              if (!rsvpRes.error && rsvpRes.data) hydrateEventRsvps(rsvpRes.data);
+            })
+          );
+        }
+        if (domains.has('communities')) {
+          tasks.push(
+            Promise.all([
+              supabase.from('communities').select('*'),
+              supabase.from('community_memberships').select('*'),
+            ]).then(([commsRes, memRes]) => {
+              if (!isMounted) return;
+              if (!commsRes.error && commsRes.data) hydrateCommunities(commsRes.data, memRes?.data || null);
+              if (!memRes.error && memRes.data) hydrateMemberships(memRes.data);
+            })
+          );
+        }
+        if (domains.has('carpools')) {
+          tasks.push(
+            Promise.all([
+              supabase.from('event_carpools').select('*'),
+              supabase.from('event_carpool_passengers').select('*'),
+            ]).then(([cpRes, cpPassRes]) => {
+              if (!isMounted) return;
+              if (!cpRes.error && Array.isArray(cpRes.data)) {
+                hydrateCarpools(cpRes.data, !cpPassRes.error ? cpPassRes.data : [], usersRef.current);
+              }
+            })
+          );
+        }
+        if (domains.has('comments')) {
+          tasks.push(
+            supabase.from('event_comments').select('*').then((evCommentsRes) => {
+              if (!isMounted) return;
+              if (!evCommentsRes.error && Array.isArray(evCommentsRes.data)) {
+                hydrateEventComments(evCommentsRes.data, usersRef.current);
+              }
+            })
+          );
+        }
+        await Promise.all(tasks);
+      } catch (err) {
+        console.warn('Scoped realtime refresh failed:', err);
+      }
+    };
+
+    const scheduleDomainRefresh = (domain) => {
+      pendingDomains.add(domain);
+      if (domainRefreshTimer) clearTimeout(domainRefreshTimer);
+      domainRefreshTimer = setTimeout(() => {
+        domainRefreshTimer = null;
+        flushDomainRefreshes();
+      }, 1500);
+    };
+
     const subOther = supabase.channel('public:other')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, () => fetchAllData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'community_memberships' }, () => fetchAllData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'communities' }, () => fetchAllData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'event_carpools' }, () => fetchAllData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'event_carpool_passengers' }, () => fetchAllData())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'event_comments' }, () => fetchAllData())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, () => scheduleDomainRefresh('events'))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'community_memberships' }, () => scheduleDomainRefresh('communities'))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'communities' }, () => scheduleDomainRefresh('communities'))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'event_carpools' }, () => scheduleDomainRefresh('carpools'))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'event_carpool_passengers' }, () => scheduleDomainRefresh('carpools'))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'event_comments' }, () => scheduleDomainRefresh('comments'))
       .subscribe();
 
     return () => {
+      isMounted = false;
+      if (domainRefreshTimer) clearTimeout(domainRefreshTimer);
       supabase.removeChannel(subMessages);
       supabase.removeChannel(subDMs);
       supabase.removeChannel(subFeed);

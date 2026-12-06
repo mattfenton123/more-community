@@ -24,6 +24,14 @@ export async function generateMetadata({ params }) {
       title: 'Community Not Found | More Community',
     };
   }
+
+  if (community.visibility === 'private' || community.visibility === 'invite-only' || community.is_private) {
+    return {
+      title: 'Private Community | More Community',
+      description: 'Sign in or use an invitation link to access this private community on More Community.',
+      robots: { index: false, follow: false },
+    };
+  }
   
   // Live member count with smart social-proof fallback
   let liveMemberCount = Number(community.members || 0);

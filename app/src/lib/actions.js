@@ -3,7 +3,12 @@
 import { randomBytes } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { encodeChannelType, parseChannel, isCommunityMemberGroupsAllowed } from './channelMeta';
-import { sendPushNotificationToUser } from './pushServer';
+import {
+  DEFAULT_NOTIFICATION_PREFS,
+  loadPushRecord,
+  savePushRecord,
+  sendPushNotificationToUser,
+} from './pushServer';
 
 function isValidServiceRoleKey(key, url) {
   if (!key) return false;
@@ -3261,81 +3266,31 @@ export async function createFeedPostCommentAction(postId, communityId, authorId,
   }
 }
 
-const DEFAULT_NOTIFICATION_PREFS = {
-  reminders: true,
-  announcements: true,
-  messages: true,
-  leader_alerts: true,
-};
-
-function parsePushRecord(rawRole) {
-  if (!rawRole) return { subscriptions: [], prefs: { ...DEFAULT_NOTIFICATION_PREFS } };
-  try {
-    const parsed = JSON.parse(rawRole);
-    if (parsed && typeof parsed === 'object') {
-      if (parsed.endpoint) {
-        return { subscriptions: [parsed], prefs: { ...DEFAULT_NOTIFICATION_PREFS } };
-      }
-      if (Array.isArray(parsed.subscriptions) || parsed.prefs) {
-        return {
-          subscriptions: Array.isArray(parsed.subscriptions) ? parsed.subscriptions.filter((s) => s?.endpoint) : [],
-          prefs: { ...DEFAULT_NOTIFICATION_PREFS, ...(parsed.prefs || {}) },
-        };
-      }
-    }
-  } catch {}
-  return { subscriptions: [], prefs: { ...DEFAULT_NOTIFICATION_PREFS } };
-}
-
-async function savePushRecord(userId, record) {
-  const serialized = JSON.stringify(record);
-  const { data: existing } = await supabaseAdmin
-    .from('community_memberships')
-    .select('id')
-    .eq('user_id', userId)
-    .eq('community_id', '_push_notifications_')
-    .maybeSingle();
-
-  if (existing?.id) {
-    await supabaseAdmin.from('community_memberships').update({ role: serialized }).eq('id', existing.id);
-  } else {
-    await supabaseAdmin.from('community_memberships').insert({
-      user_id: userId,
-      community_id: '_push_notifications_',
-      role: serialized,
-    });
-  }
-}
-
 export async function subscribeToPushNotificationsAction(userId, subscription, token) {
   await verifyUser(token, userId);
   if (!subscription?.endpoint) return false;
 
-  const { data: existing } = await supabaseAdmin
-    .from('community_memberships')
-    .select('role')
-    .eq('user_id', userId)
-    .eq('community_id', '_push_notifications_')
-    .maybeSingle();
+  const cleanSub = {
+    endpoint: String(subscription.endpoint),
+    expirationTime: subscription.expirationTime ?? null,
+    keys: subscription.keys && typeof subscription.keys === 'object'
+      ? {
+          p256dh: subscription.keys.p256dh,
+          auth: subscription.keys.auth,
+        }
+      : undefined,
+  };
 
-  const record = parsePushRecord(existing?.role);
-  const filtered = record.subscriptions.filter((s) => s.endpoint !== subscription.endpoint);
-  record.subscriptions = [...filtered, subscription].slice(-6);
+  const record = await loadPushRecord(userId);
+  const filtered = record.subscriptions.filter((s) => s.endpoint !== cleanSub.endpoint);
+  record.subscriptions = [...filtered, cleanSub].slice(-6);
   await savePushRecord(userId, record);
   return true;
 }
 
 export async function unsubscribeFromPushNotificationsAction(userId, endpoint, token) {
   await verifyUser(token, userId);
-  const { data: existing } = await supabaseAdmin
-    .from('community_memberships')
-    .select('role')
-    .eq('user_id', userId)
-    .eq('community_id', '_push_notifications_')
-    .maybeSingle();
-
-  if (!existing?.role) return true;
-  const record = parsePushRecord(existing.role);
+  const record = await loadPushRecord(userId);
   record.subscriptions = endpoint
     ? record.subscriptions.filter((s) => s.endpoint !== endpoint)
     : [];
@@ -3345,30 +3300,17 @@ export async function unsubscribeFromPushNotificationsAction(userId, endpoint, t
 
 export async function getNotificationPrefsAction(userId, token) {
   await verifyUser(token, userId);
-  const { data: existing } = await supabaseAdmin
-    .from('community_memberships')
-    .select('role')
-    .eq('user_id', userId)
-    .eq('community_id', '_push_notifications_')
-    .maybeSingle();
-  const record = parsePushRecord(existing?.role);
+  const record = await loadPushRecord(userId);
   return {
-    prefs: record.prefs,
+    prefs: record.prefs || { ...DEFAULT_NOTIFICATION_PREFS },
     deviceCount: record.subscriptions.length,
   };
 }
 
 export async function updateNotificationPrefsAction(userId, prefs, token) {
   await verifyUser(token, userId);
-  const { data: existing } = await supabaseAdmin
-    .from('community_memberships')
-    .select('role')
-    .eq('user_id', userId)
-    .eq('community_id', '_push_notifications_')
-    .maybeSingle();
-
-  const record = parsePushRecord(existing?.role);
-  record.prefs = { ...record.prefs, ...(prefs || {}) };
+  const record = await loadPushRecord(userId);
+  record.prefs = { ...DEFAULT_NOTIFICATION_PREFS, ...(record.prefs || {}), ...(prefs || {}) };
   await savePushRecord(userId, record);
   return record.prefs;
 }
@@ -4154,56 +4096,75 @@ async function notifyPlatformAdmins({ type = 'alert', title, message, link = '/a
 
 async function getAdminStoreRecord(storeKey, defaultValue) {
   const { data } = await supabaseAdmin
-    .from('community_memberships')
-    .select('id, user_id, role')
-    .eq('community_id', storeKey)
-    .limit(1)
+    .from('admin_kv_store')
+    .select('key, value')
+    .eq('key', storeKey)
     .maybeSingle();
-  if (!data?.role) return { rowId: data?.id || null, value: defaultValue };
-  try {
-    return { rowId: data.id, value: JSON.parse(data.role) };
-  } catch {
-    return { rowId: data.id, value: defaultValue };
+  if (!data || data.value === undefined || data.value === null) {
+    return { rowId: null, value: defaultValue };
   }
+  return { rowId: data.key, value: data.value };
 }
 
-async function saveAdminStoreRecord(storeKey, value, fallbackUserId) {
-  const serialized = JSON.stringify(value);
-  const { data: existing } = await supabaseAdmin
-    .from('community_memberships')
-    .select('id')
-    .eq('community_id', storeKey)
-    .limit(1)
-    .maybeSingle();
+async function saveAdminStoreRecord(storeKey, value, actorUserId) {
+  const { error } = await supabaseAdmin
+    .from('admin_kv_store')
+    .upsert(
+      [
+        {
+          key: storeKey,
+          value,
+          updated_by: actorUserId || null,
+          updated_at: new Date().toISOString(),
+        },
+      ],
+      { onConflict: 'key' }
+    );
+  if (error) throw new Error(error.message);
+}
 
-  if (existing?.id) {
-    const { error } = await supabaseAdmin
-      .from('community_memberships')
-      .update({ role: serialized })
-      .eq('id', existing.id);
-    if (error) throw new Error(error.message);
-  } else {
-    const { error } = await supabaseAdmin.from('community_memberships').insert({
-      community_id: storeKey,
-      user_id: fallbackUserId,
-      role: serialized,
-    });
-    if (error) throw new Error(error.message);
-  }
+function mapSafetyReportRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    targetType: row.target_type,
+    targetId: row.target_id,
+    targetName: row.target_name,
+    communityId: row.community_id,
+    communityName: row.community_name,
+    reporterId: row.reporter_id,
+    reporterName: row.reporter_name,
+    reason: row.reason,
+    status: row.status || 'open',
+    resolutionNote: row.resolution_note || null,
+    resolvedAt: row.resolved_at || null,
+    resolvedBy: row.resolved_by || null,
+    createdAt: row.created_at,
+  };
 }
 
 async function appendSafetyReport(reportData, reporterUserId) {
-  const { value: existingList } = await getAdminStoreRecord('_admin_safety_reports_', []);
-  const reports = Array.isArray(existingList) ? existingList : [];
-  const report = {
-    id: `rpt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    ...reportData,
+  const reportId = `rpt_${Date.now()}_${randomBytes(3).toString('hex')}`;
+  const insertRow = {
+    id: reportId,
+    target_type: reportData.targetType || 'member',
+    target_id: reportData.targetId || null,
+    target_name: reportData.targetName || '',
+    community_id: reportData.communityId || null,
+    community_name: reportData.communityName || '',
+    reporter_id: reportData.reporterId || reporterUserId || null,
+    reporter_name: reportData.reporterName || 'Member',
+    reason: String(reportData.reason || '').slice(0, 1000),
     status: 'open',
-    createdAt: new Date().toISOString(),
   };
-  const next = [report, ...reports].slice(0, 200);
-  await saveAdminStoreRecord('_admin_safety_reports_', next, reporterUserId);
+  const { data: inserted, error } = await supabaseAdmin
+    .from('safety_reports')
+    .insert(insertRow)
+    .select('*')
+    .single();
+  if (error) throw new Error(error.message);
 
+  const report = mapSafetyReportRow(inserted);
   const kindLabel = report.targetType === 'community' ? 'Group' : 'Member';
   await notifyPlatformAdmins({
     type: 'alert',
@@ -4218,39 +4179,40 @@ async function appendSafetyReport(reportData, reporterUserId) {
 
 export async function getSafetyReportsAction(token) {
   await verifyAdmin(token);
-  const { value } = await getAdminStoreRecord('_admin_safety_reports_', []);
-  return { reports: Array.isArray(value) ? value : [] };
+  const { data, error } = await supabaseAdmin
+    .from('safety_reports')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(500);
+  if (error) throw new Error(error.message);
+  return { reports: (data || []).map(mapSafetyReportRow) };
 }
 
 export async function resolveSafetyReportAction(reportId, resolutionNote, token) {
   const admin = await verifyAdmin(token);
-  const { value } = await getAdminStoreRecord('_admin_safety_reports_', []);
-  const reports = Array.isArray(value) ? value : [];
-  const next = reports.map((r) =>
-    r.id === reportId
-      ? {
-          ...r,
-          status: 'resolved',
-          resolutionNote: resolutionNote || 'Reviewed by admin',
-          resolvedAt: new Date().toISOString(),
-          resolvedBy: admin.email || admin.id,
-        }
-      : r
-  );
-  await saveAdminStoreRecord('_admin_safety_reports_', next, admin.id);
-  return { reports: next };
+  const { error } = await supabaseAdmin
+    .from('safety_reports')
+    .update({
+      status: 'resolved',
+      resolution_note: resolutionNote || 'Reviewed by admin',
+      resolved_at: new Date().toISOString(),
+      resolved_by: admin.email || admin.id,
+    })
+    .eq('id', reportId);
+  if (error) throw new Error(error.message);
+  return await getSafetyReportsAction(token);
 }
 
 export async function getLeaderCrmAction(token) {
   await verifyAdmin(token);
-  const { value } = await getAdminStoreRecord('_admin_leader_crm_', []);
+  const { value } = await getAdminStoreRecord('leader_crm', []);
   return { leads: Array.isArray(value) ? value : [] };
 }
 
 export async function saveLeaderCrmAction(leads, token) {
   const admin = await verifyAdmin(token);
   const safeLeads = Array.isArray(leads) ? leads.slice(0, 500) : [];
-  await saveAdminStoreRecord('_admin_leader_crm_', safeLeads, admin.id);
+  await saveAdminStoreRecord('leader_crm', safeLeads, admin.id);
   return { leads: safeLeads };
 }
 

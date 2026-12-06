@@ -363,9 +363,37 @@ Return ONLY a valid JSON object matching this exact structure:
 
     // ==============================================================
     // Mode 2: Member AI Event Matchmaker (/events)
+    // Always load candidate upcoming public events server-side (never accept arbitrary client event arrays)
     // ==============================================================
     if (mode === 'match-events') {
-      const candidateEvents = Array.isArray(body.events) ? body.events : [];
+      const todayIso = new Date().toISOString().split('T')[0];
+      const { data: dbEventRows } = await supabaseAdmin
+        .from('events')
+        .select('id, title, date, time, location, ticket_price, description, status, communities(name, visibility, is_private, is_banned)')
+        .eq('status', 'published')
+        .gte('date', todayIso)
+        .order('date', { ascending: true })
+        .limit(120);
+
+      const candidateEvents = (dbEventRows || [])
+        .filter((e) => {
+          const c = e.communities;
+          if (!c) return true;
+          if (c.is_banned || c.is_private) return false;
+          if (c.visibility && c.visibility !== 'public') return false;
+          return true;
+        })
+        .map((e) => ({
+          id: e.id,
+          title: e.title,
+          communityName: e.communities?.name || '',
+          date: e.date,
+          time: e.time,
+          location: e.location,
+          ticketPrice: Number(e.ticket_price || 0),
+          description: e.description || '',
+        }));
+
       if (!apiKey || candidateEvents.length === 0) {
         const fallback = localSemanticMatch(prompt, candidateEvents);
         return NextResponse.json({

@@ -3189,7 +3189,7 @@ export default function EventClient({ id }) {
             <div style={{ marginTop: '8px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
               {community?.id && (
                 <a
-                  href={getCalendarFeedUrls(community.id).webcal}
+                  href={getCalendarFeedUrls(community.id, community.calendar_token).webcal}
                   style={{
                     flex: 1,
                     minWidth: '120px',
@@ -3209,7 +3209,7 @@ export default function EventClient({ id }) {
               )}
               {user?.id && (
                 <a
-                  href={getUserCalendarFeedUrls(user.id).webcal}
+                  href={getUserCalendarFeedUrls(user.id, user.calendar_token).webcal}
                   style={{
                     flex: 1,
                     minWidth: '120px',

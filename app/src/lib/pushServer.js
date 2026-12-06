@@ -46,42 +46,45 @@ export const DEFAULT_NOTIFICATION_PREFS = {
   leader_alerts: true,
 };
 
-export function parsePushRecord(rawRole) {
-  if (!rawRole) return { subscriptions: [], prefs: { ...DEFAULT_NOTIFICATION_PREFS } };
-  try {
-    const parsed = JSON.parse(rawRole);
-    if (parsed && typeof parsed === 'object') {
-      if (parsed.endpoint) {
-        return { subscriptions: [parsed], prefs: { ...DEFAULT_NOTIFICATION_PREFS } };
-      }
-      if (Array.isArray(parsed.subscriptions) || parsed.prefs) {
-        return {
-          subscriptions: Array.isArray(parsed.subscriptions) ? parsed.subscriptions.filter((s) => s?.endpoint) : [],
-          prefs: { ...DEFAULT_NOTIFICATION_PREFS, ...(parsed.prefs || {}) },
-        };
-      }
-    }
-  } catch {}
-  return { subscriptions: [], prefs: { ...DEFAULT_NOTIFICATION_PREFS } };
+export function normalizePushRecord(row) {
+  if (!row) {
+    return { subscriptions: [], prefs: { ...DEFAULT_NOTIFICATION_PREFS } };
+  }
+  const subscriptions = Array.isArray(row.subscriptions)
+    ? row.subscriptions.filter((s) => s?.endpoint)
+    : [];
+  const prefs = {
+    ...DEFAULT_NOTIFICATION_PREFS,
+    ...(row.prefs && typeof row.prefs === 'object' ? row.prefs : {}),
+  };
+  return { subscriptions, prefs };
+}
+
+export async function loadPushRecord(userId) {
+  const { data } = await supabaseAdmin
+    .from('user_push_subscriptions')
+    .select('subscriptions, prefs')
+    .eq('user_id', userId)
+    .maybeSingle();
+  return normalizePushRecord(data);
 }
 
 export async function savePushRecord(userId, record) {
-  const serialized = JSON.stringify(record);
-  const { data: existing } = await supabaseAdmin
-    .from('community_memberships')
-    .select('id')
-    .eq('user_id', userId)
-    .eq('community_id', '_push_notifications_')
-    .maybeSingle();
-
-  if (existing?.id) {
-    await supabaseAdmin.from('community_memberships').update({ role: serialized }).eq('id', existing.id);
-  } else {
-    await supabaseAdmin.from('community_memberships').insert({
-      user_id: userId,
-      community_id: '_push_notifications_',
-      role: serialized,
-    });
+  const { error } = await supabaseAdmin
+    .from('user_push_subscriptions')
+    .upsert(
+      [
+        {
+          user_id: userId,
+          subscriptions: Array.isArray(record.subscriptions) ? record.subscriptions : [],
+          prefs: { ...DEFAULT_NOTIFICATION_PREFS, ...(record.prefs || {}) },
+          updated_at: new Date().toISOString(),
+        },
+      ],
+      { onConflict: 'user_id' }
+    );
+  if (error) {
+    console.error('Failed to save push record:', error.message);
   }
 }
 
@@ -90,15 +93,7 @@ export async function savePushRecord(userId, record) {
  */
 export async function sendPushNotificationToUser(userId, payload, category = null) {
   if (!userId || !payload) return { sent: 0, total: 0 };
-  const { data: sub } = await supabaseAdmin
-    .from('community_memberships')
-    .select('role')
-    .eq('user_id', userId)
-    .eq('community_id', '_push_notifications_')
-    .maybeSingle();
-
-  if (!sub?.role) return { sent: 0, total: 0 };
-  const record = parsePushRecord(sub.role);
+  const record = await loadPushRecord(userId);
   if (category && record.prefs[category] === false) {
     return { sent: 0, total: record.subscriptions.length, muted: true };
   }

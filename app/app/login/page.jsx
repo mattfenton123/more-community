@@ -4,6 +4,7 @@ import { Mail, ArrowRight, Users, Calendar, MessageCircle, KeyRound, CheckCircle
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '../../src/context/AuthContext';
 import { FALLBACK_IMAGES, LAUNCH_CITY } from '../../src/lib/constants';
+import { checkPasswordStrengthAndBreach } from '../../src/lib/passwordSecurity';
 
 function LoginScreenContent() {
   const router = useRouter();
@@ -92,6 +93,13 @@ function LoginScreenContent() {
     setResendNotice('');
     
     if (isSignUp) {
+      const pwCheck = await checkPasswordStrengthAndBreach(password);
+      if (!pwCheck.ok) {
+        setError({ title: pwCheck.title, message: pwCheck.message });
+        setIsLoading(false);
+        return;
+      }
+
       const { data, error: authErr } = await signUpWithEmail(email, password, name);
       if (authErr) {
         setError(formatAuthError(authErr));

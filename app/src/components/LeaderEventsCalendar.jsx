@@ -274,7 +274,8 @@ export default function LeaderEventsCalendar({
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
       : SITE_ORIGIN || 'https://www.morecommunity.app';
-  const httpsFeedUrl = community?.id ? `${origin}/api/calendar/${encodeURIComponent(community.id)}` : '';
+  const calToken = community?.calendar_token ? `?token=${encodeURIComponent(community.calendar_token)}` : '';
+  const httpsFeedUrl = community?.id ? `${origin}/api/calendar/${encodeURIComponent(community.id)}${calToken}` : '';
   const webcalFeedUrl = httpsFeedUrl.replace(/^https?:\/\//i, 'webcal://');
   const googleSubscribeUrl = webcalFeedUrl
     ? `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcalFeedUrl)}`

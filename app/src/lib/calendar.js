@@ -69,22 +69,24 @@ export function downloadIcs(event, communityName) {
   document.body.removeChild(link);
 }
 
-export function getCalendarFeedUrls(communityId) {
-  if (typeof window === 'undefined') return { webcal: '', google: '', http: '' };
+export function getCalendarFeedUrls(communityId, calendarToken = '') {
+  if (typeof window === 'undefined' || !communityId) return { webcal: '', google: '', http: '' };
   const origin = window.location.origin;
   const host = window.location.host;
-  const httpUrl = `${origin}/api/calendar/${communityId}`;
-  const webcalUrl = `webcal://${host}/api/calendar/${communityId}`;
+  const qs = calendarToken ? `?token=${encodeURIComponent(calendarToken)}` : '';
+  const httpUrl = `${origin}/api/calendar/${encodeURIComponent(communityId)}${qs}`;
+  const webcalUrl = `webcal://${host}/api/calendar/${encodeURIComponent(communityId)}${qs}`;
   const googleUrl = `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(webcalUrl)}`;
   return { webcal: webcalUrl, google: googleUrl, http: httpUrl };
 }
 
-export function getUserCalendarFeedUrls(userId) {
+export function getUserCalendarFeedUrls(userId, calendarToken = '') {
   if (typeof window === 'undefined' || !userId) return { webcal: '', google: '', http: '' };
   const origin = window.location.origin;
   const host = window.location.host;
-  const httpUrl = `${origin}/api/calendar/user/${encodeURIComponent(userId)}`;
-  const webcalUrl = `webcal://${host}/api/calendar/user/${encodeURIComponent(userId)}`;
+  const qs = calendarToken ? `?token=${encodeURIComponent(calendarToken)}` : '';
+  const httpUrl = `${origin}/api/calendar/user/${encodeURIComponent(userId)}${qs}`;
+  const webcalUrl = `webcal://${host}/api/calendar/user/${encodeURIComponent(userId)}${qs}`;
   const googleUrl = `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(webcalUrl)}`;
   return { webcal: webcalUrl, google: googleUrl, http: httpUrl };
 }

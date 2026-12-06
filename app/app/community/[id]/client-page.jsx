@@ -3211,7 +3211,7 @@ export default function CommunityProfile() {
             </div>
 
             {(() => {
-              const urls = getCalendarFeedUrls(community.id);
+              const urls = getCalendarFeedUrls(community.id, community.calendar_token);
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <a 

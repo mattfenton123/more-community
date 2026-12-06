@@ -1,7 +1,15 @@
+import { timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { parseEventDateTime, parseEventEndDateTime } from '../../../../../src/lib/calendar';
 import { cleanLocationName } from '../../../../../src/lib/location';
 import { getEventUrl } from '../../../../../src/lib/eventLinks';
+
+function safeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -31,13 +39,35 @@ export async function GET(request, { params }) {
     return new Response('Missing user ID', { status: 400 });
   }
 
-  const [{ data: userRow }, { data: rsvps }] = await Promise.all([
-    supabase.from('users').select('id, name').eq('id', userId).maybeSingle(),
-    supabase
-      .from('event_rsvps')
-      .select('event_id, status, checked_in')
-      .eq('user_id', userId),
-  ]);
+  const { searchParams } = new URL(request.url);
+  const providedToken = (searchParams.get('token') || '').trim();
+  const authHeader = request.headers.get('authorization');
+  const bearer = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
+
+  const { data: userRow } = await supabase
+    .from('users')
+    .select('id, name, calendar_token')
+    .eq('id', userId)
+    .maybeSingle();
+
+  if (!userRow) {
+    return new Response('Calendar not found', { status: 404 });
+  }
+
+  let authorized = Boolean(userRow.calendar_token && safeEqual(providedToken, userRow.calendar_token));
+  if (!authorized && bearer) {
+    const { data: authData } = await supabase.auth.getUser(bearer);
+    if (authData?.user?.id === userId) authorized = true;
+  }
+
+  if (!authorized) {
+    return new Response('Unauthorized: Valid calendar subscription token required', { status: 401 });
+  }
+
+  const { data: rsvps } = await supabase
+    .from('event_rsvps')
+    .select('event_id, status, checked_in')
+    .eq('user_id', userId);
 
   const goingEventIds = Array.from(
     new Set(
@@ -132,7 +162,7 @@ export async function GET(request, { params }) {
     headers: {
       'Content-Type': 'text/calendar; charset=utf-8',
       'Content-Disposition': `inline; filename="more-my-events.ics"`,
-      'Cache-Control': 'public, max-age=600, s-maxage=600, stale-while-revalidate=3600',
+      'Cache-Control': 'private, no-store, max-age=0',
     },
   });
 }

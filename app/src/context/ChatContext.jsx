@@ -48,18 +48,20 @@ export function ChatProvider({ children }) {
       }
       try {
         const joinedCommunityIds = joinedKey ? joinedKey.split(',') : [];
-        const messagesQuery = !isAdminFlag && joinedCommunityIds.length > 0
+        const messagesQuery = isAdminFlag
           ? supabase
               .from('messages')
               .select('*')
-              .in('community_id', joinedCommunityIds)
               .order('created_at', { ascending: false })
               .limit(300)
-          : supabase
-              .from('messages')
-              .select('*')
-              .order('created_at', { ascending: false })
-              .limit(300);
+          : joinedCommunityIds.length > 0
+            ? supabase
+                .from('messages')
+                .select('*')
+                .in('community_id', joinedCommunityIds)
+                .order('created_at', { ascending: false })
+                .limit(300)
+            : Promise.resolve({ data: [], error: null });
 
         const [msgRes, dmRes, readRes] = await Promise.all([
           messagesQuery,
@@ -123,8 +125,10 @@ export function ChatProvider({ children }) {
     fetchChatData();
 
     // Realtime Subscriptions
+    const joinedSet = new Set(joinedKey ? joinedKey.split(',') : []);
     const subMessages = supabase.channel('chat:messages')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
+        if (!isAdminFlag && !joinedSet.has(payload.new?.community_id)) return;
         setMessages(prev => {
           if (prev.find(m => m.id === payload.new.id)) return prev;
           return [...prev, {
