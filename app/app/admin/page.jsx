@@ -19,6 +19,7 @@ const Commercials = dynamic(() => import('../../src/components/admin/Commercials
 const ModerationQueue = dynamic(() => import('../../src/components/admin/ModerationQueue'), { ssr: false });
 const InvestorAnalytics = dynamic(() => import('../../src/components/admin/InvestorAnalytics'), { ssr: false });
 const ErrorMonitorPanel = dynamic(() => import('../../src/components/admin/ErrorMonitorPanel'), { ssr: false });
+const WeeklyDigestEditor = dynamic(() => import('../../src/components/admin/WeeklyDigestEditor'), { ssr: false });
 import { resolveUserAvatar } from '../../src/lib/avatar';
 import { isCommunityPendingChapter } from '../../src/lib/communityVisibility';
 import { isEventToday, isEventUpcoming, isEventPast } from '../../src/lib/calendar';
@@ -2368,6 +2369,14 @@ const ADMIN_EMAILS = [
         {/* ═══════════════════════════════════════════════════ */}
         {activeTab === 'content' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            {/* Editable Weekly Digest Email Studio with Live Preview & Send Test */}
+            <WeeklyDigestEditor
+              events={events}
+              communities={communities}
+              userName={realUser?.name || user?.name || 'Matt'}
+              toast={toast}
+            />
+
             {/* Platform Announcement Composer with Audience Toggle & 2-Step Confirm */}
             <div className="glass-panel" style={{ padding: '22px', borderRadius: '16px' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '10px' }}>

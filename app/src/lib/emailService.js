@@ -2,6 +2,7 @@ import { Resend } from 'resend';
 import { getGoogleCalendarUrl } from './calendarInvite';
 import { getEventUrl } from './eventLinks';
 import { cleanLocationName, formatShareLocation, parseLocationCoords } from './location';
+import { buildWeeklyDigestEmailContent } from './weeklyDigestTemplate';
 
 const resendApiKey = process.env.RESEND_API_KEY;
 const resend = resendApiKey ? new Resend(resendApiKey) : null;
@@ -343,124 +344,22 @@ export async function sendWeeklyDigestEmail({
   joinedEvents = [],
   localPicks = [],
   unsubscribeUrl = '',
+  config = undefined,
 }) {
   if (!to || (joinedEvents.length === 0 && localPicks.length === 0)) {
     return { success: false, error: 'Missing recipient or events' };
   }
 
   const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
-  const safeName = escapeHtml((name || 'there').split(' ')[0]);
   const totalCount = joinedEvents.length + localPicks.length;
-  const subject = `🗓️ What's On This Week: ${totalCount} local ${totalCount === 1 ? 'meetup' : 'meetups'} coming up`;
-
-  const renderEventRow = (ev) => {
-    const evLink = getEventUrl(ev, { origin: baseUrl });
-    const hasSecretLoc = String(ev.description || '').includes('[Host Approval Required]');
-    const locLabel = hasSecretLoc
-      ? 'Revealed on RSVP approval'
-      : cleanLocationName(ev.location) || 'Tunbridge Wells';
-    const priceNum = Number(ev.ticket_price ?? ev.ticketPrice ?? 0);
-    const priceLabel = Number.isFinite(priceNum) && priceNum > 0 ? `£${priceNum.toFixed(priceNum % 1 === 0 ? 0 : 2)}` : 'Free';
-    const dateLabel = [ev.date, ev.time].filter(Boolean).join(' · ');
-
-    return `
-      <tr>
-        <td style="padding:12px 14px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:12px;">
-          <div style="font-size:0.72rem;color:#F79984;font-weight:700;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:3px;">
-            ${escapeHtml(ev.communityName || 'More Community')} · ${escapeHtml(priceLabel)}
-          </div>
-          <div style="font-size:0.98rem;font-weight:800;color:#ffffff;margin-bottom:4px;">
-            <a href="${escapeHtml(evLink)}" target="_blank" style="color:#ffffff;text-decoration:none;">
-              ${escapeHtml(ev.title || 'Community Meetup')}
-            </a>
-          </div>
-          <div style="font-size:0.82rem;color:#cbd5e1;line-height:1.45;">
-            📅 ${escapeHtml(dateLabel)}<br/>
-            📍 ${escapeHtml(locLabel)}
-          </div>
-          <div style="margin-top:8px;">
-            <a href="${escapeHtml(evLink)}" target="_blank" style="display:inline-block;background:#EB5738;color:#ffffff;font-size:0.78rem;font-weight:700;text-decoration:none;padding:6px 12px;border-radius:999px;">
-              View &amp; RSVP →
-            </a>
-          </div>
-        </td>
-      </tr>
-      <tr><td style="height:10px;"></td></tr>`;
-  };
-
-  const joinedSection = joinedEvents.length > 0 ? `
-    <div style="font-size:0.76rem;color:#EB5738;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;margin:0 0 10px;">
-      From Your Communities
-    </div>
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:16px;">
-      ${joinedEvents.slice(0, 6).map(renderEventRow).join('')}
-    </table>
-  ` : '';
-
-  const picksSection = localPicks.length > 0 ? `
-    <div style="font-size:0.76rem;color:#38bdf8;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;margin:4px 0 10px;">
-      Also Happening Nearby
-    </div>
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:16px;">
-      ${localPicks.slice(0, 4).map(renderEventRow).join('')}
-    </table>
-  ` : '';
-
-  const html = `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${escapeHtml(subject)}</title>
-</head>
-<body style="margin:0;padding:0;background-color:#0e0e0e;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f4f1ea;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0e0e0e;padding:28px 14px;">
-    <tr>
-      <td align="center">
-        <table role="presentation" width="100%" style="max-width:560px;background:#1B1B1B;border-radius:20px;overflow:hidden;border:1px solid rgba(255,255,255,0.08);" cellspacing="0" cellpadding="0">
-          <tr>
-            <td style="padding:22px 26px;background:linear-gradient(135deg,#2a1610 0%,#1B1B1B 100%);border-bottom:1px solid rgba(255,255,255,0.08);">
-              <div style="font-size:1.3rem;font-weight:800;color:#ffffff;letter-spacing:-0.4px;">More Community</div>
-              <div style="font-size:0.76rem;color:#F79984;margin-top:3px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">WHAT'S ON THIS WEEK</div>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:26px;">
-              <h1 style="margin:0 0 8px;font-size:1.3rem;line-height:1.3;color:#ffffff;font-weight:800;">
-                Hi ${safeName}, here's what's happening this week
-              </h1>
-              <p style="margin:0 0 22px;color:#a8a29e;font-size:0.9rem;line-height:1.5;">
-                Real-life meetups, walks, coffee socials, and group sessions coming up over the next 7 days.
-              </p>
-
-              ${joinedSection}
-              ${picksSection}
-
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:8px;">
-                <tr>
-                  <td align="center">
-                    <a href="${escapeHtml(`${baseUrl}/events`)}" target="_blank" style="display:block;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#ffffff;font-weight:700;font-size:0.88rem;text-decoration:none;padding:12px 20px;border-radius:12px;text-align:center;">
-                      Browse All Upcoming Events →
-                    </a>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:16px 26px;background:rgba(0,0,0,0.22);border-top:1px solid rgba(255,255,255,0.06);text-align:center;font-size:0.74rem;color:#78716c;line-height:1.5;">
-              You're receiving this weekly roundup as a More Community member.<br/>
-              <a href="${escapeHtml(`${baseUrl}/settings`)}" style="color:#a8a29e;text-decoration:underline;">Manage preferences</a>
-              ${unsubscribeUrl ? ` · <a href="${escapeHtml(unsubscribeUrl)}" style="color:#a8a29e;text-decoration:underline;">Unsubscribe in 1 click</a>` : ''}
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
+  const { subject, html } = buildWeeklyDigestEmailContent({
+    name,
+    joinedEvents,
+    localPicks,
+    unsubscribeUrl,
+    config,
+    baseUrl,
+  });
 
   if (resend) {
     try {

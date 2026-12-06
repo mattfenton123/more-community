@@ -4,6 +4,10 @@ import { createClient } from '@supabase/supabase-js';
 import { parseEventDateTime } from '../../../../src/lib/calendar';
 import { sendWeeklyDigestEmail } from '../../../../src/lib/emailService';
 import { logServerError } from '../../../../src/lib/monitoring';
+import {
+  WEEKLY_DIGEST_STORE_KEY,
+  normalizeWeeklyDigestConfig,
+} from '../../../../src/lib/weeklyDigestTemplate';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -49,7 +53,7 @@ export async function GET(req) {
     const todayIso = new Date(now).toISOString().slice(0, 10);
     const nextWeekIso = new Date(now + eightDaysMs()).toISOString().slice(0, 10);
 
-    const [eventsRes, commsRes, membershipsRes, usersRes, prefsRes] = await Promise.all([
+    const [eventsRes, commsRes, membershipsRes, usersRes, prefsRes, configRes] = await Promise.all([
       supabase
         .from('events')
         .select('id, title, date, time, location, description, community_id, ticket_price, status')
@@ -68,7 +72,22 @@ export async function GET(req) {
       supabase
         .from('user_email_preferences')
         .select('user_id, weekly_digest_opt_in, weekly_digest_last_sent_at, unsubscribe_token'),
+      supabase
+        .from('admin_kv_store')
+        .select('value')
+        .eq('key', WEEKLY_DIGEST_STORE_KEY)
+        .maybeSingle(),
     ]);
+
+    const digestConfig = normalizeWeeklyDigestConfig(configRes?.data?.value);
+    if (!digestConfig.enabled) {
+      return NextResponse.json({
+        status: 'ok',
+        skipped: 'disabled_by_admin',
+        emailsSent: 0,
+        timestamp: new Date().toISOString(),
+      });
+    }
 
     if (eventsRes.error) throw eventsRes.error;
     if (commsRes.error) throw commsRes.error;
@@ -186,6 +205,7 @@ export async function GET(req) {
         joinedEvents,
         localPicks,
         unsubscribeUrl,
+        config: digestConfig,
       });
 
       if (sendRes?.success) {

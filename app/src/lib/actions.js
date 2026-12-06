@@ -9,6 +9,14 @@ import {
   savePushRecord,
   sendPushNotificationToUser,
 } from './pushServer';
+import { sendWeeklyDigestEmail } from './emailService';
+import {
+  WEEKLY_DIGEST_STORE_KEY,
+  DEFAULT_WEEKLY_DIGEST_CONFIG,
+  SAMPLE_WEEKLY_DIGEST_JOINED,
+  SAMPLE_WEEKLY_DIGEST_LOCAL,
+  normalizeWeeklyDigestConfig,
+} from './weeklyDigestTemplate';
 
 function isValidServiceRoleKey(key, url) {
   if (!key) return false;
@@ -4272,6 +4280,79 @@ export async function updateEmailPreferencesAction(weeklyDigestOptIn, token) {
     );
   if (error) throw new Error(error.message);
   return { weeklyDigestOptIn: nextVal };
+}
+
+export async function getWeeklyDigestConfigAction(token) {
+  await verifyAdmin(token);
+  const { value } = await getAdminStoreRecord(WEEKLY_DIGEST_STORE_KEY, DEFAULT_WEEKLY_DIGEST_CONFIG);
+  return { config: normalizeWeeklyDigestConfig(value) };
+}
+
+export async function saveWeeklyDigestConfigAction(rawConfig, token) {
+  const admin = await verifyAdmin(token);
+  const config = normalizeWeeklyDigestConfig(rawConfig);
+  await saveAdminStoreRecord(WEEKLY_DIGEST_STORE_KEY, config, admin.id);
+  return { config };
+}
+
+export async function sendTestWeeklyDigestAction(rawConfig, token) {
+  const admin = await verifyAdmin(token);
+  const config = normalizeWeeklyDigestConfig(rawConfig);
+
+  const now = new Date();
+  const todayStr = now.toISOString().slice(0, 10);
+  const nextWeekStr = new Date(now.getTime() + 8 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  const [{ data: profile }, { data: rawEvents }, { data: rawCommunities }] = await Promise.all([
+    supabaseAdmin.from('users').select('name').eq('id', admin.id).maybeSingle(),
+    supabaseAdmin
+      .from('events')
+      .select('id, title, date, time, location, description, ticket_price, community_id, status')
+      .gte('date', todayStr)
+      .lte('date', nextWeekStr)
+      .order('date', { ascending: true })
+      .limit(20),
+    supabaseAdmin.from('communities').select('id, name, is_private, visibility'),
+  ]);
+
+  const commById = new Map((rawCommunities || []).map((c) => [c.id, c]));
+  const liveUpcoming = (rawEvents || [])
+    .filter((ev) => {
+      if (!ev?.title || ev.status === 'cancelled' || ev.status === 'draft' || ev.status === 'proposed') return false;
+      const comm = commById.get(ev.community_id);
+      if (comm && (comm.is_private || comm.visibility === 'private' || comm.visibility === 'invite-only')) return false;
+      return true;
+    })
+    .slice(0, 5)
+    .map((ev) => ({
+      ...ev,
+      communityName: commById.get(ev.community_id)?.name || 'More Community',
+    }));
+
+  const joinedEvents = liveUpcoming.length > 0 ? liveUpcoming.slice(0, 2) : SAMPLE_WEEKLY_DIGEST_JOINED;
+  const localPicks = liveUpcoming.length > 0 ? liveUpcoming.slice(2, 5) : SAMPLE_WEEKLY_DIGEST_LOCAL;
+
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
+  const adminName = profile?.name || admin.user_metadata?.name || 'Matt';
+
+  const result = await sendWeeklyDigestEmail({
+    to: admin.email,
+    name: adminName,
+    joinedEvents,
+    localPicks,
+    unsubscribeUrl: `${baseUrl}/settings`,
+    config,
+  });
+
+  if (!result?.success) {
+    throw new Error(result?.error || 'Could not send test digest email.');
+  }
+
+  return {
+    sentTo: admin.email,
+    simulated: Boolean(result.simulated),
+    eventCount: joinedEvents.length + localPicks.length,
+  };
 }
 
 // ===== USER BLOCKING & GDPR DATA EXPORT ACTIONS =====
