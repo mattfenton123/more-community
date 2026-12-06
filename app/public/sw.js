@@ -1,7 +1,31 @@
 // Service Worker for More Community PWA
-const CACHE_NAME = 'more-community-v5';
+const CACHE_NAME = 'more-community-v6';
 const TILE_CACHE_NAME = 'more-community-tiles-v1';
 const OFFLINE_URL = '/';
+
+// Private/authenticated route prefixes that must NEVER be written to the shared SW cache
+const NO_CACHE_NAV_PREFIXES = [
+  '/api/',
+  '/admin',
+  '/dashboard',
+  '/council-dashboard',
+  '/chat',
+  '/settings',
+  '/notifications',
+  '/profile',
+  '/onboarding',
+  '/my-communities',
+  '/create-community',
+  '/checkout',
+  '/update-password',
+  '/login',
+];
+
+function isCacheableNavigationPath(pathname) {
+  return !NO_CACHE_NAV_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+}
 
 // Assets to pre-cache
 const PRECACHE_ASSETS = [
@@ -65,12 +89,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigation requests: fetch from network and cache, fallback to cached page or offline URL
+  // Navigation requests: network-first; only cache public pages, never private/authenticated routes
   if (event.request.mode === 'navigate') {
+    const reqUrl = new URL(event.request.url);
+    const shouldCacheNav =
+      reqUrl.origin === self.location.origin && isCacheableNavigationPath(reqUrl.pathname);
+
     event.respondWith(
       fetch(event.request)
         .then((response) => {
-          if (response && response.status === 200) {
+          if (shouldCacheNav && response && response.ok && response.type === 'basic') {
             const clone = response.clone();
             caches.open(CACHE_NAME).then((cache) => {
               cache.put(event.request, clone);
@@ -87,26 +115,29 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Never cache Next.js bundles, chunks, or HMR assets
-  if (event.request.url.includes('/_next/')) return;
+  const reqUrl = new URL(event.request.url);
 
-  // Skip Supabase API calls (always go to network)
-  if (event.request.url.includes('supabase')) return;
+  // Never intercept cross-origin fetches (Supabase, Stripe, Google APIs, external images, etc.)
+  if (reqUrl.origin !== self.location.origin) return;
 
+  // Never cache Next.js bundles, HMR assets, or dynamic /api/* JSON endpoints
+  if (reqUrl.pathname.startsWith('/_next/') || reqUrl.pathname.startsWith('/api/')) return;
+
+  // Same-origin static assets: network-first, cache only successful basic responses, never return HTML fallback
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        // Clone the response and cache it
-        const responseClone = response.clone();
-        caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, responseClone);
-        });
+        if (response && response.ok && response.type === 'basic') {
+          const responseClone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => {
+            cache.put(event.request, responseClone);
+          });
+        }
         return response;
       })
       .catch(() => {
-        // Fallback to cache
         return caches.match(event.request).then((cachedResponse) => {
-          return cachedResponse || caches.match(OFFLINE_URL);
+          return cachedResponse || Response.error();
         });
       })
   );

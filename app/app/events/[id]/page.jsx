@@ -1,9 +1,11 @@
+import { cache } from 'react';
 import EventClient from './client-page';
 import { initialExperiences } from '../../../src/lib/constants';
 import { supabase } from '../../../src/lib/supabaseClient';
 import { formatEventDate } from '../../../src/lib/recurrence';
 import { cleanLocationName } from '../../../src/lib/location';
 import { SITE_ORIGIN, getEventUrl, eventMatchesSlug, isUuidLike, parseSlugDate } from '../../../src/lib/eventLinks';
+import { getCommunityPath } from '../../../src/lib/communityLinks';
 import { stripExperienceMeta } from '../../../src/lib/experiencePricing';
 
 const EVENT_SELECT = '*, communities(name, image, visibility, is_private)';
@@ -33,11 +35,93 @@ async function loadEventForParam(param) {
   return hit || byId();
 }
 
-async function loadEventWithTimeout(param, timeoutMs = 2500) {
+const loadEventWithTimeout = cache(async (param, timeoutMs = 2500) => {
   return Promise.race([
     loadEventForParam(param),
     new Promise(resolve => setTimeout(() => resolve(null), timeoutMs)),
   ]);
+});
+
+function buildEventStartDate(dateStr, timeStr) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}/.test(String(dateStr))) return undefined;
+  const isoDate = String(dateStr).slice(0, 10);
+  const timeMatch = String(timeStr || '').trim().match(/^(\d{1,2}):(\d{2})(?:\s*(am|pm))?/i);
+  if (!timeMatch) return isoDate;
+  let hours = parseInt(timeMatch[1], 10);
+  const minutes = timeMatch[2];
+  const meridiem = timeMatch[3]?.toLowerCase();
+  if (meridiem === 'pm' && hours < 12) hours += 12;
+  if (meridiem === 'am' && hours === 12) hours = 0;
+  if (hours < 0 || hours > 23) return isoDate;
+  return `${isoDate}T${String(hours).padStart(2, '0')}:${minutes}:00`;
+}
+
+function buildEventJsonLd(event, baseUrl) {
+  if (!event || !event.title) return null;
+  const hostComm = event.communities;
+  const isPrivateEvent = Boolean(
+    hostComm && (hostComm.visibility === 'private' || hostComm.visibility === 'invite-only' || hostComm.is_private)
+  );
+  if (isPrivateEvent) return null;
+
+  const status = String(event.status || '').toLowerCase();
+  if (status === 'draft') return null;
+
+  const startDate = buildEventStartDate(event.date, event.time);
+  if (!startDate) return null;
+
+  const canonicalUrl = getEventUrl(event, { origin: baseUrl });
+  const hasSecretLocation = String(event.description || '').includes('[Host Approval Required]');
+  const cleanedLocation = event.location ? cleanLocationName(event.location) : '';
+  const locationName = hasSecretLocation
+    ? 'Location revealed on RSVP approval'
+    : cleanedLocation || 'Tunbridge Wells';
+
+  const rawImage = event.image || hostComm?.image || '';
+  const imageUrl = rawImage
+    ? (rawImage.startsWith('http') ? rawImage : `${baseUrl}${rawImage}`)
+    : undefined;
+
+  const ticketPrice = Number(event.ticket_price ?? event.ticketPrice ?? 0);
+  const communityName = hostComm?.name || 'More Community';
+  const organizerUrl = event.community_id
+    ? `${baseUrl}${getCommunityPath({ id: event.community_id, name: hostComm?.name })}`
+    : baseUrl;
+
+  const ld = {
+    '@context': 'https://schema.org',
+    '@type': 'Event',
+    name: event.title,
+    description: stripExperienceMeta(event.description || '') || `Join ${communityName} for ${event.title} on More Community.`,
+    startDate,
+    eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+    eventStatus: status === 'cancelled'
+      ? 'https://schema.org/EventCancelled'
+      : 'https://schema.org/EventScheduled',
+    url: canonicalUrl,
+    location: {
+      '@type': 'Place',
+      name: locationName,
+      ...(hasSecretLocation ? {} : { address: locationName }),
+    },
+    organizer: {
+      '@type': 'Organization',
+      name: communityName,
+      url: organizerUrl,
+    },
+    offers: {
+      '@type': 'Offer',
+      price: Number.isFinite(ticketPrice) && ticketPrice > 0 ? ticketPrice.toFixed(2) : '0',
+      priceCurrency: 'GBP',
+      availability: status === 'cancelled'
+        ? 'https://schema.org/Discontinued'
+        : 'https://schema.org/InStock',
+      url: canonicalUrl,
+    },
+  };
+
+  if (imageUrl) ld.image = [imageUrl];
+  return ld;
 }
 
 export async function generateMetadata({ params, searchParams }) {
@@ -184,6 +268,27 @@ export default async function EventServerPage({ params }) {
   // In Next.js 15, params is a Promise
   const resolvedParams = await params;
   const { id } = resolvedParams;
-  
-  return <EventClient id={id} />;
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || SITE_ORIGIN).replace(/\/$/, '');
+
+  let jsonLd = null;
+  try {
+    const dbEvent = await loadEventWithTimeout(id);
+    if (dbEvent) {
+      jsonLd = buildEventJsonLd(dbEvent, baseUrl);
+    }
+  } catch {}
+
+  return (
+    <>
+      {jsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c'),
+          }}
+        />
+      )}
+      <EventClient id={id} />
+    </>
+  );
 }

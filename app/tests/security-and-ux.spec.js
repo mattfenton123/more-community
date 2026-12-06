@@ -96,4 +96,26 @@ test.describe('Security Headers, CSP, API Gates & UX Polish', () => {
     const res = await request.get('/api/calendar/user/00000000-0000-0000-0000-000000000000');
     expect([401, 403, 404]).toContain(res.status());
   });
+
+  test('serves robots.txt, dynamic sitemap.xml, and hardened sw.js', async ({ request }) => {
+    const robotsRes = await request.get('/robots.txt');
+    expect(robotsRes.status()).toBe(200);
+    const robotsText = await robotsRes.text();
+    expect(robotsText).toContain('Disallow: /api/');
+    expect(robotsText).toContain('Disallow: /dashboard');
+    expect(robotsText).toContain('/sitemap.xml');
+
+    const sitemapRes = await request.get('/sitemap.xml');
+    expect(sitemapRes.status()).toBe(200);
+    const sitemapXml = await sitemapRes.text();
+    expect(sitemapXml).toContain('<urlset');
+    expect(sitemapXml).toContain('/discover</loc>');
+    expect(sitemapXml).toContain('/events</loc>');
+
+    const swRes = await request.get('/sw.js');
+    expect(swRes.status()).toBe(200);
+    const swText = await swRes.text();
+    expect(swText).toContain('more-community-v6');
+    expect(swText).toContain('NO_CACHE_NAV_PREFIXES');
+  });
 });

@@ -1,0 +1,105 @@
+import { supabase } from '../src/lib/supabaseClient';
+import { SITE_ORIGIN, getEventPath } from '../src/lib/eventLinks';
+import { getCommunityPath } from '../src/lib/communityLinks';
+
+export const revalidate = 3600;
+
+function isPrivateCommunity(community) {
+  if (!community) return false;
+  return Boolean(
+    community.visibility === 'private' ||
+    community.visibility === 'invite-only' ||
+    community.is_private
+  );
+}
+
+function parseDateSafe(value) {
+  if (!value) return undefined;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}
+
+export default async function sitemap() {
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || SITE_ORIGIN).replace(/\/$/, '');
+  const now = new Date();
+
+  const staticEntries = [
+    { url: `${baseUrl}/`, lastModified: now, changeFrequency: 'daily', priority: 1.0 },
+    { url: `${baseUrl}/discover`, lastModified: now, changeFrequency: 'daily', priority: 0.9 },
+    { url: `${baseUrl}/events`, lastModified: now, changeFrequency: 'daily', priority: 0.9 },
+    { url: `${baseUrl}/experiences`, lastModified: now, changeFrequency: 'weekly', priority: 0.8 },
+    { url: `${baseUrl}/partner`, lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
+    { url: `${baseUrl}/leaderboard`, lastModified: now, changeFrequency: 'weekly', priority: 0.5 },
+    { url: `${baseUrl}/legal/about`, lastModified: now, changeFrequency: 'monthly', priority: 0.5 },
+    { url: `${baseUrl}/legal/privacy`, lastModified: now, changeFrequency: 'yearly', priority: 0.3 },
+    { url: `${baseUrl}/legal/terms`, lastModified: now, changeFrequency: 'yearly', priority: 0.3 },
+    { url: `${baseUrl}/legal/cookies`, lastModified: now, changeFrequency: 'yearly', priority: 0.3 },
+  ];
+
+  let communities = [];
+  let events = [];
+
+  try {
+    const result = await Promise.race([
+      Promise.all([
+        supabase
+          .from('communities')
+          .select('id, name, visibility, is_private, created_at')
+          .limit(500),
+        supabase
+          .from('events')
+          .select('id, title, date, status, community_id, created_at')
+          .limit(1000),
+      ]),
+      new Promise((resolve) => setTimeout(() => resolve(null), 4000)),
+    ]);
+
+    if (result) {
+      communities = Array.isArray(result[0]?.data) ? result[0].data : [];
+      events = Array.isArray(result[1]?.data) ? result[1].data : [];
+    }
+  } catch {
+    return staticEntries;
+  }
+
+  const privateCommunityIds = new Set(
+    communities.filter(isPrivateCommunity).map((c) => c.id)
+  );
+
+  const publicCommunities = communities.filter((c) => !isPrivateCommunity(c));
+
+  const communityEntries = publicCommunities.map((community) => ({
+    url: `${baseUrl}${getCommunityPath(community, publicCommunities)}`,
+    lastModified: parseDateSafe(community.created_at) || now,
+    changeFrequency: 'weekly',
+    priority: 0.8,
+  }));
+
+  // Keep upcoming and recent public events (past 30 days onward) for search discovery
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const publicEvents = events.filter((ev) => {
+    if (!ev?.id || !ev?.title) return false;
+    if (ev.community_id && privateCommunityIds.has(ev.community_id)) return false;
+    const status = String(ev.status || '').toLowerCase();
+    if (status === 'cancelled' || status === 'draft') return false;
+    const evDate = parseDateSafe(ev.date);
+    if (evDate && evDate < thirtyDaysAgo) return false;
+    return true;
+  });
+
+  const seenEventUrls = new Set();
+  const eventEntries = [];
+  for (const ev of publicEvents) {
+    const url = `${baseUrl}${getEventPath(ev, publicEvents)}`;
+    if (seenEventUrls.has(url)) continue;
+    seenEventUrls.add(url);
+    eventEntries.push({
+      url,
+      lastModified: parseDateSafe(ev.created_at) || now,
+      changeFrequency: 'daily',
+      priority: 0.75,
+    });
+  }
+
+  return [...staticEntries, ...communityEntries, ...eventEntries];
+}

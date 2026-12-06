@@ -1,23 +1,38 @@
+import { cache } from 'react';
 import { supabase } from '../../../src/lib/supabaseClient';
 import { cleanLocationName } from '../../../src/lib/location';
-import { findCommunityByParam } from '../../../src/lib/communityLinks';
+import { findCommunityByParam, getCommunityPath } from '../../../src/lib/communityLinks';
+import { SITE_ORIGIN } from '../../../src/lib/eventLinks';
 import CommunityClient from './client-page';
+
+const loadCommunityForParam = cache(async (id) => {
+  try {
+    const result = await Promise.race([
+      (async () => {
+        const { data: exact } = await supabase
+          .from('communities')
+          .select('*')
+          .eq('id', id)
+          .maybeSingle();
+        if (exact) return exact;
+
+        const { data: allCommunities } = await supabase.from('communities').select('*');
+        return findCommunityByParam(allCommunities || [], id);
+      })(),
+      new Promise((resolve) => setTimeout(() => resolve(null), 2500)),
+    ]);
+    return result || null;
+  } catch {
+    return null;
+  }
+});
 
 // Next.js 15 requires params to be awaited
 export async function generateMetadata({ params }) {
   const resolvedParams = await params;
   const { id } = resolvedParams;
-  
-  let { data: community } = await supabase
-    .from('communities')
-    .select('*')
-    .eq('id', id)
-    .maybeSingle();
 
-  if (!community) {
-    const { data: allCommunities } = await supabase.from('communities').select('*');
-    community = findCommunityByParam(allCommunities || [], id);
-  }
+  const community = await loadCommunityForParam(id);
     
   if (!community) {
     return {
@@ -47,7 +62,8 @@ export async function generateMetadata({ params }) {
     : '✨ New Local Community · Free to Join';
 
   // Construct dynamic OG image URL
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app';
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || SITE_ORIGIN).replace(/\/$/, '');
+  const canonicalUrl = `${baseUrl}${getCommunityPath(community)}`;
   const ogUrl = new URL(`${baseUrl}/api/og`);
   ogUrl.searchParams.set('title', community.name);
   ogUrl.searchParams.set('community', 'More Community');
@@ -64,9 +80,11 @@ export async function generateMetadata({ params }) {
   return {
     title: `${community.name} | More Community`,
     description: desc,
+    alternates: { canonical: canonicalUrl },
     openGraph: {
       title: `${community.name} | More Community`,
       description: desc,
+      url: canonicalUrl,
       siteName: 'More Community',
       images: [
         {
@@ -90,6 +108,39 @@ export default async function CommunityServerPage({ params }) {
   // In Next.js 15, params is a Promise
   const resolvedParams = await params;
   const { id } = resolvedParams;
-  
-  return <CommunityClient id={id} />;
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || SITE_ORIGIN).replace(/\/$/, '');
+
+  let jsonLd = null;
+  const community = await loadCommunityForParam(id);
+  const isPrivate = Boolean(
+    community && (community.visibility === 'private' || community.visibility === 'invite-only' || community.is_private)
+  );
+  if (community && !isPrivate) {
+    const canonicalUrl = `${baseUrl}${getCommunityPath(community)}`;
+    const image = community.image || community.cover_image;
+    const area = community.location || community.location_name;
+    jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: community.name,
+      description: community.description || `Local community group on More Community.`,
+      url: canonicalUrl,
+      ...(image ? { logo: image.startsWith('http') ? image : `${baseUrl}${image}` } : {}),
+      ...(area ? { areaServed: cleanLocationName(area) } : {}),
+    };
+  }
+
+  return (
+    <>
+      {jsonLd && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c'),
+          }}
+        />
+      )}
+      <CommunityClient id={id} />
+    </>
+  );
 }
