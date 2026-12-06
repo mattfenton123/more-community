@@ -24,6 +24,7 @@ export default function RootLayout({ children }) {
           }}
         />
         <title>More Community | Find Your People, Connect in Real Life</title>
+        <meta name="google-site-verification" content="WbvvGnku9EQ06yPmnF3vr_d0b_IVJX7ZqZhQF9j-Ps0" />
         <meta name="description" content="More Community empowers local leaders and brings people together in the real world. Discover clubs, join in-person meetups, and experience the joy of shared passions. 100% free forever for community champions." />
         <meta property="og:site_name" content="More Community" />
         <meta property="og:title" content="More Community | Find Your People, Connect in Real Life" />
