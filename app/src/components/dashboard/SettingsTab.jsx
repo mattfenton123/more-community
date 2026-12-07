@@ -1,14 +1,18 @@
 "use client";
+import dynamic from 'next/dynamic';
 import {
   BookOpen, Car, Check, ChevronDown, ChevronRight, ChevronUp, Copy, Download, Edit3,
-  Eye, EyeOff, Globe, Info, Link2, MessageCircle, Plus, RefreshCw, Shield, Sparkles, Trash2, Users
+  Eye, EyeOff, Globe, Info, Link2, Mail, MessageCircle, Plus, RefreshCw, Shield, Sparkles, Trash2, Users
 } from 'lucide-react';
 import { PREMADE_GUIDELINE_PACKS, QUICK_INSPIRATION_RULES } from '../../lib/guidelinesPacks';
 import { getCommunitySlug } from '../../lib/communityLinks';
 
+const LeaderEmailStudio = dynamic(() => import('./LeaderEmailStudio'), { ssr: false });
+
 export default function SettingsTab({
   activeSisterChapters,
   community,
+  communityEvents = [],
   communityVisibility,
   guidelinesDraft,
   handleAddCustomGuideline,
@@ -38,6 +42,7 @@ export default function SettingsTab({
   setWaConfig,
   toast,
   updateCommunity,
+  userName = 'Leader',
   whatsappSettings
 }) {
   return (
@@ -458,6 +463,36 @@ export default function SettingsTab({
                 </div>
                 <ChevronRight size={18} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
               </button>
+                  </div>
+                )}
+              </div>
+
+              {/* ─── GROUP 2B: MEMBER EMAILS & RSVP NOTES (Accordion) ─── */}
+              <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', overflow: 'hidden' }}>
+                <button
+                  type="button"
+                  onClick={() => setOpenSettingsGroup(openSettingsGroup === 'emails' ? null : 'emails')}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '14px 16px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <Mail size={15} color="var(--brand-accent)" />
+                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--brand-accent)' }}>
+                      Member Emails &amp; RSVP Notes
+                    </span>
+                    <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'rgba(235, 87, 56, 0.12)', border: '1px solid rgba(235, 87, 56, 0.3)', color: 'var(--brand-accent)' }}>
+                      Weekly Roundup + Host Note
+                    </span>
+                  </div>
+                  {openSettingsGroup === 'emails' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
+                </button>
+                {openSettingsGroup === 'emails' && (
+                  <div style={{ padding: '0 14px 16px' }}>
+                    <LeaderEmailStudio
+                      community={community}
+                      events={communityEvents}
+                      userName={userName}
+                      toast={toast}
+                    />
                   </div>
                 )}
               </div>

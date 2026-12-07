@@ -326,13 +326,33 @@ export async function POST(request) {
           });
         }
 
+        // Load optional leader-customised RSVP host note for this community
+        let rsvpCustomNote = null;
+        if (event?.community_id) {
+          try {
+            const { data: emailCfgRow } = await db
+              .from('community_email_settings')
+              .select('config')
+              .eq('community_id', event.community_id)
+              .maybeSingle();
+            const rawCfg = emailCfgRow?.config || {};
+            if (typeof rawCfg.rsvpNoteBody === 'string' && rawCfg.rsvpNoteBody.trim()) {
+              rsvpCustomNote = {
+                title: rawCfg.rsvpNoteTitle || 'A Note From Your Host',
+                body: rawCfg.rsvpNoteBody.trim(),
+              };
+            }
+          } catch {}
+        }
+
         try {
           await sendTicketConfirmationEmail({
             to: plusOneData.email,
             name: plusOneData.name,
             event,
             community: event.communities,
-            isGuest: true
+            isGuest: true,
+            customNote: rsvpCustomNote,
           });
         } catch (emailErr) {
           console.error('[GuestRSVP] +1 confirmation email error:', emailErr?.message || emailErr);
@@ -353,13 +373,31 @@ export async function POST(request) {
           isAfterglow: false,
         });
       } else {
+        let rsvpCustomNote = null;
+        if (event?.community_id) {
+          try {
+            const { data: emailCfgRow } = await db
+              .from('community_email_settings')
+              .select('config')
+              .eq('community_id', event.community_id)
+              .maybeSingle();
+            const rawCfg = emailCfgRow?.config || {};
+            if (typeof rawCfg.rsvpNoteBody === 'string' && rawCfg.rsvpNoteBody.trim()) {
+              rsvpCustomNote = {
+                title: rawCfg.rsvpNoteTitle || 'A Note From Your Host',
+                body: rawCfg.rsvpNoteBody.trim(),
+              };
+            }
+          } catch {}
+        }
         await sendTicketConfirmationEmail({
           to: cleanEmail,
           name: cleanName,
           event,
           community: event.communities,
           isGuest: true,
-          plusOne: plusOneData
+          plusOne: plusOneData,
+          customNote: rsvpCustomNote,
         });
       }
     } catch (emailErr) {

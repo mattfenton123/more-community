@@ -3,6 +3,7 @@ import { getGoogleCalendarUrl } from './calendarInvite';
 import { getEventUrl } from './eventLinks';
 import { cleanLocationName, formatShareLocation, parseLocationCoords } from './location';
 import { buildWeeklyDigestEmailContent } from './weeklyDigestTemplate';
+import { buildCommunityRoundupEmailContent } from './communityEmailTemplate';
 
 const resendApiKey = process.env.RESEND_API_KEY;
 const resend = resendApiKey ? new Resend(resendApiKey) : null;
@@ -17,10 +18,15 @@ function escapeHtml(val) {
     .replace(/'/g, '&#39;');
 }
 
-export async function sendTicketConfirmationEmail({ to, name, event, community, isGuest = false, plusOne = null }) {
+export async function sendTicketConfirmationEmail({ to, name, event, community, isGuest = false, plusOne = null, customNote = null }) {
   if (!to || !event) {
     return { success: false, error: 'Missing recipient or event' };
   }
+
+  const customNoteBody = typeof customNote?.body === 'string' ? customNote.body.trim() : '';
+  const customNoteTitle = typeof customNote?.title === 'string' && customNote.title.trim()
+    ? customNote.title.trim()
+    : 'A Note From Your Host';
 
   const googleCalUrl = getGoogleCalendarUrl(event);
   const eventLink = getEventUrl(event);
@@ -108,6 +114,22 @@ export async function sendTicketConfirmationEmail({ to, name, event, community, 
                   </td>
                 </tr>
               </table>
+
+              ${customNoteBody ? `
+              <!-- Leader Custom Host Note -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom: 24px;">
+                <tr>
+                  <td style="padding: 14px 16px; background: rgba(235, 87, 56, 0.12); border: 1px solid rgba(235, 87, 56, 0.35); border-radius: 14px;">
+                    <div style="font-size: 0.74rem; font-weight: 800; color: #F79984; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 5px;">
+                      ${escapeHtml(customNoteTitle)}
+                    </div>
+                    <div style="font-size: 0.88rem; color: #f4f1ea; line-height: 1.55; white-space: pre-line;">
+                      ${escapeHtml(customNoteBody)}
+                    </div>
+                  </td>
+                </tr>
+              </table>
+              ` : ''}
 
               <!-- 1-Tap Calendar CTA -->
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom: 24px;">
@@ -382,6 +404,52 @@ export async function sendWeeklyDigestEmail({
     }
   }
   console.log(`[EmailService: Simulated Mode] Weekly digest to ${to} (${totalCount} events)`);
+  return { success: true, simulated: true };
+}
+
+export async function sendCommunityRoundupEmail({
+  to,
+  name,
+  community,
+  events = [],
+  unsubscribeUrl = '',
+  config = undefined,
+}) {
+  if (!to || !community) {
+    return { success: false, error: 'Missing recipient or community' };
+  }
+
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
+  const { subject, html } = buildCommunityRoundupEmailContent({
+    name,
+    community,
+    events,
+    unsubscribeUrl,
+    config,
+    baseUrl,
+  });
+
+  if (resend) {
+    try {
+      const headers = unsubscribeUrl
+        ? {
+            'List-Unsubscribe': `<${unsubscribeUrl}>`,
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          }
+        : undefined;
+      const data = await resend.emails.send({
+        from: SENDER_EMAIL,
+        to,
+        subject,
+        html,
+        ...(headers ? { headers } : {}),
+      });
+      return { success: true, data };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  }
+  console.log(`[EmailService: Simulated Mode] Community roundup (${community.name}) to ${to} (${events.length} events)`);
   return { success: true, simulated: true };
 }
 

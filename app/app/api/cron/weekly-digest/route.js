@@ -2,12 +2,13 @@ import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { parseEventDateTime } from '../../../../src/lib/calendar';
-import { sendWeeklyDigestEmail } from '../../../../src/lib/emailService';
+import { sendWeeklyDigestEmail, sendCommunityRoundupEmail } from '../../../../src/lib/emailService';
 import { logServerError } from '../../../../src/lib/monitoring';
 import {
   WEEKLY_DIGEST_STORE_KEY,
   normalizeWeeklyDigestConfig,
 } from '../../../../src/lib/weeklyDigestTemplate';
+import { normalizeCommunityEmailConfig } from '../../../../src/lib/communityEmailTemplate';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -62,7 +63,7 @@ export async function GET(req) {
         .lte('date', nextWeekIso),
       supabase
         .from('communities')
-        .select('id, name, visibility, is_private'),
+        .select('id, name, slug, location_name, visibility, is_private'),
       supabase
         .from('community_memberships')
         .select('user_id, community_id'),
@@ -222,11 +223,91 @@ export async function GET(req) {
       }
     }
 
+    // Also send any Leader-enabled per-community Weekly Roundups
+    let communityRoundupsSent = 0;
+    try {
+      const { data: enabledCommunitySettings } = await supabase
+        .from('community_email_settings')
+        .select('community_id, weekly_enabled, config, last_weekly_sent_at')
+        .eq('weekly_enabled', true);
+
+      const authUserById = new Map(authUsers.filter((u) => u?.id && u?.email).map((u) => [u.id, u]));
+      const memberIdsByComm = new Map();
+      for (const m of membershipsRes.data || []) {
+        if (!m.user_id || !m.community_id) continue;
+        if (!memberIdsByComm.has(m.community_id)) memberIdsByComm.set(m.community_id, []);
+        memberIdsByComm.get(m.community_id).push(m.user_id);
+      }
+
+      for (const row of enabledCommunitySettings || []) {
+        if (row.last_weekly_sent_at) {
+          const lastTs = new Date(row.last_weekly_sent_at).getTime();
+          if (!Number.isNaN(lastTs) && now - lastTs < minIntervalMs) continue;
+        }
+        const comm = commById.get(row.community_id);
+        if (!comm) continue;
+        const commCfg = normalizeCommunityEmailConfig({ ...(row.config || {}), weeklyEnabled: true });
+        const commEvents = upcomingThisWeek.filter((ev) => ev.community_id === row.community_id);
+        if (commEvents.length === 0 && !commCfg.leaderNoteBody) continue;
+
+        const memberIds = Array.from(new Set(memberIdsByComm.get(row.community_id) || []));
+        let sentForComm = 0;
+        for (const uid of memberIds) {
+          if (String(uid).startsWith('guest_')) continue;
+          const authUser = authUserById.get(uid);
+          const profile = userById.get(uid);
+          if (!authUser?.email || !profile || profile.is_suspended) continue;
+
+          const pref = prefsByUserId.get(uid);
+          if (pref && pref.weekly_digest_opt_in === false) continue;
+
+          let unsubToken = pref?.unsubscribe_token;
+          if (!unsubToken) {
+            unsubToken = randomBytes(24).toString('hex');
+            await supabase.from('user_email_preferences').upsert(
+              {
+                user_id: uid,
+                weekly_digest_opt_in: true,
+                unsubscribe_token: unsubToken,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: 'user_id' }
+            );
+            prefsByUserId.set(uid, { ...(pref || {}), unsubscribe_token: unsubToken, weekly_digest_opt_in: true });
+          }
+
+          const unsubscribeUrl = `${baseUrl}/api/email/unsubscribe?token=${encodeURIComponent(unsubToken)}`;
+          const sendRes = await sendCommunityRoundupEmail({
+            to: authUser.email,
+            name: profile.name || authUser.user_metadata?.full_name || 'friend',
+            community: comm,
+            events: commEvents,
+            unsubscribeUrl,
+            config: commCfg,
+          });
+          if (sendRes?.success) {
+            sentForComm += 1;
+            communityRoundupsSent += 1;
+          }
+        }
+
+        if (sentForComm > 0) {
+          await supabase
+            .from('community_email_settings')
+            .update({ last_weekly_sent_at: new Date().toISOString() })
+            .eq('community_id', row.community_id);
+        }
+      }
+    } catch (commErr) {
+      console.error('Community weekly roundups error:', commErr);
+    }
+
     return NextResponse.json({
       status: 'ok',
       timestamp: new Date().toISOString(),
       upcomingEventsCount: upcomingThisWeek.length,
       emailsSent,
+      communityRoundupsSent,
       skippedOptOut,
       skippedRecent,
       failedCount,

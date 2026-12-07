@@ -9,7 +9,7 @@ import {
   savePushRecord,
   sendPushNotificationToUser,
 } from './pushServer';
-import { sendWeeklyDigestEmail } from './emailService';
+import { sendWeeklyDigestEmail, sendCommunityRoundupEmail } from './emailService';
 import {
   WEEKLY_DIGEST_STORE_KEY,
   DEFAULT_WEEKLY_DIGEST_CONFIG,
@@ -17,6 +17,11 @@ import {
   SAMPLE_WEEKLY_DIGEST_LOCAL,
   normalizeWeeklyDigestConfig,
 } from './weeklyDigestTemplate';
+import {
+  DEFAULT_COMMUNITY_EMAIL_CONFIG,
+  SAMPLE_COMMUNITY_EVENTS,
+  normalizeCommunityEmailConfig,
+} from './communityEmailTemplate';
 
 function isValidServiceRoleKey(key, url) {
   if (!key) return false;
@@ -4352,6 +4357,262 @@ export async function sendTestWeeklyDigestAction(rawConfig, token) {
     sentTo: admin.email,
     simulated: Boolean(result.simulated),
     eventCount: joinedEvents.length + localPicks.length,
+  };
+}
+
+// ===== LEADER COMMUNITY EMAIL STUDIO ACTIONS =====
+
+async function verifyCommunityEmailManager(communityId, token) {
+  if (!communityId) throw new Error('Community ID is required.');
+  const caller = await verifyUser(token);
+  const role = await getCommunityRole(caller.id, communityId, supabaseAdmin);
+  if (role !== 'Leader' && role !== 'Co-Leader' && !isAdminUser(caller)) {
+    throw new Error('Forbidden: Only community leaders or co-leaders can manage community emails.');
+  }
+  return caller;
+}
+
+export async function getCommunityEmailSettingsAction(communityId, token) {
+  await verifyCommunityEmailManager(communityId, token);
+  const { data, error } = await supabaseAdmin
+    .from('community_email_settings')
+    .select('weekly_enabled, config, last_manual_sent_at, last_weekly_sent_at')
+    .eq('community_id', communityId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  const merged = normalizeCommunityEmailConfig({
+    ...(data?.config || DEFAULT_COMMUNITY_EMAIL_CONFIG),
+    weeklyEnabled: Boolean(data?.weekly_enabled),
+  });
+  return {
+    config: merged,
+    lastManualSentAt: data?.last_manual_sent_at || null,
+    lastWeeklySentAt: data?.last_weekly_sent_at || null,
+  };
+}
+
+export async function saveCommunityEmailSettingsAction(communityId, rawConfig, token) {
+  const caller = await verifyCommunityEmailManager(communityId, token);
+  const config = normalizeCommunityEmailConfig(rawConfig);
+  const nowIso = new Date().toISOString();
+  const { error } = await supabaseAdmin
+    .from('community_email_settings')
+    .upsert(
+      {
+        community_id: communityId,
+        weekly_enabled: Boolean(config.weeklyEnabled),
+        config,
+        updated_by: caller.id,
+        updated_at: nowIso,
+      },
+      { onConflict: 'community_id' }
+    );
+  if (error) throw new Error(error.message);
+  return { config };
+}
+
+export async function sendTestCommunityEmailAction(communityId, rawConfig, token) {
+  const caller = await verifyCommunityEmailManager(communityId, token);
+  if (!caller.email) throw new Error('No email address found on your account.');
+  const config = normalizeCommunityEmailConfig(rawConfig);
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const nextMonthStr = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  const [{ data: community }, { data: profile }, { data: rawEvents }] = await Promise.all([
+    supabaseAdmin
+      .from('communities')
+      .select('id, name, slug, location_name')
+      .eq('id', communityId)
+      .maybeSingle(),
+    supabaseAdmin.from('users').select('name').eq('id', caller.id).maybeSingle(),
+    supabaseAdmin
+      .from('events')
+      .select('id, title, date, time, location, description, ticket_price, status')
+      .eq('community_id', communityId)
+      .gte('date', todayStr)
+      .lte('date', nextMonthStr)
+      .order('date', { ascending: true })
+      .limit(6),
+  ]);
+
+  if (!community) throw new Error('Community not found.');
+
+  const liveEvents = (rawEvents || []).filter(
+    (ev) => ev?.title && ev.status !== 'cancelled' && ev.status !== 'draft' && ev.status !== 'proposed'
+  );
+  const eventsForEmail = liveEvents.length > 0 ? liveEvents : SAMPLE_COMMUNITY_EVENTS;
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
+
+  const res = await sendCommunityRoundupEmail({
+    to: caller.email,
+    name: profile?.name || caller.user_metadata?.name || 'Leader',
+    community,
+    events: eventsForEmail,
+    unsubscribeUrl: `${baseUrl}/settings`,
+    config,
+  });
+
+  if (!res?.success) {
+    throw new Error(res?.error || 'Could not send test email.');
+  }
+
+  return {
+    sentTo: caller.email,
+    simulated: Boolean(res.simulated),
+    eventCount: eventsForEmail.length,
+  };
+}
+
+export async function sendCommunityRoundupNowAction(communityId, rawConfig, token) {
+  const caller = await verifyCommunityEmailManager(communityId, token);
+  const config = normalizeCommunityEmailConfig(rawConfig);
+
+  // Enforce max 1 manual send per 24 hours per community
+  const { data: existingRow } = await supabaseAdmin
+    .from('community_email_settings')
+    .select('last_manual_sent_at')
+    .eq('community_id', communityId)
+    .maybeSingle();
+
+  const cooldownMs = 24 * 60 * 60 * 1000;
+  if (existingRow?.last_manual_sent_at) {
+    const lastTs = new Date(existingRow.last_manual_sent_at).getTime();
+    if (!Number.isNaN(lastTs) && Date.now() - lastTs < cooldownMs) {
+      const hoursLeft = Math.max(1, Math.ceil((cooldownMs - (Date.now() - lastTs)) / (60 * 60 * 1000)));
+      throw new Error(`A community email was already sent recently. You can send another update in about ${hoursLeft} hour${hoursLeft === 1 ? '' : 's'}.`);
+    }
+  }
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const next14DaysStr = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  const [{ data: community }, { data: rawEvents }, { data: memberships }] = await Promise.all([
+    supabaseAdmin
+      .from('communities')
+      .select('id, name, slug, location_name')
+      .eq('id', communityId)
+      .maybeSingle(),
+    supabaseAdmin
+      .from('events')
+      .select('id, title, date, time, location, description, ticket_price, status')
+      .eq('community_id', communityId)
+      .gte('date', todayStr)
+      .lte('date', next14DaysStr)
+      .order('date', { ascending: true })
+      .limit(6),
+    supabaseAdmin
+      .from('community_memberships')
+      .select('user_id')
+      .eq('community_id', communityId),
+  ]);
+
+  if (!community) throw new Error('Community not found.');
+
+  const upcomingEvents = (rawEvents || []).filter(
+    (ev) => ev?.title && ev.status !== 'cancelled' && ev.status !== 'draft' && ev.status !== 'proposed'
+  );
+
+  if (upcomingEvents.length === 0 && !config.leaderNoteBody) {
+    throw new Error('Add an upcoming event or write a Leader Note before sending an email to members.');
+  }
+
+  const memberIds = Array.from(
+    new Set((memberships || []).map((m) => m.user_id).filter((id) => id && !String(id).startsWith('guest_')))
+  );
+  if (memberIds.length === 0) {
+    throw new Error('No registered members in this community to email yet.');
+  }
+
+  const [{ data: profiles }, { data: prefs }] = await Promise.all([
+    supabaseAdmin.from('users').select('id, name, is_suspended').in('id', memberIds),
+    supabaseAdmin
+      .from('user_email_preferences')
+      .select('user_id, weekly_digest_opt_in, unsubscribe_token')
+      .in('user_id', memberIds),
+  ]);
+
+  const profileById = new Map((profiles || []).map((p) => [p.id, p]));
+  const prefById = new Map((prefs || []).map((p) => [p.user_id, p]));
+
+  // Resolve verified member emails from Supabase Auth
+  const authEmailById = new Map();
+  let page = 1;
+  while (page <= 10) {
+    const { data: authPage, error: authErr } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
+    if (authErr) throw new Error(authErr.message);
+    const batch = authPage?.users || [];
+    for (const u of batch) {
+      if (u?.id && u?.email) authEmailById.set(u.id, u.email);
+    }
+    if (batch.length < 200) break;
+    page += 1;
+  }
+
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
+  let sentCount = 0;
+  let skippedOptOut = 0;
+  let simulated = false;
+
+  for (const uid of memberIds) {
+    const email = authEmailById.get(uid);
+    const profile = profileById.get(uid);
+    if (!email || !profile || profile.is_suspended) continue;
+
+    const pref = prefById.get(uid);
+    if (pref && pref.weekly_digest_opt_in === false) {
+      skippedOptOut += 1;
+      continue;
+    }
+
+    let unsubToken = pref?.unsubscribe_token;
+    if (!unsubToken) {
+      unsubToken = randomBytes(24).toString('hex');
+      await supabaseAdmin.from('user_email_preferences').upsert(
+        {
+          user_id: uid,
+          weekly_digest_opt_in: true,
+          unsubscribe_token: unsubToken,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'user_id' }
+      );
+    }
+
+    const unsubscribeUrl = `${baseUrl}/api/email/unsubscribe?token=${encodeURIComponent(unsubToken)}`;
+    const res = await sendCommunityRoundupEmail({
+      to: email,
+      name: profile.name || 'friend',
+      community,
+      events: upcomingEvents,
+      unsubscribeUrl,
+      config,
+    });
+    if (res?.success) {
+      sentCount += 1;
+      if (res.simulated) simulated = true;
+    }
+  }
+
+  const sentAtIso = new Date().toISOString();
+  await supabaseAdmin.from('community_email_settings').upsert(
+    {
+      community_id: communityId,
+      weekly_enabled: Boolean(config.weeklyEnabled),
+      config,
+      last_manual_sent_at: sentAtIso,
+      updated_by: caller.id,
+      updated_at: sentAtIso,
+    },
+    { onConflict: 'community_id' }
+  );
+
+  return {
+    sentCount,
+    skippedOptOut,
+    totalMembers: memberIds.length,
+    simulated,
+    lastManualSentAt: sentAtIso,
   };
 }
 

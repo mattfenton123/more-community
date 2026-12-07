@@ -2311,6 +2311,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
             <SettingsTab
               activeSisterChapters={activeSisterChapters}
               community={community}
+              communityEvents={communityEvents}
               communityVisibility={communityVisibility}
               guidelinesDraft={guidelinesDraft}
               handleAddCustomGuideline={handleAddCustomGuideline}
@@ -2340,6 +2341,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               setWaConfig={setWaConfig}
               toast={toast}
               updateCommunity={updateCommunity}
+              userName={user?.name || 'Leader'}
               whatsappSettings={whatsappSettings}
             />
           )}
