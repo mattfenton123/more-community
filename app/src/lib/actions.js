@@ -9,7 +9,8 @@ import {
   savePushRecord,
   sendPushNotificationToUser,
 } from './pushServer';
-import { sendWeeklyDigestEmail, sendCommunityRoundupEmail } from './emailService';
+import { sendWeeklyDigestEmail, sendCommunityRoundupEmail, sendWaitlistSpotEmail } from './emailService';
+import { extractInternalEmail } from './profileSanitize';
 import {
   WEEKLY_DIGEST_STORE_KEY,
   DEFAULT_WEEKLY_DIGEST_CONFIG,
@@ -1045,6 +1046,48 @@ async function handleWaitlistBackfillAfterSpotFreed(eventId) {
       }
     }
 
+    const sendWaitlistEmailSafe = async (autoConfirmed) => {
+      try {
+        const [{ data: fullEvent }, { data: userRow }] = await Promise.all([
+          supabaseAdmin
+            .from('events')
+            .select('id, title, date, time, location, community_id')
+            .eq('id', eventId)
+            .maybeSingle(),
+          supabaseAdmin
+            .from('users')
+            .select('name, bio, interests')
+            .eq('id', promotedUserId)
+            .maybeSingle(),
+        ]);
+        const targetEv = fullEvent || evMeta;
+        let recipientEmail = extractInternalEmail(userRow);
+        if (!recipientEmail && hasValidServiceKey && !String(promotedUserId).startsWith('guest_')) {
+          const { data: authData } = await supabaseAdmin.auth.admin.getUserById(promotedUserId);
+          recipientEmail = authData?.user?.email || '';
+        }
+        if (!recipientEmail) return;
+        let comm = null;
+        if (targetEv?.community_id) {
+          const { data: cRow } = await supabaseAdmin
+            .from('communities')
+            .select('id, name')
+            .eq('id', targetEv.community_id)
+            .maybeSingle();
+          comm = cRow || null;
+        }
+        await sendWaitlistSpotEmail({
+          to: recipientEmail,
+          name: userRow?.name || 'friend',
+          event: targetEv,
+          community: comm,
+          autoConfirmed,
+        });
+      } catch (mailErr) {
+        console.warn('Waitlist email notification skipped:', mailErr?.message || mailErr);
+      }
+    };
+
     if (actionTaken === 'promoted') {
       const title = `🎉 You're In! Spot Opened for ${evMeta.title}`;
       const message = `A spot opened up and you've been automatically moved off the waitlist for ${evMeta.title} (${evMeta.date || 'upcoming'}). Your Event Pass is ready!`;
@@ -1076,6 +1119,7 @@ async function handleWaitlistBackfillAfterSpotFreed(eventId) {
         },
         'reminders'
       );
+      await sendWaitlistEmailSafe(true);
       return { promotedUserId, autoConfirmed: true };
     } else {
       const title = `⚡ Spot Opened for ${evMeta.title}!`;
@@ -1100,6 +1144,7 @@ async function handleWaitlistBackfillAfterSpotFreed(eventId) {
         },
         'reminders'
       );
+      await sendWaitlistEmailSafe(false);
       return { promotedUserId, autoConfirmed: false };
     }
   } catch (err) {

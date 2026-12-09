@@ -1,10 +1,13 @@
 "use client";
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Check, X, Calendar, MapPin, Users, Mail, User, Share2, ExternalLink, Ticket, ArrowRight, MessageCircle, ShieldCheck, Banknote } from 'lucide-react';
 import { getGoogleCalendarUrl, generateIcsDataUri } from '../lib/calendarInvite';
 import { useAppContext } from '../context/AppContext';
 import { getEventUrl, SITE_ORIGIN } from '../lib/eventLinks';
 import { formatShareLocation } from '../lib/location';
+
+const InstallAppPromptCard = dynamic(() => import('./InstallAppPromptCard'), { ssr: false });
 
 export default function GuestRsvpModal({ event, community = null, isOpen, onClose, onSuccess, walkInMode = false }) {
   const { theme, refreshData } = useAppContext();
@@ -365,6 +368,8 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
                   </button>
                 </div>
               </div>
+
+              <InstallAppPromptCard compact isLight={isLight} />
 
               <button
                 type="button"

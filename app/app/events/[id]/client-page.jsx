@@ -39,6 +39,8 @@ const PostMeetupAfterglow = dynamic(() => import('../../../src/components/PostMe
 const PostMeetupReviewModal = dynamic(() => import('../../../src/components/PostMeetupReviewModal'), { ssr: false });
 const ProximityCheckInCard = dynamic(() => import('../../../src/components/ProximityCheckInCard'), { ssr: false });
 const LiveArrivalRadar = dynamic(() => import('../../../src/components/LiveArrivalRadar'), { ssr: false });
+const InstallAppPromptCard = dynamic(() => import('../../../src/components/InstallAppPromptCard'), { ssr: false });
+const EventFlyerGenerator = dynamic(() => import('../../../src/components/EventFlyerGenerator'), { ssr: false });
 
 function isVideoMediaUrl(url) {
   return /\.(mp4|mov|webm|m4v|ogg)(\?|#|$)/i.test(String(url || ''));
@@ -345,6 +347,7 @@ export default function EventClient({ id }) {
   const [showPaymentChoiceModal, setShowPaymentChoiceModal] = useState(false);
   const [showRsvpSuccessModal, setShowRsvpSuccessModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [showFlyerModal, setShowFlyerModal] = useState(false);
   const [openCarpoolOfferSignal, setOpenCarpoolOfferSignal] = useState(0);
   const [claimingSeatId, setClaimingSeatId] = useState(null);
   const [hasCheckedInLocally, setHasCheckedInLocally] = useState(false);
@@ -2020,6 +2023,31 @@ export default function EventClient({ id }) {
               }}
             >
               <img src="/logo.png" alt="More Community" style={{ height: '18px', display: 'block', pointerEvents: 'none', filter: 'brightness(0) invert(1)' }} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowFlyerModal(true)}
+              aria-label="Create Story or Flyer Card"
+              className="interactive-press"
+              style={{
+                height: '40px',
+                padding: '0 12px',
+                borderRadius: '99px',
+                background: 'rgba(27, 27, 27, 0.72)',
+                backdropFilter: 'blur(12px)',
+                border: '1px solid rgba(255,255,255,0.22)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                color: '#FFFFFF',
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                boxShadow: '0 4px 14px rgba(0,0,0,0.35)'
+              }}
+            >
+              <ImageIcon size={15} color="#5eead4" />
+              <span>Story</span>
             </button>
             <button
               onClick={() => setShowShareModal(true)}
@@ -4174,6 +4202,9 @@ export default function EventClient({ id }) {
               </div>
             </div>
 
+            {/* Smart Post-RSVP Add to Home Screen Prompt */}
+            <InstallAppPromptCard compact />
+
             {/* Bottom Actions */}
             <div style={{ display: 'flex', gap: '10px' }}>
               <button
@@ -4736,6 +4767,15 @@ export default function EventClient({ id }) {
           title={event?.title || 'Community Event'} 
           text={eventShareText}
           url={eventShareUrl}
+        />
+      )}
+
+      {/* Zero-Cost Multi-Format Story & Flyer Studio */}
+      {showFlyerModal && event && (
+        <EventFlyerGenerator
+          event={event}
+          community={community}
+          onClose={() => setShowFlyerModal(false)}
         />
       )}
     </div>

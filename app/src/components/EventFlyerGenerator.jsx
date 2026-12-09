@@ -3,8 +3,35 @@ import QRCode from 'qrcode';
 import { getEventUrl } from '../lib/eventLinks';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { jsPDF } from 'jspdf';
-import { X, Download, Printer, Copy, Check, Image as ImageIcon, Type, Palette, Layout, ChevronDown, MapPin, Clock, Calendar } from 'lucide-react';
+import { X, Download, Printer, Copy, Check, Image as ImageIcon, Type, Palette, Layout, ChevronDown, MapPin, Clock, Calendar, Share2 } from 'lucide-react';
 import { formatShareLocation } from '../lib/location';
+
+const FLYER_FORMATS = {
+  story: {
+    id: 'story',
+    label: 'Story 9:16',
+    subtitle: 'Instagram & WhatsApp Status',
+    width: 1080,
+    height: 1920,
+    maxPreviewPx: 255,
+  },
+  portrait: {
+    id: 'portrait',
+    label: 'Poster 4:5',
+    subtitle: 'Instagram Feed & Print',
+    width: 1080,
+    height: 1350,
+    maxPreviewPx: 330,
+  },
+  square: {
+    id: 'square',
+    label: 'WhatsApp 1:1',
+    subtitle: 'WhatsApp & Facebook Chats',
+    width: 1080,
+    height: 1080,
+    maxPreviewPx: 340,
+  },
+};
 
 // ─── 20 Curated Google Fonts ────────────────────────────────────
 const FONT_OPTIONS = [
@@ -143,6 +170,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
   const fileInputRef = useRef(null);
 
   const [template, setTemplate] = useState('bold');
+  const [formatId, setFormatId] = useState('story');
   const [font, setFont] = useState('Syne');
   const [accent, setAccent] = useState('#EB5738');
   const [customColour, setCustomColour] = useState('#EB5738');
@@ -181,6 +209,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
   }, []);
 
   const tmpl = TEMPLATES[template] || TEMPLATES.bold;
+  const activeFormat = FLYER_FORMATS[formatId] || FLYER_FORMATS.story;
 
   // Smart auto-scale that accounts for BOTH longest word AND total title length so it never spills
   const autoScale = useMemo(() => {
@@ -229,11 +258,11 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
     else if (source === 'community') setBgImage(community?.image || community?.cover_image || '');
   };
 
-  // ─── Canvas Export (1080 x 1350 with strict safe margins & anti-overspill) ───
+  // ─── Multi-Format Canvas Export (9:16 Story, 4:5 Poster, 1:1 WhatsApp) ───
   const generateCanvas = async () => {
     const canvas = document.createElement('canvas');
-    const width = 1080;
-    const height = 1350;
+    const width = activeFormat.width;
+    const height = activeFormat.height;
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d');
@@ -314,8 +343,11 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
     const lineH = Math.round(titleFontSize * 1.15);
     const totalTitleH = titleLines.length * lineH;
 
-    // Position content block cleanly so nothing ever collides with top badge or bottom footer
-    let cursorY = template === 'photo' ? Math.max(540, 740 - totalTitleH) : Math.max(250, 440 - Math.round(totalTitleH * 0.35));
+    // Position content block cleanly across 1:1, 4:5, and 9:16 so nothing collides with top badge or bottom QR/footer
+    const baseRatio = height / 1350;
+    let cursorY = template === 'photo'
+      ? Math.max(Math.round(400 * baseRatio), Math.round(740 * baseRatio) - totalTitleH)
+      : Math.max(230, Math.round(440 * baseRatio) - Math.round(totalTitleH * 0.35));
     for (const ln of titleLines) {
       ctx.fillText(ln, marginX, cursorY);
       cursorY += lineH;
@@ -368,12 +400,12 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
       cursorY += pillHeight + 24;
     }
 
-    // Description — only render lines that comfortably fit above footer watermark (y <= 1160)
-    const footerSafeY = 1150;
+    // Description — only render lines that comfortably fit above footer QR & watermark
+    const footerSafeY = height - 205;
     if (bodyText && cursorY + 34 < footerSafeY) {
       ctx.font = `400 25px "${font}", sans-serif`;
       ctx.fillStyle = `rgba(255,255,255,${tmpl.bodyOpacity})`;
-      const availableLines = Math.min(4, Math.max(1, Math.floor((footerSafeY - cursorY) / 38)));
+      const availableLines = Math.min(formatId === 'story' ? 6 : 4, Math.max(1, Math.floor((footerSafeY - cursorY) / 38)));
       const descLines = wrapCanvasLines(ctx, bodyText.replace(/[*#_`]/g, ''), maxW, availableLines);
       let descY = cursorY + 26;
       for (const dLine of descLines) {
@@ -425,7 +457,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${String(titleText || 'event').replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}-flyer.png`;
+        a.download = `${String(titleText || 'event').replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}-${formatId}.png`;
         a.click();
         URL.revokeObjectURL(url);
         setExportStatus(null);
@@ -434,7 +466,42 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
       console.error('PNG export failed:', err);
       setExportStatus(null);
     }
-  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, event, tmpl, autoScale, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
+  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, autoScale, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
+
+  const shareNativeImage = useCallback(async () => {
+    setExportStatus('share');
+    try {
+      const canvas = await generateCanvas();
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+      if (!blob) {
+        setExportStatus(null);
+        return;
+      }
+      const filename = `${String(titleText || 'event').replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}-${formatId}.png`;
+      const file = new File([blob], filename, { type: 'image/png' });
+      const eventUrl = typeof window !== 'undefined' ? getEventUrl(event, { origin: window.location.origin }) : '';
+      if (typeof navigator !== 'undefined' && navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: titleText || 'Community Event',
+          text: `${titleText} — RSVP here: ${eventUrl}`,
+        });
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        console.error('Native share failed:', err);
+      }
+    } finally {
+      setExportStatus(null);
+    }
+  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, autoScale, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
 
   const exportAsPdf = useCallback(async () => {
     setExportStatus('pdf');
@@ -444,16 +511,16 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
       const pdf = new jsPDF({
         orientation: 'portrait',
         unit: 'px',
-        format: [1080, 1350],
+        format: [activeFormat.width, activeFormat.height],
       });
-      pdf.addImage(imgData, 'JPEG', 0, 0, 1080, 1350);
-      pdf.save(`${String(titleText || 'event').replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}-flyer.pdf`);
+      pdf.addImage(imgData, 'JPEG', 0, 0, activeFormat.width, activeFormat.height);
+      pdf.save(`${String(titleText || 'event').replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}-${formatId}.pdf`);
       setExportStatus(null);
     } catch (err) {
       console.error('PDF export failed:', err);
       setExportStatus(null);
     }
-  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, event, tmpl, autoScale, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
+  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, autoScale, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
 
   const copyToClipboard = useCallback(async () => {
     setExportStatus('copy');
@@ -468,7 +535,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
       console.error('Copy failed:', err);
       setExportStatus(null);
     }
-  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, event, tmpl, autoScale, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
+  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, autoScale, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
 
   const previewTitlePx = Math.max(15, Math.min(34, Math.round(tmpl.basePreviewPx * titleSizeMultiplier * autoScale)));
 
@@ -592,10 +659,10 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
         >
           <div style={{ minWidth: 0 }}>
             <h2 style={{ margin: 0, fontSize: '1.06rem', fontFamily: 'var(--font-heading)', fontWeight: 800, color: 'var(--ink-primary)' }}>
-              Event Flyer Creator
+              Story &amp; Event Flyer Studio
             </h2>
             <p style={{ margin: '2px 0 0', fontSize: '0.74rem', color: 'var(--ink-secondary)' }}>
-              Export a clean 4:5 poster for WhatsApp, Instagram, or noticeboards
+              Zero-cost 9:16 Stories, 1:1 WhatsApp cards &amp; 4:5 posters with scannable QR code
             </p>
           </div>
           <button
@@ -624,14 +691,42 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
         {/* Body (Stacked on Mobile, 2-Column on Desktop) */}
         <div className="flyer-studio-body">
           {/* Flyer Preview */}
-          <div className="flyer-preview-col">
+          <div className="flyer-preview-col" style={{ flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+            {/* Format Switcher Pills */}
+            <div style={{ display: 'flex', gap: '6px', width: '100%', maxWidth: '340px', justifyContent: 'center' }}>
+              {Object.values(FLYER_FORMATS).map((fmt) => {
+                const isActive = formatId === fmt.id;
+                return (
+                  <button
+                    key={fmt.id}
+                    type="button"
+                    onClick={() => setFormatId(fmt.id)}
+                    className="interactive-press"
+                    style={{
+                      flex: 1,
+                      padding: '7px 8px',
+                      borderRadius: '10px',
+                      border: isActive ? '1px solid rgba(235, 87, 56, 0.5)' : '1px solid var(--hairline-border)',
+                      background: isActive ? 'rgba(235, 87, 56, 0.14)' : 'var(--surface-elevated)',
+                      color: isActive ? 'var(--brand-accent)' : 'var(--ink-secondary)',
+                      fontSize: '0.73rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {fmt.label}
+                  </button>
+                );
+              })}
+            </div>
             <div
               id="flyer-preview"
               ref={flyerRef}
               style={{
                 width: '100%',
-                maxWidth: '340px',
-                aspectRatio: '1080 / 1350',
+                maxWidth: `${activeFormat.maxPreviewPx}px`,
+                aspectRatio: `${activeFormat.width} / ${activeFormat.height}`,
                 borderRadius: '16px',
                 overflow: 'hidden',
                 position: 'relative',
@@ -1156,15 +1251,15 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
               </div>
             </div>
 
-            {/* Export Buttons */}
-            <div style={{ display: 'flex', gap: '8px', paddingTop: '4px' }}>
+            {/* Export & Share Buttons */}
+            <div style={{ display: 'flex', gap: '8px', paddingTop: '4px', flexWrap: 'wrap' }}>
               <button
                 type="button"
-                onClick={exportAsPng}
+                onClick={shareNativeImage}
                 disabled={!!exportStatus}
                 className="btn btn-primary interactive-press"
                 style={{
-                  flex: 1,
+                  flex: '1 1 150px',
                   padding: '12px',
                   borderRadius: '12px',
                   display: 'flex',
@@ -1177,7 +1272,26 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                   opacity: exportStatus ? 0.7 : 1,
                 }}
               >
-                <Download size={15} /> {exportStatus === 'png' ? 'Exporting...' : 'Download PNG'}
+                <Share2 size={15} /> {exportStatus === 'share' ? 'Preparing...' : 'Share Story / WhatsApp'}
+              </button>
+              <button
+                type="button"
+                onClick={exportAsPng}
+                disabled={!!exportStatus}
+                className="btn btn-outline interactive-press"
+                style={{
+                  padding: '12px 14px',
+                  borderRadius: '12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  opacity: exportStatus ? 0.7 : 1,
+                }}
+              >
+                <Download size={15} /> {exportStatus === 'png' ? '...' : 'PNG'}
               </button>
               <button
                 type="button"
@@ -1191,7 +1305,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '6px',
-                  fontSize: '0.84rem',
+                  fontSize: '0.82rem',
                   fontWeight: 700,
                   opacity: exportStatus ? 0.7 : 1,
                 }}

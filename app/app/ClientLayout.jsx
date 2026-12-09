@@ -9,6 +9,7 @@ import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { ToastProvider } from '../src/components/Toast';
 import BottomNav from '../src/components/BottomNav';
 import { reportClientError } from '../src/lib/clientMonitoring';
+import { initPwaInstallListener } from '../src/lib/pwaInstall';
 
 // Custom Error Boundary that catches ALL errors including in providers
 class GlobalErrorBoundary extends Component {
@@ -326,6 +327,7 @@ function MainLayout({ children }) {
   }, [authUser, user, authLoading, appLoading, currentPath, isPublicRoute, router]);
 
   useEffect(() => {
+    initPwaInstallListener();
     if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(err => console.error('SW registration failed', err));
     }

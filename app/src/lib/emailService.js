@@ -591,3 +591,230 @@ export async function sendLeaderWeeklyPulseEmail({
   console.log(`[EmailService: Simulated Mode] Leader pulse to ${to} (${communitiesSummary.length} communities)`);
   return { success: true, simulated: true };
 }
+
+export async function sendEventAfterglowEmail({
+  to,
+  name,
+  event,
+  community = null,
+  nextEvent = null,
+  alreadyReviewed = false,
+  unsubscribeUrl = '',
+}) {
+  if (!to || !event) return { success: false, error: 'Missing recipient or event' };
+
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
+  const safeName = escapeHtml(String(name || 'friend').trim().split(/\s+/)[0] || 'friend');
+  const safeTitle = escapeHtml(event.title || 'your meetup');
+  const safeComm = escapeHtml(community?.name || 'More Community');
+  const eventLink = `${baseUrl}/events/${encodeURIComponent(event.id)}?prompt=${alreadyReviewed ? 'photos' : 'review'}`;
+  const nextEventLink = nextEvent?.id ? getEventUrl(nextEvent, { origin: baseUrl }) : '';
+
+  const subject = alreadyReviewed
+    ? `✨ Great seeing you at ${event.title}! Drop your photos`
+    : `✨ How was ${event.title}? Share photos & see what's next`;
+
+  const nextUpHtml = nextEvent?.id
+    ? `
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:20px;margin-bottom:20px;">
+        <tr>
+          <td style="padding:16px 18px;background:rgba(20,184,166,0.1);border:1px solid rgba(20,184,166,0.3);border-radius:14px;">
+            <div style="font-size:0.72rem;color:#5eead4;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px;">
+              NEXT UP WITH ${safeComm}
+            </div>
+            <div style="font-size:1rem;font-weight:800;color:#ffffff;margin-bottom:4px;">
+              ${escapeHtml(nextEvent.title || 'Next Community Meetup')}
+            </div>
+            <div style="font-size:0.84rem;color:#cbd5e1;margin-bottom:12px;">
+              📅 ${escapeHtml([nextEvent.date, nextEvent.time].filter(Boolean).join(' · '))}
+              ${nextEvent.location ? `<br/>📍 ${escapeHtml(cleanLocationName(nextEvent.location))}` : ''}
+            </div>
+            <a href="${escapeHtml(nextEventLink)}" target="_blank" style="display:inline-block;background:#14b8a6;color:#042f2e;font-size:0.82rem;font-weight:800;text-decoration:none;padding:9px 16px;border-radius:999px;">
+              1-Tap RSVP for Next Meetup →
+            </a>
+          </td>
+        </tr>
+      </table>
+    `
+    : '';
+
+  const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background-color:#0e0e0e;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f4f1ea;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0e0e0e;padding:24px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" style="max-width:560px;background:#1B1B1B;border-radius:20px;overflow:hidden;border:1px solid rgba(255,255,255,0.08);" cellspacing="0" cellpadding="0">
+          <tr>
+            <td style="padding:22px 26px;background:linear-gradient(135deg,#2a1610 0%,#1B1B1B 100%);border-bottom:1px solid rgba(255,255,255,0.08);">
+              <div style="font-size:1.3rem;font-weight:800;color:#ffffff;">More Community</div>
+              <div style="font-size:0.74rem;color:#F79984;margin-top:3px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">MEETUP AFTERGLOW · ${safeComm}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:26px;">
+              <h1 style="margin:0 0 10px;font-size:1.32rem;line-height:1.3;color:#ffffff;font-weight:800;">
+                Great seeing you, ${safeName}! ✨
+              </h1>
+              <p style="margin:0 0 20px;color:#a8a29e;font-size:0.92rem;line-height:1.55;">
+                Thanks for coming along to <strong style="color:#ffffff;">${safeTitle}</strong>. Add any photos to the shared album, connect with people you met${alreadyReviewed ? '' : ', or leave a quick 1-tap rating for the host'}.
+              </p>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td align="center">
+                    <a href="${escapeHtml(eventLink)}" target="_blank" style="display:block;background:#EB5738;color:#ffffff;font-weight:800;font-size:0.94rem;text-decoration:none;padding:13px 20px;border-radius:12px;text-align:center;">
+                      ${alreadyReviewed ? '📸 Drop Your Photos in the Album →' : '⭐ Rate Meetup & Share Photos →'}
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              ${nextUpHtml}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:16px 26px;background:rgba(0,0,0,0.22);border-top:1px solid rgba(255,255,255,0.06);text-align:center;font-size:0.74rem;color:#78716c;line-height:1.5;">
+              You received this follow-up because you attended an event on More Community.<br/>
+              <a href="${escapeHtml(`${baseUrl}/settings`)}" style="color:#a8a29e;text-decoration:underline;">Manage preferences</a>
+              ${unsubscribeUrl ? ` · <a href="${escapeHtml(unsubscribeUrl)}" style="color:#a8a29e;text-decoration:underline;">Unsubscribe in 1 click</a>` : ''}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  if (resend) {
+    try {
+      const headers = unsubscribeUrl
+        ? {
+            'List-Unsubscribe': `<${unsubscribeUrl}>`,
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          }
+        : undefined;
+      const data = await resend.emails.send({
+        from: SENDER_EMAIL,
+        to,
+        subject,
+        html,
+        ...(headers ? { headers } : {}),
+      });
+      return { success: true, data };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  }
+  console.log(`[EmailService: Simulated Mode] Afterglow email to ${to} for ${event.title}`);
+  return { success: true, simulated: true };
+}
+
+export async function sendWaitlistSpotEmail({
+  to,
+  name,
+  event,
+  community = null,
+  autoConfirmed = true,
+}) {
+  if (!to || !event) return { success: false, error: 'Missing recipient or event' };
+
+  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
+  const safeName = escapeHtml(String(name || 'friend').trim().split(/\s+/)[0] || 'friend');
+  const safeTitle = escapeHtml(event.title || 'Community Event');
+  const safeComm = escapeHtml(community?.name || 'More Community');
+  const locText = escapeHtml(formatShareLocation(event.location, 'See event page'));
+  const targetUrl = autoConfirmed
+    ? `${baseUrl}/events/${encodeURIComponent(event.id)}?prompt=pass`
+    : `${baseUrl}/events/${encodeURIComponent(event.id)}`;
+  const googleCalUrl = getGoogleCalendarUrl(event);
+
+  const subject = autoConfirmed
+    ? `🎉 You're In! Spot Opened for ${event.title}`
+    : `⚡ Spot Opened for ${event.title} — Claim Your Ticket`;
+
+  const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background-color:#090d16;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f8fafc;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#090d16;padding:24px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" style="max-width:560px;background:#1B1B1B;border-radius:20px;overflow:hidden;border:1px solid rgba(255,255,255,0.08);" cellspacing="0" cellpadding="0">
+          <tr>
+            <td style="padding:22px 26px;background:linear-gradient(135deg,#134e4a 0%,#042f2e 100%);border-bottom:1px solid rgba(255,255,255,0.1);">
+              <div style="font-size:1.3rem;font-weight:800;color:#ffffff;">More Community</div>
+              <div style="font-size:0.74rem;color:#5eead4;margin-top:3px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">WAITLIST UPDATE · ${safeComm}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:26px;">
+              <h1 style="margin:0 0 10px;font-size:1.35rem;line-height:1.3;color:#ffffff;font-weight:800;">
+                ${autoConfirmed ? `You're in, ${safeName}! 🎉` : `A spot just opened, ${safeName}! ⚡`}
+              </h1>
+              <p style="margin:0 0 20px;color:#94a3b8;font-size:0.92rem;line-height:1.55;">
+                ${autoConfirmed
+                  ? `A spot opened up for <strong style="color:#ffffff;">${safeTitle}</strong> and you've been automatically moved off the waitlist. Your Event Pass is ready!`
+                  : `You're #1 on the waitlist for <strong style="color:#ffffff;">${safeTitle}</strong> and a ticket just opened up. Tap below to grab it before it goes!`}
+              </p>
+
+              <table role="presentation" width="100%" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;margin-bottom:20px;" cellspacing="0" cellpadding="14">
+                <tr>
+                  <td>
+                    <div style="font-size:0.72rem;color:#EB5738;font-weight:700;text-transform:uppercase;">📅 Date &amp; Time</div>
+                    <div style="font-size:0.96rem;color:#ffffff;font-weight:700;margin:2px 0 10px;">${escapeHtml([event.date, event.time].filter(Boolean).join(' at '))}</div>
+                    <div style="font-size:0.72rem;color:#EB5738;font-weight:700;text-transform:uppercase;">📍 Meeting Point</div>
+                    <div style="font-size:0.9rem;color:#ffffff;font-weight:600;margin-top:2px;">${locText}</div>
+                  </td>
+                </tr>
+              </table>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:14px;">
+                <tr>
+                  <td align="center">
+                    <a href="${escapeHtml(targetUrl)}" target="_blank" style="display:block;background:#EB5738;color:#ffffff;font-weight:800;font-size:0.94rem;text-decoration:none;padding:13px 20px;border-radius:12px;text-align:center;">
+                      ${autoConfirmed ? '🎟️ Open My Event Pass →' : '⚡ Claim Your Spot Now →'}
+                    </a>
+                  </td>
+                </tr>
+              </table>
+
+              ${autoConfirmed ? `
+              <div style="text-align:center;">
+                <a href="${escapeHtml(googleCalUrl)}" target="_blank" style="color:#5eead4;font-size:0.82rem;font-weight:600;text-decoration:underline;">
+                  🗓️ Add to Google Calendar
+                </a>
+              </div>
+              ` : ''}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:16px 26px;background:rgba(0,0,0,0.22);border-top:1px solid rgba(255,255,255,0.06);text-align:center;font-size:0.74rem;color:#64748b;">
+              Sent because you joined the waitlist on morecommunity.app.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  if (resend) {
+    try {
+      const data = await resend.emails.send({
+        from: SENDER_EMAIL,
+        to,
+        subject,
+        html,
+      });
+      return { success: true, data };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  }
+  console.log(`[EmailService: Simulated Mode] Waitlist email (${autoConfirmed ? 'promoted' : 'spot_open'}) to ${to} for ${event.title}`);
+  return { success: true, simulated: true };
+}

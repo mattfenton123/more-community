@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import { parseEventDateTime, parseEventEndDateTime } from '../../../../src/lib/calendar';
 import { cleanLocationName } from '../../../../src/lib/location';
 import { sendPushNotificationToUser } from '../../../../src/lib/pushServer';
-import { sendWalkInFollowUpEmail } from '../../../../src/lib/emailService';
+import { sendWalkInFollowUpEmail, sendEventAfterglowEmail } from '../../../../src/lib/emailService';
 import { extractInternalEmail } from '../../../../src/lib/profileSanitize';
 import { logServerError } from '../../../../src/lib/monitoring';
 
@@ -118,16 +118,26 @@ export async function GET(req) {
       // and the next upcoming meetup in this group
       let reviewedUserIds = new Set();
       let nextMeetupNote = '';
+      let nextEventObj = null;
+      let eventCommunityObj = null;
       if (reminderType === 'afterglow_3h' && event.community_id) {
         const attendeeIds = attendees.map(a => a.user_id).filter(Boolean);
-        const { data: existingReviews } = await supabase
-          .from('reviews')
-          .select('user_id')
-          .eq('target_id', event.community_id)
-          .in('user_id', attendeeIds);
+        const [{ data: existingReviews }, { data: commRow }] = await Promise.all([
+          supabase
+            .from('reviews')
+            .select('user_id')
+            .eq('target_id', event.community_id)
+            .in('user_id', attendeeIds),
+          supabase
+            .from('communities')
+            .select('id, name')
+            .eq('id', event.community_id)
+            .maybeSingle(),
+        ]);
         reviewedUserIds = new Set((existingReviews || []).map(r => r.user_id));
+        eventCommunityObj = commRow || null;
 
-        const nextEvent = (events || [])
+        nextEventObj = (events || [])
           .filter(
             e =>
               e.id !== event.id &&
@@ -138,10 +148,10 @@ export async function GET(req) {
           )
           .map(e => ({ e, dt: parseEventDateTime(e.date, e.time) }))
           .filter(x => x.dt && x.dt.getTime() > now)
-          .sort((a, b) => a.dt.getTime() - b.dt.getTime())[0]?.e;
+          .sort((a, b) => a.dt.getTime() - b.dt.getTime())[0]?.e || null;
 
-        if (nextEvent) {
-          nextMeetupNote = ` Next up: ${nextEvent.title} on ${nextEvent.date}.`;
+        if (nextEventObj) {
+          nextMeetupNote = ` Next up: ${nextEventObj.title} on ${nextEventObj.date}.`;
         }
       }
 
@@ -267,27 +277,63 @@ export async function GET(req) {
             'reminders'
           ).catch(e => console.error('Push error:', e));
 
-          // For walk-in / guest attendees in the afterglow window, also email a 1-tap "Claim Profile & Join Community" invite
-          if (reminderType === 'afterglow_3h' && String(attendee.user_id).startsWith('guest_')) {
-            try {
-              const [{ data: guestUser }, { data: comm }] = await Promise.all([
-                supabase.from('users').select('name, bio, interests').eq('id', attendee.user_id).maybeSingle(),
-                event.community_id
-                  ? supabase.from('communities').select('id, name').eq('id', event.community_id).maybeSingle()
-                  : Promise.resolve({ data: null }),
-              ]);
-              const guestEmail = extractInternalEmail(guestUser);
-              if (guestEmail) {
-                await sendWalkInFollowUpEmail({
-                  to: guestEmail,
-                  name: guestUser?.name || 'friend',
-                  event,
-                  community: comm,
-                  isAfterglow: true,
-                });
+          // For afterglow window: email walk-in guests their claim-profile follow-up,
+          // and email registered members a photo/review + 1-tap Next Meetup RSVP card
+          if (reminderType === 'afterglow_3h') {
+            if (String(attendee.user_id).startsWith('guest_')) {
+              try {
+                const { data: guestUser } = await supabase
+                  .from('users')
+                  .select('name, bio, interests')
+                  .eq('id', attendee.user_id)
+                  .maybeSingle();
+                const guestEmail = extractInternalEmail(guestUser);
+                if (guestEmail) {
+                  await sendWalkInFollowUpEmail({
+                    to: guestEmail,
+                    name: guestUser?.name || 'friend',
+                    event,
+                    community: eventCommunityObj,
+                    isAfterglow: true,
+                  });
+                }
+              } catch (walkInEmailErr) {
+                console.error('Walk-in afterglow email error:', walkInEmailErr);
               }
-            } catch (walkInEmailErr) {
-              console.error('Walk-in afterglow email error:', walkInEmailErr);
+            } else {
+              try {
+                const [{ data: prefRow }, { data: profileRow }, authRes] = await Promise.all([
+                  supabase
+                    .from('user_email_preferences')
+                    .select('weekly_digest_opt_in, unsubscribe_token')
+                    .eq('user_id', attendee.user_id)
+                    .maybeSingle(),
+                  supabase
+                    .from('users')
+                    .select('name, is_suspended')
+                    .eq('id', attendee.user_id)
+                    .maybeSingle(),
+                  supabase.auth.admin.getUserById(attendee.user_id),
+                ]);
+                const memberEmail = authRes?.data?.user?.email;
+                if (memberEmail && !profileRow?.is_suspended && prefRow?.weekly_digest_opt_in !== false) {
+                  const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
+                  const unsubUrl = prefRow?.unsubscribe_token
+                    ? `${baseUrl}/api/email/unsubscribe?token=${encodeURIComponent(prefRow.unsubscribe_token)}`
+                    : '';
+                  await sendEventAfterglowEmail({
+                    to: memberEmail,
+                    name: profileRow?.name || authRes?.data?.user?.user_metadata?.full_name || 'friend',
+                    event,
+                    community: eventCommunityObj,
+                    nextEvent: nextEventObj,
+                    alreadyReviewed: reviewedUserIds.has(attendee.user_id),
+                    unsubscribeUrl: unsubUrl,
+                  });
+                }
+              } catch (memberEmailErr) {
+                console.error('Member afterglow email error:', memberEmailErr);
+              }
             }
           }
         }
