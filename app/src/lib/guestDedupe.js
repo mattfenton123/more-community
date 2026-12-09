@@ -9,6 +9,29 @@ export async function findExistingUserByEmail(db, cleanEmail, hasServiceRole = f
   const target = String(cleanEmail || '').trim().toLowerCase();
   if (!target) return null;
 
+  // 0. Fast O(1) lookup via private.user_email_index RPC (service role only)
+  if (hasServiceRole && typeof db?.rpc === 'function') {
+    try {
+      const { data: idxRows, error: idxErr } = await db.rpc('find_user_id_by_email', {
+        p_email: target,
+      });
+      const hit = Array.isArray(idxRows) ? idxRows[0] : idxRows;
+      if (!idxErr && hit?.user_id) {
+        if (hit.is_member) {
+          return { id: hit.user_id, isMember: true };
+        }
+        const { data: existingUser } = await db
+          .from('users')
+          .select('id, name, role, bio, interests')
+          .eq('id', hit.user_id)
+          .maybeSingle();
+        return { id: hit.user_id, isMember: false, existingUser: existingUser || null };
+      }
+    } catch (err) {
+      console.warn('[UserDedupe] Email index RPC warning:', err?.message || err);
+    }
+  }
+
   // 1. Prefer an existing full Supabase Auth Member account (requires service role key)
   if (hasServiceRole && db?.auth?.admin?.listUsers) {
     try {
