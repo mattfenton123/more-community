@@ -4,18 +4,19 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>The Free App for Community Leaders | More Community</title>
-    <meta name="description" content="The free app to run your community. Events, QR check-in, analytics, carpools, chat, and sponsorship splits built for real organisers.">
+    <link rel="canonical" href="https://www.morecommunity.app/leaders">
+    <meta name="description" content="The free app to run your community. Events, AI Quick-Fill, custom member emails, QR check-in, carpools, chat, and 80% sponsorship splits built for real organisers.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=8">
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400..800&family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=87">
     <link rel="stylesheet" href="pages.css?v=5">
-    <link rel="stylesheet" href="brand-system.css?v=2">
+    <link rel="stylesheet" href="brand-system.css?v=3">
     <meta property="og:site_name" content="more community">
     <meta property="og:type" content="website">
     <meta property="og:title" content="More Community | The Free App for Community Leaders">
-    <meta property="og:description" content="Run your group without the friction. Free app for community leaders with built-in carpools, 1-tap RSVPs, and local business sponsorships (80% to your club fund).">
-    <meta property="og:url" content="https://www.morecommunity.app/leaders.html">
+    <meta property="og:description" content="Run your group without the friction. Free app for community leaders with AI Quick-Fill, custom member emails, built-in carpools, 1-tap RSVPs, and local sponsorships.">
+    <meta property="og:url" content="https://www.morecommunity.app/leaders">
     <meta property="og:image" content="https://www.morecommunity.app/images/og-share.png">
     <meta property="og:image:secure_url" content="https://www.morecommunity.app/images/og-share.png">
     <meta property="og:image:type" content="image/png">
@@ -27,6 +28,7 @@
     <meta name="twitter:description" content="Run your group without the friction. Free app for community leaders with built-in carpools, 1-tap RSVPs, and local business sponsorships.">
     <meta name="twitter:image" content="https://www.morecommunity.app/images/og-share.png">
     <meta name="twitter:image:alt" content="more community logo">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="More">
@@ -40,19 +42,18 @@
     <div class="menu-overlay" id="menuOverlay"></div>
     <nav id="navbar" class="navbar scrolled">
         <div class="nav-container">
-            <a href="index.html" class="nav-brand"><img src="images/logo.png" alt="more community"></a>
+            <a href="/" class="nav-brand"><img src="images/logo.png" alt="More Community"></a>
             <ul class="nav-links" id="navLinks">
-                <li><a href="/events">Walks &amp; Events</a></li>
+                <li><a href="/events">Events</a></li>
                 <li><a href="/discover">Communities</a></li>
-                <li><a href="leaders.html" class="active">For Leaders</a></li>
-                <li><a href="about.html">Our Story</a></li>
-                <li><a href="tunbridge-wells.html">Tunbridge Wells</a></li>
-                <li class="nav-dropdown"><a href="#" id="venturesDropdownToggle">Ventures &#9662;</a><div class="nav-dropdown-menu"><a href="yentw.html">Youth Entrepreneurs</a><a href="accelerator.html">Accelerator</a><a href="hackathons.html">Hackathons</a><a href="sponsorship.html">Sponsorship</a></div></li>
+                <li><a href="/tunbridge-wells">Tunbridge Wells</a></li>
+                <li><a href="/leaders" class="active">For Leaders</a></li>
+                <li><a href="/about">Our Story</a></li>
+                <li class="nav-dropdown"><a href="#" id="venturesDropdownToggle">Ventures &#9662;</a><div class="nav-dropdown-menu"><a href="/yentw">Youth Entrepreneurs</a><a href="/accelerator">Accelerator</a><a href="/hackathons">Hackathons</a><a href="/sponsorship">Sponsorship</a></div></li>
                 <li><a href="/login" style="color: var(--slate-300); font-weight: 600;">Sign In</a></li>
-                <li><a href="/create-community" class="btn-nav-outline">+ Start a Community</a></li>
-                <li><a href="/discover" class="btn-nav">Explore Directory</a></li>
+                <li><a href="/create-community" class="btn-nav">+ Start a Community</a></li>
             </ul>
-            <button class="menu-toggle" id="menuToggle" aria-label="Toggle menu"><span></span><span></span><span></span></button>
+            <button type="button" class="menu-toggle" id="menuToggle" aria-label="Toggle menu"><span></span><span></span><span></span></button>
         </div>
     </nav>
 
@@ -71,7 +72,7 @@
                     </div>
                 </div>
                 <div class="leaders-hero-image">
-                    <img src="images/leaders.png" alt="Community leader in action">
+                    <img src="images/leaders-opt.jpg" alt="Community leader in action">
                 </div>
             </div>
         </div>
@@ -93,7 +94,7 @@
                 <div class="leaders-value-card" style="border-color: rgba(251,113,133,0.22);">
                     <div class="lv-icon"><span class="m-badge-ico is-danger"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="rgba(20,184,166,0.12)" stroke-dasharray="3 2"/><circle cx="12" cy="12" r="5" fill="rgba(20,184,166,0.16)"/><circle cx="12" cy="12" r="1.8" fill="#fbbf24" stroke="none"/><path d="M12 12l5-5"/></svg></span></div>
                     <h4 style="color: var(--white);">Invisible Discovery</h4>
-                    <p>If your group only lives in WhatsApp or Facebook Groups, new locals can't find you cleanly without fighting restrictive social feeds.</p>
+                    <p>If your group only lives in WhatsApp or Facebook Groups, new members can't find you cleanly without fighting restrictive social feeds.</p>
                 </div>
                 <div class="leaders-value-card" style="border-color: rgba(251,113,133,0.22);">
                     <div class="lv-icon"><span class="m-badge-ico is-danger"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h4a2 2 0 1 1 4 0h4v4a2 2 0 1 1 0 4v4H5V7z" fill="rgba(251,113,133,0.14)"/><circle cx="11" cy="13" r="1.5" fill="currentColor" stroke="none"/></svg></span></div>
@@ -134,8 +135,8 @@
                 </div>
                 <div class="leaders-value-card">
                     <div class="lv-icon"><span class="m-badge-ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5a2.5 2.5 0 0 1 2.5-2.5h10a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V16H7a2.5 2.5 0 0 1-2.5-2.5v-7z" fill="rgba(20,184,166,0.16)"/><circle cx="9.2" cy="10" r="1.1" fill="#fbbf24" stroke="none"/><circle cx="12" cy="10" r="1.1" fill="#fbbf24" stroke="none"/><circle cx="14.8" cy="10" r="1.1" fill="#fbbf24" stroke="none"/></svg></span></div>
-                    <h4>Built-in Chat</h4>
-                    <p>Dedicated community channels and direct messaging alongside your events - no burying logistics inside chaotic social threads.</p>
+                    <h4>Built-in Chat &amp; Email Studio</h4>
+                    <p>Dedicated community channels plus your own customisable Weekly Roundup emails and personalised RSVP confirmation host notes — with live preview and 1-click unsubscribe.</p>
                 </div>
                 <div class="leaders-value-card">
                     <div class="lv-icon"><span class="m-badge-ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="13" width="3.5" height="7" rx="1" fill="rgba(20,184,166,0.2)"/><rect x="10.25" y="9" width="3.5" height="11" rx="1" fill="rgba(20,184,166,0.28)"/><rect x="16.5" y="5" width="3.5" height="15" rx="1" fill="rgba(251,191,36,0.35)"/><path d="M4 11l6-4 4 2 6-5" stroke="#fbbf24"/></svg></span></div>
@@ -149,8 +150,8 @@
                 </div>
                 <div class="leaders-value-card">
                     <div class="lv-icon"><span class="m-badge-ico"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" fill="rgba(20,184,166,0.22)"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2z" fill="#fbbf24" stroke="none"/><circle cx="6" cy="5.5" r="1.3" fill="#fbbf24" stroke="none"/></svg></span></div>
-                    <h4>AI Studio &amp; Flyers</h4>
-                    <p>Draft event pages with AI, export custom promotional flyers across 20 curated fonts, and welcome new joiners automatically.</p>
+                    <h4>AI Event Studio &amp; Voice Fill</h4>
+                    <p>Speak or type an idea and let AI Quick-Fill draft your full event page in seconds, generate flyers, and send you a Monday Leader Pulse summary each week.</p>
                 </div>
                 <div class="leaders-value-card" style="border-color: rgba(251, 191, 36, 0.32);">
                     <div class="lv-icon"><span class="m-badge-ico is-amber"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.5 3v5.8c0 4.6-3.2 8.2-7.5 9.2-4.3-1-7.5-4.6-7.5-9.2V6L12 3z" fill="rgba(20,184,166,0.18)"/><path d="M9 12l2.1 2.1 4.2-4.2" stroke="#fbbf24" stroke-width="2.1"/></svg></span></div>
@@ -218,7 +219,7 @@
                         <tr><td>Own your audience (CSV export)</td><td class="highlight"><span class="check">&#10003; 1-Click Export</span></td><td><span class="cross">&#10007; Paywalled</span></td><td><span class="cross">&#10007; None</span></td><td><span class="cross">&#10007; None</span></td></tr>
                         <tr><td>Community discovery</td><td class="highlight"><span class="check">&#10003; Directory</span></td><td><span class="check">&#10003;</span></td><td><span class="cross">&#10007; Algorithm</span></td><td><span class="cross">&#10007;</span></td></tr>
                         <tr><td>Event management</td><td class="highlight"><span class="check">&#10003; Full</span></td><td><span class="check">&#10003;</span></td><td><span class="cross">&#10007; Basic</span></td><td><span class="cross">&#10007;</span></td></tr>
-                        <tr><td>Group chat</td><td class="highlight"><span class="check">&#10003; Built-in</span></td><td><span class="cross">&#10007;</span></td><td><span class="cross">&#10007; Messy</span></td><td><span class="check">&#10003;</span></td></tr>
+                        <tr><td>Group chat &amp; custom emails</td><td class="highlight"><span class="check">&#10003; Built-in Chat + Email Studio</span></td><td><span class="cross">&#10007;</span></td><td><span class="cross">&#10007; Messy</span></td><td><span class="check">&#10003; Chat only</span></td></tr>
                         <tr><td>Member CRM &amp; Analytics</td><td class="highlight"><span class="check">&#10003; Dashboard</span></td><td><span class="cross">&#10007; Basic</span></td><td><span class="cross">&#10007; Basic</span></td><td><span class="cross">&#10007;</span></td></tr>
                         <tr><td>Co-leadership</td><td class="highlight"><span class="check">&#10003; Deputy Co-Hosts</span></td><td><span class="cross">&#10007;</span></td><td><span class="check">&#10003; Admins</span></td><td><span class="check">&#10003; Admins</span></td></tr>
                         <tr><td>Cross-community discovery</td><td class="highlight"><span class="check">&#10003;</span></td><td><span class="cross">&#10007;</span></td><td><span class="cross">&#10007;</span></td><td><span class="cross">&#10007;</span></td></tr>
@@ -231,7 +232,7 @@
 
     <!-- Claim CTA -->
     <section id="claim" class="section cta-final">
-        <div class="cta-final-bg"><img src="images/leaders.png" alt=""></div>
+        <div class="cta-final-bg"><img src="images/leaders-opt.jpg" alt="" loading="lazy"></div>
         <div class="cta-final-overlay"></div>
         <div class="cta-final-content scroll-reveal">
             <h2 style="font-size: clamp(2rem, 4vw, 3rem);">Ready to lead<br><em>more</em>?</h2>
@@ -251,10 +252,10 @@
                     <img src="images/logo.png" alt="more" class="footer-logo">
                     <p>The movement for real-life connection. Bringing people, purpose, and place together - because life is meant to be shared.</p>
                     <div class="footer-social">
-                        <a href="https://www.facebook.com/profile.php?id=61582628436300" target="_blank" aria-label="Facebook">
+                        <a href="https://www.facebook.com/profile.php?id=61582628436300" target="_blank" rel="noopener noreferrer" aria-label="Facebook">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.5 2 2 6.5 2 12c0 5 3.7 9.1 8.4 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.3c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.3v7C18.3 21.1 22 17 22 12c0-5.5-4.5-10-10-10z"/></svg>
                         </a>
-                        <a href="https://www.instagram.com/morecommunitywellness/" target="_blank" aria-label="Instagram">
+                        <a href="https://www.instagram.com/morecommunitywellness/" target="_blank" rel="noopener noreferrer" aria-label="Instagram">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
                         </a>
                     </div>
@@ -262,32 +263,32 @@
                 <div class="footer-nav-col">
                     <h4>Movement</h4>
                     <a href="/discover">Discover Communities</a>
-                    <a href="leaders.html">For Leaders</a>
+                    <a href="/leaders">For Leaders</a>
                     <a href="/events">Live Events</a>
-                    <a href="tunbridge-wells.html">Tunbridge Wells</a>
+                    <a href="/tunbridge-wells">Tunbridge Wells</a>
                 </div>
                 <div class="footer-nav-col">
                     <h4>Ventures</h4>
-                    <a href="yentw.html">Youth Entrepreneurs</a>
-                    <a href="accelerator.html">Accelerator</a>
-                    <a href="hackathons.html">Hackathons</a>
-                    <a href="sponsorship.html">Sponsorship</a>
+                    <a href="/yentw">Youth Entrepreneurs</a>
+                    <a href="/accelerator">Accelerator</a>
+                    <a href="/hackathons">Hackathons</a>
+                    <a href="/sponsorship">Sponsorship</a>
                 </div>
                 <div class="footer-nav-col">
                     <h4>Company</h4>
-                    <a href="about.html">Our Story</a>
+                    <a href="/about">Our Story</a>
                     <a href="/legal/privacy">Privacy Policy</a>
                     <a href="/legal/terms">Terms of Service</a>
                     <a href="mailto:hello@morecommunity.app">Contact</a>
                 </div>
             </div>
             <div class="footer-bottom-bar">
-                <p>&copy; 2026 more community</p>
+                <p>&copy; 2026 More Community</p>
                 <p class="footer-motto">do more &bull; experience more &bull; achieve more</p>
             </div>
         </div>
     </footer>
     <script src="brand-icons.js?v=1"></script>
-    <script src="script.js?v=24"></script>
+    <script src="script.js?v=25"></script>
 </body>
 </html>

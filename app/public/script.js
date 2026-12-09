@@ -19,20 +19,21 @@ const navLinks = document.getElementById('navLinks');
 const menuOverlay = document.getElementById('menuOverlay');
 
 if (menuToggle && navLinks) {
+    menuToggle.setAttribute('aria-expanded', 'false');
+    const setMenuOpen = (isOpen) => {
+        menuToggle.classList.toggle('active', isOpen);
+        navLinks.classList.toggle('open', isOpen);
+        menuToggle.setAttribute('aria-expanded', String(isOpen));
+        if (menuOverlay) menuOverlay.classList.toggle('active', isOpen);
+        document.body.style.overflow = isOpen ? 'hidden' : '';
+    };
+
     menuToggle.addEventListener('click', () => {
-        menuToggle.classList.toggle('active');
-        navLinks.classList.toggle('open');
-        if (menuOverlay) menuOverlay.classList.toggle('active');
-        document.body.style.overflow = navLinks.classList.contains('open') ? 'hidden' : '';
+        setMenuOpen(!navLinks.classList.contains('open'));
     });
 
     if (menuOverlay) {
-        menuOverlay.addEventListener('click', () => {
-            menuToggle.classList.remove('active');
-            navLinks.classList.remove('open');
-            menuOverlay.classList.remove('active');
-            document.body.style.overflow = '';
-        });
+        menuOverlay.addEventListener('click', () => setMenuOpen(false));
     }
 
     // Close mobile menu on link click (except dropdown toggle)
@@ -43,10 +44,7 @@ if (menuToggle && navLinks) {
                 if (link.closest('.nav-dropdown') && link.nextElementSibling && link.nextElementSibling.classList.contains('nav-dropdown-menu')) {
                     return;
                 }
-                menuToggle.classList.remove('active');
-                navLinks.classList.remove('open');
-                if (menuOverlay) menuOverlay.classList.remove('active');
-                document.body.style.overflow = '';
+                setMenuOpen(false);
             }
         });
     });
@@ -55,12 +53,14 @@ if (menuToggle && navLinks) {
 // --- Mobile dropdown toggle ---
 const venturesToggle = document.getElementById('venturesDropdownToggle');
 if (venturesToggle) {
+    venturesToggle.setAttribute('aria-expanded', 'false');
     venturesToggle.addEventListener('click', (e) => {
         if (window.innerWidth <= 992) {
             e.preventDefault();
             const dropdown = venturesToggle.closest('.nav-dropdown');
             if (dropdown) {
-                dropdown.classList.toggle('mobile-open');
+                const opened = dropdown.classList.toggle('mobile-open');
+                venturesToggle.setAttribute('aria-expanded', String(opened));
             }
         }
     });
@@ -92,8 +92,14 @@ revealElements.forEach(el => {
 const counters = document.querySelectorAll('[data-count]');
 
 const animateCounter = (el) => {
-    const target = parseInt(el.getAttribute('data-count'));
-    const duration = 2000; // ms
+    const target = parseInt(el.getAttribute('data-count'), 10);
+    if (Number.isNaN(target)) return;
+    const suffixEl = el.nextElementSibling && el.nextElementSibling.classList.contains('stat-suffix')
+        ? el.nextElementSibling
+        : null;
+    const hasPercentSuffix = suffixEl && suffixEl.textContent.trim() === '%';
+    const appendPlus = el.getAttribute('data-plus') === 'true' || (!hasPercentSuffix && el.getAttribute('data-plus') !== 'false');
+    const duration = 1800; // ms
     const start = performance.now();
     const startVal = 0;
 
@@ -104,12 +110,12 @@ const animateCounter = (el) => {
         const eased = 1 - Math.pow(1 - progress, 3);
         const current = Math.floor(startVal + (target - startVal) * eased);
 
-        el.textContent = current.toLocaleString() + (target >= 100 ? '+' : '+');
+        el.textContent = current.toLocaleString() + (appendPlus ? '+' : '');
 
         if (progress < 1) {
             requestAnimationFrame(tick);
         } else {
-            el.textContent = target.toLocaleString() + '+';
+            el.textContent = target.toLocaleString() + (appendPlus ? '+' : '');
         }
     };
 
@@ -180,29 +186,118 @@ if (heroContent && heroMesh) {
     }, { passive: true });
 }
 
-// --- Email notify button ---
-const notifyBtn = document.getElementById('notifyBtn');
-const emailInput = document.getElementById('emailInput');
+// --- Real Subscriber Capture (POST /api/subscribers) ---
+(function () {
+    const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-if (notifyBtn && emailInput) {
-    notifyBtn.addEventListener('click', () => {
-        const email = emailInput.value.trim();
-        if (email && email.includes('@')) {
-            notifyBtn.textContent = '✓ Subscribed!';
-            notifyBtn.style.background = 'var(--teal-500)';
-            emailInput.value = '';
-            setTimeout(() => {
-                notifyBtn.textContent = 'Notify Me';
-                notifyBtn.style.background = '';
-            }, 3000);
-        } else {
-            emailInput.style.borderColor = '#ef4444';
-            setTimeout(() => {
-                emailInput.style.borderColor = '';
-            }, 2000);
+    async function handleSubscribeSubmit({ input, button, statusEl, source, town }) {
+        if (!input || !button) return;
+        const email = input.value.trim();
+        if (!EMAIL_RE.test(email)) {
+            input.setAttribute('aria-invalid', 'true');
+            input.style.borderColor = '#ef4444';
+            if (statusEl) {
+                statusEl.textContent = 'Please enter a valid email address.';
+                statusEl.style.color = '#fca5a5';
+            }
+            input.focus();
+            return;
         }
+
+        input.removeAttribute('aria-invalid');
+        input.style.borderColor = '';
+        const originalLabel = button.dataset.originalLabel || button.textContent.trim();
+        button.dataset.originalLabel = originalLabel;
+        button.disabled = true;
+        button.textContent = 'Saving...';
+        if (statusEl) {
+            statusEl.textContent = '';
+            statusEl.style.color = 'var(--teal-300)';
+        }
+
+        try {
+            const res = await fetch('/api/subscribers', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    email,
+                    source: source || window.location.pathname.replace(/[^a-z0-9-]/gi, '') || 'website',
+                    town: town || 'Tunbridge Wells',
+                }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data.error || 'Could not save your email right now.');
+            }
+            button.textContent = '✓ You\'re on the list!';
+            button.style.background = 'var(--teal-500)';
+            input.value = '';
+            if (statusEl) {
+                statusEl.textContent = 'Thanks! We\'ve saved your email and will keep you posted.';
+                statusEl.style.color = 'var(--teal-300)';
+            }
+            setTimeout(() => {
+                button.disabled = false;
+                button.textContent = originalLabel;
+                button.style.background = '';
+            }, 4000);
+        } catch (err) {
+            button.disabled = false;
+            button.textContent = originalLabel;
+            input.setAttribute('aria-invalid', 'true');
+            input.style.borderColor = '#ef4444';
+            if (statusEl) {
+                statusEl.textContent = err?.message || 'Something went wrong — please try again.';
+                statusEl.style.color = '#fca5a5';
+            }
+        }
+    }
+
+    const subscribeForms = document.querySelectorAll('form[data-subscribe-form]');
+    subscribeForms.forEach((form) => {
+        const input = form.querySelector('input[type="email"]');
+        const button = form.querySelector('button[type="submit"]');
+        const statusEl = form.querySelector('[data-subscribe-status]');
+        if (input) {
+            input.addEventListener('input', () => {
+                if (input.getAttribute('aria-invalid') === 'true') {
+                    input.removeAttribute('aria-invalid');
+                    input.style.borderColor = '';
+                    if (statusEl) statusEl.textContent = '';
+                }
+            });
+        }
+        form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            handleSubscribeSubmit({
+                input,
+                button,
+                statusEl,
+                source: form.getAttribute('data-source') || 'website',
+                town: form.getAttribute('data-town') || 'Tunbridge Wells',
+            });
+        });
     });
-}
+
+    // Fallback for any page still using legacy #notifyBtn + #emailInput outside a form
+    const legacyBtn = document.getElementById('notifyBtn');
+    const legacyInput = document.getElementById('emailInput');
+    if (legacyBtn && legacyInput && !legacyBtn.closest('form[data-subscribe-form]')) {
+        legacyInput.addEventListener('input', () => {
+            legacyInput.removeAttribute('aria-invalid');
+            legacyInput.style.borderColor = '';
+        });
+        legacyBtn.addEventListener('click', () => {
+            handleSubscribeSubmit({
+                input: legacyInput,
+                button: legacyBtn,
+                statusEl: null,
+                source: window.location.pathname.replace(/[^a-z0-9-]/gi, '') || 'website',
+                town: 'Tunbridge Wells',
+            });
+        });
+    }
+})();
 
 
 // --- Live Homepage Events Hydrator ---

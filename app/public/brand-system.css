@@ -260,3 +260,31 @@
         font-size: 0.84rem;
     }
 }
+
+/* Accessible screen-reader-only utility */
+.visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+}
+
+.subscribe-status {
+    min-height: 1.25rem;
+    margin-top: 0.5rem;
+    font-size: 0.82rem;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible {
+    outline: 2px solid var(--more-teal-bright);
+    outline-offset: 2px;
+}

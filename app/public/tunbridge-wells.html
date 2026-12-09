@@ -3,19 +3,20 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tunbridge Wells | more</title>
-    <meta name="description" content="more is launching in Tunbridge Wells. Find walking groups, running clubs, entrepreneurs, wellness communities, volunteering, and more in Royal Tunbridge Wells.">
+    <title>Tunbridge Wells Communities &amp; Events | More Community</title>
+    <link rel="canonical" href="https://www.morecommunity.app/tunbridge-wells">
+    <meta name="description" content="More Community is launching in Tunbridge Wells. Find walking groups, running clubs, entrepreneurs, wellness communities, volunteering, and real-life meetups in Royal Tunbridge Wells.">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400..800&family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=8">
-    <link rel="stylesheet" href="pages.css?v=4">
-    <link rel="stylesheet" href="brand-system.css?v=2">
+    <link rel="stylesheet" href="style.css?v=87">
+    <link rel="stylesheet" href="pages.css?v=5">
+    <link rel="stylesheet" href="brand-system.css?v=3">
     <meta property="og:site_name" content="more community">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="more | Tunbridge Wells Community Directory">
-    <meta property="og:description" content="Discover 20+ active local communities in Tunbridge Wells: walking groups, run clubs, wellness circles, and entrepreneurs.">
-    <meta property="og:url" content="https://www.morecommunity.app/tunbridge-wells.html">
+    <meta property="og:title" content="Tunbridge Wells Community Directory | More Community">
+    <meta property="og:description" content="Discover active local communities in Tunbridge Wells: walking groups, breathwork circles, run clubs, and entrepreneurs.">
+    <meta property="og:url" content="https://www.morecommunity.app/tunbridge-wells">
     <meta property="og:image" content="https://www.morecommunity.app/images/og-share.png">
     <meta property="og:image:secure_url" content="https://www.morecommunity.app/images/og-share.png">
     <meta property="og:image:type" content="image/png">
@@ -27,6 +28,7 @@
     <meta name="twitter:description" content="Discover 20+ active local communities in Tunbridge Wells: walking groups, run clubs, wellness circles, and entrepreneurs.">
     <meta name="twitter:image" content="https://www.morecommunity.app/images/og-share.png">
     <meta name="twitter:image:alt" content="more community logo">
+    <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="More">
@@ -40,22 +42,23 @@
     <div class="menu-overlay" id="menuOverlay"></div>
     <nav id="navbar" class="navbar">
         <div class="nav-container">
-            <a href="index.html" class="nav-brand"><img src="images/logo.png" alt="more community"></a>
+            <a href="/" class="nav-brand"><img src="images/logo.png" alt="More Community"></a>
             <ul class="nav-links" id="navLinks">
-                <li><a href="/events">Walks &amp; Events</a></li>
+                <li><a href="/events">Events</a></li>
                 <li><a href="/discover">Communities</a></li>
-                <li><a href="leaders.html">For Leaders</a></li>
-                <li><a href="about.html">Our Story</a></li>
-                <li><a href="tunbridge-wells.html" class="active">Tunbridge Wells</a></li>
-                <li class="nav-dropdown"><a href="#" id="venturesDropdownToggle">Ventures ▾</a><div class="nav-dropdown-menu"><a href="yentw.html">Youth Entrepreneurs</a><a href="accelerator.html">Accelerator</a><a href="hackathons.html">Hackathons</a><a href="sponsorship.html">Sponsorship</a></div></li>
-                <li><a href="/discover" class="btn-nav">Explore Directory</a></li>
+                <li><a href="/tunbridge-wells" class="active">Tunbridge Wells</a></li>
+                <li><a href="/leaders">For Leaders</a></li>
+                <li><a href="/about">Our Story</a></li>
+                <li class="nav-dropdown"><a href="#" id="venturesDropdownToggle">Ventures &#9662;</a><div class="nav-dropdown-menu"><a href="/yentw">Youth Entrepreneurs</a><a href="/accelerator">Accelerator</a><a href="/hackathons">Hackathons</a><a href="/sponsorship">Sponsorship</a></div></li>
+                <li><a href="/login" style="color: var(--slate-300); font-weight: 600;">Sign In</a></li>
+                <li><a href="/create-community" class="btn-nav">+ Start a Community</a></li>
             </ul>
-            <button class="menu-toggle" id="menuToggle" aria-label="Toggle menu"><span></span><span></span><span></span></button>
+            <button type="button" class="menu-toggle" id="menuToggle" aria-label="Toggle menu"><span></span><span></span><span></span></button>
         </div>
     </nav>
 
     <!-- ====== HERO ====== -->
-    <header class="page-hero-immersive" style="background-image: url('images/tunbridge-wells.png');">
+    <header class="page-hero-immersive" style="background-image: url('images/tunbridge-wells-opt.jpg');">
         <div class="container" style="padding-bottom: 2.5rem;">
             <span class="microsite-eyebrow">Launch Town</span>
             <h1 class="microsite-title reveal-text" style="font-size: clamp(2.8rem, 6.5vw, 5.5rem); line-height: 1.15; padding-bottom: 0.3em;">
@@ -66,8 +69,8 @@
                 We're starting where it matters - in a town already rich with community spirit. Over 20 active groups. One platform to connect them all.
             </p>
             <div style="display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 2rem;" class="reveal-text delay-2">
-                <a href="/events" class="btn" style="background: var(--teal-500); color: white; border: none; box-shadow: 0 0 25px rgba(20,184,166,0.35); padding: 0.85rem 2rem; border-radius: var(--radius-full); font-weight: 700;">Find Walks & Events &rarr;</a>
-                <a href="leaders.html" class="btn btn-outline" style="padding: 0.85rem 2rem; border-radius: var(--radius-full); font-weight: 600;">List Your Community</a>
+                <a href="/events" class="btn" style="background: var(--teal-500); color: white; border: none; box-shadow: 0 0 25px rgba(20,184,166,0.35); padding: 0.85rem 2rem; border-radius: var(--radius-full); font-weight: 700;">Find Walks &amp; Events &rarr;</a>
+                <a href="/leaders" class="btn btn-outline" style="padding: 0.85rem 2rem; border-radius: var(--radius-full); font-weight: 600;">List Your Community</a>
             </div>
         </div>
         <div class="hero-scroll-hint" style="z-index: 10;">
@@ -129,33 +132,33 @@
             </div>
             <div class="tw-community-showcase scroll-reveal">
                 <div class="community-card">
-                    <div class="card-image"><img src="images/walking.png" alt="Mindful Miles"></div>
+                    <div class="card-image"><img src="images/walking-opt.jpg" alt="More Community Walks" loading="lazy"></div>
                     <div class="card-body">
                         <span class="card-category"><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="5" r="2" fill="#fbbf24" stroke="currentColor"/><path d="M9 20l2-5.5 2.5 2V20M11 10.5l-2 4M11 10.5l3 2 3-1"/><path d="M6.5 14c1.2-2.2 2.8-3.5 4.5-3.5"/></svg></span> Walking</span>
-                        <h3 class="card-name"><span class="text-logo" style="font-size: inherit; color: inherit;">more</span> Mindful Miles</h3>
-                        <p class="card-desc">Weekly walk and talk sessions. No pace, no pressure - just presence and good company.</p>
-                        <div class="card-meta"><span><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="10" r="7" fill="rgba(20,184,166,0.16)" stroke="none"/><path d="M12 21s-6-5.3-6-11a6 6 0 1 1 12 0c0 5.7-6 11-6 11z"/><circle cx="12" cy="10" r="2.2" fill="#fbbf24" stroke="none"/></svg></span> Dunorlan Park</span><span><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2" fill="rgba(20,184,166,0.18)"/><path d="M3.5 19c0-2.8 2.5-4.5 5.5-4.5s5.5 1.7 5.5 4.5"/><circle cx="16.5" cy="9.5" r="2.5" fill="rgba(251,191,36,0.25)"/><path d="M16.5 14.5c2.2 0 4 1.3 4 3.5"/></svg></span> 85 members</span></div>
-                        <a href="/discover" class="btn btn-primary btn-sm">View Community</a>
+                        <h3 class="card-name">More Community Walks</h3>
+                        <p class="card-desc">Friendly walk and talk sessions across Tunbridge Wells and Kent. No pace, no pressure - just presence and good company.</p>
+                        <div class="card-meta"><span><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="10" r="7" fill="rgba(20,184,166,0.16)" stroke="none"/><path d="M12 21s-6-5.3-6-11a6 6 0 1 1 12 0c0 5.7-6 11-6 11z"/><circle cx="12" cy="10" r="2.2" fill="#fbbf24" stroke="none"/></svg></span> Tunbridge Wells &amp; Kent</span><span><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2" fill="rgba(20,184,166,0.18)"/><path d="M3.5 19c0-2.8 2.5-4.5 5.5-4.5s5.5 1.7 5.5 4.5"/><circle cx="16.5" cy="9.5" r="2.5" fill="rgba(251,191,36,0.25)"/><path d="M16.5 14.5c2.2 0 4 1.3 4 3.5"/></svg></span> Free to join</span></div>
+                        <a href="/community/more-community-walks" class="btn btn-primary btn-sm">View Community &rarr;</a>
                     </div>
                 </div>
                 <div class="community-card">
-                    <div class="card-image"><img src="images/running.png" alt="A-Z Challenge"></div>
+                    <div class="card-image"><img src="images/wellness-opt.jpg" alt="More Performance Breathing" loading="lazy"></div>
                     <div class="card-body">
-                        <span class="card-category"><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="15" cy="5.5" r="2" fill="#fbbf24" stroke="currentColor"/><path d="M7 19l3.2-4.5 2.6 1.5L11 20M9.5 11.5l3.5-2.5 3.2 2.2 2.3-.7"/><path d="M4 13h3.5M3 16h2.5"/></svg></span> Running</span>
-                        <h3 class="card-name"><span class="text-logo" style="font-size: inherit; color: inherit;">more</span> A-Z Challenge</h3>
-                        <p class="card-desc">Complete running routes from A to Z across the borough. All abilities. Pure community spirit.</p>
-                        <div class="card-meta"><span><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="10" r="7" fill="rgba(20,184,166,0.16)" stroke="none"/><path d="M12 21s-6-5.3-6-11a6 6 0 1 1 12 0c0 5.7-6 11-6 11z"/><circle cx="12" cy="10" r="2.2" fill="#fbbf24" stroke="none"/></svg></span> The Common</span><span><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2" fill="rgba(20,184,166,0.18)"/><path d="M3.5 19c0-2.8 2.5-4.5 5.5-4.5s5.5 1.7 5.5 4.5"/><circle cx="16.5" cy="9.5" r="2.5" fill="rgba(251,191,36,0.25)"/><path d="M16.5 14.5c2.2 0 4 1.3 4 3.5"/></svg></span> 150 members</span></div>
-                        <a href="/discover" class="btn btn-primary btn-sm">View Community</a>
+                        <span class="card-category"><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14c3.5-5 12.5-5 16 0-3.5 4.5-12.5 4.5-16 0z" fill="rgba(20,184,166,0.16)"/><circle cx="12" cy="14" r="2.2" fill="#fbbf24" stroke="none"/><path d="M12 4.5c1.8 2 1.8 4 0 5.5-1.8-1.5-1.8-3.5 0-5.5z"/></svg></span> Breathwork &amp; Wellness</span>
+                        <h3 class="card-name">More Performance Breathing</h3>
+                        <p class="card-desc">Guided in-person breathwork circles and resilience sessions to reset your nervous system and connect with others.</p>
+                        <div class="card-meta"><span><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="10" r="7" fill="rgba(20,184,166,0.16)" stroke="none"/><path d="M12 21s-6-5.3-6-11a6 6 0 1 1 12 0c0 5.7-6 11-6 11z"/><circle cx="12" cy="10" r="2.2" fill="#fbbf24" stroke="none"/></svg></span> Tunbridge Wells</span><span><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2" fill="rgba(20,184,166,0.18)"/><path d="M3.5 19c0-2.8 2.5-4.5 5.5-4.5s5.5 1.7 5.5 4.5"/><circle cx="16.5" cy="9.5" r="2.5" fill="rgba(251,191,36,0.25)"/><path d="M16.5 14.5c2.2 0 4 1.3 4 3.5"/></svg></span> Active sessions</span></div>
+                        <a href="/community/more-performance-breathing" class="btn btn-primary btn-sm">View Community &rarr;</a>
                     </div>
                 </div>
                 <div class="community-card">
-                    <div class="card-image"><img src="images/communities/entrepreneurs.webp" alt="The Youth Entrepreneurs Network"></div>
+                    <div class="card-image"><img src="images/communities/entrepreneurs.webp" alt="The Youth Entrepreneurs Network" loading="lazy"></div>
                     <div class="card-body">
                         <span class="card-category"><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="rgba(20,184,166,0.18)"/><path d="M14.5 9.2c-.6-.7-1.5-1.1-2.5-1.1-1.7 0-2.8 1-2.8 2.3 0 1.4 1.2 1.9 2.8 2.2 1.7.3 2.8.9 2.8 2.3 0 1.5-1.3 2.5-3 2.5-1.2 0-2.2-.4-2.8-1.2"/><path d="M12 6.5v11"/></svg></span> Business</span>
                         <h3 class="card-name">The Youth Entrepreneurs Network</h3>
-                        <p class="card-desc">A local network for young founders and builders. Launching Friday 29 Jan at 12pm at The Buzz on The Pantiles.</p>
-                        <div class="card-meta"><span><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="10" r="7" fill="rgba(20,184,166,0.16)" stroke="none"/><path d="M12 21s-6-5.3-6-11a6 6 0 1 1 12 0c0 5.7-6 11-6 11z"/><circle cx="12" cy="10" r="2.2" fill="#fbbf24" stroke="none"/></svg></span> The Pantiles</span><span><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2" fill="rgba(20,184,166,0.18)"/><path d="M3.5 19c0-2.8 2.5-4.5 5.5-4.5s5.5 1.7 5.5 4.5"/><circle cx="16.5" cy="9.5" r="2.5" fill="rgba(251,191,36,0.25)"/><path d="M16.5 14.5c2.2 0 4 1.3 4 3.5"/></svg></span> Launch Event</span></div>
-                        <a href="/community/the-youth-entrepreneurs-network" class="btn btn-primary btn-sm">View Community</a>
+                        <p class="card-desc">A local network for young founders and builders. Launching Friday 29 Jan 2027 at 12pm at The Buzz on The Pantiles.</p>
+                        <div class="card-meta"><span><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="10" r="7" fill="rgba(20,184,166,0.16)" stroke="none"/><path d="M12 21s-6-5.3-6-11a6 6 0 1 1 12 0c0 5.7-6 11-6 11z"/><circle cx="12" cy="10" r="2.2" fill="#fbbf24" stroke="none"/></svg></span> The Pantiles</span><span><span class="m-ico" style="font-size:15px"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2" fill="rgba(20,184,166,0.18)"/><path d="M3.5 19c0-2.8 2.5-4.5 5.5-4.5s5.5 1.7 5.5 4.5"/><circle cx="16.5" cy="9.5" r="2.5" fill="rgba(251,191,36,0.25)"/><path d="M16.5 14.5c2.2 0 4 1.3 4 3.5"/></svg></span> Jan 2027 Launch</span></div>
+                        <a href="/community/the-youth-entrepreneurs-network" class="btn btn-primary btn-sm">View Community &rarr;</a>
                     </div>
                 </div>
             </div>
@@ -186,10 +189,12 @@
                         <img src="images/logo.png" alt="more" style="height: 40px; margin-bottom: 1.5rem;">
                         <p style="font-family: var(--font-heading); font-size: 1.6rem; font-weight: 700; color: var(--white); margin-bottom: 0.5rem;">day</p>
                         <p style="color: var(--teal-400); font-family: var(--font-heading); font-weight: 600; font-size: 0.85rem; margin-bottom: 2rem;">at The Pantiles</p>
-                        <div class="email-signup" style="flex-direction: column; gap: 0.75rem;">
-                            <input type="email" placeholder="Your email for updates" id="emailInput" style="text-align: center;">
-                            <button class="btn btn-primary" id="notifyBtn" style="width: 100%;">Notify Me</button>
-                        </div>
+                        <form class="email-signup" method="POST" action="/api/subscribers" data-subscribe-form data-source="tunbridge-wells-launch" data-town="Tunbridge Wells" style="flex-direction: column; gap: 0.75rem;" novalidate>
+                            <label for="emailInput" class="visually-hidden">Email address for Tunbridge Wells launch updates</label>
+                            <input type="email" name="email" placeholder="Your email for updates" id="emailInput" autocomplete="email" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="send" required style="text-align: center;">
+                            <button type="submit" class="btn btn-primary" id="notifyBtn" style="width: 100%;">Notify Me</button>
+                            <p class="subscribe-status" data-subscribe-status role="status" aria-live="polite"></p>
+                        </form>
                     </div>
                 </div>
             </div>
@@ -204,8 +209,8 @@
                 <h2 class="editorial-title">Partner with <span class="text-logo" style="font-size: inherit;">more</span></h2>
                 <p style="color: var(--slate-400); line-height: 1.8; margin-bottom: 2rem;">We're looking for local businesses, venues, council partners, and sponsors who believe in the power of community. Let's build something together.</p>
                 <div style="display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap;">
-                    <a href="sponsorship.html" class="btn btn-primary">Partner With Us</a>
-                    <a href="leaders.html" class="btn btn-outline">List Your Community</a>
+                    <a href="/sponsorship" class="btn btn-primary">Partner With Us</a>
+                    <a href="/leaders" class="btn btn-outline">List Your Community</a>
                 </div>
             </div>
         </div>
@@ -213,13 +218,48 @@
 
     <footer class="site-footer">
         <div class="container">
+            <div class="footer-top">
+                <div class="footer-brand-col">
+                    <img src="images/logo.png" alt="More Community" class="footer-logo">
+                    <p>The movement for real-life connection. Bringing people, purpose, and place together - because life is meant to be shared.</p>
+                    <div class="footer-social">
+                        <a href="https://www.facebook.com/profile.php?id=61582628436300" target="_blank" rel="noopener noreferrer" aria-label="Facebook">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.5 2 2 6.5 2 12c0 5 3.7 9.1 8.4 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.3c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.3v7C18.3 21.1 22 17 22 12c0-5.5-4.5-10-10-10z"/></svg>
+                        </a>
+                        <a href="https://www.instagram.com/morecommunitywellness/" target="_blank" rel="noopener noreferrer" aria-label="Instagram">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
+                        </a>
+                    </div>
+                </div>
+                <div class="footer-nav-col">
+                    <h4>Movement</h4>
+                    <a href="/discover">Discover Communities</a>
+                    <a href="/leaders">For Leaders</a>
+                    <a href="/events">Live Events</a>
+                    <a href="/tunbridge-wells">Tunbridge Wells</a>
+                </div>
+                <div class="footer-nav-col">
+                    <h4>Ventures</h4>
+                    <a href="/yentw">Youth Entrepreneurs</a>
+                    <a href="/accelerator">Accelerator</a>
+                    <a href="/hackathons">Hackathons</a>
+                    <a href="/sponsorship">Sponsorship</a>
+                </div>
+                <div class="footer-nav-col">
+                    <h4>Company</h4>
+                    <a href="/about">Our Story</a>
+                    <a href="/legal/privacy">Privacy Policy</a>
+                    <a href="/legal/terms">Terms of Service</a>
+                    <a href="mailto:hello@morecommunity.app">Contact</a>
+                </div>
+            </div>
             <div class="footer-bottom-bar">
-                <p>&copy; 2026 more community</p>
-                <p class="footer-motto">do more >> experience more >> achieve more >></p>
+                <p>&copy; 2026 More Community</p>
+                <p class="footer-motto">do more &bull; experience more &bull; achieve more</p>
             </div>
         </div>
     </footer>
-    <script src="script.js?v=22"></script>
     <script src="brand-icons.js?v=1"></script>
+    <script src="script.js?v=25"></script>
 </body>
 </html>
