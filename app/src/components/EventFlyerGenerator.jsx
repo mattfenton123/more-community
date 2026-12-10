@@ -85,7 +85,7 @@ const TEMPLATES = {
   bold: {
     name: 'Bold',
     description: 'Vivid gradient, bold title',
-    overlay: (accent) => `linear-gradient(160deg, ${accent}dd 0%, ${accent}44 40%, rgba(0,0,0,0.88) 100%)`,
+    overlay: (accent) => `linear-gradient(160deg, ${accent}dd 0%, rgba(12,12,14,0.58) 52%, rgba(0,0,0,0.92) 100%)`,
     baseCanvasSize: 78,
     basePreviewPx: 26,
     titleWeight: 800,
@@ -304,8 +304,8 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
     if (template === 'bold') {
       const grad = ctx.createLinearGradient(0, 0, width, height);
       grad.addColorStop(0, `rgba(${accentRgb.r},${accentRgb.g},${accentRgb.b},0.88)`);
-      grad.addColorStop(0.42, `rgba(${accentRgb.r},${accentRgb.g},${accentRgb.b},0.32)`);
-      grad.addColorStop(1, 'rgba(0,0,0,0.88)');
+      grad.addColorStop(0.52, 'rgba(12,12,14,0.62)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.93)');
       ctx.fillStyle = grad;
     } else if (template === 'minimal') {
       ctx.fillStyle = 'rgba(27, 27, 27, 0.96)';

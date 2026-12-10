@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>more. Community</string>
+	<string>More Community</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -66,5 +66,15 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>More Community uses the camera to scan event check-in QR codes and upload community or event photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>More Community accesses your photo library so you can upload profile pictures, event covers, and meetup photos.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>More Community uses your location while the app is open to show nearby local communities, events, and meetup check-in points.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>More Community uses the microphone when you tap voice input to quickly draft an event or message.</string>
 </dict>
 </plist>

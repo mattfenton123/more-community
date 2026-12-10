@@ -9,5 +9,7 @@ node_modules/
 app/node_modules/
 app/dist/
 app/.next/
+app/playwright-report/
+app/test-results/
 .vercel/
 test_out.docx

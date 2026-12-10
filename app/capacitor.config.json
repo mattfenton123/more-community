@@ -3,7 +3,13 @@
   "appName": "More Community",
   "webDir": "public",
   "server": {
-    "url": "https://www.morecommunity.app",
-    "cleartext": true
+    "url": "https://www.morecommunity.app/app",
+    "cleartext": false,
+    "allowNavigation": [
+      "www.morecommunity.app",
+      "morecommunity.app",
+      "*.stripe.com",
+      "*.supabase.co"
+    ]
   }
 }
