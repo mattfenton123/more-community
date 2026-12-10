@@ -1,0 +1,16 @@
+{
+  "name": "more-community",
+  "displayName": "More Community — Local Events & Clubs (UK)",
+  "description": "Discover live in-person local events, walking groups, breathwork workshops, music nights, and grassroots communities across Royal Tunbridge Wells, Kent & East Sussex — and prepare 1-tap human-confirmed RSVP links.",
+  "version": "1.0.0",
+  "transport": {
+    "type": "streamable-http",
+    "url": "https://www.morecommunity.app/api/mcp"
+  },
+  "authentication": {
+    "type": "none"
+  },
+  "documentation": "https://www.morecommunity.app/llms.txt",
+  "openapi": "https://www.morecommunity.app/api/public/openapi.json",
+  "homepage": "https://www.morecommunity.app"
+}

@@ -27,6 +27,8 @@ const DISALLOWED_PATHS = [
 const PUBLIC_MACHINE_READABLE_PATHS = [
   '/',
   '/llms.txt',
+  '/.well-known/mcp.json',
+  '/api/mcp',
   '/api/public/',
   '/api/events/upcoming',
   '/api/communities/featured',

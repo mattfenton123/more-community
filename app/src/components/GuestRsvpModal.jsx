@@ -1,7 +1,7 @@
 "use client";
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { Check, X, Calendar, MapPin, Users, Mail, User, Share2, ExternalLink, Ticket, ArrowRight, MessageCircle, ShieldCheck, Banknote } from 'lucide-react';
+import { Check, X, Calendar, MapPin, Users, Mail, User, Share2, ExternalLink, Ticket, ArrowRight, MessageCircle, ShieldCheck, Banknote, Sparkles } from 'lucide-react';
 import { getGoogleCalendarUrl, generateIcsDataUri } from '../lib/calendarInvite';
 import { useAppContext } from '../context/AppContext';
 import { getEventUrl, SITE_ORIGIN } from '../lib/eventLinks';
@@ -9,14 +9,14 @@ import { formatShareLocation } from '../lib/location';
 
 const InstallAppPromptCard = dynamic(() => import('./InstallAppPromptCard'), { ssr: false });
 
-export default function GuestRsvpModal({ event, community = null, isOpen, onClose, onSuccess, walkInMode = false }) {
+export default function GuestRsvpModal({ event, community = null, isOpen, onClose, onSuccess, walkInMode = false, aiPrefill = null }) {
   const { theme, refreshData } = useAppContext();
   const isLight = theme === 'light';
 
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [hasPlusOne, setHasPlusOne] = useState(false);
-  const [guestName, setGuestName] = useState('');
+  const [name, setName] = useState(aiPrefill?.name || '');
+  const [email, setEmail] = useState(aiPrefill?.email || '');
+  const [hasPlusOne, setHasPlusOne] = useState(Boolean(aiPrefill?.plusOneName));
+  const [guestName, setGuestName] = useState(aiPrefill?.plusOneName || '');
   const [guestEmail, setGuestEmail] = useState('');
   const [answer, setAnswer] = useState('');
   const [waiverAccepted, setWaiverAccepted] = useState(false);
@@ -25,6 +25,16 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
   const [error, setError] = useState(null);
   const [confirmedData, setConfirmedData] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    if (!aiPrefill) return;
+    if (aiPrefill.name) setName((prev) => prev || aiPrefill.name);
+    if (aiPrefill.email) setEmail((prev) => prev || aiPrefill.email);
+    if (aiPrefill.plusOneName) {
+      setHasPlusOne(true);
+      setGuestName((prev) => prev || aiPrefill.plusOneName);
+    }
+  }, [aiPrefill]);
 
   if (!isOpen || !event) return null;
 
@@ -62,6 +72,7 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
           cashAmount: ticketPrice,
           waiverAccepted: walkInMode ? waiverAccepted : false,
           waiverRecordedBy: 'self_qr',
+          aiReferralSource: aiPrefill?.source || null,
         })
       });
 
@@ -391,6 +402,24 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
                   Enter your details to receive your digital ticket and exact meeting point.
                 </p>
               </div>
+
+              {aiPrefill && (
+                <div style={{
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  background: isLight ? 'rgba(13, 148, 136, 0.08)' : 'rgba(20, 184, 166, 0.12)',
+                  border: '1px solid rgba(20, 184, 166, 0.3)',
+                  color: isLight ? '#0f766e' : '#5eead4',
+                  fontSize: '0.78rem',
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                }}>
+                  <Sparkles size={15} style={{ flexShrink: 0 }} />
+                  <span>Pre-filled from your AI assistant — review your details and tap confirm to reserve your spot.</span>
+                </div>
+              )}
 
               {error && (
                 <div style={{ padding: '8px 12px', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#ef4444', fontSize: '0.78rem' }}>

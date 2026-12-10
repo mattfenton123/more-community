@@ -22,6 +22,9 @@ export async function GET(request) {
     const town = (searchParams.get('town') || '').trim();
     const category = (searchParams.get('category') || '').trim().toLowerCase();
     const freeOnly = searchParams.get('freeOnly') === 'true' || searchParams.get('free') === 'true';
+    const beginnerFriendly = searchParams.get('beginnerFriendly') === 'true';
+    const dogFriendly = searchParams.get('dogFriendly') === 'true';
+    const carpoolOnly = searchParams.get('carpoolOnly') === 'true';
     const daysParam = Number(searchParams.get('days'));
     const days = Number.isFinite(daysParam) && daysParam > 0 ? Math.min(365, daysParam) : null;
     const limitParam = Number(searchParams.get('limit'));
@@ -59,6 +62,20 @@ export async function GET(request) {
       events = events.filter((e) => e.isFree);
     }
 
+    if (beginnerFriendly) {
+      events = events.filter((e) => e.signals?.beginnerFriendly);
+      communities = communities.filter((c) => c.signals?.beginnerFriendly);
+    }
+
+    if (dogFriendly) {
+      events = events.filter((e) => e.signals?.dogFriendly);
+      communities = communities.filter((c) => c.signals?.dogFriendly);
+    }
+
+    if (carpoolOnly) {
+      events = events.filter((e) => e.allowCarpool);
+    }
+
     if (days) {
       const cutoff = Date.now() + days * 24 * 60 * 60 * 1000;
       events = events.filter((e) => {
@@ -68,7 +85,7 @@ export async function GET(request) {
     }
 
     const cleanCommunities = communities.slice(0, limit).map(({ _searchText, ...rest }) => rest);
-    const cleanEvents = events.slice(0, limit).map(({ _searchText, ...rest }) => rest);
+    const cleanEvents = events.slice(0, limit).map(({ _searchText, fullDescription, ...rest }) => rest);
 
     return NextResponse.json(
       {
@@ -78,6 +95,9 @@ export async function GET(request) {
           region: 'Royal Tunbridge Wells, Kent & East Sussex, UK',
           url: data.baseUrl,
           llmsTxt: `${data.baseUrl}/llms.txt`,
+          mcpEndpoint: `${data.baseUrl}/api/mcp`,
+          mcpManifest: `${data.baseUrl}/.well-known/mcp.json`,
+          openApiSpec: `${data.baseUrl}/api/public/openapi.json`,
           sitemap: `${data.baseUrl}/sitemap.xml`,
           eventsPage: `${data.baseUrl}/events`,
           directoryPage: `${data.baseUrl}/discover`,
@@ -88,6 +108,9 @@ export async function GET(request) {
           town: town || null,
           category: category || null,
           freeOnly,
+          beginnerFriendly,
+          dogFriendly,
+          carpoolOnly,
           days,
         },
         stats: data.stats,

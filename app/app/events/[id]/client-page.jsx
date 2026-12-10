@@ -355,6 +355,8 @@ export default function EventClient({ id }) {
   const [approvingUserId, setApprovingUserId] = useState(null);
   const [showRsvpPromptModal, setShowRsvpPromptModal] = useState(false);
   const [showGuestRsvpModal, setShowGuestRsvpModal] = useState(false);
+  const [aiRsvpPrefill, setAiRsvpPrefill] = useState(null);
+  const handledAiRsvpRef = useRef('');
   const [rsvpGuestEmail, setRsvpGuestEmail] = useState('');
   const [rsvpGuestName, setRsvpGuestName] = useState('');
   const [showCancelPaidConfirm, setShowCancelPaidConfirm] = useState(false);
@@ -374,6 +376,42 @@ export default function EventClient({ id }) {
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  // Verify signed 1-tap AI RSVP handoff token (?ai_rsvp=...) safely server-side
+  useEffect(() => {
+    const aiToken = searchParams?.get('ai_rsvp');
+    if (!aiToken || !event?.id) return;
+    if (handledAiRsvpRef.current === `${event.id}:${aiToken}`) return;
+    handledAiRsvpRef.current = `${event.id}:${aiToken}`;
+
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/public/ai-rsvp/verify?token=${encodeURIComponent(aiToken)}&eventId=${encodeURIComponent(event.id)}`
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!active) return;
+        if (!res.ok || !data?.valid || !data?.prefill) {
+          toast?.info?.('AI booking link expired', data?.error || 'You can still RSVP directly below.');
+          return;
+        }
+        setAiRsvpPrefill(data.prefill);
+        const price = Number(event.ticketPrice || event.ticket_price || 0);
+        if (price > 0) {
+          toast?.info?.('Ready to book', 'Prepared by your AI assistant — tap Book Ticket below to complete checkout.');
+        } else if (!user?.id) {
+          setShowGuestRsvpModal(true);
+        } else {
+          setShowRsvpPromptModal(true);
+        }
+      } catch {}
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, [searchParams, event?.id, event?.ticketPrice, event?.ticket_price, user?.id, toast]);
   const [activePhotoModal, setActivePhotoModal] = useState(null);
   const [showEarlierSeries, setShowEarlierSeries] = useState(false);
   const photoInputRef = useRef(null);
@@ -4634,6 +4672,7 @@ export default function EventClient({ id }) {
           event={event}
           community={community}
           walkInMode={isWalkInQrVisit}
+          aiPrefill={aiRsvpPrefill}
           isOpen={showGuestRsvpModal}
           onClose={() => setShowGuestRsvpModal(false)}
         />

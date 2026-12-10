@@ -5,6 +5,7 @@ import { formatShareLocation } from '../../../../src/lib/location';
 import { getDefaultAvatar } from '../../../../src/lib/avatar';
 import { findExistingUserByEmail } from '../../../../src/lib/guestDedupe';
 import { checkRateLimit } from '../../../../src/lib/rateLimit';
+import { logAiDiscoveryEvent } from '../../../../src/lib/aiAttribution';
 
 const ADMIN_EMAILS = [
   'msf199@hotmail.com',
@@ -97,6 +98,7 @@ export async function POST(request) {
       cashAmount = 0,
       waiverAccepted = false,
       waiverRecordedBy = 'self_qr',
+      aiReferralSource = null,
     } = body || {};
 
     if (!eventId || !name || !email) {
@@ -405,6 +407,16 @@ export async function POST(request) {
     }
 
     const ticketNumber = `${isWalkIn && isLeaderCaller ? 'WLK' : 'TKT'}-${guestId.slice(-6).toUpperCase()}`;
+
+    if (aiReferralSource && typeof aiReferralSource === 'string') {
+      logAiDiscoveryEvent({
+        eventType: 'ai_rsvp_confirmed',
+        toolName: 'prepare_rsvp',
+        eventId: event.id,
+        communityId: event.community_id || null,
+        source: aiReferralSource.replace(/[^a-z0-9_-]/gi, '').slice(0, 32) || 'ai_assistant',
+      }).catch(() => {});
+    }
 
     return NextResponse.json({
       success: true,
