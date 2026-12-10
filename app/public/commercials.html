@@ -11,12 +11,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Syne:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root {
-  --teal-700:#0d6660;--teal-600:#0f766e;--teal-500:#14b8a6;--teal-400:#2dd4bf;--teal-300:#5eead4;
+  --teal-700:#b8371c;--teal-600:#d14426;--teal-500:#eb5738;--teal-400:#f27257;--teal-300:#f79984;
   --amber-500:#f59e0b;--amber-400:#fbbf24;--amber-300:#fcd34d;
   --rose-500:#f43f5e;--rose-400:#fb7185;
-  --slate-950:#020617;--slate-900:#0f172a;--slate-800:#1e293b;--slate-700:#334155;
-  --slate-600:#475569;--slate-500:#64748b;--slate-400:#94a3b8;--slate-300:#cbd5e1;
-  --slate-200:#e2e8f0;--slate-100:#f1f5f9;--white:#ffffff;
+  --slate-950:#0c0b0a;--slate-900:#151311;--slate-800:#221f1c;--slate-700:#34302b;
+  --slate-600:#524c45;--slate-500:#877f76;--slate-400:#a8a097;--slate-300:#d6cfc7;
+  --slate-200:#e7e2dc;--slate-100:#f5f2ee;--white:#faf8f5;
   --font-heading:'Syne',sans-serif;
   --font-body:'Plus Jakarta Sans',sans-serif;
   --font-display:'Instrument Serif',serif;
@@ -37,7 +37,7 @@ body {
   padding: 60px 48px;
 }
 @media print {
-  html, body { background: #020617 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; height: auto !important; }.page { max-width: 100%; padding: 0 !important; }.page-break { page-break-before: always; }
+  html, body { background: #0c0b0a !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; height: auto !important; }.page { max-width: 100%; padding: 0 !important; }.page-break { page-break-before: always; }
   
   h1, h2, h3, h4, h5,.section-label {
     break-after: avoid !important;
@@ -57,7 +57,7 @@ body {
   min-height: 100vh;
   text-align: center;
   padding: 80px 48px;
-  background: radial-gradient(ellipse at 50% 40%, rgba(20,184,166,0.08) 0%, transparent 60%);
+  background: radial-gradient(ellipse at 50% 40%, rgba(235, 87, 56,0.08) 0%, transparent 60%);
 }.cover-logo { height: 48px; margin-bottom: 32px; opacity: 0.9; }.cover-title {
   font-family: var(--font-display);
   font-style: italic;
@@ -99,7 +99,7 @@ body {
 }.section-num {
   display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; border-radius: 6px;
-  background: rgba(20,184,166,0.12); color: var(--teal-400);
+  background: rgba(235, 87, 56,0.12); color: var(--teal-400);
   font-size: 0.65rem; font-weight: 700; margin-right: 6px;
 }
 h1 {
@@ -157,7 +157,7 @@ td {
   color: var(--slate-300);
   vertical-align: top;
 }
-tr:hover td { background: rgba(255,255,255,0.01); }.highlight-row td { color: var(--white); font-weight: 600; background: rgba(20,184,166,0.04); }.total-row td { color: var(--white); font-weight: 700; border-top: 2px solid rgba(20,184,166,0.3); border-bottom: none; font-size: 0.85rem; }.positive { color: var(--teal-400) !important; font-weight: 600; }.negative { color: var(--rose-400) !important; font-weight: 600; }
+tr:hover td { background: rgba(255,255,255,0.01); }.highlight-row td { color: var(--white); font-weight: 600; background: rgba(235, 87, 56,0.04); }.total-row td { color: var(--white); font-weight: 700; border-top: 2px solid rgba(235, 87, 56,0.3); border-bottom: none; font-size: 0.85rem; }.positive { color: var(--teal-400) !important; font-weight: 600; }.negative { color: var(--rose-400) !important; font-weight: 600; }
 
 /* ── STAT CARDS ── */.stat-grid {
   display: grid; grid-template-columns: repeat(4, 1fr);
@@ -218,8 +218,8 @@ tr:hover td { background: rgba(255,255,255,0.01); }.highlight-row td { color: va
   border-radius: 12px; padding: 18px 20px;
   margin: 20px 0; font-size: 0.85rem;
 }.callout-teal {
-  background: rgba(20,184,166,0.06);
-  border: 1px solid rgba(20,184,166,0.15);
+  background: rgba(235, 87, 56,0.06);
+  border: 1px solid rgba(235, 87, 56,0.15);
   color: var(--teal-300);
 }.callout-amber {
   background: rgba(245,158,11,0.06);
@@ -250,7 +250,7 @@ tr:hover td { background: rgba(255,255,255,0.01); }.highlight-row td { color: va
   display: flex; align-items: center; justify-content: center;
   border-radius: 16px; text-align: center; padding: 20px 40px;
   font-family: var(--font-heading); font-weight: 700;
-}.tam-ring.tam { width: 100%; background: rgba(20,184,166,0.04); border: 1px solid rgba(20,184,166,0.12); color: var(--teal-300); font-size: 1.1rem; }.tam-ring.sam { width: 75%; background: rgba(245,158,11,0.04); border: 1px solid rgba(245,158,11,0.12); color: var(--amber-300); font-size: 1rem; }.tam-ring.som { width: 50%; background: rgba(20,184,166,0.08); border: 1px solid rgba(20,184,166,0.2); color: var(--teal-400); font-size: 0.95rem; }.tam-label { font-size: 0.55rem; font-weight: 600; text-transform: uppercase; letter-spacing: 2px; color: var(--slate-500); display: block; margin-top: 4px; }
+}.tam-ring.tam { width: 100%; background: rgba(235, 87, 56,0.04); border: 1px solid rgba(235, 87, 56,0.12); color: var(--teal-300); font-size: 1.1rem; }.tam-ring.sam { width: 75%; background: rgba(245,158,11,0.04); border: 1px solid rgba(245,158,11,0.12); color: var(--amber-300); font-size: 1rem; }.tam-ring.som { width: 50%; background: rgba(235, 87, 56,0.08); border: 1px solid rgba(235, 87, 56,0.2); color: var(--teal-400); font-size: 0.95rem; }.tam-label { font-size: 0.55rem; font-weight: 600; text-transform: uppercase; letter-spacing: 2px; color: var(--slate-500); display: block; margin-top: 4px; }
 </style>
 </head>
 <body>
