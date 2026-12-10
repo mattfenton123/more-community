@@ -30,6 +30,7 @@ const LeaderAICoPilot = dynamic(() => import('../../src/components/LeaderAICoPil
 const EventStudioModal = dynamic(() => import('../../src/components/EventStudioModal'), { ssr: false });
 const ConnectQRModal = dynamic(() => import('../../src/components/ConnectQRModal'), { ssr: false });
 const ImageCropModal = dynamic(() => import('../../src/components/ImageCropModal'), { ssr: false });
+const EventImporterModal = dynamic(() => import('../../src/components/dashboard/EventImporterModal'), { ssr: false });
 
 import { cleanLocationName, parseLocationCoords, encodeLocationWithCoords, geocodeLocation, normalizeCoords } from '../../src/lib/location';
 import { formatEventDate } from '../../src/lib/recurrence';
@@ -103,6 +104,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const [showSubscriptionInfo, setShowSubscriptionInfo] = useState(false);
   const [showShieldModal, setShowShieldModal] = useState(false);
   const [showClubQRModal, setShowClubQRModal] = useState(false);
+  const [showEventImporter, setShowEventImporter] = useState(false);
   const [justPublishedEvent, setJustPublishedEvent] = useState(null);
   const [coverCropDraft, setCoverCropDraft] = useState(null); // { src, fileName, directSave, revokeOnClose }
   const [eventSaveError, setEventSaveError] = useState('');
@@ -2227,6 +2229,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               setPhotoTargetEventId={setPhotoTargetEventId}
               setRollCallEvent={setRollCallEvent}
               setSelectedNetworkEvent={setSelectedNetworkEvent}
+              setShowEventImporter={setShowEventImporter}
               setShowScanner={setShowScanner}
               toast={toast}
               updateAttendeeStatus={updateAttendeeStatus}
@@ -2354,6 +2357,16 @@ export default function LeaderDashboard({ initialCommunityId }) {
       {/* MODALS                                                   */}
       {/* ══════════════════════════════════════════════════════════ */}
       {/* Unified Single-Screen Event Studio Modal (Add & Edit Event) */}
+      {showEventImporter && (
+        <EventImporterModal
+          isOpen={showEventImporter}
+          onClose={() => setShowEventImporter(false)}
+          community={community}
+          createEvent={createEvent}
+          toast={toast}
+        />
+      )}
+
       {(modalType === 'event' || modalType === 'edit-event') && (
         <EventStudioModal
           isOpen={true}

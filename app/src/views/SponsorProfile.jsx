@@ -9,6 +9,19 @@ export default function SponsorProfile() {
   const { sponsors, sponsorshipAssignments, communities } = useAppContext();
   
   const sponsor = sponsors.find(s => s.id === id);
+
+  useEffect(() => {
+    if (!sponsor?.id) return;
+    fetch('/api/public/sponsor-track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sponsorId: sponsor.id,
+        eventType: 'profile_view',
+        sourcePath: `/sponsors/${sponsor.id}`,
+      }),
+    }).catch(() => {});
+  }, [sponsor?.id]);
   
   if (!sponsor) {
     return <div style={{ padding: '40px', textAlign: 'center', color: 'var(--white)' }}>Sponsor not found</div>;
@@ -70,7 +83,23 @@ export default function SponsorProfile() {
             {sponsor.bio}
           </p>
           {sponsor.url && (
-            <a href={sponsor.url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--teal-400)', textDecoration: 'none', fontWeight: 600, fontSize: '0.9rem', marginTop: '12px' }}>
+            <a
+              href={sponsor.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => {
+                fetch('/api/public/sponsor-track', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    sponsorId: sponsor.id,
+                    eventType: 'website_click',
+                    sourcePath: `/sponsors/${sponsor.id}`,
+                  }),
+                }).catch(() => {});
+              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--teal-400)', textDecoration: 'none', fontWeight: 600, fontSize: '0.9rem', marginTop: '12px' }}
+            >
               Visit Website <ExternalLink size={16} />
             </a>
           )}

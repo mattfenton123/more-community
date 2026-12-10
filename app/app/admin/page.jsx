@@ -20,6 +20,7 @@ const ModerationQueue = dynamic(() => import('../../src/components/admin/Moderat
 const InvestorAnalytics = dynamic(() => import('../../src/components/admin/InvestorAnalytics'), { ssr: false });
 const ErrorMonitorPanel = dynamic(() => import('../../src/components/admin/ErrorMonitorPanel'), { ssr: false });
 const WeeklyDigestEditor = dynamic(() => import('../../src/components/admin/WeeklyDigestEditor'), { ssr: false });
+const AiSponsorImpactPanel = dynamic(() => import('../../src/components/admin/AiSponsorImpactPanel'), { ssr: false });
 import { resolveUserAvatar } from '../../src/lib/avatar';
 import { isCommunityPendingChapter } from '../../src/lib/communityVisibility';
 import { isEventToday, isEventUpcoming, isEventPast } from '../../src/lib/calendar';
@@ -2339,16 +2340,26 @@ const ADMIN_EMAILS = [
         {activeTab === 'crm' && <LeaderCRM toast={toast} />}
         {activeTab === 'map' && <OperationsMap platformStats={platformStats} />}
         {activeTab === 'revenue' && (
-          <Commercials
-            platformStats={platformStats}
-            handleExportCSV={handleExportCSV}
-            revenueByComm={revenueByComm}
-            events={events}
-            eventRsvps={eventRsvps}
-            sponsors={sponsors}
-            sponsorshipAssignments={sponsorshipAssignments}
-            communities={communities}
-          />
+          <>
+            <AiSponsorImpactPanel
+              sponsors={sponsors}
+              sponsorshipAssignments={sponsorshipAssignments}
+              communities={communities}
+              events={events}
+              platformStats={platformStats}
+              toast={toast}
+            />
+            <Commercials
+              platformStats={platformStats}
+              handleExportCSV={handleExportCSV}
+              revenueByComm={revenueByComm}
+              events={events}
+              eventRsvps={eventRsvps}
+              sponsors={sponsors}
+              sponsorshipAssignments={sponsorshipAssignments}
+              communities={communities}
+            />
+          </>
         )}
         {activeTab === 'moderation' && (
           <ModerationQueue

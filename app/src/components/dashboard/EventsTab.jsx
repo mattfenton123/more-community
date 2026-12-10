@@ -3,7 +3,7 @@ import dynamic from 'next/dynamic';
 import {
   Ban, Bell, Calendar, Camera, ChevronDown, ChevronUp, Clock, Copy, DollarSign,
   Edit3, Eye, Globe, Lightbulb, ListChecks, Map, MapPin, MessageCircle, Plus,
-  Printer, QrCode, ScanLine, Search, Shield, Star, UserCheck, UserPlus, Users
+  Printer, QrCode, ScanLine, Search, Shield, Star, Upload, UserCheck, UserPlus, Users
 } from 'lucide-react';
 import { isEventUpcoming, isEventPast, parseEventDateTime } from '../../lib/calendar';
 import { getEventPath } from '../../lib/eventLinks';
@@ -58,6 +58,7 @@ export default function EventsTab({
   setPhotoTargetEventId,
   setRollCallEvent,
   setSelectedNetworkEvent,
+  setShowEventImporter,
   setShowScanner,
   toast,
   updateAttendeeStatus,
@@ -99,9 +100,21 @@ export default function EventsTab({
                     </button>
                   ))}
                 </div>
-                <button onClick={() => openEventWizard()} className="btn btn-primary interactive-press" style={{ padding: '8px 14px', fontSize: '0.82rem', borderRadius: '10px', color: '#FFFFFF', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <Plus size={16} /> New Event
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  {setShowEventImporter && (
+                    <button
+                      type="button"
+                      onClick={() => setShowEventImporter(true)}
+                      className="btn btn-outline interactive-press"
+                      style={{ padding: '8px 13px', fontSize: '0.82rem', borderRadius: '10px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}
+                    >
+                      <Upload size={15} /> Import
+                    </button>
+                  )}
+                  <button onClick={() => openEventWizard()} className="btn btn-primary interactive-press" style={{ padding: '8px 14px', fontSize: '0.82rem', borderRadius: '10px', color: '#FFFFFF', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Plus size={16} /> New Event
+                  </button>
+                </div>
               </div>
               {eventsSubTab === 'calendar' && (
                 <LeaderEventsCalendar

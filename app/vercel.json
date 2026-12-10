@@ -28,6 +28,10 @@
     {
       "path": "/api/cron/leader-pulse",
       "schedule": "30 8 * * 1"
+    },
+    {
+      "path": "/api/cron/sponsor-reports",
+      "schedule": "0 9 1 * *"
     }
   ]
 }
