@@ -625,9 +625,9 @@ export default function OverviewTab({
                         </div>
                       </div>
                       <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.6, marginBottom: '14px' }}>
-                        Members are marked active if they have attended an event or sent a message. Use CRM to re-engage dormant members with a broadcast.
+                        Members are marked active if they have come to a meetup or posted in chat. Use Member Insights to send a friendly check-in to anyone you haven&rsquo;t seen in a while.
                       </div>
-                      <button onClick={() => { setActiveTab('people'); setPeopleSubTab('crm'); setLeaderDrillDown(null); }} style={{ background: 'none', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-secondary)', borderRadius: '8px', padding: '8px 16px', fontSize: '0.8rem', cursor: 'pointer', width: '100%', fontWeight: 600 }}>Open CRM & Broadcast →</button>
+                      <button onClick={() => { setActiveTab('people'); setPeopleSubTab('crm'); setLeaderDrillDown(null); }} style={{ background: 'none', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-secondary)', borderRadius: '8px', padding: '8px 16px', fontSize: '0.8rem', cursor: 'pointer', width: '100%', fontWeight: 600 }}>Open Member Insights →</button>
                     </>
                   )}
 
@@ -663,7 +663,7 @@ export default function OverviewTab({
                       {communityEvents.filter(e => (e.ticketPrice || 0) > 0).length === 0 && (
                         <div style={{ color: 'var(--ink-muted)', fontSize: '0.85rem', textAlign: 'center', padding: '16px' }}>No paid events yet. Add a ticket price when creating your next event.</div>
                       )}
-                      <button onClick={() => { setActiveTab('monetisation'); setLeaderDrillDown(null); }} style={{ marginTop: '14px', background: 'none', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-secondary)', borderRadius: '8px', padding: '8px 16px', fontSize: '0.8rem', cursor: 'pointer', width: '100%', fontWeight: 600 }}>Revenue Hub →</button>
+                      <button onClick={() => { setActiveTab('monetisation'); setLeaderDrillDown(null); }} style={{ marginTop: '14px', background: 'none', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-secondary)', borderRadius: '8px', padding: '8px 16px', fontSize: '0.8rem', cursor: 'pointer', width: '100%', fontWeight: 600 }}>Club Finances →</button>
                     </>
                   )}
 
@@ -709,7 +709,7 @@ export default function OverviewTab({
                     <>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
                         <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--ink-primary)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <ScanLine size={15} color="var(--teal-400)" /> Attendance & Member Retention Analytics
+                          <ScanLine size={15} color="var(--teal-400)" /> Attendance &amp; Regular Faces
                         </div>
                         <button
                           onClick={() => {
@@ -785,7 +785,7 @@ export default function OverviewTab({
                                 { label: 'Total RSVPs',   value: totalR,              color: '#a78bfa' },
                                 { label: 'Checked In',    value: totalC,              color: '#22c55e' },
                                 { label: 'Check-in Rate', value: `${checkinRate}%`,   color: '#3b82f6' },
-                                { label: 'Retention Rate',value: `${retentionRate}%`, color: '#f59e0b', sub: `${repeatAttendees} repeat` },
+                                { label: 'Returning',value: `${retentionRate}%`, color: '#f59e0b', sub: `${repeatAttendees} regulars` },
                               ].map(r => (
                                 <div key={r.label} style={{ padding: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '12px', textAlign: 'center' }}>
                                   <div style={{ fontSize: '1.35rem', fontWeight: 800, color: r.color, fontFamily: 'var(--font-heading)' }}>{r.value}</div>
@@ -799,10 +799,10 @@ export default function OverviewTab({
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginBottom: '16px' }}>
                               <div style={{ padding: '12px', background: 'rgba(34,197,94,0.06)', border: '1px solid rgba(34,197,94,0.15)', borderRadius: '12px' }}>
                                 <div style={{ fontSize: '0.72rem', color: '#15803D', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>
-                                  Loyalty Retention
+                                  Regular Faces
                                 </div>
                                 <div style={{ fontSize: '0.82rem', color: 'var(--ink-primary)', lineHeight: 1.4 }}>
-                                  <strong>{repeatAttendees}</strong> members have attended 2+ events, giving you a <strong>{retentionRate}%</strong> loyalty retention rate.
+                                  <strong>{repeatAttendees}</strong> members have come along to 2+ meetups — <strong>{retentionRate}%</strong> come back again!
                                 </div>
                               </div>
                               <div style={{ padding: '12px', background: 'rgba(56,189,248,0.06)', border: '1px solid rgba(56,189,248,0.15)', borderRadius: '12px' }}>

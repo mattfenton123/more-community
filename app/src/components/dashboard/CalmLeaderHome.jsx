@@ -16,7 +16,7 @@ import {
   MapPin,
   Clock,
 } from 'lucide-react';
-import { isEventUpcoming, parseEventDateTime, getWhatsAppShareUrl } from '../../lib/calendar';
+import { isEventUpcoming, parseEventDateTime } from '../../lib/calendar';
 import { getCommunitySlug } from '../../lib/communityLinks';
 import { SITE_ORIGIN, getEventPath } from '../../lib/eventLinks';
 import { cleanLocationName } from '../../lib/location';
@@ -73,6 +73,8 @@ export default function CalmLeaderHome({
       } 👋 Tap to RSVP (no password needed): ${shareUrl}`
     : `Hey! Join ${community.name} on More Community to see our upcoming local meetups 👋 ${clubUrl}`;
 
+  const whatsappHref = `https://api.whatsapp.com/send?text=${encodeURIComponent(whatsappInviteText)}`;
+
   const handleCopyInvite = async () => {
     try {
       await navigator.clipboard.writeText(shareUrl);
@@ -85,7 +87,7 @@ export default function CalmLeaderHome({
   };
 
   return (
-    <div style={{ padding: '0 20px 44px', display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '880px' }}>
+    <div style={{ padding: '0 20px 44px', display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '1040px' }}>
       {/* Calm Welcome Banner */}
       <div
         style={{
@@ -136,7 +138,7 @@ export default function CalmLeaderHome({
       </div>
 
       {/* The 3 Calm Essential Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))', gap: '14px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(240px, 100%), 1fr))', gap: '14px' }}>
         {/* Card 1: Put Up Your Next Meetup */}
         <div
           style={{
@@ -221,7 +223,7 @@ export default function CalmLeaderHome({
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <a
-              href={getWhatsAppShareUrl(whatsappInviteText)}
+              href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
               className="interactive-press"

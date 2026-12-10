@@ -3,7 +3,6 @@ import React, { useState, useEffect, useRef, useId } from 'react';
 import { X, Send, Copy, Check, MapPin, Clock, MessageCircle, Sparkles } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { cleanLocationName } from '../lib/location';
-import { getWhatsAppShareUrl } from '../lib/calendar';
 
 const PLAN_CHANGE_PRESETS = [
   {
@@ -306,7 +305,7 @@ export default function LivePlanChangeModal({
                 {copiedWa ? 'Copied for WhatsApp!' : 'Copy WhatsApp Update'}
               </button>
               <a
-                href={getWhatsAppShareUrl(result.whatsappText)}
+                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(result.whatsappText || '')}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="interactive-press"

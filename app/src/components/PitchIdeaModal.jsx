@@ -75,7 +75,7 @@ const VIBE_OPTIONS = [
   'Outdoors',
 ];
 
-const TARGET_PRESETS = [5, 8, 10, 12, 15];
+const TARGET_PRESETS = [5, 6, 8, 10, 12, 15];
 
 export default function PitchIdeaModal({
   isOpen,

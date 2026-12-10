@@ -5,9 +5,9 @@ export const WEEKLY_DIGEST_STORE_KEY = 'weekly_digest_config';
 
 export const DEFAULT_WEEKLY_DIGEST_CONFIG = {
   enabled: true,
-  subjectTemplate: "🗓️ What's On This Week: {count} local {meetup_word} coming up",
+  subjectTemplate: "🗓️ What's On This Week Nearby",
   headerEyebrow: "WHAT'S ON THIS WEEK",
-  greetingTemplate: "Hi {name}, here's what's happening this week",
+  greetingTemplate: "Hi {name}, here's what's on this week",
   introText: 'Real-life meetups, walks, coffee socials, and group sessions coming up over the next 7 days.',
   editorsNoteTitle: '',
   editorsNoteBody: '',

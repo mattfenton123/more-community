@@ -283,8 +283,8 @@ ${postText}
       {/* Social Hub Header / Tabs */}
       <div style={{ display: 'flex', gap: '6px', marginBottom: '16px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', padding: '5px', borderRadius: '14px', width: '100%', boxSizing: 'border-box' }}>
         {[
-          { key: 'composer', label: 'Broadcast Composer' },
-          { key: 'calendar', label: 'Broadcast History' }
+          { key: 'composer', label: 'Write an Update' },
+          { key: 'calendar', label: 'Past Updates' }
         ].map(tab => (
           <button 
             key={tab.key}
@@ -312,10 +312,10 @@ ${postText}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
               <div style={{ minWidth: 0, flex: '1 1 200px' }}>
                 <h3 style={{ margin: 0, color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1.15rem', fontFamily: 'var(--font-heading)' }}>
-                  <Share2 size={19} color="var(--brand-accent)" style={{ flexShrink: 0 }} /> Community Broadcaster
+                  <Share2 size={19} color="var(--brand-accent)" style={{ flexShrink: 0 }} /> Community Updates
                 </h3>
                 <p style={{ margin: '4px 0 0 0', fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
-                  Send targeted announcements to your whole community, event attendees, or selected members.
+                  Share friendly updates with your whole group, upcoming attendees, or selected members.
                 </p>
               </div>
               <div style={{ 
@@ -341,7 +341,7 @@ ${postText}
               boxSizing: 'border-box'
             }}>
               <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.04em', marginBottom: '10px' }}>
-                Broadcast Audience:
+                Who should see this?
               </div>
 
               {/* 3 Audience Pills */}
@@ -731,7 +731,7 @@ ${postText}
                     fontWeight: 700,
                     opacity: postText.trim() ? 1 : 0.5 
                   }}
-                  title="Open WhatsApp with this broadcast pre-filled"
+                  title="Open WhatsApp with this update pre-filled"
                 >
                   <MessageCircle size={15} /> WhatsApp
                 </button>
@@ -755,7 +755,7 @@ ${postText}
                 style={{ flex: '1 1 180px', justifyContent: 'center', padding: '11px 20px', borderRadius: '99px', display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', fontWeight: 700, color: '#FFFFFF', opacity: (isPosting || isUploading || (!postText.trim() && !postMedia)) ? 0.5 : 1 }}
               >
                 {isPosting ? <span className="spinner" style={{ width: '16px', height: '16px', borderTopColor: 'white' }}></span> : <Send size={15} />}
-                {isPosting ? 'Broadcasting...' : 'Publish Broadcast'}
+                {isPosting ? 'Posting...' : 'Post Update'}
               </button>
             </div>
           </div>
@@ -853,7 +853,7 @@ ${postText}
                       : '📢 Announcement'}
                   </div>
                   <div style={{ whiteSpace: 'pre-wrap' }}>
-                    {postText || "Your broadcast text will appear here formatted with clean WhatsApp styling..."}
+                    {postText || "Your update text will appear here formatted cleanly for WhatsApp..."}
                   </div>
                   <div style={{ fontSize: '0.75rem', color: '#53bdeb', marginTop: '6px' }}>
                     {audienceType === 'event' && selectedEvent 
@@ -873,23 +873,23 @@ ${postText}
       {activeTab === 'calendar' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', borderRadius: '20px', border: '1px solid rgba(255,255,255,0.05)', textAlign: 'center' }}>
-            <h3 style={{ margin: '0 0 6px 0', color: 'var(--white)', fontFamily: 'var(--font-heading)' }}>Broadcast History</h3>
-            <p style={{ color: 'var(--slate-400)', fontSize: '0.85rem', margin: 0 }}>View your published announcements across the app feed and WhatsApp.</p>
+            <h3 style={{ margin: '0 0 6px 0', color: 'var(--white)', fontFamily: 'var(--font-heading)' }}>Past Updates</h3>
+            <p style={{ color: 'var(--slate-400)', fontSize: '0.85rem', margin: 0 }}>Your recent updates shared across the community feed and WhatsApp.</p>
           </div>
           
           <div style={{ background: 'rgba(235, 87, 56,0.05)', border: '1px solid rgba(235, 87, 56,0.2)', padding: '14px 16px', borderRadius: '16px', display: 'flex', alignItems: 'center', gap: '14px' }}>
             <CheckCircle2 color="var(--teal-400)" size={24} style={{ flexShrink: 0 }} />
             <div>
-              <div style={{ color: 'var(--white)', fontWeight: 600, fontSize: '0.9rem' }}>Broadcaster Active</div>
-              <div style={{ color: 'var(--slate-400)', fontSize: '0.8rem' }}>Announcements automatically push to your Community Feed and dispatch in-app push alerts to members.</div>
+              <div style={{ color: 'var(--white)', fontWeight: 600, fontSize: '0.9rem' }}>Instant Member Alerts Ready</div>
+              <div style={{ color: 'var(--slate-400)', fontSize: '0.8rem' }}>Updates appear on your Community Feed and send a helpful alert straight to your members.</div>
             </div>
           </div>
           
           {communityBroadcasts.length === 0 ? (
             <div style={{ color: 'var(--slate-400)', textAlign: 'center', padding: '40px 20px', background: 'rgba(255,255,255,0.02)', borderRadius: '16px', border: '1px dashed rgba(255,255,255,0.08)' }}>
               <Share2 size={32} style={{ color: 'var(--slate-600)', marginBottom: '10px' }} />
-              <div style={{ fontWeight: 600, color: 'var(--slate-300)', fontSize: '0.95rem' }}>No broadcasts published yet</div>
-              <div style={{ fontSize: '0.82rem', color: 'var(--slate-500)', marginTop: '4px' }}>Compose your first announcement above to syndicate it to your members.</div>
+              <div style={{ fontWeight: 600, color: 'var(--slate-300)', fontSize: '0.95rem' }}>No updates posted yet</div>
+              <div style={{ fontSize: '0.82rem', color: 'var(--slate-500)', marginTop: '4px' }}>Write your first update above to share it with your members.</div>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>

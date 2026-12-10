@@ -669,7 +669,7 @@ export default function SettingsTab({
                     </button>
                   </div>
                   <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                    Allow local guides, instructors & businesses to pitch sessions or member perks
+                    Allow local guides, instructors &amp; venues to suggest sessions or member perks
                   </div>
                 </div>
                 <button 

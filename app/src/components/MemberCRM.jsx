@@ -84,7 +84,7 @@ export default function MemberCRM({ communityId, onOpenBroadcast }) {
         </div>
         <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '14px', textAlign: 'center' }}>
           <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#2563eb', fontFamily: 'var(--font-heading)' }}>{stats.verified}</div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', fontWeight: 600 }}>Verified Locals</div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', fontWeight: 600 }}>Verified Members</div>
         </div>
         <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '14px', textAlign: 'center' }}>
           <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#d97706', fontFamily: 'var(--font-heading)' }}>{stats.quiet}</div>
@@ -98,7 +98,7 @@ export default function MemberCRM({ communityId, onOpenBroadcast }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: '1 1 220px' }}>
             <Megaphone size={17} color="var(--brand-accent)" style={{ flexShrink: 0 }} />
             <div style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-              Send targeted announcements to all members, specific event attendees, or selected people in <strong style={{ color: 'var(--ink-primary)' }}>Broadcast</strong>.
+              Share friendly updates with your whole group, upcoming attendees, or selected members in <strong style={{ color: 'var(--ink-primary)' }}>Community Updates</strong>.
             </div>
           </div>
           <button
@@ -107,7 +107,7 @@ export default function MemberCRM({ communityId, onOpenBroadcast }) {
             className="btn btn-primary interactive-press"
             style={{ padding: '7px 14px', borderRadius: '99px', fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF', whiteSpace: 'nowrap' }}
           >
-            Open Broadcast →
+            Send an Update →
           </button>
         </div>
       )}

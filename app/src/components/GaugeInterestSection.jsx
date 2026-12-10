@@ -6,7 +6,6 @@ import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
 import { resolveUserAvatar } from '../lib/avatar';
-import { getWhatsAppShareUrl } from '../lib/calendar';
 import { SITE_ORIGIN } from '../lib/eventLinks';
 import PitchIdeaModal, { CATEGORY_COVER_DEFAULTS, STARTER_PITCH_IDEAS } from './PitchIdeaModal';
 
@@ -124,7 +123,7 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
     const shareText = `Thinking of joining "${pitch.title}" in ${pitch.town}! We need ${
       pitch.spotsNeeded > 0 ? `just ${pitch.spotsNeeded} more` : 'a few more'
     } people to tap "I’m In!" so meetup #1 happens 👉 ${SITE_ORIGIN}/discover#ideas`;
-    window.open(getWhatsAppShareUrl(shareText), '_blank', 'noopener,noreferrer');
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`, '_blank', 'noopener,noreferrer');
   };
 
   const handleLaunchPitch = (pitch) => {

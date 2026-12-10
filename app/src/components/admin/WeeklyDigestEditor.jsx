@@ -201,8 +201,12 @@ export default function WeeklyDigestEditor({ events = [], communities = [], user
                 type="text"
                 value={config.subjectTemplate}
                 onChange={(e) => setConfig((p) => ({ ...p, subjectTemplate: e.target.value }))}
+                placeholder="e.g. What's on this week nearby"
                 style={inputStyle}
               />
+              <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', marginTop: '4px' }}>
+                Keep it short and friendly — write it just like an email to a friend.
+              </div>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: '10px' }}>

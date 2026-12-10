@@ -4,7 +4,7 @@ import { cleanLocationName } from './location';
 
 export const DEFAULT_COMMUNITY_EMAIL_CONFIG = {
   weeklyEnabled: false,
-  subjectTemplate: "🗓️ {community}: What's On This Week ({count} {meetup_word})",
+  subjectTemplate: "🗓️ What's On This Week with {community}",
   headerEyebrow: 'WEEKLY GROUP UPDATE',
   greetingTemplate: "Hi {name}, here's what's coming up with {community}",
   introText: "Here's our latest group update and upcoming in-person meetups. Tap any event below to grab your spot.",

@@ -3006,18 +3006,18 @@ export default function LeaderDashboard({ initialCommunityId }) {
                                 type="button"
                                 onClick={() => {
                                   updateServiceStatus(p.id, 'approved');
-                                  toast.success('Pitch Approved! 🎉', 'Partner collaboration accepted.');
+                                  toast.success('Idea Approved! 🎉', 'Partner collaboration accepted.');
                                 }}
                                 className="btn btn-primary interactive-press"
                                 style={{ padding: '6px 12px', fontSize: '0.78rem', borderRadius: '8px', background: 'var(--teal-500)' }}
                               >
-                                Approve Pitch ✓
+                                Approve Idea ✓
                               </button>
                               <button
                                 type="button"
                                 onClick={() => {
                                   updateServiceStatus(p.id, 'rejected');
-                                  toast.info('Pitch Declined', 'Pitch has been dismissed.');
+                                  toast.info('Request Declined', 'This suggestion has been dismissed.');
                                 }}
                                 className="btn btn-outline interactive-press"
                                 style={{ padding: '6px 10px', fontSize: '0.78rem', borderRadius: '8px', color: '#f87171', borderColor: 'rgba(239,68,68,0.3)' }}
@@ -3042,7 +3042,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 ) : (
                   pendingProposedEvents.length === 0 && (
                     <div style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-secondary)', background: 'var(--surface-elevated)', borderRadius: '12px', border: '1px dashed var(--hairline-border-strong)' }}>
-                      No incoming pitches right now. When instructors, businesses, or members pitch sessions via your community page, they will appear here for 1-tap review.
+                      No incoming requests right now. When local instructors, venues, or members suggest a session or offer via your community page, they&rsquo;ll appear here for a quick 1-tap review.
                     </div>
                   )
                 )}
@@ -3101,7 +3101,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                                   📍 Proposed Town: {cleanLocationName(app.location_name) || 'Local Town'}
                                 </div>
                                 <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                                  Applicant: {applicantLeader?.name || 'Local Organizer'} ({applicantLeader?.email || 'Leader'})
+                                  Applicant: {applicantLeader?.name || 'Local Organiser'} ({applicantLeader?.email || 'Leader'})
                                 </div>
                               </div>
                               <div style={{ display: 'flex', gap: '6px' }}>

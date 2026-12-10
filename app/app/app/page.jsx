@@ -1082,7 +1082,7 @@ export default function HomeFeed() {
                         fontSize: '1rem',
                       }}
                     >
-                      Member Ideas & Proposals
+                      Member Ideas
                     </span>
                   </div>
                   <p
@@ -1093,8 +1093,8 @@ export default function HomeFeed() {
                       lineHeight: 1.45,
                     }}
                   >
-                    Suggest a walk, workshop, or gathering. Members upvote favorites, and leaders
-                    turn popular ideas into official events.
+                    Suggest a walk, workshop, or gathering. Members back their favourites, and leaders
+                    turn popular ideas into real meetups.
                   </p>
                 </div>
                 <button
@@ -1111,7 +1111,7 @@ export default function HomeFeed() {
                     gap: '6px',
                   }}
                 >
-                  <Plus size={16} /> Pitch an Idea
+                  <Plus size={16} /> Suggest an Idea
                 </button>
               </div>
             )}
@@ -2081,7 +2081,7 @@ export default function HomeFeed() {
                       ? 'Your feed is quiet right now. Join a local community to see updates and upcoming meetups here.'
                       : activeFeedTab === 'Events'
                         ? 'There are no upcoming events in your communities right now.'
-                        : 'No suggestions pitched yet. Have an idea for a walk, workshop, or gathering? Pitch it to your community!'}
+                        : 'No ideas shared yet. Have an idea for a walk, workshop, or gathering? Share it with your community!'}
                   </p>
                   {activeFeedTab === 'Ideas' ? (
                     <button
@@ -2098,7 +2098,7 @@ export default function HomeFeed() {
                         gap: '8px',
                       }}
                     >
-                      <Lightbulb size={16} /> Pitch the First Idea
+                      <Lightbulb size={16} /> Share the First Idea
                     </button>
                   ) : (
                     <button
