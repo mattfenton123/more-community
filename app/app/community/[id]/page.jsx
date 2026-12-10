@@ -2,7 +2,9 @@ import { cache } from 'react';
 import { supabase } from '../../../src/lib/supabaseClient';
 import { cleanLocationName } from '../../../src/lib/location';
 import { findCommunityByParam, getCommunityPath } from '../../../src/lib/communityLinks';
-import { SITE_ORIGIN } from '../../../src/lib/eventLinks';
+import { SITE_ORIGIN, getEventUrl } from '../../../src/lib/eventLinks';
+import { isEventUpcoming } from '../../../src/lib/calendar';
+import { extractCleanTags, formatPublicLocation } from '../../../src/lib/publicDiscovery';
 import CommunityClient from './client-page';
 
 const loadCommunityForParam = cache(async (id) => {
@@ -118,15 +120,87 @@ export default async function CommunityServerPage({ params }) {
   if (community && !isPrivate) {
     const canonicalUrl = `${baseUrl}${getCommunityPath(community)}`;
     const image = community.image || community.cover_image;
-    const area = community.location || community.location_name;
+    const area = formatPublicLocation(community.location || community.location_name, community);
+    const keywords = extractCleanTags(community.tags);
+    const todayIso = new Date().toISOString().split('T')[0];
+
+    let liveMemberCount = Number(community.members || 0);
+    let upcomingEventNodes = [];
+    try {
+      const [memRes, evRes] = await Promise.race([
+        Promise.all([
+          supabase
+            .from('community_memberships')
+            .select('id', { count: 'exact', head: true })
+            .eq('community_id', community.id),
+          supabase
+            .from('events')
+            .select('id, title, date, time, location, description, ticket_price, status')
+            .eq('community_id', community.id)
+            .eq('status', 'published')
+            .gte('date', todayIso)
+            .order('date', { ascending: true })
+            .limit(8),
+        ]),
+        new Promise((resolve) => setTimeout(() => resolve([null, null]), 1500)),
+      ]);
+      if (typeof memRes?.count === 'number' && memRes.count > liveMemberCount) {
+        liveMemberCount = memRes.count;
+      }
+      upcomingEventNodes = (evRes?.data || [])
+        .filter((ev) => ev?.title && isEventUpcoming(ev) && !/^\s*test\b/i.test(String(ev.title)))
+        .slice(0, 5)
+        .map((ev) => {
+          const evUrl = getEventUrl(ev, { origin: baseUrl });
+          const hasSecret = String(ev.description || '').includes('[Host Approval Required]');
+          const evLoc = hasSecret
+            ? 'Location revealed on RSVP approval'
+            : formatPublicLocation(ev.location, community);
+          const price = Number(ev.ticket_price || 0);
+          return {
+            '@type': 'Event',
+            name: ev.title,
+            startDate: ev.date,
+            url: evUrl,
+            isAccessibleForFree: price <= 0,
+            location: {
+              '@type': 'Place',
+              name: evLoc,
+            },
+            offers: {
+              '@type': 'Offer',
+              price: price > 0 ? price.toFixed(2) : '0',
+              priceCurrency: 'GBP',
+              url: evUrl,
+            },
+          };
+        });
+    } catch {}
+
     jsonLd = {
       '@context': 'https://schema.org',
       '@type': 'Organization',
       name: community.name,
       description: community.description || `Local community group on More Community.`,
       url: canonicalUrl,
-      ...(image ? { logo: image.startsWith('http') ? image : `${baseUrl}${image}` } : {}),
-      ...(area ? { areaServed: cleanLocationName(area) } : {}),
+      parentOrganization: {
+        '@type': 'Organization',
+        name: 'More Community',
+        url: baseUrl,
+      },
+      ...(image ? { image: image.startsWith('http') ? image : `${baseUrl}${image}`, logo: image.startsWith('http') ? image : `${baseUrl}${image}` } : {}),
+      ...(area ? { areaServed: { '@type': 'Place', name: area } } : {}),
+      ...(keywords.length > 0 ? { keywords: keywords.join(', ') } : {}),
+      ...(liveMemberCount > 0
+        ? {
+            interactionStatistic: {
+              '@type': 'InteractionCounter',
+              interactionType: 'https://schema.org/JoinAction',
+              userInteractionCount: liveMemberCount,
+            },
+          }
+        : {}),
+      ...(upcomingEventNodes.length > 0 ? { event: upcomingEventNodes } : {}),
     };
   }
 

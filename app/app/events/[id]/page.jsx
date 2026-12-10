@@ -56,7 +56,16 @@ function buildEventStartDate(dateStr, timeStr) {
   return `${isoDate}T${String(hours).padStart(2, '0')}:${minutes}:00`;
 }
 
-function buildEventJsonLd(event, baseUrl) {
+function buildEventEndDate(startDate) {
+  if (!startDate || !startDate.includes('T')) return undefined;
+  const match = startDate.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):00$/);
+  if (!match) return undefined;
+  const [, datePart, hStr, mStr] = match;
+  const endHour = Math.min(23, parseInt(hStr, 10) + 2);
+  return `${datePart}T${String(endHour).padStart(2, '0')}:${mStr}:00`;
+}
+
+function buildEventJsonLd(event, baseUrl, goingCount = 0) {
   if (!event || !event.title) return null;
   const hostComm = event.communities;
   const isPrivateEvent = Boolean(
@@ -69,13 +78,14 @@ function buildEventJsonLd(event, baseUrl) {
 
   const startDate = buildEventStartDate(event.date, event.time);
   if (!startDate) return null;
+  const endDate = buildEventEndDate(startDate);
 
   const canonicalUrl = getEventUrl(event, { origin: baseUrl });
   const hasSecretLocation = String(event.description || '').includes('[Host Approval Required]');
   const cleanedLocation = event.location ? cleanLocationName(event.location) : '';
   const locationName = hasSecretLocation
     ? 'Location revealed on RSVP approval'
-    : cleanedLocation || 'Tunbridge Wells';
+    : cleanedLocation || 'Royal Tunbridge Wells';
 
   const rawImage = event.image || hostComm?.image || '';
   const imageUrl = rawImage
@@ -83,6 +93,12 @@ function buildEventJsonLd(event, baseUrl) {
     : undefined;
 
   const ticketPrice = Number(event.ticket_price ?? event.ticketPrice ?? 0);
+  const isFree = !Number.isFinite(ticketPrice) || ticketPrice <= 0;
+  const maxCap = Number(event.max_capacity ?? event.maxCapacity ?? 0);
+  const hasCapacity = Number.isFinite(maxCap) && maxCap > 0;
+  const remainingCap = hasCapacity ? Math.max(0, maxCap - Number(goingCount || 0)) : null;
+  const isSoldOut = hasCapacity && remainingCap === 0;
+
   const communityName = hostComm?.name || 'More Community';
   const organizerUrl = event.community_id
     ? `${baseUrl}${getCommunityPath({ id: event.community_id, name: hostComm?.name })}`
@@ -94,6 +110,8 @@ function buildEventJsonLd(event, baseUrl) {
     name: event.title,
     description: stripExperienceMeta(event.description || '') || `Join ${communityName} for ${event.title} on More Community.`,
     startDate,
+    ...(endDate ? { endDate } : {}),
+    isAccessibleForFree: isFree,
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
     eventStatus: status === 'cancelled'
       ? 'https://schema.org/EventCancelled'
@@ -102,21 +120,50 @@ function buildEventJsonLd(event, baseUrl) {
     location: {
       '@type': 'Place',
       name: locationName,
-      ...(hasSecretLocation ? {} : { address: locationName }),
+      ...(hasSecretLocation
+        ? {}
+        : {
+            address: {
+              '@type': 'PostalAddress',
+              streetAddress: locationName,
+              addressRegion: 'Kent & East Sussex',
+              addressCountry: 'GB',
+            },
+          }),
     },
     organizer: {
       '@type': 'Organization',
       name: communityName,
       url: organizerUrl,
     },
+    ...(hasCapacity
+      ? {
+          maximumAttendeeCapacity: maxCap,
+          remainingAttendeeCapacity: remainingCap,
+        }
+      : {}),
     offers: {
       '@type': 'Offer',
-      price: Number.isFinite(ticketPrice) && ticketPrice > 0 ? ticketPrice.toFixed(2) : '0',
+      price: isFree ? '0' : ticketPrice.toFixed(2),
       priceCurrency: 'GBP',
       availability: status === 'cancelled'
         ? 'https://schema.org/Discontinued'
-        : 'https://schema.org/InStock',
+        : isSoldOut
+          ? 'https://schema.org/SoldOut'
+          : 'https://schema.org/InStock',
       url: canonicalUrl,
+    },
+    potentialAction: {
+      '@type': 'ReserveAction',
+      target: {
+        '@type': 'EntryPoint',
+        urlTemplate: canonicalUrl,
+        actionPlatform: [
+          'https://schema.org/DesktopWebPlatform',
+          'https://schema.org/MobileWebPlatform',
+        ],
+      },
+      name: isFree ? 'RSVP Free on More Community' : 'Book Ticket on More Community',
     },
   };
 
@@ -274,7 +321,21 @@ export default async function EventServerPage({ params }) {
   try {
     const dbEvent = await loadEventWithTimeout(id);
     if (dbEvent) {
-      jsonLd = buildEventJsonLd(dbEvent, baseUrl);
+      let goingCount = 0;
+      if (dbEvent.max_capacity) {
+        try {
+          const rsvpCountRes = await Promise.race([
+            supabase
+              .from('event_rsvps')
+              .select('id', { count: 'exact', head: true })
+              .eq('event_id', dbEvent.id)
+              .in('status', ['going', 'checked_in']),
+            new Promise((resolve) => setTimeout(() => resolve(null), 1200)),
+          ]);
+          goingCount = rsvpCountRes?.count || 0;
+        } catch {}
+      }
+      jsonLd = buildEventJsonLd(dbEvent, baseUrl, goingCount);
     }
   } catch {}
 

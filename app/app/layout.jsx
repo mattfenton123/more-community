@@ -52,6 +52,8 @@ export default function RootLayout({ children }) {
         <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
         <link rel="shortcut icon" href="/favicon.ico" />
         <link rel="manifest" href="/manifest.json" />
+        <link rel="alternate" type="text/markdown" href="/llms.txt" title="More Community AI & Machine-Readable Directory" />
+        <link rel="alternate" type="application/json" href="/api/public/discovery" title="More Community Live Events & Communities JSON Feed" />
       </head>
       <body>
         <ClientLayout>{children}</ClientLayout>
