@@ -162,21 +162,15 @@ img { max-width: 100%; display: block; }
   position: absolute;
   inset: 0;
   z-index: 0;
-}
-.cover-bg img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  opacity: 0.34;
-  filter: saturate(0.9);
+  background-color: var(--slate-950);
+  background-image:
+    radial-gradient(ellipse at 25% 40%, rgba(235, 87, 56, 0.2) 0%, transparent 56%),
+    radial-gradient(ellipse at 85% 75%, rgba(245, 158, 11, 0.1) 0%, transparent 48%),
+    radial-gradient(rgba(255, 245, 235, 0.06) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 28px 28px;
 }
 .cover-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background:
-    radial-gradient(ellipse at 25% 45%, rgba(235, 87, 56, 0.22) 0%, transparent 60%),
-    linear-gradient(105deg, rgba(12, 11, 10, 0.96) 42%, rgba(12, 11, 10, 0.78) 100%);
+  display: none;
 }
 .cover-content {
   position: relative; z-index: 2;
@@ -668,6 +662,31 @@ img { max-width: 100%; display: block; }
   background-clip: text;
 }
 
+/* ── FOUNDER & COMPETITOR VISUALS ── */
+.comp-logo-wrap {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 0.35rem;
+}
+.comp-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.founder-avatar {
+  width: 84px;
+  height: 84px;
+  border-radius: 16px;
+  object-fit: cover;
+  flex-shrink: 0;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+}
 /* ── PAGE HEADER ── */.page-header {
   padding: 6rem 8rem 2rem;
   background: var(--slate-900);
@@ -698,9 +717,7 @@ img { max-width: 100%; display: block; }
 
 <!-- ===== COVER ===== -->
 <div class="cover">
-  <div class="cover-bg">
-    <img src="images/tunbridge-wells.png" alt="">
-  </div>
+  <div class="cover-bg"></div>
   <div class="cover-overlay"></div>
   <div class="cover-content">
     <img src="images/logo.png" alt="More Community" class="cover-logo">
@@ -758,8 +775,8 @@ img { max-width: 100%; display: block; }
   <div class="doc-section" id="overview">
     <div class="section-label"><span class="section-num">01</span>Executive Summary</div>
     <h2 class="doc-h1">More Community</h2>
-    <p class="doc-p">More Community brings together the entire <strong>local town ecosystem</strong> for real-life connection — uniting four sides that currently operate in silos: <strong>community leaders</strong> (who get free, zero-admin tools), <strong>members &amp; their Personal AIs</strong> (who discover and book trusted local events in one tap), <strong>local businesses &amp; corporate sponsors</strong> (who drive real footfall and ESG impact without margin-killing discounts), and <strong>councils &amp; NHS social prescribing teams</strong> (who connect isolated residents into vetted local groups).</p>
-    <p class="doc-p">We have built and launched a live, free-for-leaders platform at <strong>www.morecommunity.app</strong> that combines discovery, 60-second club importing, AI event drafting, 1-tap RSVPs, built-in carpools, group chat, branded member emails, and Stripe Connect payments in one place. Crucially, More Community is also built to be <strong>read and safely booked through Personal AIs</strong> (ChatGPT, Claude and Gemini), positioning us as the trusted local discovery layer for the post-search era.</p>
+    <p class="doc-p">More Community brings together the entire <strong>local town ecosystem</strong> for real-life connection — uniting four sides that currently work in silos: <strong>community leaders</strong> (who can start and run free clubs at £0 cost), <strong>members &amp; their Personal AIs</strong> (who discover and book trusted local events in one tap), <strong>local businesses &amp; sponsors</strong> (who welcome real footfall without margin-killing discounts), and <strong>councils &amp; NHS social prescribing teams</strong> (who connect isolated residents into welcoming local groups).</p>
+    <p class="doc-p">We have built and launched a live platform at <strong>www.morecommunity.app</strong> that brings discovery, 60-second club importing, AI event drafting, 1-tap RSVPs, built-in carpools, group chat, custom member emails, and Stripe Connect payments into one friendly home. Crucially, More Community is also built to be <strong>read and safely booked through Personal AIs</strong> (ChatGPT, Claude and Gemini), positioning us as the trusted local discovery layer for the post-search era.</p>
 
     <div class="pull-quote">
       "We are not a software company trying to understand community. We are community builders."
@@ -779,8 +796,6 @@ img { max-width: 100%; display: block; }
         <div class="stat-label">Current Seed Round</div>
       </div>
     </div>
-
-    <img src="images/charity.png" alt="Community Overview" style="width: 100%; height: 200px; object-fit: cover; border-radius: 16px; margin: 1.5rem 0; border: 1px solid rgba(255,255,255,0.06);">
 
     <p class="doc-p">We are raising <strong>£150,000 to £250,000</strong> in seed funding to accelerate product development, launch a mobile app and expand our community network beyond Tunbridge Wells into Kent and the South East.</p>
   </div>
@@ -858,7 +873,6 @@ img { max-width: 100%; display: block; }
         </div>
       </div>
       <div style="display:flex;flex-direction:column;gap:1rem;">
-        <img src="images/arts.png" alt="The Problem" style="width: 100%; height: 120px; object-fit: cover; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06);">
         <div class="callout callout-teal">
           <div class="callout-label">Problem 2: The Invisible Leaders</div>
           <h3 class="doc-h3" style="margin-bottom:0.75rem;">Community leaders are the hidden infrastructure of society.</h3>
@@ -877,12 +891,12 @@ img { max-width: 100%; display: block; }
   <div class="doc-section" id="opportunity">
     <div class="section-label"><span class="section-num">04</span>The Opportunity</div>
     <h2 class="doc-h1">One local ecosystem. Four connected sides.</h2>
-    <p class="doc-p">Rather than building another isolated social app, More Community connects the four pillars of every thriving town into one self-reinforcing ecosystem — where serving grassroots leaders for free unlocks value for members, local businesses, and public health teams alike.</p>
+    <p class="doc-p">Rather than building another isolated social app, More Community connects the four pillars of every thriving town into one self-reinforcing ecosystem — where keeping free grassroots clubs £0 to start and run unlocks real value for members, local businesses, and public health teams alike.</p>
 
     <div class="two-col">
       <div class="callout callout-teal">
         <div class="callout-label">1. Community Leaders</div>
-        <p class="doc-p" style="font-size:0.9rem;margin:0;">Everything needed to launch, import, grow and sustain a group — free forever. Replace 8–10 scattered tools with one calm hub, plus keep 80% of local club micro-sponsorships.</p>
+        <p class="doc-p" style="font-size:0.9rem;margin:0;">Everything needed to launch, import, grow and run a free local group — £0 forever. Replace 8–10 scattered tools with one calm hub, plus keep 80% of local club micro-sponsorships.</p>
       </div>
       <div class="callout callout-teal">
         <div class="callout-label">2. Members &amp; Personal AIs</div>
@@ -897,8 +911,6 @@ img { max-width: 100%; display: block; }
         <p class="doc-p" style="font-size:0.9rem;margin:0;">Vetted grassroots groups that GPs and link workers can safely refer residents into — backed by live, anonymised town wellbeing and participation dashboards.</p>
       </div>
     </div>
-
-    <img src="images/adventure.png" alt="The Opportunity" style="width: 100%; height: 180px; object-fit: cover; border-radius: 16px; margin-top: 1.5rem; border: 1px solid rgba(255,255,255,0.06);">
 
     <div class="stat-row" style="margin-top:1.5rem;">
       <div class="stat-card">
@@ -920,7 +932,7 @@ img { max-width: 100%; display: block; }
   <div class="doc-section" id="product">
     <div class="section-label"><span class="section-num">05</span>The Product</div>
     <h2 class="doc-h1">Everything a community founder needs in one ecosystem.</h2>
-    <p class="doc-p">More Community is built around two connected experiences: powerful management tools for community organizers, and a trusted local discovery directory for residents seeking connection. The core tools are free for community leaders, with optional Pro subscriptions for power organizers.</p>
+    <p class="doc-p">More Community is built around two connected experiences: simple, calm tools for community organisers, and a welcoming local directory for people looking to meet others nearby. Free clubs are £0 to start and run forever, with optional Leader Pro safety &amp; venue packs (£16.50/mo) and low paid-ticket fees (5% Free / 2% Pro, with £0 booking fee added for attendees).</p>
 
     <!-- Actual Platform Showcase -->
     <div style="margin:2rem 0;display:grid;grid-template-columns:1.4fr 1fr;gap:1.5rem;align-items:start">
@@ -938,7 +950,7 @@ img { max-width: 100%; display: block; }
           <span style="width:8px;height:8px;border-radius:50%;background:#ef4444"></span>
           <span style="width:8px;height:8px;border-radius:50%;background:#f59e0b"></span>
           <span style="width:8px;height:8px;border-radius:50%;background:#10b981"></span>
-          <span style="margin-left:10px;font-size:0.75rem;color:var(--slate-400);font-family:monospace">Organizer Dashboard: Live Financials</span>
+          <span style="margin-left:10px;font-size:0.75rem;color:var(--slate-400);font-family:monospace">Organiser Dashboard: Live Overview</span>
         </div>
         <img src="images/screenshots/platform-admin-desktop.png" alt="More Community Admin Dashboard" style="width:100%;height:auto;display:block">
       </div>
@@ -956,11 +968,12 @@ img { max-width: 100%; display: block; }
           <li>✓ Live Town Directory &amp; Public AI Discovery (ChatGPT, Claude &amp; Gemini)</li>
           <li>✓ Signed 1-Tap AI Booking Links &amp; Zero-Password Guest RSVPs</li>
           <li>✓ Calm Leader Mode, Pre-Event Host Brief &amp; 1-Tap Quick Plan Change</li>
-          <li>✓ Local Ideas Gathering Momentum (Test New Meetup Ideas Before Launching)</li>
+          <li>✓ Start Something New (Gauge Local Interest Before Launching a Club)</li>
           <li>✓ 60-Second Event Importer (Spond/Meetup .ics, Eventbrite URLs &amp; Flyer Photos)</li>
           <li>✓ AI Event Studio (Voice-to-Event Drafting &amp; AI Cover Creator)</li>
           <li>✓ Custom Leader Weekly Roundups, Built-In Carpools &amp; Group Chat</li>
-          <li>✓ Stripe Connect Ticketing (5% Free / 2% Pro, 0% buyer fees) &amp; Sponsor ROI Reports</li>
+          <li>✓ 1-Click Council &amp; Venue RAMS PDFs, Digital Waivers &amp; QR Check-In</li>
+          <li>✓ Stripe Connect Ticketing (£0 buyer fees; 5% Free / 2% Pro paid) &amp; Sponsor ROI Engine</li>
         </ul>
       </div>
 
@@ -1017,15 +1030,15 @@ img { max-width: 100%; display: block; }
   <div class="doc-section" id="roadmap">
     <div class="section-label"><span class="section-num">05b</span>Roadmap</div>
     <h2 class="doc-h1">Product Roadmap &amp; Mobile Strategy</h2>
-    <p class="doc-p" style="font-size:0.9rem;">Our web-first approach is deliberate: community leaders manage complex tasks (event creation, analytics, CRM) from a desktop dashboard, while members primarily interact via mobile web. Seed funding accelerates the development of our native mobile apps, transitioning members from web to app while retaining the powerful web dashboard for leaders.</p>
+    <p class="doc-p" style="font-size:0.9rem;">Our web-first approach is deliberate: community leaders manage bigger tasks (event planning, member insights, weekly emails) cleanly on desktop or mobile web, while members can RSVP in one tap with zero app-store friction. Seed funding accelerates our native iOS &amp; Android apps for push notifications and everyday habit loops.</p>
     
     <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 1.5rem;">
       <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--teal-400);">
         <div style="font-family: var(--font-heading); font-size: 0.85rem; color: var(--white); font-weight: 700; margin-bottom: 0.4rem;">Q4 2026: Foundation</div>
         <ul style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4; padding-left: 1rem; margin: 0;">
           <li>Experiences Marketplace MVP</li>
-          <li>Advanced CRM for Pro Leaders</li>
-          <li>API foundation for mobile</li>
+          <li>Deeper Member Insights for Pro Leaders</li>
+          <li>API foundation for native mobile</li>
         </ul>
       </div>
       <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--amber-400);">
@@ -1045,8 +1058,6 @@ img { max-width: 100%; display: block; }
         </ul>
       </div>
     </div>
-    
-    <img src="images/wellness.png" alt="The Product" style="width: 100%; height: 200px; object-fit: cover; border-radius: 16px; margin-top: 1.5rem; border: 1px solid rgba(255,255,255,0.06);">
   </div>
 
   <!-- ===== 06 WHY NOW ===== -->
@@ -1073,8 +1084,6 @@ img { max-width: 100%; display: block; }
         <p class="doc-p" style="font-size: 0.9rem; margin: 0;">Councils and the NHS need vetted, scalable platforms to support social prescribing, wellbeing programmes and community cohesion.</p>
       </div>
     </div>
-
-    <img src="images/running.png" alt="Why Now" style="width: 100%; height: 200px; object-fit: cover; border-radius: 16px; margin-top: 1.5rem; border: 1px solid rgba(255,255,255,0.06);">
   </div>
 
   <!-- ===== 07 WHY WE WIN ===== -->
@@ -1093,8 +1102,8 @@ img { max-width: 100%; display: block; }
         <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4;">Platform built alongside active community delivery</div>
       </div>
       <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--amber-400);">
-        <div style="font-family: var(--font-heading); font-size: 0.85rem; color: var(--white); font-weight: 700; margin-bottom: 0.4rem;">Free For Leaders</div>
-        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4;">We grow by serving, not charging; driving trust and adoption</div>
+        <div style="font-family: var(--font-heading); font-size: 0.85rem; color: var(--white); font-weight: 700; margin-bottom: 0.4rem;">Free to Start &amp; Run</div>
+        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4;">Free clubs stay £0 forever — building genuine trust and word-of-mouth</div>
       </div>
       <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--amber-400);">
         <div style="font-family: var(--font-heading); font-size: 0.85rem; color: var(--white); font-weight: 700; margin-bottom: 0.4rem;">Local-First Strategy</div>
@@ -1114,11 +1123,9 @@ img { max-width: 100%; display: block; }
       </div>
       <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--amber-400);">
         <div style="font-family: var(--font-heading); font-size: 0.85rem; color: var(--white); font-weight: 700; margin-bottom: 0.4rem;">Ecosystem Model</div>
-        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4;">We monetise the network around leaders, not the leaders</div>
+        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4;">Local sponsors, optional Pro packs &amp; councils fund free grassroots clubs</div>
       </div>
     </div>
-    
-    <img src="images/faith.png" alt="Why We Win" style="width: 100%; height: 200px; object-fit: cover; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06);">
   </div>
 
   
@@ -1147,7 +1154,7 @@ img { max-width: 100%; display: block; }
           <div style="font-size:1.5rem;margin-bottom:0.5rem">🤝</div>
           <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:0.9rem;color:#fff;margin-bottom:0.25rem">3. Co-Leader Shield</div>
           <div style="font-size:0.7rem;font-weight:700;color:#cbd5e1;text-transform:uppercase;margin-bottom:0.5rem">Zero Community Churn</div>
-          <p class="doc-p" style="font-size:0.78rem;margin:0;line-height:1.4">Founder fatigue is the number one cause of community death. The platform allows organizers to delegate hosting to co-hosts with 1 click, protecting the founder and turning members into co-organizers.</p>
+          <p class="doc-p" style="font-size:0.78rem;margin:0;line-height:1.4">Founder fatigue is the number one cause of community burn-out. The platform lets organisers delegate hosting to co-hosts in 1 click, protecting volunteers and turning regulars into co-organisers.</p>
         </div>
       </div>
     </div>
@@ -1160,12 +1167,12 @@ img { max-width: 100%; display: block; }
 
     <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin: 2rem 0;">
       <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--amber-400);">
-        <div style="font-family: var(--font-heading); font-size: 0.85rem; color: var(--white); font-weight: 700; margin-bottom: 0.4rem;">8 Live Communities</div>
-        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4;">Active groups across walks, breathwork, men's mental health, dog walking &amp; live music</div>
+        <div style="font-family: var(--font-heading); font-size: 0.85rem; color: var(--white); font-weight: 700; margin-bottom: 0.4rem;">9 Live Communities</div>
+        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4;">8 public local groups + Leaders Network across walks, breathwork, men's support, dog walking &amp; live music</div>
       </div>
       <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--amber-400);">
-        <div style="font-family: var(--font-heading); font-size: 0.85rem; color: var(--white); font-weight: 700; margin-bottom: 0.4rem;">42+ Upcoming Events</div>
-        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4;">Public weekly sessions live with 1-tap RSVPs, carpools &amp; calendar invites</div>
+        <div style="font-family: var(--font-heading); font-size: 0.85rem; color: var(--white); font-weight: 700; margin-bottom: 0.4rem;">42 Upcoming Events</div>
+        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4;">Published public sessions live right now with 1-tap RSVPs, carpools &amp; calendar invites</div>
       </div>
       <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--teal-400);">
         <div style="font-family: var(--font-heading); font-size: 0.85rem; color: var(--white); font-weight: 700; margin-bottom: 0.4rem;">Personal AI Ready</div>
@@ -1180,12 +1187,12 @@ img { max-width: 100%; display: block; }
         <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4;">Hosting East Sussex Public Health groups (Beachy Head Ambassadors) &amp; Mankind</div>
       </div>
       <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--teal-400);">
-        <div style="font-family: var(--font-heading); font-size: 0.85rem; color: var(--white); font-weight: 700; margin-bottom: 0.4rem;">Sponsor ROI Engine</div>
-        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4;">Two-track margin-safe sponsor onboarding &amp; automated monthly ROI emails live</div>
+        <div style="font-family: var(--font-heading); font-size: 0.85rem; color: var(--white); font-weight: 700; margin-bottom: 0.4rem;">Sponsor ROI Engine Built</div>
+        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4;">Two-track margin-safe sponsor onboarding &amp; automated monthly ROI emails built and ready for first town partners</div>
       </div>
       <div style="grid-column: span 2; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--amber-400);">
         <div style="font-family: var(--font-heading); font-size: 0.85rem; color: var(--white); font-weight: 700; margin-bottom: 0.4rem;">Production Engineering &amp; Payments Live</div>
-        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4;">Stripe Connect live payouts, AI Event Studio, custom leader email studios, 17/17 automated Playwright E2E CI tests passing &amp; 24/7 uptime health checks</div>
+        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4;">Stripe Connect live payouts, AI Event Studio, custom leader email studios, 17/17 automated Playwright E2E CI tests passing &amp; 24/7 uptime monitoring</div>
       </div>
     </div>
 
@@ -1195,21 +1202,21 @@ img { max-width: 100%; display: block; }
         <p class="doc-p" style="font-size:0.9rem;margin-bottom:1rem;">We have not just built a product — we have built real communities. Every feature on the platform was informed by real operational experience running groups, organising events and supporting community leaders.</p>
         <p class="doc-p" style="font-size:0.9rem;margin:0;color:var(--teal-300);font-style:italic;">"We know what community founders need because we are community founders."</p>
       </div>
-      <img src="images/entrepreneurs.png" alt="Traction" style="width: 100%; height: 100%; min-height: 180px; object-fit: cover; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06);">
+      <img src="images/more-walks-banner-original.png" alt="Real More Community group walk in East Sussex" style="width: 100%; height: 100%; min-height: 200px; max-height: 260px; object-fit: cover; object-position: center 40%; border-radius: 14px; border: 1px solid rgba(255,245,235,0.12);">
     </div>
   </div>
 
   <!-- ===== 09 BUSINESS MODEL ===== -->
   <div class="doc-section" id="model">
     <div class="section-label"><span class="section-num">09</span>Business Model</div>
-    <h2 class="doc-h1">Free for leaders. Always.</h2>
-    <p class="doc-p">Our core principle is non-negotiable: community founders never pay to use More Community. This is not a freemium strategy with a paywall behind it — it is a structural commitment that drives trust, adoption and network effects.</p>
+    <h2 class="doc-h1">Free to start. Free to run.</h2>
+    <p class="doc-p">Our core promise is simple: grassroots free clubs never pay a penny to launch or run on More Community. Rather than putting everyday local clubs behind a paywall, we build lasting trust and density first — and earn through the ecosystem around them, optional Pro safety packs, and a small fee only when paid tickets are sold.</p>
 
     <div class="pull-quote">
-      "We monetise the ecosystem, not the leader."
+      "Free clubs stay free. The wider local ecosystem funds the platform."
     </div>
 
-    <p class="doc-p">Revenue is generated through the value created across the four-sided local town ecosystem — not by taxing the grassroots people who create that value. By combining margin-safe local sponsorship, an experiences marketplace, optional Pro host tools and B2G enterprise contracts (NHS Social Prescribing), the model supports venture-scale economics targeting £14.3M ARR within 5 years — profitable from Year 2.</p>
+    <p class="doc-p">Revenue comes from seven diversified streams across the four-sided town ecosystem — combining margin-safe local sponsorship, leader-curated experiences, optional Pro venue &amp; safety packs (£16.50/mo), low paid-ticket fees (5% Free / 2% Pro with £0 added for attendees), and NHS &amp; council partnerships — targeting £14.3M ARR within 5 years and profitability from Year 2.</p>
 
     <table class="rev-table">
       <thead>
@@ -1331,7 +1338,7 @@ img { max-width: 100%; display: block; }
           <td>Leader Pro &amp; Venue Pack</td>
           <td style="color:var(--amber-400);font-weight:700;white-space:nowrap">£16.50/mo<br><span style="font-size:0.75rem;font-weight:400;color:var(--slate-400)">(£165/yr)</span></td>
           <td>Active hosts &amp; ticketed groups</td>
-          <td>1-Click Council &amp; Venue RAMS generator, digital health &amp; safety waivers, verified leader trust shield, 2% reduced ticket fees (60% off standard 5%), advanced CRM &amp; priority promotion</td>
+          <td>1-Click Council &amp; Venue RAMS generator, digital health &amp; safety waivers, verified leader trust shield, 2% reduced ticket fees (60% off standard 5%), deeper member insights &amp; priority local discovery</td>
         </tr>
         <tr>
           <td>Enterprise</td>
@@ -1532,50 +1539,83 @@ img { max-width: 100%; display: block; }
   <div class="doc-section" id="competitors">
     <div class="section-label"><span class="section-num">11</span>Competitive Landscape</div>
     <h2 class="doc-h1">No platform does what we do.</h2>
-    <p class="doc-p">The competitive landscape is fragmented. Existing platforms address individual elements of the problem — community building, event management, social networking — but none connect the full local town ecosystem with free founder tools, Personal AI discovery and margin-safe local sponsorship in a single platform.</p>
+    <p class="doc-p">The landscape is split into disconnected silos. Existing tools solve one piece — chat, one-off tickets, or paid online courses — but none connect the full local town ecosystem with free-to-start grassroots tools, Personal AI discovery, and margin-safe local sponsorship in one place.</p>
 
     <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin: 2rem 0;">
-      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--amber-400);">
-        <div style="font-family: var(--font-heading); font-size: 0.9rem; color: var(--white); font-weight: 700; margin-bottom: 0.2rem;">Facebook Groups</div>
-        <div style="font-size: 0.65rem; color: var(--teal-400); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.6rem;">Discovery &amp; Communication</div>
-        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4; margin-bottom: 0.6rem;">Declining among under-35s, cluttered UX, no dedicated community founder tools, no analytics, no event ticketing.</div>
-        <div style="font-size: 0.75rem; color: var(--amber-400); font-weight: 500; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 0.6rem;">Edge: purpose-built for founders, clean UX, free tools</div>
+      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1.05rem; border-radius: 12px; border-top: 3px solid var(--amber-400);">
+        <div class="comp-logo-wrap">
+          <span class="comp-logo" style="background:#1877F2;" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="#ffffff"><path d="M15.12 5.32H17V2.14A26.11 26.11 0 0 0 14.26 2c-2.72 0-4.58 1.66-4.58 4.7v2.62H6.61v3.56h3.07V22h3.68v-9.12h3.06l.46-3.56h-3.52V6.65c0-1.05.29-1.73 1.76-1.73Z"/></svg>
+          </span>
+          <div style="font-family: var(--font-heading); font-size: 0.9rem; color: var(--white); font-weight: 700;">Facebook Groups</div>
+        </div>
+        <div style="font-size: 0.65rem; color: var(--teal-400); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.6rem;">Discovery &amp; Social</div>
+        <div style="font-size: 0.76rem; color: var(--slate-400); line-height: 1.45; margin-bottom: 0.6rem;">Declining among under-35s, noisy ad feed, invisible to Personal AIs, no built-in leader insights or ticketing.</div>
+        <div style="font-size: 0.75rem; color: var(--amber-400); font-weight: 500; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 0.6rem;">Edge: clean, ad-free, open to Personal AI discovery</div>
       </div>
-      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--teal-400);">
-        <div style="font-family: var(--font-heading); font-size: 0.9rem; color: var(--white); font-weight: 700; margin-bottom: 0.2rem;">Meetup</div>
+      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1.05rem; border-radius: 12px; border-top: 3px solid var(--teal-400);">
+        <div class="comp-logo-wrap">
+          <span class="comp-logo" style="background:#F64060;" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18V8.5c0-1.5 1.8-2.2 2.8-1L10 11.5l3.2-4c1-1.2 2.8-.5 2.8 1V18"/><path d="M16 11.5c1.2-2.2 4-1.8 4 .8V18"/></svg>
+          </span>
+          <div style="font-family: var(--font-heading); font-size: 0.9rem; color: var(--white); font-weight: 700;">Meetup</div>
+        </div>
         <div style="font-size: 0.65rem; color: var(--teal-400); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.6rem;">Event Discovery</div>
-        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4; margin-bottom: 0.6rem;">Charged organisers, transactional model, weak community building tools, no ongoing member management.</div>
-        <div style="font-size: 0.75rem; color: var(--amber-400); font-weight: 500; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 0.6rem;">Edge: free for leaders always, community-first not event-first</div>
+        <div style="font-size: 0.76rem; color: var(--slate-400); line-height: 1.45; margin-bottom: 0.6rem;">Double paywall charging organisers monthly and attendees per RSVP; transactional one-off meetups.</div>
+        <div style="font-size: 0.75rem; color: var(--amber-400); font-weight: 500; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 0.6rem;">Edge: free to start &amp; run for free clubs, community-first</div>
       </div>
-      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--amber-400);">
-        <div style="font-family: var(--font-heading); font-size: 0.9rem; color: var(--white); font-weight: 700; margin-bottom: 0.2rem;">Mighty Networks</div>
-        <div style="font-size: 0.65rem; color: var(--teal-400); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.6rem;">Community Platform</div>
-        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4; margin-bottom: 0.6rem;">Subscription-based (charges leaders), designed for online communities, not local real-world groups. No local discovery.</div>
-        <div style="font-size: 0.75rem; color: var(--amber-400); font-weight: 500; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 0.6rem;">Edge: local-first, free, built for in-person connection</div>
+      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1.05rem; border-radius: 12px; border-top: 3px solid var(--amber-400);">
+        <div class="comp-logo-wrap">
+          <span class="comp-logo" style="background:linear-gradient(135deg,#7C3AED,#3B82F6);" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.3"><circle cx="9.5" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5" opacity="0.82"/></svg>
+          </span>
+          <div style="font-family: var(--font-heading); font-size: 0.9rem; color: var(--white); font-weight: 700;">Mighty Networks</div>
+        </div>
+        <div style="font-size: 0.65rem; color: var(--teal-400); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.6rem;">Online Creator SaaS</div>
+        <div style="font-size: 0.76rem; color: var(--slate-400); line-height: 1.45; margin-bottom: 0.6rem;">Subscription-based (£40–£200+/mo) built for online courses, not local real-world groups. Zero town discovery.</div>
+        <div style="font-size: 0.75rem; color: var(--amber-400); font-weight: 500; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 0.6rem;">Edge: local-first, free to launch, built for real life</div>
       </div>
-      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--teal-400);">
-        <div style="font-family: var(--font-heading); font-size: 0.9rem; color: var(--white); font-weight: 700; margin-bottom: 0.2rem;">Discord</div>
-        <div style="font-size: 0.65rem; color: var(--teal-400); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.6rem;">Community Communication</div>
-        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4; margin-bottom: 0.6rem;">Overwhelming for non-tech users, no local discovery, no event management, not purpose-built for real-world communities.</div>
-        <div style="font-size: 0.75rem; color: var(--amber-400); font-weight: 500; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 0.6rem;">Edge: simple UX, local discovery, integrated event &amp; member tools</div>
+      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1.05rem; border-radius: 12px; border-top: 3px solid var(--teal-400);">
+        <div class="comp-logo-wrap">
+          <span class="comp-logo" style="background:#5865F2;" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="#ffffff"><path d="M19.27 5.33A17.2 17.2 0 0 0 15.05 4c-.18.33-.39.77-.53 1.12a16 16 0 0 0-5.04 0c-.14-.35-.36-.79-.54-1.12A17.2 17.2 0 0 0 4.72 5.33C2.05 9.33 1.33 13.23 1.69 17.08a17.4 17.4 0 0 0 5.18 2.62c.42-.57.79-1.18 1.1-1.83-.6-.23-1.18-.51-1.72-.83.14-.11.29-.22.42-.34a12.3 12.3 0 0 0 10.66 0c.14.12.28.23.42.34-.54.32-1.12.6-1.72.83.31.65.68 1.26 1.1 1.83a17.4 17.4 0 0 0 5.18-2.62c.43-4.46-.73-8.33-3.04-11.75ZM8.68 14.71c-1.01 0-1.84-.94-1.84-2.08 0-1.15.81-2.09 1.84-2.09s1.86.95 1.84 2.09c0 1.14-.82 2.08-1.84 2.08Zm6.64 0c-1.01 0-1.84-.94-1.84-2.08 0-1.15.81-2.09 1.84-2.09s1.86.95 1.84 2.09c0 1.14-.81 2.08-1.84 2.08Z"/></svg>
+          </span>
+          <div style="font-family: var(--font-heading); font-size: 0.9rem; color: var(--white); font-weight: 700;">Discord</div>
+        </div>
+        <div style="font-size: 0.65rem; color: var(--teal-400); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.6rem;">Online Chat</div>
+        <div style="font-size: 0.76rem; color: var(--slate-400); line-height: 1.45; margin-bottom: 0.6rem;">Overwhelming for everyday non-tech users, no local town discovery, no real-world RSVPs or carpools.</div>
+        <div style="font-size: 0.75rem; color: var(--amber-400); font-weight: 500; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 0.6rem;">Edge: warm, welcoming UX built for all ages</div>
       </div>
-      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--amber-400);">
-        <div style="font-family: var(--font-heading); font-size: 0.9rem; color: var(--white); font-weight: 700; margin-bottom: 0.2rem;">Eventbrite</div>
-        <div style="font-size: 0.65rem; color: var(--teal-400); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.6rem;">Event Management</div>
-        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4; margin-bottom: 0.6rem;">Transactional, no community layer, charges organisers per ticket, no ongoing member relationships.</div>
-        <div style="font-size: 0.75rem; color: var(--amber-400); font-weight: 500; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 0.6rem;">Edge: community layer, ongoing relationships, free</div>
+      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1.05rem; border-radius: 12px; border-top: 3px solid var(--amber-400);">
+        <div class="comp-logo-wrap">
+          <span class="comp-logo" style="background:#F05537;" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="#ffffff"><path d="M5 7.5A2.5 2.5 0 0 1 7.5 5h9A2.5 2.5 0 0 1 19 7.5V10a2 2 0 1 0 0 4v2.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5V14a2 2 0 1 0 0-4V7.5Zm4.5 3.25h5v-1.5h-5v1.5Zm0 3.75h5V13h-5v1.5Z"/></svg>
+          </span>
+          <span class="comp-logo" style="background:#2563EB;" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"><path d="M16.5 7.5c-.8-1.3-2.4-2-4.3-2-2.6 0-4.4 1.3-4.4 3.2 0 2 1.8 2.7 4.4 3.2 2.7.5 4.5 1.3 4.5 3.4 0 2-2 3.4-4.7 3.4-2.1 0-3.9-.8-4.7-2.2"/></svg>
+          </span>
+          <div style="font-family: var(--font-heading); font-size: 0.9rem; color: var(--white); font-weight: 700;">Eventbrite / Spond</div>
+        </div>
+        <div style="font-size: 0.65rem; color: var(--teal-400); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.6rem;">Ticketing &amp; Rosters</div>
+        <div style="font-size: 0.76rem; color: var(--slate-400); line-height: 1.45; margin-bottom: 0.6rem;">Transactional ticketing or closed sports rosters with no ongoing community layer or local town discovery.</div>
+        <div style="font-size: 0.75rem; color: var(--amber-400); font-weight: 500; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 0.6rem;">Edge: 60-sec import + £0 buyer fees (5%/2% paid)</div>
       </div>
-      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1rem; border-radius: 12px; border-top: 3px solid var(--teal-400);">
-        <div style="font-family: var(--font-heading); font-size: 0.9rem; color: var(--white); font-weight: 700; margin-bottom: 0.2rem;">WhatsApp / Instagram</div>
-        <div style="font-size: 0.65rem; color: var(--teal-400); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.6rem;">Communication &amp; Social</div>
-        <div style="font-size: 0.75rem; color: var(--slate-400); line-height: 1.4; margin-bottom: 0.6rem;">No discovery, no event tools, no member management, no analytics. Used by communities out of necessity, not design.</div>
-        <div style="font-size: 0.75rem; color: var(--amber-400); font-weight: 500; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 0.6rem;">Edge: we replace the need for both with purpose-built tools</div>
+      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); padding: 1.05rem; border-radius: 12px; border-top: 3px solid var(--teal-400);">
+        <div class="comp-logo-wrap">
+          <span class="comp-logo" style="background:#25D366;" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="#ffffff"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.26-1.38a9.86 9.86 0 0 0 4.78 1.22h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.84 9.84 0 0 0 12.04 2Zm5.77 14.07c-.24.68-1.42 1.3-1.95 1.38-.5.07-1.13.1-1.82-.12-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.38-.14-.2-1.18-1.57-1.18-3 0-1.42.74-2.12 1.01-2.41.26-.29.58-.36.77-.36h.55c.18 0 .42-.07.65.49.24.58.82 2 .89 2.14.07.15.12.32.02.51-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.14.14-.3.3-.13.59.17.29.75 1.24 1.62 2.01 1.11.99 2.05 1.3 2.34 1.44.29.15.46.12.63-.07.17-.2.72-.84.91-1.13.2-.29.39-.24.65-.14.27.1 1.69.8 1.98.94.29.15.48.22.55.34.07.12.07.7-.17 1.38Z"/></svg>
+          </span>
+          <div style="font-family: var(--font-heading); font-size: 0.9rem; color: var(--white); font-weight: 700;">WhatsApp / Instagram</div>
+        </div>
+        <div style="font-size: 0.65rem; color: var(--teal-400); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 0.6rem;">Messaging &amp; Social</div>
+        <div style="font-size: 0.76rem; color: var(--slate-400); line-height: 1.45; margin-bottom: 0.6rem;">Invisible to newcomers, no structured RSVPs, carpools, attendance history or sponsor funding.</div>
+        <div style="font-size: 0.75rem; color: var(--amber-400); font-weight: 500; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 0.6rem;">Edge: works alongside WhatsApp + adds full club tools</div>
       </div>
     </div>
 
     <div class="callout callout-teal" style="margin-top:2rem;">
       <div class="callout-label">Our Unique Position</div>
-      <p class="doc-p" style="font-size:0.9rem;margin:0;">More Community is the only platform that simultaneously: (1) gives community founders a complete, free operational toolkit with 60-second club importing, (2) makes local groups discoverable and 1-tap bookable by both people and their Personal AIs, and (3) funds the local town ecosystem through margin-safe sponsorships and civic partnerships.</p>
+      <p class="doc-p" style="font-size:0.9rem;margin:0;">More Community is the only UK platform that simultaneously: (1) gives grassroots leaders a complete, free-to-start toolkit with 60-second club importing, (2) makes local groups discoverable and 1-tap bookable by both people and their Personal AIs, and (3) funds the local town ecosystem through margin-safe sponsorships and NHS/council partnerships.</p>
     </div>
   </div>
 
@@ -1637,7 +1677,7 @@ img { max-width: 100%; display: block; }
         <div class="roadmap-body">
           <div class="roadmap-period">2028 – 2030 · Phase 4 &amp; 5</div>
           <div class="roadmap-title">National Scale: 500 Towns &amp; Enterprise</div>
-          <p class="roadmap-desc">Town-by-town expansion accelerating to 500+ towns across the UK. With a proven, high-density network, we deploy B2G enterprise licenses to NHS Integrated Care Systems (ICSs) and local authorities, becoming the default digital infrastructure for UK social prescribing.</p>
+          <p class="roadmap-desc">Town-by-town expansion accelerating to 500+ towns across the UK. With a proven, high-density network, we roll out regional NHS Integrated Care System (ICS) and local council partnerships, becoming the default local infrastructure for UK social prescribing.</p>
         </div>
       </div>
     </div>
@@ -1684,25 +1724,31 @@ img { max-width: 100%; display: block; }
   <!-- ===== 13 TEAM & ADVISORS ===== -->
   <div class="doc-section" id="team">
     <div class="section-label"><span class="section-num">13</span>Team &amp; Advisors</div>
-    <h2 class="doc-h1">Building the foundation.</h2>
-    <p class="doc-p">More Community is led by a founding team with deep domain expertise in mental health, community facilitation, and product engineering. We are building the foundational leadership required to scale a nationwide platform.</p>
+    <h2 class="doc-h1">Real builders behind real communities.</h2>
+    <p class="doc-p">More Community is led by a founding team combining lived experience in mental health and community facilitation with full-stack engineering and AI infrastructure. We are building the leadership team to scale town by town across the UK.</p>
     
     <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.5rem; margin-top: 1.5rem;">
-      <div class="callout callout-teal" style="margin: 0;">
-        <div class="callout-label">Alex Cole</div>
-        <h3 class="doc-h3" style="margin-bottom: 0.5rem;">Founder &amp; CPO</h3>
-        <p class="doc-p" style="font-size: 0.85rem; margin: 0;">Qualified Mental Health First Aider, counselling skills practitioner, and active community facilitator. Brings the lived experience and operational playbook required to build real-world communities.</p>
+      <div class="callout callout-teal" style="margin: 0; display: flex; gap: 1.1rem; align-items: flex-start;">
+        <img src="images/founder-alex.webp" alt="Alex Cole" class="founder-avatar" style="object-position: center 14%; background: #f5f2ee; border: 2px solid rgba(235,87,56,0.5);">
+        <div>
+          <div class="callout-label">Alex Cole</div>
+          <h3 class="doc-h3" style="margin-bottom: 0.45rem;">Founder &amp; CPO</h3>
+          <p class="doc-p" style="font-size: 0.85rem; margin: 0;">Qualified Mental Health First Aider, counselling skills practitioner, and active group facilitator. Brings the lived experience and hands-on playbook needed to help local communities thrive.</p>
+        </div>
       </div>
-      <div class="callout callout-amber" style="margin: 0;">
-        <div class="callout-label">Matt Fenton</div>
-        <h3 class="doc-h3" style="margin-bottom: 0.5rem;">Technical Lead</h3>
-        <p class="doc-p" style="font-size: 0.85rem; margin: 0;">Leading the platform architecture, mobile app development, and data infrastructure. Seed funding will further expand the core engineering team.</p>
+      <div class="callout callout-amber" style="margin: 0; display: flex; gap: 1.1rem; align-items: flex-start;">
+        <img src="images/founder-matt-cap.jpg" alt="Matt Fenton" class="founder-avatar" style="object-position: center 22%; border: 2px solid rgba(251,191,36,0.5);">
+        <div>
+          <div class="callout-label">Matt Fenton</div>
+          <h3 class="doc-h3" style="margin-bottom: 0.45rem;">Technical Lead</h3>
+          <p class="doc-p" style="font-size: 0.85rem; margin: 0;">Leading platform architecture, Personal AI infrastructure, mobile app development, and live Stripe payments. Seed funding expands our core engineering team to accelerate town-by-town scale.</p>
+        </div>
       </div>
     </div>
     
     <div class="callout callout-teal" style="margin-top: 1.5rem;">
       <div class="callout-label">Advisory Board Formation</div>
-      <p class="doc-p" style="font-size: 0.85rem; margin: 0;">We are actively building an advisory board with expertise in <strong>B2G Enterprise Sales</strong> (specifically NHS procurement) and <strong>Marketplace Scaling</strong>. We are seeking seed investors who can provide more than capital by taking an active advisory role in these critical domains.</p>
+      <p class="doc-p" style="font-size: 0.85rem; margin: 0;">We are actively building an advisory board with hands-on experience in <strong>NHS &amp; Council Partnerships</strong> and <strong>Local Marketplace Growth</strong>. We welcome seed investors who bring real-world networks, guidance, and introductions alongside capital.</p>
     </div>
   </div>
 
@@ -1761,16 +1807,15 @@ img { max-width: 100%; display: block; }
         </ul>
       </div>
       <div style="display:flex; flex-direction:column; gap:1.5rem;">
-        <div class="callout callout-amber" style="margin: 0;">
+        <div class="callout callout-amber" style="margin: 0; height: 100%;">
           <div class="callout-label">What We Ask of Investors</div>
           <ul class="doc-list">
             <li>Belief in the mission — connection is one of the defining challenges of our time</li>
             <li>Strategic value beyond capital — networks, expertise, introductions</li>
             <li>Patience — we build density, not vanity metrics</li>
-            <li>Alignment with our values — free for leaders, community-first, always</li>
+            <li>Alignment with our values — keeping grassroots free clubs free, community-first, always</li>
           </ul>
         </div>
-        <img src="images/walking.png" alt="The Ask" class="no-print" style="width: 100%; height: 200px; object-fit: cover; border-radius: 14px; border: 1px solid rgba(255,255,255,0.06);">
       </div>
     </div>
   </div>

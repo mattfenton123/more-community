@@ -46,6 +46,12 @@ const nextConfig = {
           { key: 'Content-Security-Policy', value: CONTENT_SECURITY_POLICY },
         ],
       },
+      {
+        source: '/profile/:path*',
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
+        ],
+      },
     ];
   },
   experimental: {

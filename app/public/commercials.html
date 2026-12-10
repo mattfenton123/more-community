@@ -189,7 +189,17 @@ tr:hover td { background: rgba(255,255,255,0.01); }.highlight-row td { color: va
 }.comp-card-header {
   display: flex; align-items: center; gap: 10px;
   margin-bottom: 10px;
-}.comp-name {
+}.comp-logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.comp-name {
   font-family: var(--font-heading);
   font-size: 0.95rem; font-weight: 700;
   color: var(--white);
@@ -259,14 +269,14 @@ tr:hover td { background: rgba(255,255,255,0.01); }.highlight-row td { color: va
      COVER
      ══════════════════════════════════════════════════════════════ -->
 <div class="cover">
-  <img src="images/more-logo-white.webp" alt="More Community" class="cover-logo" onerror="this.style.display='none'">
-  <div class="cover-title">Commercials &<br><span class="grad">Competitor Analysis</span></div>
+  <img src="images/logo.png" alt="More Community" class="cover-logo" style="mix-blend-mode:screen;filter:brightness(1.25);">
+  <div class="cover-title">Commercials &amp;<br><span class="grad">Competitor Analysis</span></div>
   <div class="cover-sub">In-depth commercial breakdown, competitive landscape, unit economics and 5-year financial projections.</div>
   <div class="cover-divider"></div>
   <div class="cover-meta">
-    <span>August 2026</span>
+    <span>2026</span>
     <span>Confidential</span>
-    <span>V1.0</span>
+    <span>www.morecommunity.app</span>
   </div>
 </div>
 
@@ -277,7 +287,7 @@ tr:hover td { background: rgba(255,255,255,0.01); }.highlight-row td { color: va
   <div class="section-label"><span class="section-num">01</span>Executive Summary</div>
   <h1>The commercial case for <span class="grad">community infrastructure.</span></h1>
 
-  <p>More Community brings together the <strong>four-sided local town ecosystem</strong> across the United Kingdom — uniting community leaders (free forever), members &amp; their Personal AIs, local businesses &amp; corporate sponsors, and NHS/council teams in one living platform.</p>
+  <p>More Community brings together the <strong>four-sided local town ecosystem</strong> across the United Kingdom — uniting community leaders (free to start &amp; run for free clubs), members &amp; their Personal AIs, local businesses &amp; sponsors, and NHS/council teams in one living platform.</p>
 
   <div class="stat-grid">
     <div class="stat-card">
@@ -300,7 +310,7 @@ tr:hover td { background: rgba(255,255,255,0.01); }.highlight-row td { color: va
 
   <div class="callout callout-teal">
     <div class="callout-label">Key Thesis</div>
-    Community infrastructure is an emerging category. Unlike platforms that charge the people building communities (Meetup, Mighty Networks), More Community connects and monetises the commercial ecosystem around those communities — keeping the platform free for leaders and maximising network effects.
+    Community infrastructure is an emerging category. Unlike platforms that paywall everyday organisers (Meetup, Mighty Networks), More Community keeps grassroots free clubs £0 to start and run — funding the platform through local sponsors, optional Pro safety packs, low paid-ticket fees (£0 added for attendees), and civic partnerships.
   </div>
 </div>
 
@@ -631,119 +641,143 @@ tr:hover td { background: rgba(255,255,255,0.01); }.highlight-row td { color: va
   <div class="section-label"><span class="section-num">05</span>Competitive Landscape</div>
   <h1>No platform does <span class="grad">what we do.</span></h1>
 
-  <p>The competitive landscape is fragmented. Existing platforms address individual elements of community — event management, social networking, communication — but none combine founder tools, Personal AI discovery, 60-second club importing, and margin-safe local sponsorship in a single free platform. Below is an in-depth analysis of eight key competitors.</p>
+  <p>The landscape is split into disconnected tools. Existing platforms address individual pieces — chat, one-off tickets, or paid online courses — but none combine free-to-start grassroots tools, Personal AI discovery, 60-second club importing, and margin-safe local sponsorship in one place. Below is an in-depth look at eight key alternatives.</p>
 
   <div class="comp-grid">
     <!-- Nextdoor -->
     <div class="comp-card" style="border-top: 3px solid var(--rose-400);">
       <span class="comp-badge badge-direct">Direct</span>
       <div class="comp-card-header">
+        <span class="comp-logo" style="background:#00B246;" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="#ffffff"><path d="M12 4.3 3.5 10.6l1.4 1.9L7 10.9V19h10v-8.1l2.1 1.6 1.4-1.9L12 4.3Zm2.5 12.2h-5v-4.2h5v4.2Z"/></svg>
+        </span>
         <div>
           <div class="comp-name">Nextdoor</div>
           <div class="comp-category">Hyperlocal Social Network</div>
         </div>
       </div>
-      <div class="comp-body">The largest neighbourhood network globally. Verified-residency model creates trust but the platform is advertising-driven, creating a cluttered, Facebook-like experience. Limited community tools — no event ticketing, no leader analytics, no community creation workflow.</div>
-      <div class="comp-pricing">💰 Revenue: Advertising-led. Neighbourhood Ads, sponsored posts. Users are the product. Recently achieved profitability through AI-powered ad optimisation.</div>
-      <div class="comp-edge">🎯 Our edge: Community-first not ad-first. Purpose-built founder tools. Free for leaders. No advertising clutter.</div>
+      <div class="comp-body">The largest neighbourhood network globally. Verified-residency model creates trust, but the platform is advertising-driven, creating a cluttered feed. Limited club tools — no event ticketing, no leader insights, no club-building workflow.</div>
+      <div class="comp-pricing">💰 Revenue: Advertising-led. Neighbourhood Ads, sponsored posts. Users are the product.</div>
+      <div class="comp-edge">🎯 Our edge: Community-first not ad-first. Purpose-built leader tools. Free to start &amp; run. Zero ad clutter.</div>
     </div>
 
     <!-- Meetup -->
     <div class="comp-card" style="border-top: 3px solid var(--rose-400);">
       <span class="comp-badge badge-direct">Direct</span>
       <div class="comp-card-header">
+        <span class="comp-logo" style="background:#F64060;" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18V8.5c0-1.5 1.8-2.2 2.8-1L10 11.5l3.2-4c1-1.2 2.8-.5 2.8 1V18"/><path d="M16 11.5c1.2-2.2 4-1.8 4 .8V18"/></svg>
+        </span>
         <div>
           <div class="comp-name">Meetup</div>
           <div class="comp-category">Event Discovery Platform</div>
         </div>
       </div>
-      <div class="comp-body">Once the go-to for in-person groups, now suffering from aggressive monetisation since its 2024 Bending Spoons acquisition. Organisers pay subscriptions, members pay ~$2 per RSVP or $5/mo for access. Many organisers are actively seeking alternatives.</div>
-      <div class="comp-pricing">💰 Revenue: Double paywall. Organiser subscriptions ($22-35/mo) + member RSVP fees ($2/event) or Meetup+ ($5/mo). Event-first, not community-first.</div>
-      <div class="comp-edge">🎯 Our edge: Always free for leaders. Community-first not event-first. Built for ongoing relationships, not one-off meetups.</div>
+      <div class="comp-body">Once the go-to for in-person groups, now suffering from aggressive monetisation since its 2024 Bending Spoons acquisition. Organisers pay monthly subscriptions and members face RSVP fees. Many organisers are actively looking for a fairer home.</div>
+      <div class="comp-pricing">💰 Revenue: Double paywall. Organiser subscriptions ($22-35/mo) + member RSVP fees or Meetup+ ($5/mo).</div>
+      <div class="comp-edge">🎯 Our edge: Free to start &amp; run for free clubs. Community-first, built for ongoing friendships, not one-off meetups.</div>
     </div>
 
     <!-- Mighty Networks -->
     <div class="comp-card" style="border-top: 3px solid var(--amber-400);">
       <span class="comp-badge badge-adjacent">Adjacent</span>
       <div class="comp-card-header">
+        <span class="comp-logo" style="background:#7C3AED;" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.3"><circle cx="9.5" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5" opacity="0.82"/></svg>
+        </span>
         <div>
           <div class="comp-name">Mighty Networks</div>
           <div class="comp-category">Online Community Platform</div>
         </div>
       </div>
-      <div class="comp-body">White-label platform for creators building paid online communities. Strong for courses and digital content, but designed for virtual-first communities. No local discovery, no geo features, no real-world event infrastructure.</div>
-      <div class="comp-pricing">💰 Revenue: SaaS subscriptions. Community Plan $41/mo, Business $119/mo, Path-to-Pro $360/mo. Plus transaction fees on member payments.</div>
-      <div class="comp-edge">🎯 Our edge: Built for in-person communities, not online courses. Free for leaders. Local-first discovery. Integrated event ticketing.</div>
+      <div class="comp-body">White-label platform for creators building paid online communities. Strong for courses and digital content, but designed for virtual-first audiences. No local discovery, no town directory, no real-world event logistics.</div>
+      <div class="comp-pricing">💰 Revenue: SaaS subscriptions ($41–$360/mo) plus transaction fees on member payments.</div>
+      <div class="comp-edge">🎯 Our edge: Built for in-person groups, not online courses. Free to start &amp; run. Local town discovery built in.</div>
     </div>
 
     <!-- Circle -->
     <div class="comp-card" style="border-top: 3px solid var(--amber-400);">
       <span class="comp-badge badge-adjacent">Adjacent</span>
       <div class="comp-card-header">
+        <span class="comp-logo" style="background:#3B82F6;" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="3"/></svg>
+        </span>
         <div>
           <div class="comp-name">Circle</div>
           <div class="comp-category">Community Platform for Creators</div>
         </div>
       </div>
-      <div class="comp-body">Modern community platform popular with SaaS companies and creators. Excellent discussion and content features, but fundamentally an online platform. No local community features, no geographic discovery, no event ticketing system.</div>
-      <div class="comp-pricing">💰 Revenue: SaaS tiers. Basic $89/mo, Professional $199/mo, Business $399/mo, Enterprise custom. No free tier for community leaders.</div>
-      <div class="comp-edge">🎯 Our edge: Designed for real-world groups, not online forums. Free for community leaders. Location-based discovery that connects people locally.</div>
+      <div class="comp-body">Modern community platform popular with SaaS companies and online creators. Strong discussion features, but fundamentally an online forum with no local town discovery or in-person event tools.</div>
+      <div class="comp-pricing">💰 Revenue: SaaS tiers ($89–$399/mo + Enterprise). No free tier for grassroots groups.</div>
+      <div class="comp-edge">🎯 Our edge: Designed for real-world groups, not online forums. Free to launch, with local town discovery.</div>
     </div>
 
     <!-- Discord -->
     <div class="comp-card" style="border-top: 3px solid var(--slate-500);">
       <span class="comp-badge badge-indirect">Indirect</span>
       <div class="comp-card-header">
+        <span class="comp-logo" style="background:#5865F2;" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="#ffffff"><path d="M19.27 5.33A17.2 17.2 0 0 0 15.05 4c-.18.33-.39.77-.53 1.12a16 16 0 0 0-5.04 0c-.14-.35-.36-.79-.54-1.12A17.2 17.2 0 0 0 4.72 5.33C2.05 9.33 1.33 13.23 1.69 17.08a17.4 17.4 0 0 0 5.18 2.62c.42-.57.79-1.18 1.1-1.83-.6-.23-1.18-.51-1.72-.83.14-.11.29-.22.42-.34a12.3 12.3 0 0 0 10.66 0c.14.12.28.23.42.34-.54.32-1.12.6-1.72.83.31.65.68 1.26 1.1 1.83a17.4 17.4 0 0 0 5.18-2.62c.43-4.46-.73-8.33-3.04-11.75ZM8.68 14.71c-1.01 0-1.84-.94-1.84-2.08 0-1.15.81-2.09 1.84-2.09s1.86.95 1.84 2.09c0 1.14-.82 2.08-1.84 2.08Zm6.64 0c-1.01 0-1.84-.94-1.84-2.08 0-1.15.81-2.09 1.84-2.09s1.86.95 1.84 2.09c0 1.14-.81 2.08-1.84 2.08Z"/></svg>
+        </span>
         <div>
           <div class="comp-name">Discord</div>
           <div class="comp-category">Communication Platform</div>
         </div>
       </div>
-      <div class="comp-body">Originally for gamers, now widely used for online communities. Powerful chat and voice features but overwhelming for non-technical users. No local discovery, no event management, no member analytics. Users are anonymous, not verified.</div>
-      <div class="comp-pricing">💰 Revenue: Nitro subscriptions ($9.99/mo), server boosts, and recently app marketplace. Free tier is generous but lacks community management tools.</div>
-      <div class="comp-edge">🎯 Our edge: Simple UX for all ages. Real identity. Local discovery. Integrated event management and CRM. Purpose-built for real-world communities.</div>
+      <div class="comp-body">Built for gamers and online servers. Powerful chat, but overwhelming for everyday non-technical people. No local town discovery, no real-world RSVPs, no carpools, anonymous usernames.</div>
+      <div class="comp-pricing">💰 Revenue: Nitro subscriptions ($9.99/mo) and server boosts.</div>
+      <div class="comp-edge">🎯 Our edge: Warm, simple UX for all ages. Real people, local discovery, built-in events &amp; member insights.</div>
     </div>
 
     <!-- Hivebrite -->
     <div class="comp-card" style="border-top: 3px solid var(--amber-400);">
       <span class="comp-badge badge-adjacent">Adjacent</span>
       <div class="comp-card-header">
+        <span class="comp-logo" style="background:#0EA5E9;" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2"><polygon points="12 3 19.8 7.5 19.8 16.5 12 21 4.2 16.5 4.2 7.5 12 3"/></svg>
+        </span>
         <div>
           <div class="comp-name">Hivebrite</div>
           <div class="comp-category">Enterprise Community Management</div>
         </div>
       </div>
-      <div class="comp-body">White-label enterprise solution for alumni networks, associations and non-profits. Powerful features but prohibitively expensive for grassroots groups. Implementation timelines of 3-6 months. Not designed for hyperlocal communities.</div>
-      <div class="comp-pricing">💰 Revenue: Enterprise SaaS. Starting at ~$895/mo (Connect), with Scale and Enterprise tiers at custom pricing. Plus implementation/setup fees of £5-15k.</div>
-      <div class="comp-edge">🎯 Our edge: Free and instant setup. Built for grassroots community leaders, not enterprise admins. Hyperlocal discovery and sponsorship tools included.</div>
+      <div class="comp-body">White-label enterprise software for alumni networks and large associations. Prohibitively expensive for grassroots clubs with 3–6 month setup timelines and zero local town discovery.</div>
+      <div class="comp-pricing">💰 Revenue: Enterprise SaaS starting at ~$895/mo plus £5k–£15k onboarding fees.</div>
+      <div class="comp-edge">🎯 Our edge: Free and instant setup. Built for everyday local leaders, not corporate IT teams.</div>
     </div>
 
     <!-- Eventbrite -->
     <div class="comp-card" style="border-top: 3px solid var(--slate-500);">
       <span class="comp-badge badge-indirect">Indirect</span>
       <div class="comp-card-header">
+        <span class="comp-logo" style="background:#F05537;" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="#ffffff"><path d="M5 7.5A2.5 2.5 0 0 1 7.5 5h9A2.5 2.5 0 0 1 19 7.5V10a2 2 0 1 0 0 4v2.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5V14a2 2 0 1 0 0-4V7.5Zm4.5 3.25h5v-1.5h-5v1.5Zm0 3.75h5V13h-5v1.5Z"/></svg>
+        </span>
         <div>
           <div class="comp-name">Eventbrite</div>
-          <div class="comp-category">Event Management & Ticketing</div>
+          <div class="comp-category">Event Management &amp; Ticketing</div>
         </div>
       </div>
-      <div class="comp-body">The dominant event ticketing platform. Strong for one-off events but purely transactional — no community layer, no member relationships, no ongoing engagement tools. Each event is isolated with no continuity between them.</div>
-      <div class="comp-pricing">💰 Revenue: Transaction fees. 3.7% + £0.79 per paid ticket (UK). Free events are free to list. No community features, analytics or CRM at any tier.</div>
-      <div class="comp-edge">🎯 Our edge: Community layer that creates ongoing member relationships. Free event ticketing with integrated CRM. Leaders keep attendees, not just ticket sales.</div>
+      <div class="comp-body">Strong for one-off ticketed events, but purely transactional — no ongoing community home, no group chat, no carpools, and each event starts from scratch.</div>
+      <div class="comp-pricing">💰 Revenue: Paid ticket fees (~6.95% + £0.59 UK + payment processing) often passed to buyers.</div>
+      <div class="comp-edge">🎯 Our edge: 60-sec import, £0 buyer booking fees (5% Free / 2% Pro on paid tickets), and a real ongoing community home.</div>
     </div>
 
     <!-- Facebook Groups -->
     <div class="comp-card" style="border-top: 3px solid var(--rose-400);">
       <span class="comp-badge badge-direct">Direct</span>
       <div class="comp-card-header">
+        <span class="comp-logo" style="background:#1877F2;" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="#ffffff"><path d="M15.12 5.32H17V2.14A26.11 26.11 0 0 0 14.26 2c-2.72 0-4.58 1.66-4.58 4.7v2.62H6.61v3.56h3.07V22h3.68v-9.12h3.06l.46-3.56h-3.52V6.65c0-1.05.29-1.73 1.76-1.73Z"/></svg>
+        </span>
         <div>
           <div class="comp-name">Facebook Groups</div>
           <div class="comp-category">Social Network Feature</div>
         </div>
       </div>
-      <div class="comp-body">Still the default for many UK community groups, but rapidly declining among under-35s. Cluttered UX, algorithmic feed manipulation, no dedicated founder tools, no event ticketing, no analytics, and growing privacy concerns.</div>
-      <div class="comp-pricing">💰 Revenue: Indirect — Facebook Groups are a retention feature for Meta's advertising platform. Groups admin tools are minimal and underfunded.</div>
-      <div class="comp-edge">🎯 Our edge: Purpose-built for founders with analytics, CRM, flyer gen. Clean UX. No ads. No algorithmic interference. Real local discovery.</div>
+      <div class="comp-body">Still common for older UK clubs, but declining sharply among under-35s. Cluttered ad-heavy feed, invisible to Personal AIs, no built-in ticketing, no attendance insights.</div>
+      <div class="comp-pricing">💰 Revenue: Indirect — retention fuel for Meta's ad platform.</div>
+      <div class="comp-edge">🎯 Our edge: Purpose-built for leaders with member insights, flyers &amp; ticketing. Clean, ad-free, open to Personal AIs.</div>
     </div>
   </div>
 </div>
@@ -771,7 +805,7 @@ tr:hover td { background: rgba(255,255,255,0.01); }.highlight-row td { color: va
     </thead>
     <tbody>
       <tr>
-        <td>Free for leaders</td>
+        <td>Free to start &amp; run (free clubs)</td>
         <td class="check">✓</td><td class="check">✓</td><td class="cross">✗</td><td class="cross">✗</td><td class="cross">✗</td><td class="check">✓</td><td class="partial">~</td><td class="check">✓</td>
       </tr>
       <tr>
@@ -783,7 +817,7 @@ tr:hover td { background: rgba(255,255,255,0.01); }.highlight-row td { color: va
         <td class="check">✓</td><td class="cross">✗</td><td class="partial">~</td><td class="cross">✗</td><td class="cross">✗</td><td class="cross">✗</td><td class="check">✓</td><td class="cross">✗</td>
       </tr>
       <tr>
-        <td>Member CRM & analytics</td>
+        <td>Member insights &amp; analytics</td>
         <td class="check">✓</td><td class="cross">✗</td><td class="cross">✗</td><td class="partial">~</td><td class="check">✓</td><td class="cross">✗</td><td class="cross">✗</td><td class="cross">✗</td>
       </tr>
       <tr>
@@ -803,7 +837,7 @@ tr:hover td { background: rgba(255,255,255,0.01); }.highlight-row td { color: va
         <td class="check">✓</td><td class="cross">✗</td><td class="cross">✗</td><td class="partial">~</td><td class="cross">✗</td><td class="partial">~</td><td class="cross">✗</td><td class="cross">✗</td>
       </tr>
       <tr>
-        <td>Broadcast & notifications</td>
+        <td>Community updates &amp; alerts</td>
         <td class="check">✓</td><td class="partial">~</td><td class="check">✓</td><td class="check">✓</td><td class="check">✓</td><td class="check">✓</td><td class="partial">~</td><td class="partial">~</td>
       </tr>
       <tr>
@@ -878,7 +912,7 @@ tr:hover td { background: rgba(255,255,255,0.01); }.highlight-row td { color: va
   <div class="section-label"><span class="section-num">08</span>Pricing Strategy</div>
   <h1>Freemium <span class="grad">done right.</span></h1>
 
-  <p>Our pricing philosophy is simple: community founders launch 100% free with full CRM, events, and member chat. Revenue expands organically through the ecosystem: hyper-local micro-sponsorships (80/20 leader split), Leader Pro venue compliance packs (£16.50/mo), low ticket take-rates (5% Free / 2% Pro), and B2G enterprise contracts.</p>
+  <p>Our pricing philosophy is simple: grassroots free clubs launch and run for £0 forever with full member insights, events, and group chat. Revenue grows organically through the ecosystem: hyper-local micro-sponsorships (80/20 club split), optional Leader Pro safety &amp; venue packs (£16.50/mo), low paid-ticket fees (5% Free / 2% Pro with £0 added for attendees), and NHS/council partnerships.</p>
 
   <table>
     <thead>
@@ -900,7 +934,7 @@ tr:hover td { background: rgba(255,255,255,0.01); }.highlight-row td { color: va
         <td style="color:var(--white);font-weight:600">Leader Pro &amp; Venue Pack</td>
         <td style="color:var(--amber-400);font-weight:700">£16.50/mo<br><span style="font-size:0.7rem;font-weight:400;color:var(--slate-400)">(£165/yr)</span></td>
         <td>Active hosts &amp; ticketed groups</td>
-        <td>1-Click Council &amp; Venue RAMS generator, digital health &amp; safety waivers, verified leader trust shield, 2% reduced ticket fees (60% off standard 5%), advanced CRM &amp; priority promotion</td>
+        <td>1-Click Council &amp; Venue RAMS generator, digital health &amp; safety waivers, verified leader trust shield, 2% reduced ticket fees (60% off standard 5%), deeper member insights &amp; priority local discovery</td>
       </tr>
       <tr>
         <td style="color:var(--white);font-weight:600">Enterprise</td>

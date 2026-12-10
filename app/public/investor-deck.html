@@ -285,6 +285,41 @@ html, body {
 .emerald { color: var(--emerald-400); }
 
 /* ── BACKGROUNDS & OVERLAYS ── */
+/* ── ARCHITECTURAL EDITORIAL BACKGROUNDS (Zero unrealistic AI stock photos) ── */
+.bg-arch {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-color: var(--bg-deep);
+  background-image:
+    radial-gradient(ellipse at 50% 35%, rgba(235, 87, 56, 0.16) 0%, transparent 58%),
+    radial-gradient(ellipse at 85% 85%, rgba(245, 158, 11, 0.08) 0%, transparent 48%),
+    radial-gradient(rgba(255, 245, 235, 0.06) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 28px 28px;
+}
+
+.bg-arch-left {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-color: var(--bg-deep);
+  background-image:
+    radial-gradient(ellipse at 18% 45%, rgba(235, 87, 56, 0.14) 0%, transparent 55%),
+    radial-gradient(ellipse at 88% 20%, rgba(16, 185, 129, 0.08) 0%, transparent 48%),
+    linear-gradient(120deg, var(--bg-deep) 0%, var(--bg-elevated) 100%);
+}
+
+.bg-arch-right {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background-color: var(--bg-deep);
+  background-image:
+    radial-gradient(ellipse at 82% 45%, rgba(245, 158, 11, 0.12) 0%, transparent 55%),
+    radial-gradient(ellipse at 18% 80%, rgba(235, 87, 56, 0.11) 0%, transparent 50%),
+    linear-gradient(240deg, var(--bg-deep) 0%, var(--bg-elevated) 100%);
+}
+
 .bg-img {
   position: absolute;
   inset: 0;
@@ -791,22 +826,27 @@ html, body {
 }
 
 .deck-table th {
-  padding: 0.68rem 0.8rem;
+  padding: 0.65rem 0.72rem;
   font-family: var(--f-head);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 1.2px;
+  letter-spacing: 1.1px;
   color: var(--coral-300);
   border-bottom: 2px solid var(--border-strong);
+  white-space: nowrap;
 }
 
 .deck-table td {
-  padding: 0.62rem 0.8rem;
+  padding: 0.6rem 0.72rem;
   font-size: 0.84rem;
   color: var(--ink-secondary);
   border-bottom: 1px solid rgba(255, 245, 235, 0.06);
   font-variant-numeric: tabular-nums;
+}
+
+.deck-table td:not(:first-child) {
+  white-space: nowrap;
 }
 
 .deck-table tr.row-total td {
@@ -845,17 +885,30 @@ html, body {
   gap: 0.4rem;
 }
 
-.comp-badge {
+.comp-logo-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.comp-logo {
   width: 28px;
   height: 28px;
   border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--f-head);
-  font-size: 0.75rem;
-  font-weight: 800;
   flex-shrink: 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.founder-avatar {
+  width: 92px;
+  height: 92px;
+  border-radius: 18px;
+  object-fit: cover;
+  flex-shrink: 0;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4);
 }
 
 .comp-name { font-family: var(--f-head); font-size: 0.9rem; font-weight: 700; color: var(--ink-primary); }
@@ -1066,10 +1119,7 @@ html, body {
      SLIDE 01 — TITLE
 ═══════════════════════════════════════════════ -->
 <div class="slide active" id="s1">
-  <div class="bg-img">
-    <img src="images/heroes/mindful-miles.png" alt="" style="animation: heroZoom 22s ease-in-out infinite alternate;">
-  </div>
-  <div class="bg-overlay-center"></div>
+  <div class="bg-arch"></div>
   <div id="s1-particles" style="position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden;"></div>
   <div class="title-panel">
     <div class="anim-1"><img src="images/logo.png" alt="More Community" class="s1-logo"></div>
@@ -1091,9 +1141,12 @@ html, body {
 ═══════════════════════════════════════════════ -->
 <div class="slide" id="s2">
   <div class="split">
-    <div class="split-right anim-img" style="flex: 0 0 38%;">
-      <img src="images/heroes/tw-ramblers.png" alt="Community walks">
-      <div style="position:absolute;inset:0;background:linear-gradient(90deg, transparent 55%, var(--bg-elevated) 100%);"></div>
+    <div class="split-right anim-img" style="flex: 0 0 38%; background: var(--bg-deep);">
+      <img src="images/more-walks-banner-original.png" alt="Real More Community walking group" style="object-position: center 42%;">
+      <div style="position:absolute;inset:0;background:linear-gradient(90deg, rgba(12,11,10,0.12) 0%, rgba(21,19,17,0.92) 100%);"></div>
+      <div style="position:absolute;bottom:5.25rem;left:1.5rem;z-index:2;padding:0.45rem 0.85rem;border-radius:999px;background:rgba(12,11,10,0.78);border:1px solid var(--border-strong);font-family:var(--f-head);font-size:0.65rem;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--ink-secondary);">
+        Real More Community Walk · East Sussex
+      </div>
     </div>
     <div class="split-left" style="background: var(--bg-elevated);">
       <div class="eyebrow anim-1">Founder Story &amp; Realisation</div>
@@ -1121,7 +1174,7 @@ html, body {
     <div class="split-left">
       <div class="eyebrow anim-1">The Problem We Lived</div>
       <h2 class="disp anim-2" style="font-size: clamp(2rem, 3.4vw, 3rem);">Community leaders are the<br><span class="grad">hidden infrastructure of society.</span></h2>
-      <p class="body-txt anim-3" style="margin-top: 0.9rem; max-width: 470px;">Every town depends on walking groups, running clubs, men's support networks, parent groups and creative nights — yet the volunteer founders running them are juggling 10 disconnected tools for £0 support.</p>
+      <p class="body-txt anim-3" style="margin-top: 0.9rem; max-width: 470px;">Every town relies on walking groups, running clubs, men's support networks, parent groups and creative nights — yet the volunteers keeping them going are juggling 10 disconnected apps with zero support.</p>
       <div class="pq anim-4" style="margin-top: 1.25rem; max-width: 450px;">"I was spending more time managing tools than building community."</div>
       <div class="tag-row anim-5" style="margin-top: 1.25rem; max-width: 480px;">
         <span class="tag">🚶 Walking</span>
@@ -1189,40 +1242,37 @@ html, body {
      SLIDE 05 — THE OPPORTUNITY (4-SIDED ECOSYSTEM)
 ═══════════════════════════════════════════════ -->
 <div class="slide" id="s5">
-  <div class="bg-img">
-    <img src="images/heroes/kent-adventures.png" alt="">
-  </div>
-  <div class="bg-overlay-left" style="background: linear-gradient(108deg, rgba(12,11,10,0.97) 58%, rgba(12,11,10,0.65) 100%);"></div>
-  <div class="slide-inner" style="max-width: 900px;">
+  <div class="bg-arch-left"></div>
+  <div class="slide-inner" style="max-width: 1080px; margin: 0 auto; padding: 2.2rem 4rem 5rem;">
     <div class="eyebrow anim-1">The Opportunity</div>
-    <h2 class="disp anim-2" style="font-size: clamp(2rem, 3.5vw, 3rem);">One local ecosystem.<br><span class="grad">Four connected sides.</span></h2>
-    <p class="body-txt anim-3" style="max-width: 620px; margin-top: 0.6rem;">Rather than another isolated social app, More Community connects every pillar of a thriving town into one self-reinforcing ecosystem where each side strengthens the others.</p>
-    <div class="grid-2 anim-4" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.85rem; margin-top: 1.15rem;">
-      <div class="card card-coral">
-        <div class="card-icon">🛠️</div>
+    <h2 class="disp anim-2" style="font-size: clamp(1.9rem, 3.2vw, 2.75rem);">One local ecosystem.<br><span class="grad">Four connected sides.</span></h2>
+    <p class="body-txt anim-3" style="max-width: 640px; margin-top: 0.45rem; font-size: 0.92rem;">Rather than another isolated social app, More Community connects every part of a thriving town into one friendly ecosystem where each side strengthens the others.</p>
+    <div class="grid-2 anim-4" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.72rem; margin-top: 0.95rem;">
+      <div class="card card-coral" style="padding: 0.88rem 1.05rem;">
+        <div class="card-icon" style="margin-bottom: 0.25rem;">🛠️</div>
         <div class="card-title">1. Community Leaders</div>
-        <div class="card-body">Free tools forever, Calm Day-1 view, 60-sec club importing, AI event studio &amp; 80% of local club sponsor funds</div>
+        <div class="card-body">Free to start &amp; run for grassroots clubs, Calm Day-1 view, 60-sec club importing, AI event studio &amp; 80% of local club sponsor funds</div>
       </div>
-      <div class="card card-emerald">
-        <div class="card-icon">🤖</div>
+      <div class="card card-emerald" style="padding: 0.88rem 1.05rem;">
+        <div class="card-icon" style="margin-bottom: 0.25rem;">🤖</div>
         <div class="card-title">2. Members &amp; Personal AIs</div>
-        <div class="card-body">Trusted local discovery via web, Google &amp; ChatGPT/Claude/Gemini with 1-tap booking, carpools &amp; local idea voting</div>
+        <div class="card-body">Warm, simple discovery via web, Google &amp; ChatGPT/Claude/Gemini with 1-tap booking, carpools &amp; local idea voting</div>
       </div>
-      <div class="card card-amber">
-        <div class="card-icon">🏪</div>
+      <div class="card card-amber" style="padding: 0.88rem 1.05rem;">
+        <div class="card-icon" style="margin-bottom: 0.25rem;">🏪</div>
         <div class="card-title">3. Local Businesses &amp; Sponsors</div>
-        <div class="card-body">Post-meetup café hubs (£0 discount) and regional ESG partners with automated monthly ROI reports</div>
+        <div class="card-body">Post-meetup café hubs (£0 discount needed) and regional sponsors with automated monthly ROI reports</div>
       </div>
-      <div class="card card-amber">
-        <div class="card-icon">🏛️</div>
+      <div class="card card-amber" style="padding: 0.88rem 1.05rem;">
+        <div class="card-icon" style="margin-bottom: 0.25rem;">🏛️</div>
         <div class="card-title">4. Councils &amp; NHS</div>
-        <div class="card-body">Vetted groups for GP social prescribing plus live, anonymised town participation &amp; wellbeing dashboards</div>
+        <div class="card-body">Trusted local groups for GP social prescribing plus live, anonymised town participation &amp; wellbeing insights</div>
       </div>
     </div>
-    <div class="stat-row anim-5" style="margin-top: 1.2rem;">
-      <div class="stat"><div class="stat-num">£2.5B</div><div class="stat-lbl">Annual UK<br>Loneliness Cost</div></div>
-      <div class="stat"><div class="stat-num">42 ICSs</div><div class="stat-lbl">NHS Social<br>Prescribing Mandate</div></div>
-      <div class="stat"><div class="stat-num">£0</div><div class="stat-lbl">Cost to Grassroots<br>Leaders Forever</div></div>
+    <div class="stat-row anim-5" style="margin-top: 0.95rem;">
+      <div class="stat"><div class="stat-num" style="font-size: 1.85rem;">£2.5B</div><div class="stat-lbl">Annual UK<br>Loneliness Cost</div></div>
+      <div class="stat"><div class="stat-num" style="font-size: 1.85rem;">42 ICSs</div><div class="stat-lbl">NHS Social<br>Prescribing Mandate</div></div>
+      <div class="stat"><div class="stat-num" style="font-size: 1.85rem;">£0</div><div class="stat-lbl">To Start &amp; Run<br>Free Local Clubs</div></div>
     </div>
   </div>
 </div>
@@ -1231,50 +1281,50 @@ html, body {
      SLIDE 06 — THE PRODUCT
 ═══════════════════════════════════════════════ -->
 <div class="slide" id="s6" style="background: var(--bg-deep);">
-  <div class="slide-inner">
-    <div class="eyebrow anim-1">The Product</div>
-    <h2 class="disp anim-2" style="font-size: clamp(1.85rem, 3vw, 2.55rem);">Everything a town ecosystem needs — <span class="grad">live in production today.</span></h2>
+  <div class="slide-inner" style="padding: 2.15rem 4rem 4.9rem;">
+    <div class="eyebrow anim-1" style="margin-bottom: 0.5rem;">The Product</div>
+    <h2 class="disp anim-2" style="font-size: clamp(1.75rem, 2.8vw, 2.4rem);">Everything a town ecosystem needs — <span class="grad">live in production today.</span></h2>
 
-    <div class="grid-2 anim-3" style="display: grid; grid-template-columns: 1.3fr 0.85fr; gap: 1.25rem; margin-top: 1.25rem; flex: 1; align-items: stretch;">
+    <div class="grid-2 anim-3" style="display: grid; grid-template-columns: 1.32fr 0.85fr; gap: 1rem; margin-top: 0.95rem; flex: 1; align-items: stretch;">
       <!-- Live Today -->
-      <div style="background: var(--bg-card); border: 1.5px solid rgba(16, 185, 129, 0.35); border-radius: 18px; padding: 1.25rem; display: flex; flex-direction: column;">
-        <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:0.65rem;margin-bottom:0.85rem;border-bottom:1px solid var(--border);">
-          <span style="font-family:var(--f-head);font-weight:700;font-size:0.92rem;color:var(--ink-primary);display:flex;align-items:center;gap:8px;">
+      <div style="background: var(--bg-card); border: 1.5px solid rgba(16, 185, 129, 0.35); border-radius: 16px; padding: 1rem 1.1rem; display: flex; flex-direction: column;">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:0.5rem;margin-bottom:0.7rem;border-bottom:1px solid var(--border);">
+          <span style="font-family:var(--f-head);font-weight:700;font-size:0.88rem;color:var(--ink-primary);display:flex;align-items:center;gap:8px;">
             <span style="width:9px;height:9px;border-radius:50%;background:var(--emerald-400);box-shadow:0 0 10px var(--emerald-400);"></span>
             Live in Production Today
           </span>
-          <span style="font-family:var(--f-head);font-size:0.66rem;font-weight:700;color:var(--emerald-300);background:rgba(16,185,129,0.14);padding:3px 9px;border-radius:999px;text-transform:uppercase;">Active</span>
+          <span style="font-family:var(--f-head);font-size:0.62rem;font-weight:700;color:var(--emerald-300);background:rgba(16,185,129,0.14);padding:3px 9px;border-radius:999px;text-transform:uppercase;">Active</span>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.7rem;flex:1;">
-          <div class="card"><div class="card-title">🤖 Personal AI Discovery &amp; Booking</div><div class="card-body">Live public feed &amp; signed 1-tap RSVP links ready for ChatGPT, Claude &amp; Gemini</div></div>
-          <div class="card"><div class="card-title">⚡ 60-Second Club Importer</div><div class="card-body">Import schedules from Spond, Eventbrite, Meetup or flyer photos securely</div></div>
-          <div class="card"><div class="card-title">✨ Calm Leader Mode &amp; Host Brief</div><div class="card-body">3-card Day-1 workspace, first-timer alerts &amp; 1-tap Quick Plan Change</div></div>
-          <div class="card"><div class="card-title">🔥 Local Ideas &amp; Carpool Hub</div><div class="card-body">Gauge local interest before launching, guest RSVPs &amp; built-in ride sharing</div></div>
-          <div class="card"><div class="card-title">💳 Stripe Ticketing &amp; Safety Packs</div><div class="card-body">Direct payouts (0% buyer fees), QR check-in, digital waivers &amp; RAMS</div></div>
-          <div class="card"><div class="card-title">🏪 Margin-Safe Sponsors &amp; ROI</div><div class="card-body">Post-meetup café hubs (£0 discount), 80/20 split &amp; monthly ROI emails</div></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.58rem;flex:1;">
+          <div class="card" style="padding:0.78rem 0.9rem;"><div class="card-title" style="font-size:0.82rem;">🤖 Personal AI Discovery &amp; Booking</div><div class="card-body" style="font-size:0.77rem;">Live public feed &amp; signed 1-tap RSVP links ready for ChatGPT, Claude &amp; Gemini</div></div>
+          <div class="card" style="padding:0.78rem 0.9rem;"><div class="card-title" style="font-size:0.82rem;">⚡ 60-Second Club Importer</div><div class="card-body" style="font-size:0.77rem;">Bring over schedules from Spond, Eventbrite, Meetup or flyer photos securely</div></div>
+          <div class="card" style="padding:0.78rem 0.9rem;"><div class="card-title" style="font-size:0.82rem;">✨ Calm Leader Mode &amp; Host Brief</div><div class="card-body" style="font-size:0.77rem;">Simple 3-card Day-1 home, first-timer alerts &amp; 1-tap Quick Plan Change</div></div>
+          <div class="card" style="padding:0.78rem 0.9rem;"><div class="card-title" style="font-size:0.82rem;">🔥 Start Something New &amp; Carpools</div><div class="card-body" style="font-size:0.77rem;">Gauge local interest before launching, guest RSVPs &amp; built-in ride sharing</div></div>
+          <div class="card" style="padding:0.78rem 0.9rem;"><div class="card-title" style="font-size:0.82rem;">💳 Stripe Ticketing &amp; Safety Packs</div><div class="card-body" style="font-size:0.77rem;">Direct payouts (£0 buyer fees; 5%/2% paid tickets), QR check-in, waivers &amp; RAMS</div></div>
+          <div class="card" style="padding:0.78rem 0.9rem;"><div class="card-title" style="font-size:0.82rem;">🏪 Margin-Safe Sponsors &amp; ROI</div><div class="card-body" style="font-size:0.77rem;">Post-meetup café hubs (£0 discount), 80/20 split &amp; monthly ROI emails (ready)</div></div>
         </div>
       </div>
 
       <!-- Next + Post-Seed -->
-      <div style="display:flex;flex-direction:column;gap:0.9rem;">
-        <div style="background: var(--bg-card); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 18px; padding: 1.15rem; flex: 1; display:flex; flex-direction:column;">
-          <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:0.55rem;margin-bottom:0.75rem;border-bottom:1px solid var(--border);">
-            <span style="font-family:var(--f-head);font-weight:700;font-size:0.88rem;color:var(--ink-primary);">Launching Next</span>
-            <span style="font-family:var(--f-head);font-size:0.64rem;font-weight:700;color:var(--amber-300);background:rgba(245,158,11,0.14);padding:3px 9px;border-radius:999px;text-transform:uppercase;">Next</span>
+      <div style="display:flex;flex-direction:column;gap:0.75rem;">
+        <div style="background: var(--bg-card); border: 1px solid rgba(245, 158, 11, 0.35); border-radius: 16px; padding: 0.95rem 1.05rem; flex: 1; display:flex; flex-direction:column;">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:0.45rem;margin-bottom:0.6rem;border-bottom:1px solid var(--border);">
+            <span style="font-family:var(--f-head);font-weight:700;font-size:0.85rem;color:var(--ink-primary);">Launching Next</span>
+            <span style="font-family:var(--f-head);font-size:0.62rem;font-weight:700;color:var(--amber-300);background:rgba(245,158,11,0.14);padding:2px 8px;border-radius:999px;text-transform:uppercase;">Next</span>
           </div>
-          <div style="display:flex;flex-direction:column;gap:0.6rem;flex:1;">
-            <div class="card"><div class="card-title">📱 Native iOS &amp; Android Apps</div><div class="card-body">Live PWA today; Capacitor app store builds prepped for submission</div></div>
-            <div class="card"><div class="card-title">🎟️ Self-Serve Sponsor &amp; ESG Portal</div><div class="card-body">1-tap venue counter pass &amp; board-ready quarterly social value PDFs</div></div>
+          <div style="display:flex;flex-direction:column;gap:0.52rem;flex:1;">
+            <div class="card" style="padding:0.72rem 0.85rem;"><div class="card-title" style="font-size:0.82rem;">📱 Native iOS &amp; Android Apps</div><div class="card-body" style="font-size:0.77rem;">Live web app today; Capacitor app store builds prepped for submission</div></div>
+            <div class="card" style="padding:0.72rem 0.85rem;"><div class="card-title" style="font-size:0.82rem;">🎟️ Self-Serve Sponsor &amp; ESG Portal</div><div class="card-body" style="font-size:0.77rem;">1-tap venue counter pass &amp; board-ready quarterly social value PDFs</div></div>
           </div>
         </div>
-        <div style="background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: 18px; padding: 1.15rem; flex: 1; display:flex; flex-direction:column;">
-          <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:0.55rem;margin-bottom:0.75rem;border-bottom:1px solid var(--border);">
-            <span style="font-family:var(--f-head);font-weight:700;font-size:0.88rem;color:var(--ink-secondary);">Post-Seed Scale</span>
-            <span style="font-family:var(--f-head);font-size:0.64rem;font-weight:700;color:var(--ink-muted);background:rgba(255,250,245,0.06);padding:3px 9px;border-radius:999px;text-transform:uppercase;">Year 2+</span>
+        <div style="background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: 16px; padding: 0.95rem 1.05rem; flex: 1; display:flex; flex-direction:column;">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:0.45rem;margin-bottom:0.6rem;border-bottom:1px solid var(--border);">
+            <span style="font-family:var(--f-head);font-weight:700;font-size:0.85rem;color:var(--ink-secondary);">Post-Seed Scale</span>
+            <span style="font-family:var(--f-head);font-size:0.62rem;font-weight:700;color:var(--ink-muted);background:rgba(255,250,245,0.06);padding:2px 8px;border-radius:999px;text-transform:uppercase;">Year 2+</span>
           </div>
-          <div style="display:flex;flex-direction:column;gap:0.6rem;flex:1;">
-            <div class="card"><div class="card-title">🎯 Leader-Curated Experiences</div><div class="card-body">Day outings &amp; weekend retreats booked via trusted club hosts</div></div>
-            <div class="card"><div class="card-title">🏛️ NHS &amp; Council Dashboards</div><div class="card-body">Live town wellbeing data &amp; GP social prescribing referral APIs</div></div>
+          <div style="display:flex;flex-direction:column;gap:0.52rem;flex:1;">
+            <div class="card" style="padding:0.72rem 0.85rem;"><div class="card-title" style="font-size:0.82rem;">🎯 Leader-Curated Experiences</div><div class="card-body" style="font-size:0.77rem;">Day outings &amp; weekend retreats booked via trusted club hosts</div></div>
+            <div class="card" style="padding:0.72rem 0.85rem;"><div class="card-title" style="font-size:0.82rem;">🏛️ NHS &amp; Council Dashboards</div><div class="card-body" style="font-size:0.77rem;">Live town wellbeing insights &amp; GP social prescribing referral links</div></div>
           </div>
         </div>
       </div>
@@ -1294,7 +1344,7 @@ html, body {
       <div class="diff-list anim-4" style="margin-top: 1.25rem;">
         <div class="diff"><span>🔍</span><div><div class="card-title" style="margin:0;">Local Directory &amp; AI Feed</div><div class="card-body">Search by town, vibe, or via ChatGPT / Claude / Gemini</div></div></div>
         <div class="diff"><span>⚡</span><div><div class="card-title" style="margin:0;">Calm Leader Workspace</div><div class="card-body">RSVPs, carpools, custom emails &amp; Quick Plan Change</div></div></div>
-        <div class="diff" style="border-color: rgba(16,185,129,0.35); background: rgba(16,185,129,0.08);"><span>💳</span><div><div class="card-title" style="margin:0; color: var(--emerald-300);">Direct Stripe Connect</div><div class="card-body">Instant fee split with 0% buyer booking surcharge</div></div></div>
+        <div class="diff" style="border-color: rgba(16,185,129,0.35); background: rgba(16,185,129,0.08);"><span>💳</span><div><div class="card-title" style="margin:0; color: var(--emerald-300);">Direct Stripe Connect</div><div class="card-body">£0 buyer booking fees (5% Free / 2% Pro on paid tickets)</div></div></div>
       </div>
     </div>
     <div class="split-right anim-img" style="flex: 1; background: var(--bg-elevated); padding: 2.5rem 2.5rem 5.5rem 2rem; align-items: center;">
@@ -1321,15 +1371,14 @@ html, body {
      SLIDE 08 — WHY NOW
 ═══════════════════════════════════════════════ -->
 <div class="slide" id="s8">
-  <div class="bg-img"><img src="images/heroes/tw-yoga-collective.png" alt=""></div>
-  <div class="bg-overlay-left" style="background: linear-gradient(108deg, rgba(12,11,10,0.97) 56%, rgba(12,11,10,0.58) 100%);"></div>
-  <div class="slide-inner" style="max-width: 760px;">
+  <div class="bg-arch-left"></div>
+  <div class="slide-inner" style="max-width: 980px; margin: 0 auto;">
     <div class="eyebrow anim-1">Why Now</div>
     <h2 class="disp anim-2" style="font-size: clamp(2rem, 3.4vw, 3rem);">Four macro shifts colliding <span class="grad">right now.</span></h2>
     <div class="signal-list anim-3" style="margin-top: 1.25rem;">
       <div class="signal"><span class="sig-icon">🤖</span><div><div class="sig-title">The Personal AI Discovery Shift</div><div class="sig-desc">People increasingly ask ChatGPT, Claude and Gemini what to do locally. Closed Facebook/WhatsApp groups are invisible to AI — More Community is open, verified, and bookable in 1 tap.</div></div></div>
       <div class="signal"><span class="sig-icon">🏥</span><div><div class="sig-title">NHS Social Prescribing is National Policy</div><div class="sig-desc">GPs and link workers across all 42 ICSs refer isolated adults to local groups — they need vetted, live town infrastructure.</div></div></div>
-      <div class="signal"><span class="sig-icon">📉</span><div><div class="sig-title">Legacy Platforms Are Losing Trust</div><div class="sig-desc">Under-35s are leaving Facebook Groups and grassroots leaders resent Meetup's double paywall. We are free for leaders, forever.</div></div></div>
+      <div class="signal"><span class="sig-icon">📉</span><div><div class="sig-title">Legacy Platforms Are Losing Trust</div><div class="sig-desc">Under-35s are leaving Facebook Groups and grassroots organisers resent Meetup's double paywall. More Community is free to start and run for free clubs.</div></div></div>
       <div class="signal"><span class="sig-icon">🏛️</span><div><div class="sig-title">Councils &amp; Brands Want Real-World Proof</div><div class="sig-desc">Local authorities and corporate sponsors need measurable participation &amp; ESG impact — not unmeasured social media ad impressions.</div></div></div>
     </div>
   </div>
@@ -1347,14 +1396,14 @@ html, body {
         <div class="diff"><span>❤️</span><span class="diff-txt">Built from lived transformation — not armchair market research</span></div>
         <div class="diff"><span>🤖</span><span class="diff-txt">First UK grassroots platform built for Personal AI discovery &amp; 1-tap booking</span></div>
         <div class="diff"><span>⚡</span><span class="diff-txt">60-second club import from Spond, Eventbrite, Meetup &amp; flyer photos</span></div>
-        <div class="diff"><span>🤲</span><span class="diff-txt">Free for leaders forever — we monetise the ecosystem around them</span></div>
+        <div class="diff"><span>🤲</span><span class="diff-txt">Free to start &amp; run for grassroots clubs — funded by sponsors &amp; optional Pro tools</span></div>
         <div class="diff"><span>📍</span><span class="diff-txt">Deep local roots in Tunbridge Wells, Kent &amp; East Sussex</span></div>
         <div class="diff"><span>🏛️</span><span class="diff-txt">Built-in alignment with NHS social prescribing &amp; corporate ESG</span></div>
       </div>
     </div>
-    <div class="split-right anim-img" style="flex: 0 0 40%;">
-      <img src="images/heroes/tw-creative-collective.png" alt="Community gathering">
-      <div style="position:absolute;inset:0;background:linear-gradient(270deg, transparent 60%, var(--bg-deep) 100%);"></div>
+    <div class="split-right anim-img" style="flex: 0 0 40%; background: var(--bg-elevated);">
+      <img src="images/more-walks-banner-original.png" alt="Real More Community group walk" style="object-position: center 38%;">
+      <div style="position:absolute;inset:0;background:linear-gradient(270deg, rgba(12,11,10,0.18) 25%, var(--bg-deep) 100%);"></div>
       <div style="position:absolute;bottom:5.5rem;left:1.5rem;right:1.5rem;z-index:2;background:rgba(12,11,10,0.88);backdrop-filter:blur(12px);border:1px solid var(--border-strong);border-radius:14px;padding:1.15rem 1.35rem;">
         <div style="font-family:var(--f-disp);font-style:italic;font-size:1.15rem;color:var(--coral-300);line-height:1.45;">"Built by community builders, for community builders. Not the other way around."</div>
       </div>
@@ -1368,8 +1417,8 @@ html, body {
 <div class="slide" id="s10" style="background: var(--bg-elevated);">
   <div class="slide-inner">
     <div class="eyebrow anim-1">Defensibility &amp; Moat</div>
-    <h2 class="disp anim-2" style="font-size: clamp(1.9rem, 3.1vw, 2.7rem);">Three structural flywheels that make <span class="grad">town density unstoppable.</span></h2>
-    <p class="body-txt anim-3" style="max-width: 680px; margin-top: 0.5rem;">Features can be copied; connected four-sided town density cannot. Our model compounds member retention while driving acquisition costs toward zero.</p>
+    <h2 class="disp anim-2" style="font-size: clamp(1.9rem, 3.1vw, 2.7rem);">Three natural flywheels that make <span class="grad">town density hard to copy.</span></h2>
+    <p class="body-txt anim-3" style="max-width: 680px; margin-top: 0.5rem;">Features can be copied; connected four-sided town density cannot. Every meetup strengthens local trust while keeping member growth organic.</p>
     <div class="grid-3 anim-4" style="display:grid;grid-template-columns:repeat(3,1fr);gap:1.25rem;margin-top:1.5rem;">
       <div class="card card-coral" style="padding:1.5rem;display:flex;flex-direction:column;gap:0.65rem;">
         <div style="font-size:1.85rem;">📸</div>
@@ -1404,25 +1453,25 @@ html, body {
         <h2 class="disp anim-2" style="font-size: clamp(1.85rem, 3vw, 2.55rem);">Live in production. <span class="grad">Real clubs. Real meetups.</span></h2>
       </div>
       <div class="stat-row anim-3" style="gap:2.25rem;">
-        <div class="stat"><div class="stat-num" style="font-size:2.1rem;">8</div><div class="stat-lbl">Live Active<br>Communities</div></div>
-        <div class="stat"><div class="stat-num" style="font-size:2.1rem;">42+</div><div class="stat-lbl">Upcoming Public<br>Events Live</div></div>
+        <div class="stat"><div class="stat-num" style="font-size:2.1rem;">9</div><div class="stat-lbl">Live Active<br>Communities</div></div>
+        <div class="stat"><div class="stat-num" style="font-size:2.1rem;">42</div><div class="stat-lbl">Upcoming Public<br>Events Live</div></div>
         <div class="stat"><div class="stat-num" style="font-size:2.1rem;">17/17</div><div class="stat-lbl">Automated E2E<br>CI Tests Passing</div></div>
       </div>
     </div>
 
     <div class="grid-3 anim-4" style="display:grid;grid-template-columns:repeat(3,1fr);gap:0.9rem;margin-top:1.35rem;">
-      <div class="card"><div class="card-icon">🚀</div><div class="card-title">Live Production Stack</div><div class="card-body">Operating live at www.morecommunity.app with Stripe Connect payouts, custom email studios, carpools &amp; 24/7 health monitoring.</div></div>
+      <div class="card"><div class="card-icon">🚀</div><div class="card-title">Live Production Stack</div><div class="card-body">Operating live at www.morecommunity.app with Stripe Connect payouts, custom leader emails, carpools &amp; 24/7 uptime monitoring.</div></div>
       <div class="card"><div class="card-icon">🚶</div><div class="card-title">Active Weekly Groups</div><div class="card-body">Real groups running weekly across Tunbridge Wells, Heathfield &amp; East Sussex — walks, breathwork, men's support, dog walks &amp; music.</div></div>
       <div class="card"><div class="card-icon">🤖</div><div class="card-title">Personal AI Layer Live</div><div class="card-body">Live public AI discovery feed &amp; signed 1-tap booking links verified for ChatGPT, Claude &amp; Gemini with anonymous referral tracking.</div></div>
       <div class="card"><div class="card-icon">⚡</div><div class="card-title">60-Second Club Importer</div><div class="card-body">Security-hardened tool imports club schedules from Spond, Eventbrite, Meetup or flyer photos in under a minute.</div></div>
-      <div class="card"><div class="card-icon">🏪</div><div class="card-title">Sponsor ROI Engine Live</div><div class="card-body">Two-track margin-safe sponsorship onboarding (Post-Meetup Hubs &amp; ESG) backed by automated monthly ROI emails.</div></div>
-      <div class="card card-emerald"><div class="card-icon">🏛️</div><div class="card-title">Public Health Footprint</div><div class="card-body">Already hosting East Sussex Public Health groups (Beachy Head Ambassadors) and peer-support networks (Mankind).</div></div>
+      <div class="card"><div class="card-icon">🏪</div><div class="card-title">Sponsor ROI Engine Built</div><div class="card-body">Two-track margin-safe sponsor onboarding (Post-Meetup Hubs &amp; town sponsors) with monthly ROI emails — ready for first local partners.</div></div>
+      <div class="card card-emerald"><div class="card-icon">🏛️</div><div class="card-title">Public Health Footprint</div><div class="card-body">Already hosting East Sussex Public Health groups (Beachy Head Ambassadors) and men's peer-support networks (Mankind).</div></div>
     </div>
   </div>
 </div>
 
 <!-- ═══════════════════════════════════════════════
-     SLIDE 12 — COMPETITIVE LANDSCAPE (Zero Dead Clearbit URLs!)
+     SLIDE 12 — COMPETITIVE LANDSCAPE (Crisp Inline Vector Logos)
 ═══════════════════════════════════════════════ -->
 <div class="slide" id="s12" style="background: var(--bg-elevated);">
   <div class="slide-inner">
@@ -1430,39 +1479,70 @@ html, body {
     <h2 class="disp anim-2" style="font-size: clamp(1.85rem, 3vw, 2.5rem);">Fragmented legacy tools vs. <span class="grad">one town ecosystem.</span></h2>
     <div class="comp-grid anim-3" style="margin-top: 1.25rem;">
       <div class="comp-card">
-        <div style="display:flex;align-items:center;gap:9px;"><span class="comp-badge" style="background:rgba(59,130,246,0.18);color:#93c5fd;">f</span><div class="comp-name">Facebook Groups</div></div>
+        <div class="comp-logo-wrap">
+          <span class="comp-logo" style="background:#1877F2;" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="#ffffff"><path d="M15.12 5.32H17V2.14A26.11 26.11 0 0 0 14.26 2c-2.72 0-4.58 1.66-4.58 4.7v2.62H6.61v3.56h3.07V22h3.68v-9.12h3.06l.46-3.56h-3.52V6.65c0-1.05.29-1.73 1.76-1.73Z"/></svg>
+          </span>
+          <div class="comp-name">Facebook Groups</div>
+        </div>
         <div class="comp-cat">Legacy Social</div>
-        <div class="comp-gap">Declining among under-35s, noisy ads, closed to AI search, zero founder analytics or ticketing.</div>
+        <div class="comp-gap">Declining among under-35s, noisy ads, closed to AI search, no built-in leader insights or ticketing.</div>
         <div class="comp-win">Our edge: clean, ad-free, open to AI</div>
       </div>
       <div class="comp-card">
-        <div style="display:flex;align-items:center;gap:9px;"><span class="comp-badge" style="background:rgba(244,63,94,0.18);color:#fda4af;">M</span><div class="comp-name">Meetup</div></div>
+        <div class="comp-logo-wrap">
+          <span class="comp-logo" style="background:#F64060;" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18V8.5c0-1.5 1.8-2.2 2.8-1L10 11.5l3.2-4c1-1.2 2.8-.5 2.8 1V18"/><path d="M16 11.5c1.2-2.2 4-1.8 4 .8V18"/></svg>
+          </span>
+          <div class="comp-name">Meetup</div>
+        </div>
         <div class="comp-cat">Event Directory</div>
-        <div class="comp-gap">Charges organisers monthly &amp; members per RSVP; transactional one-off meetups, high leader frustration.</div>
-        <div class="comp-win">Our edge: free for leaders, forever</div>
+        <div class="comp-gap">Charges organisers monthly &amp; members per RSVP; transactional one-off meetups, growing leader frustration.</div>
+        <div class="comp-win">Our edge: free to start &amp; run for free clubs</div>
       </div>
       <div class="comp-card">
-        <div style="display:flex;align-items:center;gap:9px;"><span class="comp-badge" style="background:rgba(168,85,247,0.18);color:#d8b4fe;">MN</span><div class="comp-name">Mighty / Circle</div></div>
+        <div class="comp-logo-wrap">
+          <span class="comp-logo" style="background:linear-gradient(135deg,#7C3AED,#3B82F6);" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.3"><circle cx="9.5" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5" opacity="0.82"/></svg>
+          </span>
+          <div class="comp-name">Mighty / Circle</div>
+        </div>
         <div class="comp-cat">Online Creator SaaS</div>
-        <div class="comp-gap">£40–£200/mo subscriptions built for virtual courses; zero hyperlocal discovery or in-person logistics.</div>
+        <div class="comp-gap">£40–£200/mo subscriptions built for virtual courses; zero local town discovery or in-person logistics.</div>
         <div class="comp-win">Our edge: local-first, built for real life</div>
       </div>
       <div class="comp-card">
-        <div style="display:flex;align-items:center;gap:9px;"><span class="comp-badge" style="background:rgba(99,102,241,0.18);color:#a5b4fc;">D</span><div class="comp-name">Discord / WhatsApp</div></div>
+        <div class="comp-logo-wrap">
+          <span class="comp-logo" style="background:#5865F2;" aria-hidden="true">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="#ffffff"><path d="M19.27 5.33A17.2 17.2 0 0 0 15.05 4c-.18.33-.39.77-.53 1.12a16 16 0 0 0-5.04 0c-.14-.35-.36-.79-.54-1.12A17.2 17.2 0 0 0 4.72 5.33C2.05 9.33 1.33 13.23 1.69 17.08a17.4 17.4 0 0 0 5.18 2.62c.42-.57.79-1.18 1.1-1.83-.6-.23-1.18-.51-1.72-.83.14-.11.29-.22.42-.34a12.3 12.3 0 0 0 10.66 0c.14.12.28.23.42.34-.54.32-1.12.6-1.72.83.31.65.68 1.26 1.1 1.83a17.4 17.4 0 0 0 5.18-2.62c.43-4.46-.73-8.33-3.04-11.75ZM8.68 14.71c-1.01 0-1.84-.94-1.84-2.08 0-1.15.81-2.09 1.84-2.09s1.86.95 1.84 2.09c0 1.14-.82 2.08-1.84 2.08Zm6.64 0c-1.01 0-1.84-.94-1.84-2.08 0-1.15.81-2.09 1.84-2.09s1.86.95 1.84 2.09c0 1.14-.81 2.08-1.84 2.08Z"/></svg>
+          </span>
+          <span class="comp-logo" style="background:#25D366;" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="#ffffff"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.26-1.38a9.86 9.86 0 0 0 4.78 1.22h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.84 9.84 0 0 0 12.04 2Zm5.77 14.07c-.24.68-1.42 1.3-1.95 1.38-.5.07-1.13.1-1.82-.12-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.38-.14-.2-1.18-1.57-1.18-3 0-1.42.74-2.12 1.01-2.41.26-.29.58-.36.77-.36h.55c.18 0 .42-.07.65.49.24.58.82 2 .89 2.14.07.15.12.32.02.51-.1.2-.15.32-.29.49-.15.17-.31.38-.44.51-.14.14-.3.3-.13.59.17.29.75 1.24 1.62 2.01 1.11.99 2.05 1.3 2.34 1.44.29.15.46.12.63-.07.17-.2.72-.84.91-1.13.2-.29.39-.24.65-.14.27.1 1.69.8 1.98.94.29.15.48.22.55.34.07.12.07.7-.17 1.38Z"/></svg>
+          </span>
+          <div class="comp-name">Discord / WhatsApp</div>
+        </div>
         <div class="comp-cat">Messaging Only</div>
         <div class="comp-gap">Overwhelming or invisible to newcomers; no discovery, no RSVPs, no carpools, no sponsor funding.</div>
         <div class="comp-win">Our edge: works alongside WhatsApp + full tools</div>
       </div>
       <div class="comp-card">
-        <div style="display:flex;align-items:center;gap:9px;"><span class="comp-badge" style="background:rgba(249,115,22,0.18);color:#fdba74;">eb</span><div class="comp-name">Eventbrite / Spond</div></div>
+        <div class="comp-logo-wrap">
+          <span class="comp-logo" style="background:#F05537;" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="#ffffff"><path d="M5 7.5A2.5 2.5 0 0 1 7.5 5h9A2.5 2.5 0 0 1 19 7.5V10a2 2 0 1 0 0 4v2.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5V14a2 2 0 1 0 0-4V7.5Zm4.5 3.25h5v-1.5h-5v1.5Zm0 3.75h5V13h-5v1.5Z"/></svg>
+          </span>
+          <span class="comp-logo" style="background:#2563EB;" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"><path d="M16.5 7.5c-.8-1.3-2.4-2-4.3-2-2.6 0-4.4 1.3-4.4 3.2 0 2 1.8 2.7 4.4 3.2 2.7.5 4.5 1.3 4.5 3.4 0 2-2 3.4-4.7 3.4-2.1 0-3.9-.8-4.7-2.2"/></svg>
+          </span>
+          <div class="comp-name">Eventbrite / Spond</div>
+        </div>
         <div class="comp-cat">Ticketing &amp; Rosters</div>
         <div class="comp-gap">Transactional ticketing or closed sports rosters with no local town discovery or community layer.</div>
-        <div class="comp-win">Our edge: 60-sec import + 0% buyer fees</div>
+        <div class="comp-win">Our edge: 60-sec import + £0 buyer fees (5%/2% paid)</div>
       </div>
       <div class="comp-card" style="border-color: rgba(235, 87, 56, 0.5); background: linear-gradient(145deg, rgba(235, 87, 56, 0.14), rgba(16, 185, 129, 0.08));">
         <div style="display:flex;align-items:center;gap:9px;"><img src="images/logo.png" alt="More Community" style="height:22px;mix-blend-mode:screen;filter:brightness(1.25);"></div>
         <div class="comp-cat" style="color: var(--coral-300);">Uncontested Category</div>
-        <div class="comp-gap" style="color: var(--ink-primary);">The only UK platform uniting free leader tools + 60-sec importing + Personal AI 1-tap booking + margin-safe local sponsors.</div>
+        <div class="comp-gap" style="color: var(--ink-primary);">The only UK platform uniting free grassroots tools + 60-sec importing + Personal AI 1-tap booking + margin-safe local sponsors.</div>
         <div class="comp-win" style="background: rgba(16,185,129,0.2); color: var(--emerald-300);">✦ 4-Sided Local Town Ecosystem</div>
       </div>
     </div>
@@ -1473,25 +1553,21 @@ html, body {
      SLIDE 13 — BUSINESS MODEL
 ═══════════════════════════════════════════════ -->
 <div class="slide" id="s13">
-  <div class="bg-img"><img src="images/heroes/tw-interfaith-network.png" alt=""></div>
-  <div class="bg-overlay-right" style="background: linear-gradient(255deg, rgba(12,11,10,0.98) 56%, rgba(12,11,10,0.55) 100%);"></div>
-  <div class="split">
-    <div style="width: 36%;"></div>
-    <div class="split-left" style="padding: 2.75rem 4rem 5.5rem 2.5rem;">
+  <div class="bg-arch-right"></div>
+  <div class="slide-inner" style="max-width: 1080px; margin: 0 auto;">
       <div class="eyebrow anim-1">Business Model</div>
-      <h2 class="disp anim-2" style="font-size: clamp(2rem, 3.4vw, 2.9rem);">Free for leaders. <span class="grad">Always.</span></h2>
-      <div class="free-badge anim-3">✓ &nbsp; We monetise the ecosystem, never the founder</div>
-      <p class="body-txt anim-3" style="max-width: 560px; margin-bottom: 1.25rem;">Seven diversified revenue streams across the four-sided town ecosystem — combining margin-safe local sponsors, leader-curated experiences, optional Pro safety tools, and NHS/Council enterprise contracts to reach <strong style="color: var(--amber-300);">£14.3M ARR by Year 5</strong> (profitable from Year 2).</p>
+      <h2 class="disp anim-2" style="font-size: clamp(2rem, 3.4vw, 2.9rem);">Free to start. <span class="grad">Free to run.</span></h2>
+      <div class="free-badge anim-3" style="align-self: flex-start;">✓ &nbsp; Free forever for grassroots free clubs — funded by the wider ecosystem</div>
+      <p class="body-txt anim-3" style="max-width: 740px; margin-bottom: 1.2rem;">Grassroots free clubs never pay a penny. Revenue comes from seven diversified streams across the local town ecosystem — margin-safe sponsors, optional Pro safety &amp; venue tools (£16.50/mo), a low 5%/2% fee on paid tickets (£0 added for attendees), experiences, and NHS/council contracts — targeting <strong style="color: var(--amber-300);">£14.3M ARR by Year 5</strong> (profitable from Year 2).</p>
       <div class="rev-streams anim-4">
         <div class="rev-stream"><span>🏪</span><span class="rev-label">Local Sponsorships &amp; Hubs (£13k/town)</span><span class="rev-timing">Yr 1–5</span></div>
         <div class="rev-stream"><span>📊</span><span class="rev-label">Council Data Dashboard (£5k/town)</span><span class="rev-timing">Yr 3–5</span></div>
         <div class="rev-stream"><span>🏛️</span><span class="rev-label">NHS / Council Contracts (£50k/contract)</span><span class="rev-timing">Yr 2–5</span></div>
         <div class="rev-stream"><span>🎯</span><span class="rev-label">Experiences Marketplace (£3k/town)</span><span class="rev-timing">Yr 1–5</span></div>
-        <div class="rev-stream"><span>🎟️</span><span class="rev-label">Ticketing Take Rate (5% / 2% Pro)</span><span class="rev-timing">Yr 1–5</span></div>
+        <div class="rev-stream"><span>🎟️</span><span class="rev-label">Paid-Ticket Fee (5% Free / 2% Pro, £0 buyer fee)</span><span class="rev-timing">Yr 1–5</span></div>
         <div class="rev-stream"><span>🤝</span><span class="rev-label">Strategic Partnerships (£60k/partner)</span><span class="rev-timing">Yr 2–5</span></div>
-        <div class="rev-stream" style="grid-column: span 2;"><span>⭐</span><span class="rev-label">Leader Pro &amp; Venue Pack — £16.50/mo (£165/yr: Council RAMS, waivers &amp; 2% fees)</span><span class="rev-timing">Yr 1–5</span></div>
+        <div class="rev-stream" style="grid-column: span 2;"><span>⭐</span><span class="rev-label">Optional Leader Pro &amp; Venue Pack — £16.50/mo (£165/yr: Council RAMS, waivers &amp; 2% fees)</span><span class="rev-timing">Yr 1–5</span></div>
       </div>
-    </div>
   </div>
 </div>
 
@@ -1543,7 +1619,7 @@ html, body {
             <td style="text-align:center;"><span class="pct-pill" style="background:rgba(245,158,11,0.15);color:var(--amber-300);">10.5%</span></td>
           </tr>
           <tr>
-            <td><strong style="color:var(--ink-primary);">🎟️ Ticketing Take Rate</strong> <span style="font-size:0.74rem;color:var(--ink-muted);">(5% Free / 2% Pro, 0% buyer fee)</span></td>
+            <td><strong style="color:var(--ink-primary);">🎟️ Paid-Ticket Platform Fee</strong> <span style="font-size:0.74rem;color:var(--ink-muted);">(5% Free / 2% Pro; £0 buyer fee)</span></td>
             <td>£2k/town</td><td>£6k</td><td>£30k</td><td>£160k</td><td style="color:var(--ink-primary);font-weight:700;">£1.0M</td>
             <td style="text-align:center;"><span class="pct-pill" style="background:var(--bg-card);color:var(--ink-secondary);">7.0%</span></td>
           </tr>
@@ -1566,7 +1642,7 @@ html, body {
         </tbody>
       </table>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-top:0.65rem;font-size:0.76rem;color:var(--ink-muted);">
-        <span><strong style="color:var(--coral-300);">Key Thesis:</strong> Leaders launch free forever; revenue compounds as the 4-sided local ecosystem matures.</span>
+        <span><strong style="color:var(--coral-300);">Key Thesis:</strong> Free clubs launch and run for £0; revenue grows as local sponsors, optional Pro tools &amp; civic partnerships mature.</span>
         <span style="white-space:nowrap;">*Individual percentages rounded to 1 d.p.</span>
       </div>
     </div>
@@ -1581,7 +1657,7 @@ html, body {
     <div class="split-left" style="flex: 0 0 36%; background: var(--bg-deep);">
       <div class="eyebrow anim-1">Financial Projections</div>
       <h2 class="disp anim-2" style="font-size: clamp(2.2rem, 3.8vw, 3.4rem);">Venture<br><span class="grad">Scale.</span></h2>
-      <p class="body-txt anim-3" style="margin-top: 0.8rem;">Capital-efficient growth: volunteer leaders drive local energy, while sponsors &amp; civic contracts fund the platform.</p>
+      <p class="body-txt anim-3" style="margin-top: 0.8rem;">Capital-efficient growth: local community leaders bring the real-world energy, while sponsors, optional Pro tools &amp; civic contracts fund the platform.</p>
       <div class="card card-emerald anim-4" style="margin-top: 1.4rem;">
         <div class="card-title" style="color: var(--emerald-300);">Unit Economics at Scale</div>
         <div class="card-body"><strong>£28.6k</strong> rev/town · <strong>96%</strong> gross margin · <strong>48:1</strong> 5-yr LTV:CAC · <strong>Profitable from Year 2</strong></div>
@@ -1634,7 +1710,7 @@ html, body {
         <div class="phase"><div class="phase-num" style="background:rgba(235,87,56,0.18);color:var(--coral-300);">1</div><div><div class="card-title" style="margin:0;">Tunbridge Wells — Live Now</div><div class="card-body">Prove density, AI bookings &amp; margin-safe local sponsors</div></div></div>
         <div class="phase"><div class="phase-num" style="background:rgba(16,185,129,0.15);color:var(--emerald-300);">2</div><div><div class="card-title" style="margin:0;">Kent — 2026–2027</div><div class="card-body">Adjacent towns (Sevenoaks, Maidstone) + native apps + first NHS pilot</div></div></div>
         <div class="phase"><div class="phase-num" style="background:rgba(245,158,11,0.15);color:var(--amber-300);">3</div><div><div class="card-title" style="margin:0;">South East — 2027–2028</div><div class="card-body">Regional platform, council data dashboards &amp; anchor ESG sponsors</div></div></div>
-        <div class="phase"><div class="phase-num" style="background:rgba(255,250,245,0.08);color:var(--ink-secondary);">4</div><div><div class="card-title" style="margin:0;">United Kingdom — 2028+</div><div class="card-body">500+ towns (~28% of UK 10k+ towns) &amp; national B2G infrastructure</div></div></div>
+        <div class="phase"><div class="phase-num" style="background:rgba(255,250,245,0.08);color:var(--ink-secondary);">4</div><div><div class="card-title" style="margin:0;">United Kingdom — 2028+</div><div class="card-body">500+ towns (~28% of UK 10k+ towns) &amp; national NHS / council partnerships</div></div></div>
       </div>
     </div>
     <div class="split-right" style="flex: 0 0 40%; background: var(--bg-elevated); padding: 2.75rem 3.5rem 5.5rem 2.25rem;">
@@ -1661,26 +1737,31 @@ html, body {
      SLIDE 17 — TEAM & ADVISORS
 ═══════════════════════════════════════════════ -->
 <div class="slide" id="s17">
-  <div class="bg-img"><img src="images/adventure.png" alt=""></div>
-  <div class="bg-overlay-center" style="background: rgba(12, 11, 10, 0.88);"></div>
+  <div class="bg-arch"></div>
   <div class="slide-inner" style="max-width: 1080px; margin: 0 auto;">
     <div class="eyebrow anim-1">Team &amp; Advisors</div>
-    <h2 class="disp anim-2" style="font-size: clamp(2rem, 3.4vw, 2.8rem); margin-bottom: 1.6rem;">Building the <span class="grad">foundation.</span></h2>
-    <div class="grid-2 anim-3" style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;">
-      <div class="card" style="padding:1.8rem;border-top:3px solid var(--coral-500);">
-        <div style="font-family:var(--f-head);font-size:0.72rem;font-weight:700;letter-spacing:2px;color:var(--coral-300);text-transform:uppercase;margin-bottom:0.65rem;">Alex Cole</div>
-        <h3 style="font-family:var(--f-disp);font-style:italic;font-size:1.65rem;color:var(--ink-primary);margin-bottom:0.55rem;">Founder &amp; CPO</h3>
-        <p class="body-txt" style="font-size:0.9rem;">Qualified Mental Health First Aider, counselling skills practitioner, and active community facilitator. Brings the lived experience and operational playbook required to grow real-world communities.</p>
+    <h2 class="disp anim-2" style="font-size: clamp(2rem, 3.4vw, 2.8rem); margin-bottom: 1.5rem;">Real builders behind <span class="grad">real communities.</span></h2>
+    <div class="grid-2 anim-3" style="display:grid;grid-template-columns:1fr 1fr;gap:1.4rem;">
+      <div class="card" style="padding:1.65rem;border-top:3px solid var(--coral-500);display:flex;gap:1.2rem;align-items:flex-start;">
+        <img src="images/founder-alex.webp" alt="Alex Cole" class="founder-avatar" style="object-position:center 14%;background:#f5f2ee;border:2px solid rgba(235,87,56,0.5);">
+        <div>
+          <div style="font-family:var(--f-head);font-size:0.72rem;font-weight:700;letter-spacing:2px;color:var(--coral-300);text-transform:uppercase;margin-bottom:0.35rem;">Alex Cole</div>
+          <h3 style="font-family:var(--f-disp);font-style:italic;font-size:1.6rem;color:var(--ink-primary);margin-bottom:0.4rem;">Founder &amp; CPO</h3>
+          <p class="body-txt" style="font-size:0.87rem;">Qualified Mental Health First Aider, counselling skills practitioner, and active group facilitator. Brings the lived experience and hands-on playbook to help local communities thrive.</p>
+        </div>
       </div>
-      <div class="card" style="padding:1.8rem;border-top:3px solid var(--amber-400);">
-        <div style="font-family:var(--f-head);font-size:0.72rem;font-weight:700;letter-spacing:2px;color:var(--amber-300);text-transform:uppercase;margin-bottom:0.65rem;">Matt Fenton</div>
-        <h3 style="font-family:var(--f-disp);font-style:italic;font-size:1.65rem;color:var(--ink-primary);margin-bottom:0.55rem;">Technical Lead</h3>
-        <p class="body-txt" style="font-size:0.9rem;">Leading platform architecture, Personal AI infrastructure, mobile apps, and live payments. Seed funding expands core engineering to accelerate town-by-town scale.</p>
+      <div class="card" style="padding:1.65rem;border-top:3px solid var(--amber-400);display:flex;gap:1.2rem;align-items:flex-start;">
+        <img src="images/founder-matt-cap.jpg" alt="Matt Fenton" class="founder-avatar" style="object-position:center 22%;border:2px solid rgba(251,191,36,0.5);">
+        <div>
+          <div style="font-family:var(--f-head);font-size:0.72rem;font-weight:700;letter-spacing:2px;color:var(--amber-300);text-transform:uppercase;margin-bottom:0.35rem;">Matt Fenton</div>
+          <h3 style="font-family:var(--f-disp);font-style:italic;font-size:1.6rem;color:var(--ink-primary);margin-bottom:0.4rem;">Technical Lead</h3>
+          <p class="body-txt" style="font-size:0.87rem;">Leading platform architecture, Personal AI infrastructure, mobile apps, and live Stripe payments. Seed funding expands core engineering to accelerate town-by-town scale.</p>
+        </div>
       </div>
     </div>
-    <div class="card anim-4" style="margin-top:1.25rem;padding:1.4rem 1.8rem;">
-      <div style="font-family:var(--f-head);font-size:0.72rem;font-weight:700;letter-spacing:2px;color:var(--emerald-300);text-transform:uppercase;margin-bottom:0.45rem;">Advisory Board Formation</div>
-      <p class="body-txt" style="font-size:0.9rem;margin:0;">Building an advisory board with deep expertise in <strong style="color:var(--ink-primary);">NHS / B2G Procurement</strong> and <strong style="color:var(--ink-primary);">Local Marketplace Scaling</strong>. We value networks, doors opened, and strategic counsel as much as capital.</p>
+    <div class="card anim-4" style="margin-top:1.2rem;padding:1.35rem 1.75rem;">
+      <div style="font-family:var(--f-head);font-size:0.72rem;font-weight:700;letter-spacing:2px;color:var(--emerald-300);text-transform:uppercase;margin-bottom:0.4rem;">Advisory Board Formation</div>
+      <p class="body-txt" style="font-size:0.89rem;margin:0;">Building an advisory board with hands-on experience in <strong style="color:var(--ink-primary);">NHS &amp; Council Partnerships</strong> and <strong style="color:var(--ink-primary);">Local Marketplace Growth</strong>. We value doors opened, honest guidance, and lived networks as much as capital.</p>
     </div>
   </div>
 </div>
@@ -1689,15 +1770,12 @@ html, body {
      SLIDE 18 — THE ASK
 ═══════════════════════════════════════════════ -->
 <div class="slide" id="s18">
-  <div class="bg-img"><img src="images/heroes/a-z-challenge.png" alt=""></div>
-  <div class="bg-overlay-right" style="background: linear-gradient(255deg, rgba(12,11,10,0.98) 54%, rgba(12,11,10,0.6) 100%);"></div>
-  <div class="split">
-    <div style="width: 36%;"></div>
-    <div class="split-left" style="padding: 2.75rem 4.25rem 5.5rem 2.5rem;">
+  <div class="bg-arch-right"></div>
+  <div class="slide-inner" style="max-width: 960px; margin: 0 auto;">
       <div class="eyebrow anim-1">The Ask</div>
       <div class="ask-amount anim-2">£150k – £250k</div>
       <div class="anim-2" style="font-family:var(--f-head);font-size:0.76rem;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;color:var(--ink-muted);margin:0.3rem 0 0.9rem;">Seed Investment Round</div>
-      <p class="body-txt anim-3" style="max-width: 480px;">Backing the expansion from live proof in Tunbridge Wells &amp; East Sussex to 15 profitable UK towns in Year 2.</p>
+      <p class="body-txt anim-3" style="max-width: 580px;">Backing the expansion from live proof in Tunbridge Wells &amp; East Sussex to 15 profitable UK towns in Year 2.</p>
       <div class="use-items anim-4" style="margin-top: 1.15rem;">
         <div class="use-item"><div class="use-left"><span>💻</span><span>Product &amp; AI Infrastructure</span></div><div class="use-bar-bg"><div class="use-bar-fill" style="width:85%;"></div></div></div>
         <div class="use-item"><div class="use-left"><span>📱</span><span>Native iOS &amp; Android Apps</span></div><div class="use-bar-bg"><div class="use-bar-fill" style="width:72%;"></div></div></div>
@@ -1711,44 +1789,29 @@ html, body {
         <span class="type-chip">Strategic Partners</span>
         <span class="type-chip">NHS &amp; Council Contacts</span>
       </div>
-    </div>
   </div>
 </div>
 
 <!-- ═══════════════════════════════════════════════
-     SLIDE 19 — CLOSING
+     SLIDE 19 — CLOSING (Clean spacing above floating nav bar)
 ═══════════════════════════════════════════════ -->
 <div class="slide" id="s19">
-  <div class="bg-img">
-    <img src="images/hero.png" alt="" style="animation: heroZoom 25s ease-in-out infinite alternate;">
-  </div>
-  <div class="bg-overlay-center"></div>
-  <div class="title-panel" style="padding-bottom: 6.5rem;">
-    <div class="anim-1"><img src="images/logo.png" alt="More Community" style="height: 58px; margin-bottom: 1.6rem; mix-blend-mode: screen; filter: brightness(1.25);"></div>
-    <h2 class="disp anim-2" style="font-size: clamp(2.5rem, 5vw, 4.1rem); max-width: 720px; margin-bottom: 1.1rem;">Find your people.<br>Experience more. <span class="grad">Together.</span></h2>
-    <p class="anim-3" style="font-family:var(--f-head);font-size:0.95rem;color:var(--ink-secondary);margin-bottom:2rem;">Bringing together the local town ecosystem for real-life connection.</p>
-    <div class="stat-row anim-4" style="gap: 3rem; justify-content: center; margin-bottom: 2rem;">
+  <div class="bg-arch"></div>
+  <div class="title-panel" style="padding-bottom: 5.5rem;">
+    <div class="anim-1"><img src="images/logo.png" alt="More Community" style="height: 56px; margin-bottom: 1.4rem; mix-blend-mode: screen; filter: brightness(1.25);"></div>
+    <h2 class="disp anim-2" style="font-size: clamp(2.4rem, 4.8vw, 4rem); max-width: 720px; margin-bottom: 0.9rem;">Find your people.<br>Experience more. <span class="grad">Together.</span></h2>
+    <p class="anim-3" style="font-family:var(--f-head);font-size:0.95rem;color:var(--ink-secondary);margin-bottom:1.6rem;">Bringing together the local town ecosystem for real-life connection.</p>
+    <div class="stat-row anim-4" style="gap: 3rem; justify-content: center; margin-bottom: 1.65rem;">
       <div class="stat" style="align-items:center;"><div class="stat-num">£150k</div><div class="stat-lbl" style="text-align:center;">Minimum<br>Target</div></div>
       <div class="stat" style="align-items:center;"><div class="stat-num">£14.3M</div><div class="stat-lbl" style="text-align:center;">Year 5<br>ARR Target</div></div>
       <div class="stat" style="align-items:center;"><div class="stat-num">1</div><div class="stat-lbl" style="text-align:center;">Mission:<br>Real Connection</div></div>
     </div>
-    <div class="anim-5" style="font-family:var(--f-head);font-size:0.8rem;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--coral-300);">www.morecommunity.app · alex@morecommunity.co.uk</div>
-  </div>
-  <div class="ticker">
-    <div class="ticker-track">
-      <span>Find Your People</span><span>✦</span>
-      <span>Experience More</span><span>✦</span>
-      <span>The Local Town Ecosystem</span><span>✦</span>
-      <span>Free for Leaders. Always.</span><span>✦</span>
-      <span>Deep Before Wide</span><span>✦</span>
-      <span>www.morecommunity.app</span><span>✦</span>
-      <span>Find Your People</span><span>✦</span>
-      <span>Experience More</span><span>✦</span>
-      <span>The Local Town Ecosystem</span><span>✦</span>
-      <span>Free for Leaders. Always.</span><span>✦</span>
-      <span>Deep Before Wide</span><span>✦</span>
-      <span>www.morecommunity.app</span><span>✦</span>
+    <div class="tag-row anim-5" style="justify-content:center;margin-bottom:1.4rem;">
+      <span class="tag">Free to Start &amp; Run</span>
+      <span class="tag">Personal AI Ready</span>
+      <span class="tag">Deep Before Wide</span>
     </div>
+    <div class="anim-5" style="font-family:var(--f-head);font-size:0.8rem;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--coral-300);">www.morecommunity.app · alex@morecommunity.co.uk</div>
   </div>
 </div>
 
