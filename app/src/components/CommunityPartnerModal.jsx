@@ -852,19 +852,45 @@ export default function CommunityPartnerModal({
                         <div>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                             <label style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--slate-300)' }}>
-                              Exclusive Member Perk (Optional) <FieldInfo title="Member Perk" text="An exclusive discount or welcome gift for members on meetup days (optional). Leave blank if sponsoring as a brand supporter without a discount." />
+                              Member Offer or Post-Meetup Hub (Optional) <FieldInfo title="Margin-Safe Options" text="You never have to offer a heavy discount. Tap a margin-safe starter below — like becoming the Official Post-Meetup Hub (£0 discount) or a 10p upsize — or leave blank to sponsor purely as a local brand/ESG supporter." />
                             </label>
-                            <span style={{ fontSize: '0.7rem', color: 'var(--teal-300)', background: 'rgba(242, 114, 87,0.1)', padding: '1px 6px', borderRadius: '4px', fontWeight: 600 }}>Optional</span>
+                            <span style={{ fontSize: '0.7rem', color: 'var(--teal-300)', background: 'rgba(20, 184, 166, 0.14)', padding: '2px 7px', borderRadius: '4px', fontWeight: 700 }}>No Discount Required</span>
+                          </div>
+                          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                            {[
+                              { label: 'Post-Meetup Hub (£0 cost)', value: 'Official post-meetup stop — group table waiting after meetups!' },
+                              { label: 'Free Upsize / Oat Milk (~10p)', value: 'Free upsize or oat milk when you show your More Community ticket' },
+                              { label: 'Coffee + Pastry Bundle', value: 'Coffee & pastry for £6 for meetup attendees' },
+                              { label: 'Brand / ESG Only', value: '' },
+                            ].map((preset) => (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() => setSponsorForm({ ...sponsorForm, perk: preset.value })}
+                                style={{
+                                  padding: '5px 9px',
+                                  borderRadius: '999px',
+                                  border: sponsorForm.perk === preset.value ? '1px solid var(--teal-400)' : '1px solid var(--hairline-border-strong)',
+                                  background: sponsorForm.perk === preset.value ? 'rgba(20, 184, 166, 0.16)' : 'rgba(255,255,255,0.04)',
+                                  color: sponsorForm.perk === preset.value ? 'var(--teal-300)' : 'var(--slate-300)',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
                           </div>
                           <input
                             type="text"
-                            placeholder="e.g. 15% off hot drinks & brunch (or leave blank if supporting without a discount)"
+                            placeholder="e.g. Official post-walk coffee stop (or leave blank for pure brand/ESG support)"
                             value={sponsorForm.perk}
                             onChange={e => setSponsorForm({ ...sponsorForm, perk: e.target.value })}
                             style={{ width: '100%', padding: '12px 14px', background: 'rgba(255,255,255,0.04)', border: '1px solid var(--hairline-border-strong)', borderRadius: '12px', color: 'var(--white)', fontSize: '0.85rem' }}
                           />
-                          <span style={{ fontSize: '0.74rem', color: 'var(--slate-400)', marginTop: '4px', display: 'block' }}>
-                            Optional: If offered, this perk is highlighted on your ad badge and inside the member perks directory. Leave blank if sponsoring purely as a local brand supporter.
+                          <span style={{ fontSize: '0.74rem', color: 'var(--slate-400)', marginTop: '5px', display: 'block', lineHeight: 1.45 }}>
+                            Tip: One group of 10 attendees stopping after a meetup brings ~£50–£80 to your till — paying for a full month without discounting your regulars. Includes an automated Monthly Impact Report (reach, clicks &amp; Personal AI discovery).
                           </span>
                         </div>
 

@@ -331,10 +331,10 @@ export default function PartnerHub() {
                   fontSize: '0.9rem',
                   lineHeight: 1.5,
                   margin: 0,
-                  maxWidth: '640px',
+                  maxWidth: '680px',
                 }}
               >
-                Feature an exclusive member perk (e.g. <em>&ldquo;15% off post-walk coffee&rdquo;</em>) across 1 or multiple local clubs. <strong>80% of your sponsorship goes straight into the club&apos;s grassroots fund.</strong>
+                <strong>No margin-killing discounts required.</strong> Become an <em>Official Post-Meetup Hub</em> (£0 discount), offer a penny-cost treat (e.g. free oat milk/upsize), or sponsor as a local ESG supporter. <strong>80% of club sponsorships go straight into the club&apos;s grassroots fund.</strong>
               </p>
 
               <div
@@ -346,16 +346,19 @@ export default function PartnerHub() {
                 }}
               >
                 <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '12px 14px' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Directory Perk</div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#f59e0b', marginTop: '2px' }}>£15 / mo</div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Local Club Partner</div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#f59e0b', marginTop: '2px' }}>From £15 / mo</div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>1 post-walk group pays for the month</div>
                 </div>
                 <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '12px 14px' }}>
                   <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Club Fund Share</div>
                   <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#10b981', marginTop: '2px' }}>80% to Club</div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>Keeps grassroots clubs free forever</div>
                 </div>
                 <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '12px 14px' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Town Bundles</div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--ink-primary)', marginTop: '2px' }}>Multi-Club Select</div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Measured ROI</div>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--ink-primary)', marginTop: '2px' }}>Monthly Report</div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>App reach, clicks &amp; Personal AI discovery</div>
                 </div>
               </div>
             </>
