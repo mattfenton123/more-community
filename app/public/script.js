@@ -602,3 +602,155 @@ if (heroContent && heroMesh) {
             renderPhone([]);
         });
 })();
+
+
+// --- Live Communities Hydrator (Tunbridge Wells & Directory Previews) ---
+(function () {
+    var grid = document.getElementById('liveCommunitiesGrid');
+    if (!grid) return;
+
+    var statusEl = document.getElementById('liveCommunitiesStatus');
+    var limit = parseInt(grid.getAttribute('data-limit') || '6', 10);
+    if (Number.isNaN(limit) || limit < 1 || limit > 12) limit = 6;
+
+    function safeUrl(u, fallback) {
+        if (typeof u === 'string' && (u.startsWith('/') || u.startsWith('https://') || u.startsWith('http://'))) {
+            return u;
+        }
+        return fallback;
+    }
+
+    function iconNode(name, size) {
+        if (window.MORE_ICONS && typeof window.MORE_ICONS.makeSvg === 'function') {
+            var wrap = document.createElement('span');
+            wrap.className = 'm-ico';
+            wrap.style.fontSize = (size || 15) + 'px';
+            wrap.appendChild(window.MORE_ICONS.makeSvg(name, size || 15));
+            return wrap;
+        }
+        return document.createTextNode('');
+    }
+
+    function formatShortDate(dateStr) {
+        if (!dateStr) return 'Upcoming';
+        var d = new Date(dateStr + 'T12:00:00');
+        if (isNaN(d.getTime())) return dateStr;
+        var dows = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        var mons = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        return dows[d.getDay()] + ' ' + d.getDate() + ' ' + mons[d.getMonth()];
+    }
+
+    function renderCommunities(communities, totalCommunities, totalMembers) {
+        if (statusEl && totalCommunities > 0) {
+            var parts = [totalCommunities + ' active communit' + (totalCommunities === 1 ? 'y' : 'ies')];
+            if (totalMembers > 0) {
+                parts.push(totalMembers + ' members');
+            }
+            parts.push('Live from the app');
+            statusEl.textContent = parts.join(' • ');
+        }
+
+        if (!Array.isArray(communities) || communities.length === 0) {
+            return; // Keep static fallback cards intact
+        }
+
+        grid.replaceChildren();
+
+        communities.forEach(function (comm) {
+            var card = document.createElement('div');
+            card.className = 'community-card';
+
+            var media = document.createElement('div');
+            media.className = 'card-image';
+            var img = document.createElement('img');
+            img.src = safeUrl(comm.image, 'images/walking-opt.jpg');
+            img.alt = comm.name || 'Community';
+            img.loading = 'lazy';
+            media.appendChild(img);
+            card.appendChild(media);
+
+            var body = document.createElement('div');
+            body.className = 'card-body';
+
+            var catRow = document.createElement('div');
+            catRow.className = 'card-category-row';
+
+            var cat = document.createElement('span');
+            cat.className = 'card-category';
+            cat.appendChild(iconNode(comm.icon || 'compass', 15));
+            cat.appendChild(document.createTextNode(' ' + (comm.category || 'Community')));
+            catRow.appendChild(cat);
+
+            if (comm.verified) {
+                var verified = document.createElement('span');
+                verified.className = 'card-verified-pill';
+                verified.appendChild(iconNode('check', 12));
+                verified.appendChild(document.createTextNode(' Verified'));
+                catRow.appendChild(verified);
+            }
+            body.appendChild(catRow);
+
+            var title = document.createElement('h3');
+            title.className = 'card-name';
+            title.textContent = comm.name || 'Community Group';
+            body.appendChild(title);
+
+            var desc = document.createElement('p');
+            desc.className = 'card-desc';
+            desc.textContent = comm.description || 'A welcoming group on More Community.';
+            body.appendChild(desc);
+
+            var meta = document.createElement('div');
+            meta.className = 'card-meta';
+
+            var locSpan = document.createElement('span');
+            locSpan.appendChild(iconNode('pin', 14));
+            locSpan.appendChild(document.createTextNode(comm.location || 'Tunbridge Wells & Kent'));
+            meta.appendChild(locSpan);
+
+            var memSpan = document.createElement('span');
+            memSpan.appendChild(iconNode('users', 14));
+            var count = Number(comm.memberCount) || 0;
+            memSpan.appendChild(document.createTextNode(count > 0 ? (count + ' member' + (count === 1 ? '' : 's')) : 'Free to join'));
+            meta.appendChild(memSpan);
+            body.appendChild(meta);
+
+            if (comm.nextEvent && comm.nextEvent.title) {
+                var nextBox = document.createElement('a');
+                nextBox.className = 'card-next-event';
+                nextBox.href = safeUrl(comm.nextEvent.url, safeUrl(comm.url, '/events'));
+                var nextLabel = document.createElement('span');
+                nextLabel.className = 'next-label';
+                nextLabel.textContent = 'Next Up • ' + formatShortDate(comm.nextEvent.date) + (comm.nextEvent.time ? ' • ' + comm.nextEvent.time : '');
+                var nextTitle = document.createElement('span');
+                nextTitle.className = 'next-date';
+                nextTitle.textContent = comm.nextEvent.title;
+                nextBox.appendChild(nextLabel);
+                nextBox.appendChild(nextTitle);
+                body.appendChild(nextBox);
+            }
+
+            var cta = document.createElement('a');
+            cta.href = safeUrl(comm.url, '/discover');
+            cta.className = 'btn btn-primary btn-sm';
+            cta.textContent = 'View Community →';
+            body.appendChild(cta);
+
+            card.appendChild(body);
+            grid.appendChild(card);
+        });
+    }
+
+    fetch('/api/communities/featured?limit=' + encodeURIComponent(String(limit)))
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+            renderCommunities(
+                data && data.communities,
+                data && data.totalCommunities,
+                data && data.totalMembers
+            );
+        })
+        .catch(function () {
+            // Silently preserve static fallback cards on network error
+        });
+})();

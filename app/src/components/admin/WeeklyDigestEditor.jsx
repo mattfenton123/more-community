@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useId } from 'react';
 import { Mail, Save, Send, RotateCcw, Eye } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import {
@@ -16,6 +16,7 @@ import {
 import { isEventUpcoming } from '../../lib/calendar';
 
 export default function WeeklyDigestEditor({ events = [], communities = [], userName = 'Matt', toast }) {
+  const idPrefix = useId();
   const [config, setConfig] = useState(DEFAULT_WEEKLY_DIGEST_CONFIG);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -193,8 +194,10 @@ export default function WeeklyDigestEditor({ events = [], communities = [], user
           {/* Left: Editable Fields */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             <div>
-              <label style={labelStyle}>Email Subject Line</label>
+              <label htmlFor={`${idPrefix}-subject`} style={labelStyle}>Email Subject Line</label>
               <input
+                id={`${idPrefix}-subject`}
+                name="subjectTemplate"
                 type="text"
                 value={config.subjectTemplate}
                 onChange={(e) => setConfig((p) => ({ ...p, subjectTemplate: e.target.value }))}
@@ -204,8 +207,10 @@ export default function WeeklyDigestEditor({ events = [], communities = [], user
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: '10px' }}>
               <div>
-                <label style={labelStyle}>Header Label</label>
+                <label htmlFor={`${idPrefix}-eyebrow`} style={labelStyle}>Header Label</label>
                 <input
+                  id={`${idPrefix}-eyebrow`}
+                  name="headerEyebrow"
                   type="text"
                   value={config.headerEyebrow}
                   onChange={(e) => setConfig((p) => ({ ...p, headerEyebrow: e.target.value }))}
@@ -213,8 +218,10 @@ export default function WeeklyDigestEditor({ events = [], communities = [], user
                 />
               </div>
               <div>
-                <label style={labelStyle}>Bottom Button Label</label>
+                <label htmlFor={`${idPrefix}-cta`} style={labelStyle}>Bottom Button Label</label>
                 <input
+                  id={`${idPrefix}-cta`}
+                  name="ctaButtonText"
                   type="text"
                   value={config.ctaButtonText}
                   onChange={(e) => setConfig((p) => ({ ...p, ctaButtonText: e.target.value }))}
@@ -224,8 +231,10 @@ export default function WeeklyDigestEditor({ events = [], communities = [], user
             </div>
 
             <div>
-              <label style={labelStyle}>Greeting Headline</label>
+              <label htmlFor={`${idPrefix}-greeting`} style={labelStyle}>Greeting Headline</label>
               <input
+                id={`${idPrefix}-greeting`}
+                name="greetingTemplate"
                 type="text"
                 value={config.greetingTemplate}
                 onChange={(e) => setConfig((p) => ({ ...p, greetingTemplate: e.target.value }))}
@@ -234,8 +243,10 @@ export default function WeeklyDigestEditor({ events = [], communities = [], user
             </div>
 
             <div>
-              <label style={labelStyle}>Intro Paragraph</label>
+              <label htmlFor={`${idPrefix}-intro`} style={labelStyle}>Intro Paragraph</label>
               <textarea
+                id={`${idPrefix}-intro`}
+                name="introText"
                 rows={2}
                 value={config.introText}
                 onChange={(e) => setConfig((p) => ({ ...p, introText: e.target.value }))}
@@ -244,10 +255,12 @@ export default function WeeklyDigestEditor({ events = [], communities = [], user
             </div>
 
             <div style={{ padding: '12px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--brand-accent)' }}>
+              <label htmlFor={`${idPrefix}-note-title`} style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--brand-accent)' }}>
                 Optional Weekly Highlight / Founder&apos;s Note
-              </div>
+              </label>
               <input
+                id={`${idPrefix}-note-title`}
+                name="editorsNoteTitle"
                 type="text"
                 placeholder="Banner title (e.g. Weekend Spotlight — leave blank to hide)"
                 value={config.editorsNoteTitle}
@@ -255,6 +268,9 @@ export default function WeeklyDigestEditor({ events = [], communities = [], user
                 style={inputStyle}
               />
               <textarea
+                id={`${idPrefix}-note-body`}
+                name="editorsNoteBody"
+                aria-label="Optional weekly highlight or founder's note message"
                 rows={2}
                 placeholder="Add an optional personal note for this Sunday's email (leave empty to hide banner)..."
                 value={config.editorsNoteBody}
@@ -265,8 +281,10 @@ export default function WeeklyDigestEditor({ events = [], communities = [], user
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: '10px' }}>
               <div>
-                <label style={labelStyle}>Joined Groups Heading</label>
+                <label htmlFor={`${idPrefix}-joined-heading`} style={labelStyle}>Joined Groups Heading</label>
                 <input
+                  id={`${idPrefix}-joined-heading`}
+                  name="joinedSectionTitle"
                   type="text"
                   value={config.joinedSectionTitle}
                   onChange={(e) => setConfig((p) => ({ ...p, joinedSectionTitle: e.target.value }))}
@@ -274,8 +292,10 @@ export default function WeeklyDigestEditor({ events = [], communities = [], user
                 />
               </div>
               <div>
-                <label style={labelStyle}>Nearby Picks Heading</label>
+                <label htmlFor={`${idPrefix}-local-heading`} style={labelStyle}>Nearby Picks Heading</label>
                 <input
+                  id={`${idPrefix}-local-heading`}
+                  name="localPicksSectionTitle"
                   type="text"
                   value={config.localPicksSectionTitle}
                   onChange={(e) => setConfig((p) => ({ ...p, localPicksSectionTitle: e.target.value }))}
@@ -285,8 +305,10 @@ export default function WeeklyDigestEditor({ events = [], communities = [], user
             </div>
 
             <div>
-              <label style={labelStyle}>Footer Note</label>
+              <label htmlFor={`${idPrefix}-footer`} style={labelStyle}>Footer Note</label>
               <input
+                id={`${idPrefix}-footer`}
+                name="footerNote"
                 type="text"
                 value={config.footerNote}
                 onChange={(e) => setConfig((p) => ({ ...p, footerNote: e.target.value }))}

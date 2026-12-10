@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useId } from 'react';
 import { Mail, Save, Send, RotateCcw, Eye, Ticket, Users, Clock } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import {
@@ -44,6 +44,7 @@ export default function LeaderEmailStudio({
   userName = 'Leader',
   toast,
 }) {
+  const idPrefix = useId();
   const [subTab, setSubTab] = useState('roundup'); // 'roundup' | 'rsvp'
   const [config, setConfig] = useState(DEFAULT_COMMUNITY_EMAIL_CONFIG);
   const [lastManualSentAt, setLastManualSentAt] = useState(null);
@@ -302,8 +303,10 @@ export default function LeaderEmailStudio({
               </div>
 
               <div>
-                <label style={labelStyle}>Email Subject Line</label>
+                <label htmlFor={`${idPrefix}-subject`} style={labelStyle}>Email Subject Line</label>
                 <input
+                  id={`${idPrefix}-subject`}
+                  name="subjectTemplate"
                   type="text"
                   value={config.subjectTemplate}
                   onChange={(e) => setConfig((p) => ({ ...p, subjectTemplate: e.target.value }))}
@@ -313,8 +316,10 @@ export default function LeaderEmailStudio({
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(140px, 100%), 1fr))', gap: '10px' }}>
                 <div>
-                  <label style={labelStyle}>Header Label</label>
+                  <label htmlFor={`${idPrefix}-eyebrow`} style={labelStyle}>Header Label</label>
                   <input
+                    id={`${idPrefix}-eyebrow`}
+                    name="headerEyebrow"
                     type="text"
                     value={config.headerEyebrow}
                     onChange={(e) => setConfig((p) => ({ ...p, headerEyebrow: e.target.value }))}
@@ -322,8 +327,10 @@ export default function LeaderEmailStudio({
                   />
                 </div>
                 <div>
-                  <label style={labelStyle}>Events Section Heading</label>
+                  <label htmlFor={`${idPrefix}-events-heading`} style={labelStyle}>Events Section Heading</label>
                   <input
+                    id={`${idPrefix}-events-heading`}
+                    name="eventsSectionTitle"
                     type="text"
                     value={config.eventsSectionTitle}
                     onChange={(e) => setConfig((p) => ({ ...p, eventsSectionTitle: e.target.value }))}
@@ -333,8 +340,10 @@ export default function LeaderEmailStudio({
               </div>
 
               <div>
-                <label style={labelStyle}>Greeting Headline</label>
+                <label htmlFor={`${idPrefix}-greeting`} style={labelStyle}>Greeting Headline</label>
                 <input
+                  id={`${idPrefix}-greeting`}
+                  name="greetingTemplate"
                   type="text"
                   value={config.greetingTemplate}
                   onChange={(e) => setConfig((p) => ({ ...p, greetingTemplate: e.target.value }))}
@@ -343,8 +352,10 @@ export default function LeaderEmailStudio({
               </div>
 
               <div>
-                <label style={labelStyle}>Intro Paragraph</label>
+                <label htmlFor={`${idPrefix}-intro`} style={labelStyle}>Intro Paragraph</label>
                 <textarea
+                  id={`${idPrefix}-intro`}
+                  name="introText"
                   rows={2}
                   value={config.introText}
                   onChange={(e) => setConfig((p) => ({ ...p, introText: e.target.value }))}
@@ -353,10 +364,12 @@ export default function LeaderEmailStudio({
               </div>
 
               <div style={{ padding: '12px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--brand-accent)' }}>
+                <label htmlFor={`${idPrefix}-leader-note-title`} style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--brand-accent)' }}>
                   Optional Leader&apos;s Note / Weekly Spotlight
-                </div>
+                </label>
                 <input
+                  id={`${idPrefix}-leader-note-title`}
+                  name="leaderNoteTitle"
                   type="text"
                   placeholder="Banner title (e.g. This Week's Spotlight — leave blank to hide)"
                   value={config.leaderNoteTitle}
@@ -364,6 +377,9 @@ export default function LeaderEmailStudio({
                   style={inputStyle}
                 />
                 <textarea
+                  id={`${idPrefix}-leader-note-body`}
+                  name="leaderNoteBody"
+                  aria-label="Optional leader's note or weekly spotlight message"
                   rows={3}
                   placeholder="Write a personal note, shout-out, or announcement for your members..."
                   value={config.leaderNoteBody}
@@ -374,8 +390,10 @@ export default function LeaderEmailStudio({
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(140px, 100%), 1fr))', gap: '10px' }}>
                 <div>
-                  <label style={labelStyle}>Bottom Button Label</label>
+                  <label htmlFor={`${idPrefix}-cta`} style={labelStyle}>Bottom Button Label</label>
                   <input
+                    id={`${idPrefix}-cta`}
+                    name="ctaButtonText"
                     type="text"
                     value={config.ctaButtonText}
                     onChange={(e) => setConfig((p) => ({ ...p, ctaButtonText: e.target.value }))}
@@ -383,8 +401,10 @@ export default function LeaderEmailStudio({
                   />
                 </div>
                 <div>
-                  <label style={labelStyle}>Footer Note</label>
+                  <label htmlFor={`${idPrefix}-footer`} style={labelStyle}>Footer Note</label>
                   <input
+                    id={`${idPrefix}-footer`}
+                    name="footerNote"
                     type="text"
                     value={config.footerNote}
                     onChange={(e) => setConfig((p) => ({ ...p, footerNote: e.target.value }))}
@@ -400,8 +420,10 @@ export default function LeaderEmailStudio({
               </div>
 
               <div>
-                <label style={labelStyle}>Host Note Heading</label>
+                <label htmlFor={`${idPrefix}-rsvp-title`} style={labelStyle}>Host Note Heading</label>
                 <input
+                  id={`${idPrefix}-rsvp-title`}
+                  name="rsvpNoteTitle"
                   type="text"
                   placeholder="A Note From Your Host"
                   value={config.rsvpNoteTitle}
@@ -411,8 +433,10 @@ export default function LeaderEmailStudio({
               </div>
 
               <div>
-                <label style={labelStyle}>Custom RSVP Confirmation Message</label>
+                <label htmlFor={`${idPrefix}-rsvp-body`} style={labelStyle}>Custom RSVP Confirmation Message</label>
                 <textarea
+                  id={`${idPrefix}-rsvp-body`}
+                  name="rsvpNoteBody"
                   rows={5}
                   placeholder="e.g. Free parking is available by the main gate. Wear comfy trainers and look for the orange banner — message our group chat if you're running late!"
                   value={config.rsvpNoteBody}

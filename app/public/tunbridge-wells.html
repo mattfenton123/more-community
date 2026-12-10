@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400..800&family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css?v=87">
-    <link rel="stylesheet" href="pages.css?v=5">
+    <link rel="stylesheet" href="pages.css?v=6">
     <link rel="stylesheet" href="brand-system.css?v=3">
     <meta property="og:site_name" content="more community">
     <meta property="og:type" content="website">
@@ -129,8 +129,12 @@
             <div class="scroll-reveal" style="text-align: center; margin-bottom: 3rem;">
                 <p class="eyebrow">Featured Communities</p>
                 <h2 class="editorial-title">Already thriving in <em>TW.</em></h2>
+                <div class="live-pulse-badge tw-live-pill" style="margin: 1rem auto 0; display: inline-flex;">
+                    <span class="pulse-dot"></span>
+                    <span id="liveCommunitiesStatus">Live communities synced directly from the app</span>
+                </div>
             </div>
-            <div class="tw-community-showcase scroll-reveal">
+            <div class="tw-community-showcase scroll-reveal" id="liveCommunitiesGrid" data-limit="6">
                 <div class="community-card">
                     <div class="card-image"><img src="images/walking-opt.jpg" alt="More Community Walks" loading="lazy"></div>
                     <div class="card-body">
@@ -260,6 +264,6 @@
         </div>
     </footer>
     <script src="brand-icons.js?v=1"></script>
-    <script src="script.js?v=25"></script>
+    <script src="script.js?v=26"></script>
 </body>
 </html>
