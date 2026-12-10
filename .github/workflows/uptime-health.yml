@@ -1,0 +1,40 @@
+name: Production Uptime & Health Check
+
+on:
+  schedule:
+    # Runs every 15 minutes, 24/7
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+jobs:
+  health-check:
+    runs-on: ubuntu-latest
+    name: Check https://www.morecommunity.app/api/health
+    steps:
+      - name: Probe /api/health and verify database connectivity
+        id: probe
+        run: |
+          BODY=$(curl -sS -m 15 -w "\n%{http_code}" https://www.morecommunity.app/api/health)
+          HTTP_CODE=$(echo "$BODY" | tail -n1)
+          JSON=$(echo "$BODY" | sed '$d')
+          echo "HTTP $HTTP_CODE — $JSON"
+          if [ "$HTTP_CODE" -ne 200 ]; then
+            echo "status_msg=Health endpoint returned HTTP $HTTP_CODE" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          node -e "
+            const d = JSON.parse(process.argv[1]);
+            if (d.status !== 'ok' || d.db !== 'ok') {
+              console.error('Unhealthy payload:', d);
+              process.exit(1);
+            }
+          " "$JSON"
+
+      - name: Notify optional Slack/Discord alert webhook on failure
+        if: failure() && env.ALERT_WEBHOOK_URL != ''
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          curl -sS -X POST "$ALERT_WEBHOOK_URL" \
+            -H 'Content-Type: application/json' \
+            -d '{"text":"🚨 More Community Health Check Failed: https://www.morecommunity.app/api/health is unhealthy or unreachable!","content":"🚨 More Community Health Check Failed: https://www.morecommunity.app/api/health is unhealthy or unreachable!"}'
