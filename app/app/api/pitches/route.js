@@ -381,7 +381,7 @@ export async function PATCH(req) {
                       Hi ${escapeHtml((creatorRow?.name || 'there').split(' ')[0])}, <strong>${backerCount} local people</strong> have tapped <em>"I’m In!"</em> for your idea in ${escapeHtml(pitch.town)}.
                     </p>
                     <p style="margin:0 0 22px;color:#cbd5e1;font-size:14px;line-height:1.55;">
-                      No empty-room nerves — you already have a group waiting. Tap below to turn your idea into a live community in seconds:
+                      You already have a friendly group excited to come along! Tap below to make your community official in seconds:
                     </p>
                     <a href="${escapeHtml(launchUrl)}" style="display:inline-block;padding:13px 22px;border-radius:12px;background:#10b981;color:#ffffff;font-weight:800;font-size:14px;text-decoration:none;">
                       Launch Your Community →

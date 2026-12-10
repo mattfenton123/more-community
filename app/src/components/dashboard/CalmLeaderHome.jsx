@@ -187,7 +187,7 @@ export default function CalmLeaderHome({
                 className="btn btn-outline interactive-press"
                 style={{ minHeight: '40px', borderRadius: '10px', fontSize: '0.76rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}
               >
-                <Flame size={13} color="#EB5738" /> Gauge Interest
+                <Flame size={13} color="#EB5738" /> Suggest an Idea
               </button>
             </div>
           </div>

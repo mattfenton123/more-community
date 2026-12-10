@@ -50,7 +50,7 @@ function StepBasics({ name, setName, description, setDescription, parentCommunit
           }}
         >
           <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
-            <strong style={{ color: 'var(--ink-primary)' }}>🔥 Not sure if enough people will come?</strong> Gauge interest first — only launch once your target number taps &ldquo;I&rsquo;m In!&rdquo;
+            <strong style={{ color: 'var(--ink-primary)' }}>✨ Want to see who&rsquo;s interested first?</strong> Share a quick idea with people nearby — once enough tap &ldquo;I&rsquo;m In!&rdquo;, launch meetup #1 with confidence.
           </div>
           <button
             type="button"
@@ -68,7 +68,7 @@ function StepBasics({ name, setName, description, setDescription, parentCommunit
               flexShrink: 0,
             }}
           >
-            Pitch an Idea Instead →
+            Test an Idea First →
           </button>
         </div>
       )}

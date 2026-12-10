@@ -2314,7 +2314,7 @@ export default function Discover() {
                     lineHeight: 1.5,
                   }}
                 >
-                  Start your own club, walking group, or local network — or gauge interest first with zero empty-room pressure. Free forever for leaders.
+                  Start your own club, walking group, or local network — or share an idea above to see who’s keen first. Free forever for community leaders.
                 </div>
                 <button
                   onClick={(e) => {

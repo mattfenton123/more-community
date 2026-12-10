@@ -191,7 +191,7 @@ export default function PitchIdeaModal({
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) {
-        setErrorMsg('Please sign in first to pitch your local idea.');
+        setErrorMsg('Please sign in first to suggest a local idea.');
         return;
       }
 
@@ -273,13 +273,13 @@ export default function PitchIdeaModal({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '16px' }}>
           <div>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '999px', background: 'rgba(235, 87, 56, 0.14)', color: '#EB5738', fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.07em', textTransform: 'uppercase', marginBottom: '6px' }}>
-              <Flame size={12} /> Zero Empty-Room Fear
+              <Sparkles size={12} /> Test a Local Idea
             </div>
             <h1 id={titleHeadingId} style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--ink-primary)', lineHeight: 1.2 }}>
-              Pitch a Local Idea — Gauge Interest First
+              Suggest a Local Meetup Idea
             </h1>
             <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-              Test an idea in 20 seconds. You only run the first meetup once enough people tap <strong>&ldquo;I&rsquo;m In!&rdquo;</strong>
+              See who else nearby would love to join before you plan a thing. Once enough people tap <strong>&ldquo;I&rsquo;m In!&rdquo;</strong>, we’ll let everyone know.
             </p>
           </div>
           <button
@@ -545,7 +545,7 @@ export default function PitchIdeaModal({
           {/* Minimum people target selector */}
           <fieldset style={{ border: 'none', padding: 0, margin: 0 }}>
             <legend style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: '8px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <Users size={13} color="#EB5738" /> Minimum people needed to run meetup #1
+              <Users size={13} color="#EB5738" /> How many people to get meetup #1 going?
             </legend>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               {TARGET_PRESETS.map((n) => {
@@ -654,7 +654,7 @@ export default function PitchIdeaModal({
                 gap: '7px',
               }}
             >
-              <Sparkles size={16} /> {isSubmitting ? 'Publishing Idea...' : 'Publish Idea & Gauge Interest'}
+              <Sparkles size={16} /> {isSubmitting ? 'Sharing Idea...' : 'Share Your Idea'}
             </button>
           </div>
         </form>

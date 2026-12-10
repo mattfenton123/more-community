@@ -45,7 +45,7 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
 
   const handleOpenPitchModal = (starter = null) => {
     if (!user?.id) {
-      toast.info('Sign in to pitch an idea', 'Create a free account in 10 seconds to test your local club idea.');
+      toast.info('Sign in to suggest an idea', 'Create a free account in seconds to see who else nearby would love to join.');
       router.push('/login?redirect=/discover');
       return;
     }
@@ -186,7 +186,7 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
               marginBottom: '7px',
             }}
           >
-            <Flame size={12} /> Gauge Interest · Zero Empty-Room Fear
+            <Sparkles size={12} /> Start Something New
           </div>
           <h2
             style={{
@@ -202,7 +202,7 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
             Local Ideas Gathering Momentum
           </h2>
           <p style={{ margin: '5px 0 0', fontSize: '0.86rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-            Tap <strong>&ldquo;I&rsquo;m In!&rdquo;</strong> on an idea you’d actually go to — or pitch your own. Once it hits its target, meetup #1 unlocks automatically.
+            See something you’d love to join? Tap <strong>&ldquo;I&rsquo;m In!&rdquo;</strong> — or suggest your own idea. Once enough people are keen, we’ll help get meetup #1 on the calendar.
           </p>
         </div>
 
@@ -227,7 +227,7 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
             flexShrink: 0,
           }}
         >
-          <Plus size={16} /> Pitch an Idea
+          <Plus size={16} /> Suggest an Idea
         </button>
       </div>
 
@@ -298,9 +298,9 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
                     {idea.tagline}
                   </p>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 800, color: '#EB5738' }}>
-                    <span>Target: {idea.minPeople} people</span>
+                    <span>Goal: {idea.minPeople} people</span>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      Pitch this <ArrowRight size={13} />
+                      Try this idea <ArrowRight size={13} />
                     </span>
                   </div>
                 </div>
