@@ -25,6 +25,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
 import LiveArrivalRadar from './LiveArrivalRadar';
+import LivePlanChangeModal from './LivePlanChangeModal';
 import {
   pingPendingAttendeesAction,
   wrapUpEventPhotosAction,
@@ -66,6 +67,7 @@ export default function EventDayCommandCenter({
     checkInMember,
     addEventComment,
     sendEventReminder,
+    refreshData,
     theme,
   } = useAppContext();
   const { toast } = useToast();
@@ -112,6 +114,7 @@ export default function EventDayCommandCenter({
   const [beaconText, setBeaconText] = useState('');
   const [attachBeaconGps, setAttachBeaconGps] = useState(true);
   const [isSendingBeacon, setIsSendingBeacon] = useState(false);
+  const [showPlanChangeModal, setShowPlanChangeModal] = useState(false);
 
   // Keep selectedEventId synced when switching communities
   useEffect(() => {
@@ -231,7 +234,56 @@ export default function EventDayCommandCenter({
   const pendingCount = totalCount - checkedInCount;
   const onTheWayCount = attendees.filter((a) => !a.checkedIn && Boolean(a.peer)).length;
   const firstTimerCount = attendees.filter((a) => a.isFirstTimer).length;
+  const firstTimers = attendees.filter((a) => a.isFirstTimer);
   const percentCheckedIn = totalCount > 0 ? Math.round((checkedInCount / totalCount) * 100) : 0;
+
+  // Identify "Quiet Regulars": members who attended past events in this community,
+  // haven't attended in 30+ days, and aren't RSVPed for the selected event
+  const quietRegulars = useMemo(() => {
+    if (!selectedEvent?.communityId) return [];
+    const currentRsvpIds = new Set(attendees.map((a) => a.userId).filter(Boolean));
+    const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const pastCommEvents = (events || []).filter(
+      (e) =>
+        e.communityId === selectedEvent.communityId &&
+        e.id !== selectedEvent.id &&
+        e.status !== 'cancelled' &&
+        isEventPast(e)
+    );
+
+    const lastSeenByUser = new Map();
+    const countByUser = new Map();
+    for (const ev of pastCommEvents) {
+      const evTs = parseEventDateTime(ev.date, ev.time)?.getTime() || 0;
+      const rsvps = eventRsvps?.[ev.id] || [];
+      for (const r of rsvps) {
+        if (r.status === 'declined' || r.status === 'waitlist') continue;
+        const uid = r.userId || r.user_id;
+        if (!uid || uid === user?.id) continue;
+        countByUser.set(uid, (countByUser.get(uid) || 0) + 1);
+        const prevTs = lastSeenByUser.get(uid) || 0;
+        if (evTs > prevTs) lastSeenByUser.set(uid, evTs);
+      }
+    }
+
+    const quiet = [];
+    for (const [uid, lastTs] of lastSeenByUser.entries()) {
+      if (currentRsvpIds.has(uid)) continue;
+      if (lastTs > 0 && lastTs < thirtyDaysAgo) {
+        const uObj = (users || []).find((u) => u.id === uid);
+        if (!uObj) continue;
+        const daysAway = Math.floor((Date.now() - lastTs) / (24 * 60 * 60 * 1000));
+        quiet.push({
+          userId: uid,
+          name: uObj.name || 'Member',
+          avatar: resolveUserAvatar(uObj, uObj.name || 'Member'),
+          pastCount: countByUser.get(uid) || 1,
+          daysAway,
+        });
+      }
+    }
+    return quiet.sort((a, b) => b.pastCount - a.pastCount).slice(0, 4);
+  }, [selectedEvent, attendees, events, eventRsvps, users, user?.id]);
 
   const filteredAttendees = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -812,6 +864,28 @@ export default function EventDayCommandCenter({
 
           <button
             type="button"
+            onClick={() => setShowPlanChangeModal(true)}
+            className="interactive-press"
+            style={{
+              padding: '10px 12px',
+              borderRadius: '12px',
+              background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.18), rgba(234, 88, 12, 0.14))',
+              border: '1.5px solid rgba(245, 158, 11, 0.45)',
+              color: '#f59e0b',
+              fontSize: '0.78rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+            }}
+          >
+            <Send size={15} /> Quick Plan Change
+          </button>
+
+          <button
+            type="button"
             disabled={isWrappingUp || totalCount === 0 || !commGuards.canAskForPhotos}
             onClick={handleWrapUpPhotos}
             title={!commGuards.canAskForPhotos ? commGuards.askForPhotosReason : 'Ask attendees to share photos and rate the event'}
@@ -959,6 +1033,86 @@ export default function EventDayCommandCenter({
           </div>
         )}
       </div>
+
+      {/* Pre-Event Host Brief: First-Timers + Quiet Regulars (High-Signal, Zero-Admin) */}
+      {!isFinished && (firstTimers.length > 0 || quietRegulars.length > 0) && (
+        <div
+          style={{
+            padding: '14px 16px',
+            borderRadius: '16px',
+            background: isLight ? 'rgba(245, 158, 11, 0.08)' : 'rgba(245, 158, 11, 0.07)',
+            border: '1px solid rgba(245, 158, 11, 0.3)',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}
+        >
+          <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#f59e0b' }}>
+            ✨ Host Brief — People to Look Out For
+          </div>
+
+          {firstTimers.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+              <div style={{ fontSize: '0.84rem', color: 'var(--ink-primary)', lineHeight: 1.45 }}>
+                <strong>🌱 {firstTimers.length} first-timer{firstTimers.length === 1 ? '' : 's'} coming:</strong>{' '}
+                {firstTimers.slice(0, 4).map((f) => f.name.split(' ')[0]).join(', ')}
+                {firstTimers.length > 4 ? ` +${firstTimers.length - 4} more` : ''} — say hi first!
+              </div>
+              <button
+                type="button"
+                onClick={() => setStatusFilter('first_timers')}
+                style={{
+                  padding: '6px 11px',
+                  borderRadius: '999px',
+                  border: '1px solid rgba(245, 158, 11, 0.45)',
+                  background: 'transparent',
+                  color: '#f59e0b',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                Show First-Timers
+              </button>
+            </div>
+          )}
+
+          {quietRegulars.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: firstTimers.length > 0 ? '8px' : 0, borderTop: firstTimers.length > 0 ? '1px dashed rgba(245, 158, 11, 0.24)' : 'none' }}>
+              <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
+                <strong>💬 Quiet regulars (30+ days since last meetup):</strong> tap to send a warm check-in DM
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                {quietRegulars.map((q) => (
+                  <button
+                    key={q.userId}
+                    type="button"
+                    onClick={() => router.push(`/chat/dm/${q.userId}`)}
+                    className="interactive-press"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '5px 10px 5px 6px',
+                      borderRadius: '999px',
+                      border: '1px solid var(--hairline-border-strong)',
+                      background: 'var(--surface-card)',
+                      color: 'var(--ink-primary)',
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <img src={q.avatar} alt={q.name} style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover' }} />
+                    <span>{q.name.split(' ')[0]}</span>
+                    <span style={{ color: 'var(--ink-muted)', fontWeight: 600 }}>· {q.daysAway}d away</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Embedded Live Arrival Radar (feeds live ETA/distance into the list below) */}
       <LiveArrivalRadar
@@ -1393,6 +1547,17 @@ export default function EventDayCommandCenter({
           </div>
         </div>
       )}
+      {/* Universal Quick Plan Change & Live Host Update Modal */}
+      <LivePlanChangeModal
+        isOpen={showPlanChangeModal}
+        onClose={() => setShowPlanChangeModal(false)}
+        event={selectedEvent}
+        attendeeCount={totalCount}
+        toast={toast}
+        onSuccess={() => {
+          if (typeof refreshData === 'function') refreshData();
+        }}
+      />
     </div>
   );
 }

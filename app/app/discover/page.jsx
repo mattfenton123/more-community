@@ -27,6 +27,7 @@ import dynamic from 'next/dynamic';
 import AppHeader from '../../src/components/AppHeader';
 import TownAlertCard from '../../src/components/TownAlertCard';
 import SwipeDiscovery from '../../src/components/SwipeDiscovery';
+import GaugeInterestSection from '../../src/components/GaugeInterestSection';
 import { isEventUpcoming, parseEventDateTime } from '../../src/lib/calendar';
 import {
   getCommunityLocation,
@@ -2274,12 +2275,17 @@ export default function Discover() {
                 )}
               </div>
 
+              {/* Showstopper Gauge Interest / Minimum-to-Run Local Ideas */}
+              {activePill !== 'Saved' && (
+                <GaugeInterestSection selectedTown={selectedTown} />
+              )}
+
               {/* Calm Editorial Create Community CTA */}
               <div
                 onClick={() => navigate.push('/create-community')}
                 className="interactive-press"
                 style={{
-                  marginTop: '28px',
+                  marginTop: '12px',
                   padding: '24px 20px',
                   border: '1px solid var(--hairline-border-strong)',
                   background: 'var(--surface-card)',
@@ -2297,19 +2303,18 @@ export default function Discover() {
                     marginBottom: '6px',
                   }}
                 >
-                  Don&apos;t see your community?
+                  Ready to launch your own community?
                 </div>
                 <div
                   style={{
                     fontSize: '0.86rem',
                     color: 'var(--ink-secondary)',
-                    maxWidth: '380px',
+                    maxWidth: '400px',
                     margin: '0 auto 16px',
                     lineHeight: 1.5,
                   }}
                 >
-                  Start your own club, walking group, or local network. Free forever for community
-                  leaders.
+                  Start your own club, walking group, or local network — or gauge interest first with zero empty-room pressure. Free forever for leaders.
                 </div>
                 <button
                   onClick={(e) => {

@@ -23,16 +23,55 @@ const SEGMENT_ICONS = {
   'Tech, Games & Learning': '💻'
 };
 
-function StepBasics({ name, setName, description, setDescription, parentCommunity }) {
+function StepBasics({ name, setName, description, setDescription, parentCommunity, fromPitchId, onGaugeInterest }) {
   const nameError = name.length > 0 && name.trim().length < 3;
   const descError = description.length > 0 && description.trim().length < 10;
 
   return (
     <div className="step-wrapper">
       <div className="step-header">
-        <h2 className="step-title">{parentCommunity ? `Launch a Chapter of ${parentCommunity.name}` : 'Start a Community'}</h2>
-        <p className="step-subtitle">{parentCommunity ? 'Expand an established community into your local town or village.' : "Let's build something great together."}</p>
+        <h2 className="step-title">{parentCommunity ? `Launch a Chapter of ${parentCommunity.name}` : fromPitchId ? 'Launch Your Unlocked Idea 🚀' : 'Start a Community'}</h2>
+        <p className="step-subtitle">{parentCommunity ? 'Expand an established community into your local town or village.' : fromPitchId ? 'People already tapped I’m In — let’s make your group official.' : "Let's build something great together."}</p>
       </div>
+
+      {!parentCommunity && !fromPitchId && typeof onGaugeInterest === 'function' && (
+        <div
+          style={{
+            marginBottom: '18px',
+            padding: '12px 15px',
+            borderRadius: '14px',
+            background: 'rgba(235, 87, 56, 0.08)',
+            border: '1px solid rgba(235, 87, 56, 0.25)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+            <strong style={{ color: 'var(--ink-primary)' }}>🔥 Not sure if enough people will come?</strong> Gauge interest first — only launch once your target number taps &ldquo;I&rsquo;m In!&rdquo;
+          </div>
+          <button
+            type="button"
+            onClick={onGaugeInterest}
+            className="interactive-press"
+            style={{
+              padding: '7px 12px',
+              borderRadius: '10px',
+              border: '1px solid rgba(235, 87, 56, 0.45)',
+              background: 'var(--surface-card)',
+              color: '#EB5738',
+              fontSize: '0.76rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            Pitch an Idea Instead →
+          </button>
+        </div>
+      )}
 
       {parentCommunity && (
         <div style={{
@@ -907,12 +946,24 @@ export default function CommunityOnboardingFlow({ onComplete }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const chapterOf = searchParams?.get('chapterOf');
+  const fromPitchId = searchParams?.get('fromPitch');
   const directParent = chapterOf ? (communities || []).find(c => c.id === chapterOf) : null;
   const parentCommunity = directParent?.parent_community_id
     ? ((communities || []).find(c => c.id === directParent.parent_community_id) || directParent)
     : directParent;
   const { toast } = useToast();
   const fileInputRef = useRef(null);
+
+  // Pre-fill community basics if launched from an unlocked "Gauge Interest" pitch
+  useEffect(() => {
+    if (!fromPitchId) return;
+    const preName = searchParams?.get('name');
+    const preDesc = searchParams?.get('desc');
+    const preTown = searchParams?.get('town');
+    if (preName && !name) setName(preName);
+    if (preDesc && !description) setDescription(preDesc);
+    if (preTown && !locationName) setLocationName(preTown);
+  }, [fromPitchId, searchParams]);
 
   useEffect(() => {
     if (parentCommunity) {
@@ -1081,6 +1132,26 @@ export default function CommunityOnboardingFlow({ onComplete }) {
         }
       }
 
+      if (fromPitchId && newCommunityId) {
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session?.access_token) {
+            await fetch('/api/pitches', {
+              method: 'PATCH',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${session.access_token}`,
+              },
+              body: JSON.stringify({
+                action: 'mark_launched',
+                pitchId: fromPitchId,
+                communityId: newCommunityId,
+              }),
+            });
+          }
+        } catch {}
+      }
+
       if (parentCommunity) {
         toast.success('Chapter Application Submitted! 🏛️', `The founding leader of ${parentCommunity.name} has been notified and will review your chapter.`);
       } else {
@@ -1150,7 +1221,16 @@ export default function CommunityOnboardingFlow({ onComplete }) {
   };
 
   const steps = [
-    <StepBasics key="basics" name={name} setName={setName} description={description} setDescription={setDescription} parentCommunity={parentCommunity} />,
+    <StepBasics
+      key="basics"
+      name={name}
+      setName={setName}
+      description={description}
+      setDescription={setDescription}
+      parentCommunity={parentCommunity}
+      fromPitchId={fromPitchId}
+      onGaugeInterest={() => router.push('/discover#ideas')}
+    />,
     <StepDetails 
       key="details" 
       targetAudience={targetAudience} 

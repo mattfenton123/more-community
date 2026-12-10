@@ -2393,6 +2393,44 @@ export default function EventClient({ id }) {
             </div>
           )}
 
+          {/* Pinned Live Host Plan-Change Update Banner (visible whenever host sent a Quick Plan Change) */}
+          {(() => {
+            const comments = eventComments?.[event.id] || [];
+            const liveUpdates = comments.filter((c) => String(c.text || '').startsWith('[LIVE_HOST_UPDATE|'));
+            const latest = liveUpdates[liveUpdates.length - 1];
+            if (!latest || isEventPast(event)) return null;
+            const match = String(latest.text || '').match(/^\[LIVE_HOST_UPDATE\|([^\]]+)\]\s*([\s\S]*)$/);
+            const badgeLabel = match?.[1] || '⚠️ Host Update';
+            const updateBody = match?.[2] || latest.text;
+            return (
+              <div
+                role="status"
+                style={{
+                  background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.16) 0%, rgba(234, 88, 12, 0.1) 100%)',
+                  border: '1.5px solid rgba(245, 158, 11, 0.5)',
+                  borderRadius: '18px',
+                  padding: '15px 18px',
+                  marginBottom: '18px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '6px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#f59e0b' }}>
+                    {badgeLabel} · Live From Host
+                  </span>
+                  <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--ink-muted)' }}>
+                    Latest update
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.92rem', fontWeight: 600, color: 'var(--ink-primary)', lineHeight: 1.5 }}>
+                  {updateBody}
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Unified Event-Day Hub (Leader Command Bar + Participant Check-In + Arrival Beacon + Live Radar + Day-Of Status) */}
           {(isLive || isWithinCheckInGraceWindow) && (() => {
             const beacon = canSeeSecretLocation ? getLatestArrivalBeacon(eventComments?.[event.id] || []) : null;
