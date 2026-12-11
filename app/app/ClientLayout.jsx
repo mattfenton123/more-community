@@ -292,12 +292,13 @@ function MainLayout({ children }) {
   const { user, isLoading: appLoading } = useAppContext();
   const { authUser, isLoading: authLoading } = useAuth();
   const isChatRoom = currentPath?.match(/^\/chat\/.+/);
-  const hideTabBar = currentPath === '/login' || currentPath === '/onboarding' || isChatRoom;
+  const hideTabBar = currentPath === '/login' || currentPath === '/onboarding' || currentPath === '/auth/callback' || isChatRoom;
   const isDesktopFriendly = true;
 
   const isPublicRoute = Boolean(
     currentPath === '/' ||
     currentPath === '/login' ||
+    currentPath === '/auth/callback' ||
     currentPath === '/discover' ||
     currentPath === '/events' ||
     currentPath === '/invite' ||

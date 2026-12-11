@@ -29,7 +29,8 @@ function LoginScreenContent() {
   const [resendNotice, setResendNotice] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const initialAuthError = searchParams?.get('auth_error');
+  const [error, setError] = useState(() => (initialAuthError ? { title: 'Sign In Failed', message: initialAuthError } : null));
   const { signInWithEmail, signUpWithEmail, signInWithGoogle, resetPassword, resendConfirmationEmail } = useAuth();
 
   const handleGoogleSignIn = async () => {
@@ -71,6 +72,12 @@ function LoginScreenContent() {
         title: 'Email Not Confirmed',
         message: 'Your email address has not been verified yet. Please check your inbox or spam folder for your confirmation link.',
         isUnconfirmed: true,
+      };
+    }
+    if (lower.includes('provider is not enabled') || lower.includes('unsupported provider')) {
+      return {
+        title: 'Google Sign-In Not Yet Enabled',
+        message: 'Google sign-in is not currently enabled in authentication settings. Please sign in with email and password for now, or enable Google OAuth in the Supabase dashboard.',
       };
     }
     if (lower.includes('invalid login credentials')) {

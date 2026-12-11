@@ -1408,7 +1408,7 @@ async function verifyEventManager(token, event, { allowCoHost = true } = {}) {
   if (isAdmin) return { user, isAdmin: true, isPrimaryHost: true, isCoHost: false };
 
   const primaryRole = await getCommunityRole(user.id, event.community_id, supabaseAdmin);
-  if (primaryRole === 'Leader' || primaryRole === 'Co-Leader' || event.host_id === user.id) {
+  if (primaryRole === 'Leader' || primaryRole === 'Co-Leader' || (event.host_id && event.host_id === user.id)) {
     return { user, isAdmin: false, isPrimaryHost: true, isCoHost: false };
   }
 
@@ -1433,7 +1433,7 @@ export async function updateAttendeeStatusAction(eventId, attendeeUserId, newSta
   const [{ data: event }, { data: prevRsvp }] = await Promise.all([
     supabaseAdmin
       .from('events')
-      .select('id, title, community_id, host_id, cohost_community_ids')
+      .select('id, title, community_id, cohost_community_ids')
       .eq('id', eventId)
       .maybeSingle(),
     supabaseAdmin
@@ -1504,7 +1504,7 @@ export async function checkInAttendeeAction(eventId, targetUserId, checkedIn = t
 
   const { data: event } = await supabaseAdmin
     .from('events')
-    .select('id, community_id, host_id, cohost_community_ids, ticket_price')
+    .select('id, community_id, cohost_community_ids, ticket_price')
     .eq('id', eventId)
     .maybeSingle();
   if (!event) throw new Error("Event not found");
@@ -1651,11 +1651,15 @@ export async function uploadVideoAction(formData, token) {
 
 export async function updateEventAction(eventId, updates, token) {
   const db = getSupabaseClient(token);
-  const { data: existingEvent } = await supabaseAdmin
+  const { data: existingEvent, error: existingEventErr } = await supabaseAdmin
     .from('events')
-    .select('community_id, host_id, status, title, date, description, cohost_community_ids, pending_cohost_community_ids')
+    .select('community_id, status, title, date, description, cohost_community_ids, pending_cohost_community_ids')
     .eq('id', eventId)
     .maybeSingle();
+  if (existingEventErr) {
+    console.error('[updateEventAction] Failed loading event:', existingEventErr);
+    throw new Error(existingEventErr.message || 'Could not load event');
+  }
   if (!existingEvent) throw new Error("Event not found");
   const isCancellingOrChangingCohosts =
     updates.status === 'cancelled' ||
@@ -2647,7 +2651,7 @@ export async function sendEventReminderAction(eventId, customMessage, token) {
 export async function pingPendingAttendeesAction(eventId, token) {
   const { data: event, error: eventErr } = await supabaseAdmin
     .from('events')
-    .select('id, title, date, time, status, community_id, host_id, cohost_community_ids')
+    .select('id, title, date, time, status, community_id, cohost_community_ids')
     .eq('id', eventId)
     .single();
   if (eventErr || !event) throw new Error('Event not found');
@@ -2730,7 +2734,7 @@ export async function pingPendingAttendeesAction(eventId, token) {
 export async function nudgeNonRespondersAction(eventId, token) {
   const { data: event, error: eventErr } = await supabaseAdmin
     .from('events')
-    .select('id, title, date, time, status, community_id, host_id, cohost_community_ids')
+    .select('id, title, date, time, status, community_id, cohost_community_ids')
     .eq('id', eventId)
     .single();
   if (eventErr || !event) throw new Error('Event not found');
@@ -2831,7 +2835,7 @@ export async function nudgeNonRespondersAction(eventId, token) {
 export async function wrapUpEventPhotosAction(eventId, token) {
   const { data: event, error: eventErr } = await supabaseAdmin
     .from('events')
-    .select('id, title, date, time, status, community_id, host_id, cohost_community_ids')
+    .select('id, title, date, time, status, community_id, cohost_community_ids')
     .eq('id', eventId)
     .single();
   if (eventErr || !event) throw new Error('Event not found');

@@ -76,6 +76,7 @@ export async function generateMetadata({ params }) {
   if (image) {
     ogUrl.searchParams.set('image', image.startsWith('http') ? image : `${baseUrl}${image}`);
   }
+  ogUrl.searchParams.set('v', '2');
 
   const desc = community.description || `Join ${community.name} on More Community. Discover upcoming meetups, connect with local members, and experience the joy of real-life connection.`;
 
@@ -84,6 +85,7 @@ export async function generateMetadata({ params }) {
     description: desc,
     alternates: { canonical: canonicalUrl },
     openGraph: {
+      type: 'website',
       title: `${community.name} | More Community`,
       description: desc,
       url: canonicalUrl,
@@ -93,6 +95,7 @@ export async function generateMetadata({ params }) {
           url: ogUrl.toString(),
           width: 1200,
           height: 630,
+          type: 'image/jpeg',
           alt: community.name,
         }
       ],

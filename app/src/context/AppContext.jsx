@@ -232,9 +232,9 @@ export function AppProvider({ children }) {
   // Compute full user object with memberships based on real authUser
   const rawDbUser = users.find(u => u.id === authUser?.id) || {
     id: authUser?.id,
-    name: authUser?.user_metadata?.full_name || authUser?.email || 'New User',
+    name: authUser?.user_metadata?.full_name || authUser?.user_metadata?.name || authUser?.email || 'New User',
     role: 'Member',
-    avatar: authUser?.user_metadata?.avatar_url || '',
+    avatar: authUser?.user_metadata?.avatar_url || authUser?.user_metadata?.picture || '',
     bio: 'New here.',
     joined: new Date().toISOString(),
     onboarded: !authUser ? true : false,

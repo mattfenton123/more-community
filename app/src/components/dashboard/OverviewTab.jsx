@@ -96,13 +96,13 @@ export default function OverviewTab({
 
   return (
             <>
-              {/* Community Banner — Clean Cover + Subtle Cover Upload + Single Edit Button */}
+              {/* Community Banner — Full Cover Photo + Subtle Cover Controls + Single Edit Button */}
               <div style={{ padding: '0 20px', marginBottom: '16px' }}>
                 <div style={{ 
                   position: 'relative', 
                   borderRadius: '16px', 
                   overflow: 'hidden', 
-                  height: '132px', 
+                  minHeight: '200px',
                   background: 'var(--surface-elevated)',
                   border: '1px solid var(--hairline-border)',
                   boxShadow: '0 4px 20px rgba(0,0,0,0.12)'
@@ -111,10 +111,18 @@ export default function OverviewTab({
                     <img 
                       src={community.cover_image || community.image} 
                       alt={community.name} 
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
+                      style={{
+                        display: 'block',
+                        width: '100%',
+                        height: 'auto',
+                        minHeight: '200px',
+                        maxHeight: '520px',
+                        objectFit: 'cover',
+                        objectPosition: 'center',
+                      }} 
                     />
                   ) : (
-                    <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-muted)', fontSize: '0.85rem' }}>
+                    <div style={{ width: '100%', height: '200px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-muted)', fontSize: '0.85rem' }}>
                       No cover photo yet
                     </div>
                   )}
@@ -199,7 +207,7 @@ export default function OverviewTab({
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <h3 style={{ margin: 0, color: '#FFFFFF', fontSize: '1.18rem', fontFamily: 'var(--font-heading)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{community.name}</h3>
                       <span style={{ fontSize: '0.75rem', color: 'rgba(255, 255, 255, 0.84)', fontWeight: 600 }}>
-                        {stats.totalMembers || 0} member{(stats.totalMembers || 0) === 1 ? '' : 's'} · {community.location_name || 'Local Community'}
+                        {stats.totalMembers || 0} member{(stats.totalMembers || 0) === 1 ? '' : 's'} · {cleanLocationName(community.location_name) || 'Local Community'}
                       </span>
                     </div>
                     <button 

@@ -1,6 +1,7 @@
 import { ImageResponse } from 'next/og';
+import sharp from 'sharp';
 
-export const runtime = 'edge';
+export const runtime = 'nodejs';
 
 const ALLOWED_OG_IMAGE_HOSTS = new Set([
   'xasaxxjxxkdruuqbrcmf.supabase.co',
@@ -8,6 +9,12 @@ const ALLOWED_OG_IMAGE_HOSTS = new Set([
   'www.morecommunity.app',
   'morecommunity.app',
 ]);
+
+try {
+  if (process.env.NEXT_PUBLIC_SUPABASE_URL) {
+    ALLOWED_OG_IMAGE_HOSTS.add(new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname.toLowerCase());
+  }
+} catch {}
 
 function getSafeOgImageUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string' || rawUrl.length > 2048) return null;
@@ -22,6 +29,44 @@ function getSafeOgImageUrl(rawUrl) {
   }
 }
 
+/**
+ * Fetches any allowed remote cover photo (including WebP/AVIF/large uploads)
+ * and normalizes it with Sharp into a 1200x630 JPEG data URI so Satori/next-og
+ * always renders it cleanly (Satori silently drops real WebP images).
+ */
+async function fetchCoverAsDataUri(imageUrl) {
+  if (!imageUrl) return null;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(imageUrl, {
+      signal: controller.signal,
+      headers: { Accept: 'image/*' },
+    });
+    if (!res.ok) return null;
+    const contentLength = Number(res.headers.get('content-length') || 0);
+    if (contentLength > 12 * 1024 * 1024) return null;
+
+    const arrayBuf = await res.arrayBuffer();
+    if (!arrayBuf || arrayBuf.byteLength === 0 || arrayBuf.byteLength > 12 * 1024 * 1024) {
+      return null;
+    }
+
+    const jpegBuf = await sharp(Buffer.from(arrayBuf))
+      .rotate()
+      .resize(1200, 630, { fit: 'cover', position: 'centre' })
+      .jpeg({ quality: 82, mozjpeg: true })
+      .toBuffer();
+
+    return `data:image/jpeg;base64,${jpegBuf.toString('base64')}`;
+  } catch (err) {
+    console.warn('OG cover fetch/convert skipped:', err?.message || err);
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
@@ -33,11 +78,12 @@ export async function GET(request) {
     const community = (searchParams.get('community') || 'More Community').slice(0, 80);
     const invitedBy = (searchParams.get('invitedBy') || '').slice(0, 40);
     const type = searchParams.get('type') === 'community' ? 'community' : (date ? 'event' : 'community');
-    const image = getSafeOgImageUrl(searchParams.get('image'));
+    const safeImageUrl = getSafeOgImageUrl(searchParams.get('image'));
+    const coverDataUri = await fetchCoverAsDataUri(safeImageUrl);
 
     const topRightLabel = location ? location.split(',')[0].trim() : 'morecommunity.app';
 
-    return new ImageResponse(
+    const pngResponse = new ImageResponse(
       (
         <div
           style={{
@@ -52,10 +98,10 @@ export async function GET(request) {
             overflow: 'hidden',
           }}
         >
-          {/* Event / Community Cover Photo (rendered as <img> for Satori/next-og compatibility) */}
-          {image && (
+          {/* Event / Community Cover Photo (pre-converted to JPEG data URI via Sharp for 100% WebP/AVIF support) */}
+          {coverDataUri && (
             <img
-              src={image}
+              src={coverDataUri}
               alt=""
               width="1200"
               height="630"
@@ -79,7 +125,7 @@ export async function GET(request) {
               bottom: 0,
               left: 0,
               backgroundImage:
-                'linear-gradient(to top, rgba(14, 12, 10, 0.94) 0%, rgba(14, 12, 10, 0.62) 52%, rgba(14, 12, 10, 0.32) 100%)',
+                'linear-gradient(to top, rgba(14, 12, 10, 0.92) 0%, rgba(14, 12, 10, 0.54) 50%, rgba(14, 12, 10, 0.28) 100%)',
             }}
           />
 
@@ -111,26 +157,37 @@ export async function GET(request) {
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  gap: '8px',
-                  background: invitedBy ? 'rgba(16, 185, 129, 0.22)' : 'rgba(235, 87, 56, 0.18)',
+                  gap: '10px',
+                  background: invitedBy ? 'rgba(16, 185, 129, 0.24)' : 'rgba(20, 16, 14, 0.62)',
                   border: invitedBy
-                    ? '1px solid rgba(52, 211, 153, 0.45)'
-                    : '1px solid rgba(235, 87, 56, 0.42)',
+                    ? '1px solid rgba(52, 211, 153, 0.5)'
+                    : '1px solid rgba(235, 87, 56, 0.55)',
                   borderRadius: 999,
-                  padding: '7px 18px',
-                  color: invitedBy ? '#6EE7B7' : '#F27257',
+                  padding: '8px 18px',
+                  color: invitedBy ? '#6EE7B7' : '#FF8A6B',
                   fontSize: 17,
                   fontWeight: 800,
                   letterSpacing: '0.04em',
                 }}
               >
-                <span>{invitedBy ? `👋 ${invitedBy} invited you` : type === 'event' ? '● UPCOMING MEETUP' : '● LOCAL COMMUNITY'}</span>
+                {!invitedBy && (
+                  <span
+                    style={{
+                      width: '9px',
+                      height: '9px',
+                      borderRadius: '999px',
+                      background: '#EB5738',
+                      display: 'flex',
+                    }}
+                  />
+                )}
+                <span>{invitedBy ? `👋 ${invitedBy} invited you` : type === 'event' ? 'UPCOMING MEETUP' : 'LOCAL COMMUNITY'}</span>
               </div>
             </div>
 
             <div
               style={{
-                color: '#CBD5E1',
+                color: '#E2E8F0',
                 fontSize: 20,
                 fontWeight: 600,
                 letterSpacing: '0.01em',
@@ -186,8 +243,8 @@ export async function GET(request) {
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
-                    background: 'rgba(255, 255, 255, 0.12)',
-                    border: '1px solid rgba(255, 255, 255, 0.18)',
+                    background: 'rgba(255, 255, 255, 0.14)',
+                    border: '1px solid rgba(255, 255, 255, 0.2)',
                     borderRadius: 12,
                     padding: '9px 18px',
                     color: '#F8FAFC',
@@ -206,8 +263,8 @@ export async function GET(request) {
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
-                    background: 'rgba(255, 255, 255, 0.12)',
-                    border: '1px solid rgba(255, 255, 255, 0.18)',
+                    background: 'rgba(255, 255, 255, 0.14)',
+                    border: '1px solid rgba(255, 255, 255, 0.2)',
                     borderRadius: 12,
                     padding: '9px 18px',
                     color: '#F8FAFC',
@@ -226,8 +283,8 @@ export async function GET(request) {
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
-                    background: 'rgba(235, 87, 56, 0.22)',
-                    border: '1px solid rgba(242, 114, 87, 0.45)',
+                    background: 'rgba(235, 87, 56, 0.25)',
+                    border: '1px solid rgba(242, 114, 87, 0.5)',
                     borderRadius: 12,
                     padding: '9px 18px',
                     color: '#FFF7ED',
@@ -264,8 +321,23 @@ export async function GET(request) {
         height: 630,
       }
     );
+
+    // Convert uncompressed PNG (~800KB+) to optimized JPEG (~70-130KB) so WhatsApp
+    // (which silently drops og:image thumbnails over ~300KB) and all social platforms display it reliably.
+    const pngBuffer = Buffer.from(await pngResponse.arrayBuffer());
+    const jpegBuffer = await sharp(pngBuffer)
+      .jpeg({ quality: 82, mozjpeg: true })
+      .toBuffer();
+
+    return new Response(jpegBuffer, {
+      status: 200,
+      headers: {
+        'Content-Type': 'image/jpeg',
+        'Cache-Control': 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800',
+      },
+    });
   } catch (e) {
-    console.error('OG generation error:', e.message);
+    console.error('OG generation error:', e?.message || e);
     return new Response('Failed to generate OG image', { status: 500 });
   }
 }

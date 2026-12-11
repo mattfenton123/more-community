@@ -278,6 +278,7 @@ export async function generateMetadata({ params, searchParams }) {
   if (eventImg) {
     ogUrl.searchParams.set('image', eventImg.startsWith('http') ? eventImg : `${baseUrl}${eventImg}`);
   }
+  ogUrl.searchParams.set('v', '2');
 
   const cleanedDesc = stripExperienceMeta(event.description || '');
   const desc = cleanedDesc || `Join us for ${event.title} with ${communityName} on More Community. RSVP, view event details, and connect with your local community in real life.`;
@@ -289,6 +290,7 @@ export async function generateMetadata({ params, searchParams }) {
     description: desc,
     alternates: { canonical: canonicalUrl },
     openGraph: {
+      type: 'website',
       title: ogTitle,
       description: desc,
       url: canonicalUrl,
@@ -298,6 +300,7 @@ export async function generateMetadata({ params, searchParams }) {
           url: ogUrl.toString(),
           width: 1200,
           height: 630,
+          type: 'image/jpeg',
           alt: event.title,
         },
       ],

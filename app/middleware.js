@@ -9,6 +9,7 @@ const RATE_LIMIT_EXCLUDED_PREFIXES = [
   '/api/stripe/webhook',
   '/api/whatsapp/webhook',
   '/api/cron/',
+  '/api/og',
 ];
 
 export function middleware(request) {

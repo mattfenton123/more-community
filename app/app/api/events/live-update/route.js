@@ -88,7 +88,7 @@ export async function POST(req) {
 
     const { data: event, error: evErr } = await supabase
       .from('events')
-      .select('id, title, date, time, location, community_id, host_id, status')
+      .select('id, title, date, time, location, community_id, status')
       .eq('id', eventId)
       .maybeSingle();
 

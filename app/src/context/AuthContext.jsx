@@ -64,35 +64,44 @@ export function AuthProvider({ children }) {
     return { data, error };
   };
 
-  const signInWithGoogle = async (redirectPath = '/app') => {
+  const buildOAuthCallbackUrl = (redirectPath = '/app') => {
+    if (typeof window === 'undefined') return undefined;
     const safePath = typeof redirectPath === 'string' && /^\/(?!\/)/.test(redirectPath) ? redirectPath : '/app';
-    const { error } = await supabase.auth.signInWithOAuth({
+    return `${window.location.origin}/auth/callback?next=${encodeURIComponent(safePath)}`;
+  };
+
+  const signInWithGoogle = async (redirectPath = '/app') => {
+    const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: typeof window !== 'undefined' ? `${window.location.origin}${safePath}` : undefined,
+        redirectTo: buildOAuthCallbackUrl(redirectPath),
+        queryParams: {
+          access_type: 'offline',
+          prompt: 'select_account',
+        },
       }
     });
-    return { error };
+    return { data, error };
   };
 
-  const signInWithApple = async () => {
-    const { error } = await supabase.auth.signInWithOAuth({
+  const signInWithApple = async (redirectPath = '/app') => {
+    const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'apple',
       options: {
-        redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+        redirectTo: buildOAuthCallbackUrl(redirectPath),
       }
     });
-    return { error };
+    return { data, error };
   };
 
-  const signInWithFacebook = async () => {
-    const { error } = await supabase.auth.signInWithOAuth({
+  const signInWithFacebook = async (redirectPath = '/app') => {
+    const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'facebook',
       options: {
-        redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
+        redirectTo: buildOAuthCallbackUrl(redirectPath),
       }
     });
-    return { error };
+    return { data, error };
   };
 
   const resetPassword = async (email) => {
