@@ -5,8 +5,10 @@ export const runtime = 'nodejs';
 
 const ALLOWED_OG_IMAGE_HOSTS = new Set([
   'xasaxxjxxkdruuqbrcmf.supabase.co',
+  'cuionlopmtbjokejnzkj.supabase.co',
   'images.unsplash.com',
   'www.morecommunity.app',
+  'dev.morecommunity.app',
   'morecommunity.app',
 ]);
 

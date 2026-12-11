@@ -6,7 +6,29 @@ import { buildWeeklyDigestEmailContent } from './weeklyDigestTemplate';
 import { buildCommunityRoundupEmailContent } from './communityEmailTemplate';
 
 const resendApiKey = process.env.RESEND_API_KEY;
-const resend = resendApiKey ? new Resend(resendApiKey) : null;
+const rawResend = resendApiKey ? new Resend(resendApiKey) : null;
+const IS_STAGING_ENV =
+  process.env.NEXT_PUBLIC_APP_ENV === 'staging' ||
+  process.env.VERCEL_ENV === 'preview';
+const resend = rawResend
+  ? {
+      emails: {
+        send: (payload) => {
+          if (!IS_STAGING_ENV) return rawResend.emails.send(payload);
+          const subject =
+            payload?.subject && !String(payload.subject).startsWith('[DEV]')
+              ? `[DEV] ${payload.subject}`
+              : payload?.subject;
+          const overrideTo = process.env.STAGING_EMAIL_REDIRECT_TO?.trim();
+          return rawResend.emails.send({
+            ...payload,
+            subject,
+            ...(overrideTo ? { to: overrideTo } : {}),
+          });
+        },
+      },
+    }
+  : null;
 const SENDER_EMAIL = process.env.RESEND_FROM_EMAIL || 'More Community <onboarding@resend.dev>';
 
 function escapeHtml(val) {

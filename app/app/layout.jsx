@@ -1,6 +1,11 @@
 import '../src/index.css';
 import { SITE_ORIGIN } from '../src/lib/eventLinks';
 import ClientLayout from './ClientLayout';
+import StagingBanner from '../src/components/StagingBanner';
+
+const IS_NON_PROD =
+  process.env.NEXT_PUBLIC_APP_ENV === 'staging' ||
+  process.env.VERCEL_ENV === 'preview';
 
 const DEFAULT_TITLE = 'More Community | Find Your People, Connect in Real Life';
 const DEFAULT_DESCRIPTION =
@@ -10,6 +15,7 @@ const DEFAULT_OG_DESCRIPTION =
 
 export const metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_BASE_URL || SITE_ORIGIN),
+  ...(IS_NON_PROD ? { robots: { index: false, follow: false, nocache: true } } : {}),
   title: DEFAULT_TITLE,
   description: DEFAULT_DESCRIPTION,
   verification: {
@@ -76,6 +82,7 @@ export default function RootLayout({ children }) {
         <link rel="alternate" type="application/json" href="/api/public/discovery" title="More Community Live Events & Communities JSON Feed" />
       </head>
       <body>
+        <StagingBanner />
         <ClientLayout>{children}</ClientLayout>
       </body>
     </html>

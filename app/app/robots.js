@@ -35,6 +35,21 @@ const PUBLIC_MACHINE_READABLE_PATHS = [
 ];
 
 export default function robots() {
+  const isNonProd =
+    process.env.NEXT_PUBLIC_APP_ENV === 'staging' ||
+    process.env.VERCEL_ENV === 'preview';
+
+  if (isNonProd) {
+    return {
+      rules: [
+        {
+          userAgent: '*',
+          disallow: '/',
+        },
+      ],
+    };
+  }
+
   const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || SITE_ORIGIN).replace(/\/$/, '');
 
   return {

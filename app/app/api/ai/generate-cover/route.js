@@ -35,11 +35,13 @@ function sanitizeText(val, maxLen = 160) {
 
 const ALLOWED_REFERENCE_IMAGE_HOSTS = new Set([
   'xasaxxjxxkdruuqbrcmf.supabase.co',
+  'cuionlopmtbjokejnzkj.supabase.co',
   'images.unsplash.com',
   'images.pexels.com',
   'lh3.googleusercontent.com',
   'upload.wikimedia.org',
   'www.morecommunity.app',
+  'dev.morecommunity.app',
   'morecommunity.app',
   'ui-avatars.com',
 ]);

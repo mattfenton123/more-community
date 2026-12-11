@@ -12,7 +12,9 @@
  * Pure functions only (safe to import from server and client components).
  */
 
-export const SITE_ORIGIN = 'https://www.morecommunity.app';
+export const SITE_ORIGIN = (
+  process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app'
+).replace(/\/$/, '');
 
 const MONTHS = [
   'january', 'february', 'march', 'april', 'may', 'june',
