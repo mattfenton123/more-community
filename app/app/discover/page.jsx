@@ -871,7 +871,11 @@ export default function Discover() {
           >
             <Search size={17} style={{ flexShrink: 0 }} />
             <input
+              id="discover-search"
+              name="discoverSearch"
               type="text"
+              aria-label="Search groups, interests, or towns"
+              className="bare-input"
               placeholder="Search groups, interests, or towns..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -960,6 +964,8 @@ export default function Discover() {
           {/* Sort Select */}
           {viewMode === 'list' && (
             <select
+              id="discover-sort"
+              name="discoverSort"
               aria-label="Sort communities"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}

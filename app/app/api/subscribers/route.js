@@ -61,7 +61,6 @@ export async function POST(request) {
     if (!existingMatch) {
       const subId = `sub_${crypto.randomUUID()}`;
       const subscriberMeta = {
-        guest_email: cleanEmail,
         source,
         town: town || 'general',
         opt_in: true,
@@ -80,6 +79,14 @@ export async function POST(request) {
 
       if (userErr) {
         console.error('[Subscribers] Error creating subscriber:', userErr.message);
+      } else if (hasServiceRole) {
+        const { error: idxErr } = await db.rpc('register_guest_email', {
+          p_user_id: subId,
+          p_email: cleanEmail,
+        });
+        if (idxErr) {
+          console.warn('[Subscribers] Email index registration warning:', idxErr.message);
+        }
       }
     }
 

@@ -24,6 +24,7 @@ import dynamic from 'next/dynamic';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
 import { cleanLocationName, matchCommunityLocation } from '../lib/location';
+import { getCommunityPath } from '../lib/communityLinks';
 import { useToast } from '../components/Toast';
 import AppHeader from '../components/AppHeader';
 import SponsorCommunityModal from '../components/SponsorCommunityModal';
@@ -380,11 +381,11 @@ export default function PartnerHub() {
                 cursor: 'pointer',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
                   <Store size={16} color="#d97706" /> Back a Local Club
                 </span>
-                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#d97706' }}>From £15/mo</span>
+                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#d97706', whiteSpace: 'nowrap', flexShrink: 0 }}>From £15/mo</span>
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
                 For cafés, pubs, clinics &amp; local shops. 80% funds the club — seen on club pages, feeds, emails &amp; ROI reports.
@@ -404,11 +405,11 @@ export default function PartnerHub() {
                 cursor: 'pointer',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
                   <Award size={16} color="var(--brand-accent)" /> Lead a Guest Workshop
                 </span>
-                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#10b981' }}>£0 Upfront</span>
+                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#10b981', whiteSpace: 'nowrap', flexShrink: 0 }}>£0 Upfront</span>
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
                 For instructors, coaches &amp; guides. Earn per ticket booked in-app while sharing a small cut with the club fund.
@@ -754,7 +755,7 @@ export default function PartnerHub() {
 
                           {targetComm && (
                             <Link
-                              href={`/community/${targetComm.id}`}
+                              href={getCommunityPath(targetComm, communities)}
                               style={{
                                 padding: '8px 12px',
                                 borderRadius: '10px',
@@ -806,7 +807,10 @@ export default function PartnerHub() {
               <div style={{ flex: 1, minWidth: '220px', position: 'relative' }}>
                 <Search size={16} color="var(--ink-muted)" style={{ position: 'absolute', left: '12px', top: '13px' }} />
                 <input
+                  id="partner-location-search"
+                  name="partnerLocationSearch"
                   type="text"
+                  aria-label="Search clubs by town or county"
                   placeholder="Search by town (e.g. Tunbridge Wells, Sevenoaks, Brighton) or county..."
                   value={locationSearch}
                   onChange={(e) => setLocationSearch(e.target.value)}
@@ -1091,7 +1095,10 @@ export default function PartnerHub() {
                             }}
                           >
                             <input
+                              id={`bundle-club-${comm.id}`}
+                              name="bundleClubIds"
                               type="checkbox"
+                              aria-label={`Include ${comm.name} in sponsorship bundle`}
                               checked={isSelected}
                               onChange={() => toggleClubSelection(comm.id)}
                               style={{ accentColor: '#d97706', width: '16px', height: '16px' }}
@@ -1151,7 +1158,7 @@ export default function PartnerHub() {
                         )}
 
                         <Link
-                          href={`/community/${comm.id}`}
+                          href={getCommunityPath(comm, communities)}
                           style={{
                             padding: '10px 14px',
                             borderRadius: '10px',

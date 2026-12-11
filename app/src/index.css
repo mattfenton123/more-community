@@ -209,13 +209,21 @@
 }
 
 /* 5. Inputs, Textareas, Selects in Light Mode */
-[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]),
+[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]):not(.bare-input):not(.login-bare-input),
 [data-theme="light"] textarea,
 [data-theme="light"] select,
 [data-theme="light"] .form-input,
 [data-theme="light"] .text-input {
   background: #FFFFFF !important;
   border: 1px solid rgba(28, 25, 21, 0.16) !important;
+  color: #1C1915 !important;
+}
+
+[data-theme="light"] input.bare-input,
+[data-theme="light"] input.login-bare-input {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
   color: #1C1915 !important;
 }
 
@@ -2965,11 +2973,28 @@ button:disabled, [role="button"][aria-disabled="true"] {
 
 /* Crisp white selection boxes, inputs, and dropdowns in Light Mode (never dark/grey) */
 [data-theme="light"] select,
-[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]),
+[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]):not(.bare-input):not(.login-bare-input),
 [data-theme="light"] textarea {
   background-color: #FFFFFF !important;
   color: #1C1915 !important;
   border-color: rgba(28, 25, 21, 0.18) !important;
+}
+
+/* Balanced 3x2 Category Inspiration grid on Discover */
+.category-inspiration-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+@media (min-width: 520px) {
+  .category-inspiration-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 820px) {
+  .category-inspiration-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 /* Remove greyish --slate-800 on unselected selection boxes in Light Mode (keep clean crisp white card) */

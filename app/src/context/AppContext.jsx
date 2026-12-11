@@ -14,6 +14,15 @@ import { sanitizeUserBio, sanitizeUserInterests, extractInternalEmail } from '..
 
 const PROFILE_META_PREFIX = '__profile_meta:';
 
+const PUBLIC_USER_COLUMNS =
+  'id, name, role, joined, bio, avatar, interests, onboarded, gender, location, is_suspended, privacy_visibility, privacy_dms, privacy_activity';
+
+const PUBLIC_COMMUNITY_COLUMNS =
+  'id, name, description, tags, cover_image, lat, lng, created_at, image, leader_id, activity_level, instagram, website, cost, members, verified, instagram_handle, whatsapp_group, subscription_price, category, is_private, target_audience, location_name, gallery_photos, guidelines, highlights, welcome_video_url, visibility, require_approval, external_links, is_flagged, flag_reason, is_banned, is_insured, insurance_tier, insurance_expires_at, featured';
+
+const PUBLIC_SPONSOR_COLUMNS =
+  'id, name, logo, url, tier, created_at, tagline, bio, perk, category, location, hero_image, community_support_statement, cta_text, cta_url, status, owner_user_id, proposal_id';
+
 function unpackUserWithProfileMeta(u) {
   if (!u) return u;
   const rawInterests = Array.isArray(u.interests) ? u.interests : [];
@@ -612,6 +621,8 @@ export function AppProvider({ children }) {
   }, [authUser?.id]);
 
   const usersRef = useRef([]);
+  const privateUserFieldsRef = useRef(null);
+  const ledCommunitySecretsRef = useRef({});
   const joinedCommunitiesRef = useRef(new Set());
   const userIsAdminRef = useRef(false);
   useEffect(() => {
@@ -740,7 +751,8 @@ export function AppProvider({ children }) {
           : (c.allow_member_groups !== undefined ? Boolean(c.allow_member_groups) : true);
 
         return {
-          ...c, // pass through ALL columns from Supabase
+          ...c, // pass through public columns from Supabase
+          ...(ledCommunitySecretsRef.current[c.id] || {}),
           external_links: cleanExternalLinks,
           allow_chapters: allowChaptersVal,
           allowChapters: allowChaptersVal,
@@ -905,8 +917,8 @@ export function AppProvider({ children }) {
       // Batch 1 (Critical Path — 6 core tables needed for immediate first paint)
       const [usersRes, commsRes, chanRes, evRes, rsvpRes, memRes] =
         await Promise.all([
-          supabase.from('users').select('*'),
-          supabase.from('communities').select('*'),
+          supabase.from('users').select(PUBLIC_USER_COLUMNS),
+          supabase.from('communities').select(PUBLIC_COMMUNITY_COLUMNS),
           supabase.from('channels').select('*'),
           supabase.from('events').select('*'),
           supabase.from('event_rsvps').select('*'),
@@ -916,18 +928,22 @@ export function AppProvider({ children }) {
 
       // Process critical results
       if (usersRes.data) {
+        const privMe = privateUserFieldsRef.current;
         const processedUsers = usersRes.data.map(rawU => {
           const u = unpackUserWithProfileMeta(rawU);
-          if (u.id === ALEX_ID) {
-            const alexName = (u.name === 'alex@morecommunity.app' || !u.name) ? 'Alex' : u.name;
+          const withPriv = privMe && u.id === privMe.id
+            ? { ...u, dob: privMe.dob, calendar_token: privMe.calendar_token }
+            : u;
+          if (withPriv.id === ALEX_ID) {
+            const alexName = (withPriv.name === 'alex@morecommunity.app' || !withPriv.name) ? 'Alex' : withPriv.name;
             return {
-              ...u,
+              ...withPriv,
               name: alexName,
-              avatar: resolveUserAvatar({ ...u, name: alexName }),
+              avatar: resolveUserAvatar({ ...withPriv, name: alexName }),
               role: 'Leader'
             };
           }
-          return { ...u, avatar: resolveUserAvatar(u) };
+          return { ...withPriv, avatar: resolveUserAvatar(withPriv) };
         });
         if (!processedUsers.some(u => u.id === ALEX_ID)) {
           processedUsers.push({
@@ -964,7 +980,7 @@ export function AppProvider({ children }) {
         supabase.from('event_carpools').select('*'),
         supabase.from('event_carpool_passengers').select('*'),
         supabase.from('event_comments').select('*'),
-        supabase.from('sponsors').select('*'),
+        supabase.from('sponsors').select(PUBLIC_SPONSOR_COLUMNS),
         supabase.from('sponsorship_assignments').select('*'),
       ])
         .then(([revRes, pollsRes, pollVotesRes, cpRes, cpPassRes, evCommentsRes, sponsorsRes, assignRes]) => {
@@ -1006,8 +1022,10 @@ export function AppProvider({ children }) {
             .from('chat_read_receipts')
             .select('*')
             .eq('user_id', authUser.id),
+          supabase.rpc('get_my_private_user_fields'),
+          supabase.rpc('get_my_led_community_secrets'),
         ])
-          .then(([notifRes, readRes]) => {
+          .then(([notifRes, readRes, privUserRes, ledSecretsRes]) => {
             if (!isMounted) return;
             if (!notifRes.error && notifRes.data) {
               setNotifications(notifRes.data);
@@ -1015,8 +1033,32 @@ export function AppProvider({ children }) {
             if (!readRes.error && readRes.data) {
               setChatReadReceipts(readRes.data);
             }
+            const privRow = Array.isArray(privUserRes?.data) ? privUserRes.data[0] : privUserRes?.data;
+            if (!privUserRes?.error && privRow?.id) {
+              privateUserFieldsRef.current = privRow;
+              setUsers(prev => prev.map(u => (
+                u.id === privRow.id
+                  ? { ...u, dob: privRow.dob, calendar_token: privRow.calendar_token }
+                  : u
+              )));
+            }
+            if (!ledSecretsRes?.error && Array.isArray(ledSecretsRes.data)) {
+              const secretsMap = {};
+              ledSecretsRes.data.forEach(row => {
+                if (row?.id) secretsMap[row.id] = row;
+              });
+              ledCommunitySecretsRef.current = secretsMap;
+              if (Object.keys(secretsMap).length > 0) {
+                setCommunities(prev => prev.map(c => (
+                  secretsMap[c.id] ? { ...c, ...secretsMap[c.id] } : c
+                )));
+              }
+            }
           })
           .catch((err) => console.warn('Background auth batch error:', err));
+      } else {
+        privateUserFieldsRef.current = null;
+        ledCommunitySecretsRef.current = {};
       }
     };
 
@@ -1163,7 +1205,7 @@ export function AppProvider({ children }) {
         if (domains.has('communities')) {
           tasks.push(
             Promise.all([
-              supabase.from('communities').select('*'),
+              supabase.from('communities').select(PUBLIC_COMMUNITY_COLUMNS),
               supabase.from('community_memberships').select('*'),
             ]).then(([commsRes, memRes]) => {
               if (!isMounted) return;
@@ -1287,9 +1329,7 @@ export function AppProvider({ children }) {
     const targetComm = communities.find(c => c.id === communityId);
     const vis = String(targetComm?.visibility || (targetComm?.is_private ? 'private' : 'public')).toLowerCase();
     const hasInvite = Boolean(
-      options?.inviteCode &&
-      targetComm?.invite_code &&
-      String(options.inviteCode).trim().toLowerCase() === String(targetComm.invite_code).trim().toLowerCase()
+      options?.inviteCode && String(options.inviteCode).trim().length > 0
     );
     const optimisticRole =
       !user.isAdmin && !hasInvite && (Boolean(targetComm?.require_approval) || vis === 'private')

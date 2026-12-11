@@ -1071,9 +1071,16 @@ async function handleWaitlistBackfillAfterSpotFreed(eventId) {
         ]);
         const targetEv = fullEvent || evMeta;
         let recipientEmail = extractInternalEmail(userRow);
-        if (!recipientEmail && hasValidServiceKey && !String(promotedUserId).startsWith('guest_')) {
-          const { data: authData } = await supabaseAdmin.auth.admin.getUserById(promotedUserId);
-          recipientEmail = authData?.user?.email || '';
+        if (!recipientEmail && hasValidServiceKey) {
+          const { data: indexedEmail } = await supabaseAdmin.rpc('get_user_email_by_id', {
+            p_user_id: promotedUserId,
+          });
+          if (indexedEmail) {
+            recipientEmail = String(indexedEmail).trim();
+          } else if (!String(promotedUserId).startsWith('guest_')) {
+            const { data: authData } = await supabaseAdmin.auth.admin.getUserById(promotedUserId);
+            recipientEmail = authData?.user?.email || '';
+          }
         }
         if (!recipientEmail) return;
         let comm = null;
@@ -4114,6 +4121,18 @@ export async function getAdminUserEmailsAction(token) {
       if (batch.length < perPage) break;
       page += 1;
     }
+
+    // Also include guest & subscriber emails from private.user_email_index for admin visibility
+    try {
+      const { data: indexedRows } = await supabaseAdmin.rpc('get_indexed_user_emails');
+      if (Array.isArray(indexedRows)) {
+        indexedRows.forEach((row) => {
+          if (row?.user_id && row?.email && !emails[row.user_id]) {
+            emails[row.user_id] = row.email;
+          }
+        });
+      }
+    } catch {}
 
     return { emails };
   } catch (err) {

@@ -7,18 +7,23 @@ import { isEventUpcoming } from '../../../src/lib/calendar';
 import { extractCleanTags, formatPublicLocation } from '../../../src/lib/publicDiscovery';
 import CommunityClient from './client-page';
 
+const PUBLIC_COMMUNITY_META_COLUMNS =
+  'id, name, description, tags, cover_image, image, location_name, members, visibility, is_private, category, created_at';
+
 const loadCommunityForParam = cache(async (id) => {
   try {
     const result = await Promise.race([
       (async () => {
         const { data: exact } = await supabase
           .from('communities')
-          .select('*')
+          .select(PUBLIC_COMMUNITY_META_COLUMNS)
           .eq('id', id)
           .maybeSingle();
         if (exact) return exact;
 
-        const { data: allCommunities } = await supabase.from('communities').select('*');
+        const { data: allCommunities } = await supabase
+          .from('communities')
+          .select(PUBLIC_COMMUNITY_META_COLUMNS);
         return findCommunityByParam(allCommunities || [], id);
       })(),
       new Promise((resolve) => setTimeout(() => resolve(null), 2500)),

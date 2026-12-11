@@ -287,7 +287,13 @@ export async function GET(req) {
                   .select('name, bio, interests')
                   .eq('id', attendee.user_id)
                   .maybeSingle();
-                const guestEmail = extractInternalEmail(guestUser);
+                let guestEmail = extractInternalEmail(guestUser);
+                if (!guestEmail) {
+                  const { data: indexedEmail } = await supabase.rpc('get_user_email_by_id', {
+                    p_user_id: attendee.user_id,
+                  });
+                  if (indexedEmail) guestEmail = String(indexedEmail).trim();
+                }
                 if (guestEmail) {
                   await sendWalkInFollowUpEmail({
                     to: guestEmail,

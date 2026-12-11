@@ -7,6 +7,7 @@ export const revalidate = 3600;
 function isPrivateCommunity(community) {
   if (!community) return false;
   return Boolean(
+    community.id === 'more-leaders-network' ||
     community.visibility === 'private' ||
     community.visibility === 'invite-only' ||
     community.is_private

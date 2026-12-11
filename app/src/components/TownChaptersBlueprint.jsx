@@ -51,7 +51,7 @@ export default function TownChaptersBlueprint({ community }) {
               padding: '2px 8px',
               borderRadius: '99px'
             }}>
-              {sisterChapters.length + 1} Chapters Active
+              {sisterChapters.length + 1} {sisterChapters.length === 0 ? 'Chapter' : 'Chapters'} Active
             </span>
           </div>
           <div className="card-heading" style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--white)', marginTop: '4px' }}>

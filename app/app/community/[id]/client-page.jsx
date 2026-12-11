@@ -1065,21 +1065,16 @@ export default function CommunityProfile() {
           </div>
 
           {/* Single clean editorial meta strip */}
-          <div className="community-hero-meta" style={{ display: 'flex', gap: '10px', fontSize: '0.88rem', color: 'var(--ink-secondary)', marginBottom: '16px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div className="community-hero-meta" style={{ display: 'flex', gap: '6px 14px', fontSize: '0.88rem', color: 'var(--ink-secondary)', marginBottom: '16px', flexWrap: 'wrap', alignItems: 'center' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
               <MapPin size={14} color="var(--brand-accent)" /> {cleanLocationName(community.location_name) || 'Tunbridge Wells'}
             </span>
-            <span style={{ opacity: 0.4 }}>·</span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-              <Users size={14} color="var(--ink-muted)" /> {community.members || memberList.length || 1} members
+              <Users size={14} color="var(--ink-muted)" /> {community.members || memberList.length || 1} {(community.members || memberList.length || 1) === 1 ? 'member' : 'members'}
             </span>
             {community.activity_level && (
-              <>
-                <span style={{ opacity: 0.4 }}>·</span>
-                <span>{community.activity_level === 'Very Active' ? 'Weekly' : community.activity_level === 'Active' ? 'Fortnightly' : 'Casual'}</span>
-              </>
+              <span>{community.activity_level === 'Very Active' ? 'Weekly' : community.activity_level === 'Active' ? 'Fortnightly' : 'Casual'}</span>
             )}
-            <span style={{ opacity: 0.4 }}>·</span>
             <span style={{ fontWeight: 700, color: 'var(--teal-300)' }}>
               {Number(community.subscription_price || 0) > 0 ? `£${community.subscription_price}/month` : 'Free to Join'}
             </span>

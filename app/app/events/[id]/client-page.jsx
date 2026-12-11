@@ -218,7 +218,7 @@ function EventLocationMap({ location, event, isLocationShielded = false }) {
         />
         {coords && (
           <div style={{
-            position: 'absolute', bottom: '10px', left: '10px', zIndex: 10,
+            position: 'absolute', top: '10px', right: '10px', zIndex: 10,
             background: 'rgba(27, 27, 27, 0.88)', backdropFilter: 'blur(8px)',
             padding: '4px 10px', borderRadius: '14px', border: '1px solid var(--hairline-border-strong)',
             fontSize: '0.72rem', color: '#F27257', fontFamily: 'monospace',

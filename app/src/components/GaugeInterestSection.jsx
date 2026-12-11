@@ -247,7 +247,7 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
           <div style={{ fontSize: '0.74rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--ink-muted)', marginBottom: '10px' }}>
             Category Inspiration
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '12px' }}>
+          <div className="category-inspiration-grid">
             {INSPIRATION_CATEGORIES.map((item) => {
               const cover = CATEGORY_COVER_DEFAULTS[item.category] || CATEGORY_COVER_DEFAULTS.Social;
               return (

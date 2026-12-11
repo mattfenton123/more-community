@@ -588,12 +588,8 @@ export async function geocodeLocation(query, options = {}) {
  * Comprehensive Kent & Sussex town, village, landmark & county vocabulary
  * so typing ANY location in Kent or Sussex surfaces surrounding Kent & Sussex results.
  */
-export const KENT_AND_SUSSEX_TERMS = [
-  // Counties & regions
-  'kent', 'sussex', 'east sussex', 'west sussex', 'kent & east sussex', 'kent and east sussex',
-  'kent & sussex', 'kent and sussex', 'high weald', 'weald', 'south east',
-  // East Sussex towns & villages
-  'heathfield', 'etchingham', 'st leonards', 'st leonards-on-sea', 'st leonards on sea',
+const EAST_SUSSEX_TERMS = [
+  'east sussex', 'heathfield', 'etchingham', 'st leonards', 'st leonards-on-sea', 'st leonards on sea',
   'hastings', 'eastbourne', 'beachy head', 'brighton', 'hove', 'brighton & hove', 'lewes', 'rye', 'battle',
   'crowborough', 'uckfield', 'bexhill', 'bexhill-on-sea', 'wadhurst', 'mayfield', 'burwash',
   'robertsbridge', 'ticehurst', 'hurst green', 'flimwell', 'forest row', 'hartfield', 'buxted',
@@ -601,21 +597,34 @@ export const KENT_AND_SUSSEX_TERMS = [
   'sedlescombe', 'winchelsea', 'camber', 'ashdown forest', 'cuckoo trail', 'pevensey',
   'ringmer', 'alfriston', 'frant', 'groombridge', 'eridge', 'rotherfield', 'cross in hand',
   'horam', 'hellingly', 'punnetts town', 'broad oak', 'stones cross',
-  // Kent towns & villages
-  'tunbridge wells', 'royal tunbridge wells', 'tonbridge', 'sevenoaks', 'bewl water', 'bewl',
+];
+
+const KENT_ONLY_TERMS = [
+  'kent', 'tunbridge wells', 'royal tunbridge wells', 'tonbridge', 'sevenoaks', 'bewl water', 'bewl',
   'lamberhurst', 'bedgebury', 'goudhurst', 'cranbrook', 'hawkhurst', 'tenterden', 'paddock wood',
   'pembury', 'southborough', 'rusthall', 'penshurst', 'edenbridge', 'westerham', 'maidstone',
   'canterbury', 'ashford', 'folkestone', 'dover', 'dartford', 'deal', 'ramsgate', 'margate',
   'broadstairs', 'whitstable', 'herne bay', 'faversham', 'sittingbourne', 'chatham', 'rochester',
-  'gillingham', 'gravesend', 'medway', 'hythe', 'sandwich', 'cranbrook', 'staplehurst',
+  'gillingham', 'gravesend', 'medway', 'hythe', 'sandwich', 'staplehurst',
   'marden', 'headcorn', 'yalding', 'hadlow', 'hildenborough', 'speldhurst', 'langton green',
   'brenchley', 'matfield', 'horsmonden', 'kilndown', 'benenden', 'rolvenden', 'sissinghurst',
   'scotney', 'pantiles', 'dunorlan', 'calverley', 'high rocks', 'broadwater warren',
-  // West Sussex towns & villages
-  'east grinstead', 'haywards heath', 'burgess hill', 'crawley', 'horsham', 'worthing',
+];
+
+const WEST_SUSSEX_TERMS = [
+  'west sussex', 'east grinstead', 'haywards heath', 'burgess hill', 'crawley', 'horsham', 'worthing',
   'chichester', 'arundel', 'bognor', 'bognor regis', 'littlehampton', 'shoreham', 'shoreham-by-sea',
   'steyning', 'petworth', 'midhurst', 'billingshurst', 'pulborough', 'hassocks', 'hurstpierpoint',
-  'cuckfield', 'lindfield', 'turners hill', 'copthorne', 'gatwick'
+  'cuckfield', 'lindfield', 'turners hill', 'copthorne', 'gatwick',
+];
+
+export const KENT_AND_SUSSEX_TERMS = [
+  // Counties & regions
+  'kent', 'sussex', 'east sussex', 'west sussex', 'kent & east sussex', 'kent and east sussex',
+  'kent & sussex', 'kent and sussex', 'high weald', 'weald', 'south east',
+  ...EAST_SUSSEX_TERMS,
+  ...KENT_ONLY_TERMS,
+  ...WEST_SUSSEX_TERMS,
 ];
 
 const KENT_SUSSEX_POSTCODE_RE = /^(?:tn|bn|me|ct|rh|da)\d{1,2}(?:\s*\d[a-z]{2})?$/i;
@@ -650,10 +659,10 @@ export const UK_REGIONAL_CATCHMENTS = {
   ],
   'kent and sussex': KENT_AND_SUSSEX_TERMS,
   'kent & sussex': KENT_AND_SUSSEX_TERMS,
-  'kent': KENT_AND_SUSSEX_TERMS,
-  'east sussex': KENT_AND_SUSSEX_TERMS,
-  'sussex': KENT_AND_SUSSEX_TERMS,
-  'west sussex': KENT_AND_SUSSEX_TERMS,
+  'kent': KENT_ONLY_TERMS,
+  'east sussex': EAST_SUSSEX_TERMS,
+  'sussex': ['sussex', ...EAST_SUSSEX_TERMS, ...WEST_SUSSEX_TERMS],
+  'west sussex': WEST_SUSSEX_TERMS,
   'surrey': SURROUNDING_AREA_CATCHMENTS.surrey,
   'london': SURROUNDING_AREA_CATCHMENTS.london
 };
@@ -801,15 +810,27 @@ export function matchCommunityLocation(comm, query) {
   if (!query || !query.trim()) return true;
   const q = query.trim().toLowerCase();
 
-  const searchCorpus = getCommunitySearchText(comm);
+  let searchCorpus = getCommunitySearchText(comm);
+  // Avoid matching street names like "London Road" in Kent/Sussex as Greater London
+  if (q === 'london') {
+    searchCorpus = searchCorpus.replace(/\blondon\s+(?:rd|road|st|street|ln|lane|ave|avenue|way|hill)\b/gi, '');
+  }
 
   // 1. Direct substring match
   if (searchCorpus.includes(q)) return true;
 
-  // 2. Check catchment expansions (e.g. 'south east', 'kent', 'sussex')
+  // 2. Check catchment expansions (e.g. 'south east', 'kent', 'east sussex', 'london')
+  const catchmentTerms = UK_REGIONAL_CATCHMENTS[q];
+  if (catchmentTerms) {
+    if (catchmentTerms.some((term) => searchCorpus.includes(term))) {
+      return true;
+    }
+    return false;
+  }
+
   for (const [region, subTerms] of Object.entries(UK_REGIONAL_CATCHMENTS)) {
-    if (q === region || q.includes(region) || region.includes(q)) {
-      if (subTerms.some(term => searchCorpus.includes(term))) {
+    if (q.includes(region) && region.length >= 4) {
+      if (subTerms.some((term) => searchCorpus.includes(term))) {
         return true;
       }
     }

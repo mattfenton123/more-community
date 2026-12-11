@@ -2,6 +2,7 @@
 import { useState, Suspense } from 'react';
 import { Mail, ArrowRight, Users, Calendar, MessageCircle, KeyRound, CheckCircle2, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { useAuth } from '../../src/context/AuthContext';
 import { FALLBACK_IMAGES, LAUNCH_CITY } from '../../src/lib/constants';
 import { checkPasswordStrengthAndBreach } from '../../src/lib/passwordSecurity';
@@ -225,7 +226,7 @@ function LoginScreenContent() {
       }}>
         {/* Logo & tagline area */}
         <div style={{ marginBottom: '32px', textAlign: 'center', width: '100%' }}>
-          <img src={`/images/logo.webp`} alt="More Community" style={{ height: '32px', marginBottom: '16px', opacity: 0.9 }} />
+          <img src={`/images/logo.webp`} alt="More Community" className="theme-invert" style={{ height: '32px', marginBottom: '16px', opacity: 0.92 }} />
           <h1 style={{
             fontFamily: 'var(--font-heading)',
             fontSize: '2.4rem',
@@ -298,7 +299,7 @@ function LoginScreenContent() {
                       Enter your email address and we'll send you a link to reset your password.
                     </p>
                     <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', backdropFilter: 'blur(8px)' }}>
-                      <input type="email" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--ink-primary)', fontSize: '1rem', outline: 'none' }} />
+                      <input id="reset-email" name="email" type="email" autoComplete="email" aria-label="Email address" className="login-bare-input" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--ink-primary)', fontSize: '1rem', outline: 'none' }} />
                     </div>
                   </div>
 
@@ -390,14 +391,14 @@ function LoginScreenContent() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '10px' }}>
                 {isSignUp && (
                   <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', backdropFilter: 'blur(8px)' }}>
-                    <input type="text" placeholder="Full Name" value={name} onChange={e => setName(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--ink-primary)', fontSize: '1rem', outline: 'none' }} />
+                    <input id="auth-name" name="name" type="text" autoComplete="name" aria-label="Full Name" className="login-bare-input" placeholder="Full Name" value={name} onChange={e => setName(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--ink-primary)', fontSize: '1rem', outline: 'none' }} />
                   </div>
                 )}
                 <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', backdropFilter: 'blur(8px)' }}>
-                  <input type="email" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--ink-primary)', fontSize: '1rem', outline: 'none' }} />
+                  <input id="auth-email" name="email" type="email" autoComplete="email" aria-label="Email address" className="login-bare-input" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--ink-primary)', fontSize: '1rem', outline: 'none' }} />
                 </div>
                 <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px', padding: '14px 16px', display: 'flex', alignItems: 'center', gap: '8px', backdropFilter: 'blur(8px)' }}>
-                  <input type={showPassword ? 'text' : 'password'} autoComplete={isSignUp ? 'new-password' : 'current-password'} placeholder={isSignUp ? 'Password (min 8 chars)' : 'Password'} value={password} onChange={e => setPassword(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--ink-primary)', fontSize: '1rem', outline: 'none' }} />
+                  <input id="auth-password" name="password" type={showPassword ? 'text' : 'password'} autoComplete={isSignUp ? 'new-password' : 'current-password'} aria-label="Password" className="login-bare-input" placeholder={isSignUp ? 'Password (min 8 chars)' : 'Password'} value={password} onChange={e => setPassword(e.target.value)} style={{ flex: 1, background: 'transparent', border: 'none', color: 'var(--ink-primary)', fontSize: '1rem', outline: 'none' }} />
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
@@ -606,7 +607,10 @@ function LoginScreenContent() {
           </div>
 
           <p style={{ textAlign: 'center', color: 'var(--slate-600)', fontSize: '0.7rem', marginTop: '12px', lineHeight: 1.5 }}>
-            By signing in, you agree to our <span onClick={() => router.push('/legal/terms')} style={{ textDecoration: 'underline', cursor: 'pointer' }}>Terms of Service</span>, <span onClick={() => router.push('/legal/privacy')} style={{ textDecoration: 'underline', cursor: 'pointer' }}>Privacy Policy</span> and <span onClick={() => router.push('/legal/cookies')} style={{ textDecoration: 'underline', cursor: 'pointer' }}>Cookies Policy</span>
+            By signing in, you agree to our{' '}
+            <Link href="/legal/terms" style={{ color: 'inherit', textDecoration: 'underline' }}>Terms of Service</Link>,{' '}
+            <Link href="/legal/privacy" style={{ color: 'inherit', textDecoration: 'underline' }}>Privacy Policy</Link> and{' '}
+            <Link href="/legal/cookies" style={{ color: 'inherit', textDecoration: 'underline' }}>Cookies Policy</Link>
           </p>
         </div>
       </div>

@@ -212,7 +212,6 @@ export async function POST(request) {
     const guestId = existingMatch?.id || `guest_${crypto.randomUUID()}`;
     const sourceTag = isWalkIn && isLeaderCaller ? 'walk_in' : 'guest_rsvp';
     const guestMeta = {
-      guest_email: cleanEmail,
       source: sourceTag,
       event_id: eventId,
       opt_in: true,
@@ -237,6 +236,14 @@ export async function POST(request) {
       const { error: userErr } = await db.from('users').insert(userPayload);
       if (userErr) {
         console.error('[GuestRSVP] Error creating user record:', userErr.message);
+      } else if (hasServiceRole) {
+        const { error: idxErr } = await db.rpc('register_guest_email', {
+          p_user_id: guestId,
+          p_email: cleanEmail,
+        });
+        if (idxErr) {
+          console.warn('[GuestRSVP] Email index registration warning:', idxErr.message);
+        }
       }
     }
 
@@ -312,13 +319,11 @@ export async function POST(request) {
         if (!existingPlusOne) {
           const plusOneId = `guest_${crypto.randomUUID()}`;
           const plusOneMeta = {
-            guest_email: plusOneData.email,
             source: 'plus_one_guest',
-            invited_by: cleanEmail,
             event_id: eventId,
             opt_in: true,
           };
-          await db.from('users').insert({
+          const { error: plusOneErr } = await db.from('users').insert({
             id: plusOneId,
             name: plusOneData.name,
             role: 'Guest',
@@ -327,6 +332,12 @@ export async function POST(request) {
             avatar: getDefaultAvatar(plusOneData.name),
             interests: [`__profile_meta:${JSON.stringify(plusOneMeta)}`]
           });
+          if (!plusOneErr && hasServiceRole) {
+            await db.rpc('register_guest_email', {
+              p_user_id: plusOneId,
+              p_email: plusOneData.email,
+            }).catch(() => {});
+          }
         }
 
         // Load optional leader-customised RSVP host note for this community
