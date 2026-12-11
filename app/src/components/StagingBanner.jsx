@@ -1,14 +1,16 @@
 "use client";
 import { useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { FlaskConical, Lock, X } from 'lucide-react';
 
 const IS_STAGING = process.env.NEXT_PUBLIC_APP_ENV === 'staging';
 
 export default function StagingBanner() {
+  const pathname = usePathname();
   const [dismissed, setDismissed] = useState(false);
   const [locking, setLocking] = useState(false);
 
-  if (!IS_STAGING || dismissed) return null;
+  if (!IS_STAGING || dismissed || pathname === '/dev-login') return null;
 
   const handleLock = async () => {
     if (locking) return;

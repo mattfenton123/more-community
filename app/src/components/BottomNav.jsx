@@ -54,7 +54,7 @@ export default function BottomNav() {
                           currentPath?.startsWith('/admin') || 
                           currentPath?.startsWith('/council-dashboard');
 
-  const hideBottomNav = currentPath === '/login' || currentPath === '/onboarding' || isDeepPage || hasModalOpen || (isDashboardPage && isDesktop);
+  const hideBottomNav = currentPath === '/login' || currentPath === '/dev-login' || currentPath === '/onboarding' || isDeepPage || hasModalOpen || (isDashboardPage && isDesktop);
   
   if (hideBottomNav) return null;
 
