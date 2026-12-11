@@ -32,6 +32,7 @@ const TownCrossPollination = dynamic(() => import('../../../src/components/TownC
 const TownChaptersBlueprint = dynamic(() => import('../../../src/components/TownChaptersBlueprint'), { ssr: false });
 const SpecialistVaultModal = dynamic(() => import('../../../src/components/SpecialistVaultModal'), { ssr: false });
 const CommunityPartnerModal = dynamic(() => import('../../../src/components/CommunityPartnerModal'), { ssr: false });
+const StripeEmbeddedCheckoutModal = dynamic(() => import('../../../src/components/StripeEmbeddedCheckoutModal'), { ssr: false });
 
 const triggerConfetti = (opts) => {
   import('canvas-confetti')
@@ -102,6 +103,7 @@ export default function CommunityProfile() {
   const tabParam = searchParams?.get('tab');
   const autoJoinParam = searchParams?.get('autoJoin');
   const [showRules, setShowRules] = useState(false);
+  const [embeddedCheckout, setEmbeddedCheckout] = useState(null);
   const [editingGuidelines, setEditingGuidelines] = useState(false);
   const [guidelinesDraft, setGuidelinesDraft] = useState([]);
   const [newGuideline, setNewGuideline] = useState('');
@@ -529,6 +531,17 @@ export default function CommunityProfile() {
             })
           });
           const data = await res.json();
+          if (res.ok && data?.embedded && data?.clientSecret && !data?.simulated) {
+            setShowJoinGuidelinesModal(false);
+            setEmbeddedCheckout({
+              clientSecret: data.clientSecret,
+              stripeAccount: data.stripeAccount || null,
+              sessionId: data.sessionId || null,
+              returnUrl: data.returnUrl || null,
+              title: `${community.name} Membership`,
+            });
+            return;
+          }
           if (res.ok && data?.url && !data?.simulated) {
             window.location.href = data.url;
             return;
@@ -3384,6 +3397,18 @@ export default function CommunityProfile() {
           )}
         </div>
       </div>
+      {embeddedCheckout && (
+        <StripeEmbeddedCheckoutModal
+          isOpen={true}
+          clientSecret={embeddedCheckout.clientSecret}
+          stripeAccount={embeddedCheckout.stripeAccount}
+          sessionId={embeddedCheckout.sessionId}
+          returnUrl={embeddedCheckout.returnUrl}
+          title={embeddedCheckout.title}
+          subtitle="Complete your community membership securely inside More Community"
+          onClose={() => setEmbeddedCheckout(null)}
+        />
+      )}
     </div>
   );
 }

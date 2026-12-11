@@ -31,6 +31,7 @@ const EventStudioModal = dynamic(() => import('../../src/components/EventStudioM
 const ConnectQRModal = dynamic(() => import('../../src/components/ConnectQRModal'), { ssr: false });
 const ImageCropModal = dynamic(() => import('../../src/components/ImageCropModal'), { ssr: false });
 const EventImporterModal = dynamic(() => import('../../src/components/dashboard/EventImporterModal'), { ssr: false });
+const StripeConnectEmbeddedModal = dynamic(() => import('../../src/components/StripeConnectEmbeddedModal'), { ssr: false });
 
 import { cleanLocationName, parseLocationCoords, encodeLocationWithCoords, geocodeLocation, normalizeCoords } from '../../src/lib/location';
 import { formatEventDate } from '../../src/lib/recurrence';
@@ -639,32 +640,51 @@ export default function LeaderDashboard({ initialCommunityId }) {
     }
   }, [searchParams, community?.id]);
 
-  const handleConnectStripe = async () => {
+  const [embeddedConnectModal, setEmbeddedConnectModal] = useState(null);
+
+  const requestStripeConnectSession = async ({ embedded = true, mode = 'onboarding' } = {}) => {
+    let authHeader = {};
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.access_token) authHeader = { 'Authorization': `Bearer ${session.access_token}` };
+    } catch (e) {}
+
+    const res = await fetch('/api/stripe/connect', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...authHeader
+      },
+      body: JSON.stringify({
+        communityId: community.id,
+        returnUrl: `${window.location.origin}/dashboard?tab=monetisation&stripe_connect=success`,
+        embedded,
+        mode,
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to start Stripe payout setup');
+    }
+    return data;
+  };
+
+  const handleConnectStripe = async (requestedMode) => {
     if (!community?.id) return;
+    const mode = requestedMode === 'manage' || (requestedMode !== 'onboarding' && stripeConnected) ? 'manage' : 'onboarding';
     try {
       setIsConnectingStripe(true);
-      let authHeader = {};
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.access_token) authHeader = { 'Authorization': `Bearer ${session.access_token}` };
-      } catch (e) {}
-
-      const res = await fetch('/api/stripe/connect', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...authHeader
-        },
-        body: JSON.stringify({
-          communityId: community.id,
-          returnUrl: `${window.location.origin}/dashboard?tab=monetisation&stripe_connect=success`,
-        })
-      });
-      const data = await res.json();
-      if (data.url) {
+      const data = await requestStripeConnectSession({ embedded: true, mode });
+      if (data.embedded && data.clientSecret) {
+        setEmbeddedConnectModal({
+          clientSecret: data.clientSecret,
+          accountId: data.accountId,
+          mode,
+        });
+      } else if (data.url) {
         window.location.href = data.url;
       } else {
-        throw new Error(data.error || 'Failed to generate onboarding URL');
+        throw new Error(data.error || 'Failed to generate onboarding session');
       }
     } catch (err) {
       console.error(err);
@@ -4413,6 +4433,51 @@ export default function LeaderDashboard({ initialCommunityId }) {
             </div>
           </div>
         </div>
+      )}
+
+      {embeddedConnectModal && community && (
+        <StripeConnectEmbeddedModal
+          isOpen={true}
+          communityId={community.id}
+          communityName={community.name}
+          initialClientSecret={embeddedConnectModal.clientSecret}
+          initialMode={embeddedConnectModal.mode}
+          fetchFreshClientSecret={async () => {
+            const fresh = await requestStripeConnectSession({ embedded: true, mode: embeddedConnectModal.mode });
+            if (!fresh?.clientSecret) throw new Error('Could not refresh Stripe Connect session.');
+            return fresh.clientSecret;
+          }}
+          onClose={() => setEmbeddedConnectModal(null)}
+          onExit={async () => {
+            const acctId = embeddedConnectModal.accountId;
+            setEmbeddedConnectModal(null);
+            if (acctId) {
+              try {
+                const { data: { session } } = await supabase.auth.getSession();
+                const statusRes = await fetch(`/api/stripe/connect?accountId=${encodeURIComponent(acctId)}`, {
+                  headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+                });
+                const statusData = await statusRes.json();
+                if (statusData?.connected || statusData?.charges_enabled || statusData?.payouts_enabled) {
+                  setStripeConnected(true);
+                  toast.success('Payout Account Updated!', 'Your Stripe payout details are saved and connected.');
+                  return;
+                }
+              } catch {}
+            }
+            toast.info('Payout Setup Saved', 'You can return here anytime to complete or manage your payout details.');
+          }}
+          onFallbackHosted={async () => {
+            const mode = embeddedConnectModal.mode;
+            setEmbeddedConnectModal(null);
+            try {
+              const hosted = await requestStripeConnectSession({ embedded: false, mode });
+              if (hosted?.url) window.location.href = hosted.url;
+            } catch (err) {
+              toast.error('Stripe Connect Failed', err?.message || 'Could not open hosted Stripe setup.');
+            }
+          }}
+        />
       )}
 
       <style dangerouslySetInnerHTML={{__html: `

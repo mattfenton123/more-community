@@ -10,9 +10,11 @@ const isLiveStripe = Boolean(
   !stripeKey.includes('placeholder')
 );
 
-const stripe = new Stripe(stripeKey || 'sk_test_mock', {
-  apiVersion: '2023-10-16',
-});
+const stripe = new Stripe(stripeKey || 'sk_test_mock');
+const hasPublishableKey = Boolean(
+  (process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '').trim() &&
+  !(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '').includes('placeholder')
+);
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QMPEXQKfkPDK1XktnEOIDQ_Fhs_p7rQ';
@@ -61,6 +63,7 @@ export async function POST(req) {
       quantity: incomingQuantity = 1,
       guestName = '',
       guestEmail = '',
+      embedded = true,
     } = await req.json();
 
     const ticketQuantity = type === 'event' ? Math.min(2, Math.max(1, parseInt(incomingQuantity, 10) || 1)) : 1;
@@ -296,6 +299,9 @@ export async function POST(req) {
       guestEmail: String(guestEmail || '').slice(0, 120),
     };
 
+    const useEmbedded = Boolean(embedded !== false && hasPublishableKey);
+    const successUrlTemplate = getSuccessUrl();
+
     const sessionConfig = {
       line_items: [
         {
@@ -319,8 +325,16 @@ export async function POST(req) {
         tax_id_collection: { enabled: true },
       } : {}),
       ...(!isSubscription ? { invoice_creation: { enabled: true } } : {}),
-      success_url: getSuccessUrl(),
-      cancel_url: getCancelUrl(),
+      ...(useEmbedded
+        ? {
+            ui_mode: 'embedded',
+            return_url: successUrlTemplate,
+            redirect_on_completion: 'if_required',
+          }
+        : {
+            success_url: successUrlTemplate,
+            cancel_url: getCancelUrl(),
+          }),
       client_reference_id: `${userId}_${communityId || eventId}`,
       metadata: sessionMetadata,
     };
@@ -341,7 +355,17 @@ export async function POST(req) {
     const session = hasConnectedLeader
       ? await stripe.checkout.sessions.create(sessionConfig, { stripeAccount: leaderStripeAccountId })
       : await stripe.checkout.sessions.create(sessionConfig);
-    return NextResponse.json({ sessionId: session.id, url: session.url, simulated: false });
+
+    const resolvedReturnUrl = successUrlTemplate.replace('{CHECKOUT_SESSION_ID}', encodeURIComponent(session.id));
+    return NextResponse.json({
+      sessionId: session.id,
+      clientSecret: session.client_secret || null,
+      stripeAccount: hasConnectedLeader ? leaderStripeAccountId : null,
+      returnUrl: resolvedReturnUrl,
+      url: session.url || null,
+      embedded: Boolean(useEmbedded && session.client_secret),
+      simulated: false,
+    });
   } catch (error) {
     console.error('Stripe checkout error:', error);
     return NextResponse.json({ error: error.message || 'Payment initiation failed' }, { status: 500 });

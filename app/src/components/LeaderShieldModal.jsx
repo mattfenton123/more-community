@@ -8,6 +8,7 @@ import {
 import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
 import { LEADER_PRO_CONFIG, generatePliCertificatePdf, generateRamsPdf } from '../lib/insurance';
+import StripeEmbeddedCheckoutModal from './StripeEmbeddedCheckoutModal';
 
 // Premium Heraldic Shield SVG Component
 const ShieldEmblem = ({ isInsured = false, size = 64 }) => (
@@ -105,6 +106,7 @@ export default function LeaderShieldModal({ isOpen, onClose, community, leaderUs
   const { toast } = useToast();
   const [billingInterval, setBillingInterval] = useState('annual');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [embeddedCheckout, setEmbeddedCheckout] = useState(null);
 
   if (!isOpen || !community) return null;
 
@@ -137,6 +139,17 @@ export default function LeaderShieldModal({ isOpen, onClose, community, leaderUs
         })
       });
       const data = await res.json();
+
+      if (res.ok && data?.embedded && data?.clientSecret && !data?.simulated) {
+        setEmbeddedCheckout({
+          clientSecret: data.clientSecret,
+          stripeAccount: data.stripeAccount || null,
+          sessionId: data.sessionId || null,
+          returnUrl: data.returnUrl || null,
+          title: `MORE Leader Pro (${billingInterval === 'annual' ? 'Annual' : 'Monthly'})`,
+        });
+        return;
+      }
 
       if (res.ok && data?.url && !data?.simulated) {
         window.location.href = data.url;
@@ -527,6 +540,18 @@ export default function LeaderShieldModal({ isOpen, onClose, community, leaderUs
           </div>
         )}
       </div>
+      {embeddedCheckout && (
+        <StripeEmbeddedCheckoutModal
+          isOpen={true}
+          clientSecret={embeddedCheckout.clientSecret}
+          stripeAccount={embeddedCheckout.stripeAccount}
+          sessionId={embeddedCheckout.sessionId}
+          returnUrl={embeddedCheckout.returnUrl}
+          title={embeddedCheckout.title}
+          subtitle="Complete your Leader Pro upgrade inside More Community"
+          onClose={() => setEmbeddedCheckout(null)}
+        />
+      )}
     </div>
   );
 }

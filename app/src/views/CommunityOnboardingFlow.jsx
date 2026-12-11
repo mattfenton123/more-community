@@ -14,6 +14,7 @@ import { cleanLocationName, parseLocationCoords, DEFAULT_TW_CENTER, geocodeLocat
 
 const CommunityRegionPicker = dynamic(() => import('../components/CommunityRegionPicker'), { ssr: false });
 const LocationPicker = dynamic(() => import('../components/LocationPicker'), { ssr: false });
+const StripeEmbeddedCheckoutModal = dynamic(() => import('../components/StripeEmbeddedCheckoutModal'), { ssr: false });
 
 const SEGMENT_ICONS = {
   'Sports & Fitness': '⚽',
@@ -941,6 +942,7 @@ export default function CommunityOnboardingFlow({ onComplete }) {
   const [whatsapp, setWhatsapp] = useState('');
   
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [embeddedCheckout, setEmbeddedCheckout] = useState(null);
   
   const { createCommunity, createEvent, uploadImage, communities } = useAppContext();
   const router = useRouter();
@@ -1178,6 +1180,18 @@ export default function CommunityOnboardingFlow({ onComplete }) {
             })
           });
           const checkoutData = await res.json();
+          if (res.ok && checkoutData?.embedded && checkoutData?.clientSecret && !checkoutData?.simulated) {
+            setEmbeddedCheckout({
+              clientSecret: checkoutData.clientSecret,
+              stripeAccount: checkoutData.stripeAccount || null,
+              sessionId: checkoutData.sessionId || null,
+              returnUrl: checkoutData.returnUrl || null,
+              title: `MORE Leader Pro (${billingInterval === 'annual' ? 'Annual' : 'Monthly'})`,
+              communityId: newCommunityId,
+            });
+            setIsSubmitting(false);
+            return;
+          }
           if (res.ok && checkoutData?.url && !checkoutData?.simulated) {
             window.location.href = checkoutData.url;
             return;
@@ -1316,6 +1330,22 @@ export default function CommunityOnboardingFlow({ onComplete }) {
           )}
         </div>
       </div>
+      {embeddedCheckout && (
+        <StripeEmbeddedCheckoutModal
+          isOpen={true}
+          clientSecret={embeddedCheckout.clientSecret}
+          stripeAccount={embeddedCheckout.stripeAccount}
+          sessionId={embeddedCheckout.sessionId}
+          returnUrl={embeddedCheckout.returnUrl}
+          title={embeddedCheckout.title}
+          subtitle="Complete your Leader Pro activation inside More Community"
+          onClose={() => {
+            const targetId = embeddedCheckout.communityId;
+            setEmbeddedCheckout(null);
+            if (targetId) router.push(`/community/${targetId}`);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -8,7 +8,11 @@ const isLiveKey = Boolean(stripeKey && (stripeKey.startsWith('sk_live_') || stri
 const isTestKey = Boolean(stripeKey && (stripeKey.startsWith('sk_test_') || stripeKey.startsWith('rk_test_')));
 const hasStripeConfigured = isLiveKey || isTestKey;
 
-const stripe = hasStripeConfigured ? new Stripe(stripeKey, { apiVersion: '2023-10-16' }) : null;
+const stripe = hasStripeConfigured ? new Stripe(stripeKey) : null;
+const hasPublishableKey = Boolean(
+  (process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '').trim() &&
+  !(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || '').includes('placeholder')
+);
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QMPEXQKfkPDK1XktnEOIDQ_Fhs_p7rQ';
@@ -60,7 +64,7 @@ export async function POST(req) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
-    const { communityId, returnUrl: clientReturnUrl } = await req.json();
+    const { communityId, returnUrl: clientReturnUrl, embedded = true, mode = 'onboarding' } = await req.json();
 
     if (!communityId) {
       return NextResponse.json({ error: 'Missing communityId' }, { status: 400 });
@@ -196,27 +200,80 @@ export async function POST(req) {
     }
 
     if (!targetAccountId) {
-      const account = await stripe.accounts.create({
-        type: 'standard',
-        country: 'GB',
-        email: authUser?.email || undefined,
-        business_profile: {
-          name: comm.name || 'More Community',
-          url: `${baseUrl}/community/${comm.id}`,
-        },
-        metadata: {
-          communityId: comm.id,
-          leaderId: authUser?.id || comm.leader_id || 'leader',
-          communityName: comm.name || 'Community',
-          platform: 'morecommunity.app'
-        },
-      });
+      let account;
+      try {
+        // Controller-configured Express account supports BOTH Direct Charges and in-app Connect Embedded Components
+        account = await stripe.accounts.create({
+          country: 'GB',
+          email: authUser?.email || undefined,
+          controller: {
+            fees: { payer: 'account' },
+            losses: { payments: 'stripe' },
+            stripe_dashboard: { type: 'express' },
+          },
+          capabilities: {
+            card_payments: { requested: true },
+            transfers: { requested: true },
+          },
+          business_profile: {
+            name: comm.name || 'More Community',
+            url: `${baseUrl}/community/${comm.id}`,
+          },
+          metadata: {
+            communityId: comm.id,
+            leaderId: authUser?.id || comm.leader_id || 'leader',
+            communityName: comm.name || 'Community',
+            platform: 'morecommunity.app'
+          },
+        });
+      } catch (controllerErr) {
+        console.warn('Controller account creation fell back to standard account:', controllerErr?.message);
+        account = await stripe.accounts.create({
+          type: 'standard',
+          country: 'GB',
+          email: authUser?.email || undefined,
+          business_profile: {
+            name: comm.name || 'More Community',
+            url: `${baseUrl}/community/${comm.id}`,
+          },
+          metadata: {
+            communityId: comm.id,
+            leaderId: authUser?.id || comm.leader_id || 'leader',
+            communityName: comm.name || 'Community',
+            platform: 'morecommunity.app'
+          },
+        });
+      }
       targetAccountId = account.id;
 
       await supabase
         .from('communities')
         .update({ stripe_account_id: targetAccountId })
         .eq('id', comm.id);
+    }
+
+    // Prefer in-app Stripe Connect Embedded Components when requested & publishable key is configured
+    if (embedded !== false && hasPublishableKey) {
+      try {
+        const accountSession = await stripe.accountSessions.create({
+          account: targetAccountId,
+          components: {
+            account_onboarding: { enabled: true },
+            payouts: { enabled: true },
+            account_management: { enabled: true },
+          },
+        });
+
+        return NextResponse.json({
+          embedded: true,
+          clientSecret: accountSession.client_secret,
+          accountId: targetAccountId,
+          mode,
+          simulated: false,
+        });
+      } catch (embeddedErr) {
+        console.warn('Stripe Connect embedded session unavailable for account, falling back to hosted link:', embeddedErr?.message);
+      }
     }
 
     const accountLink = await stripe.accountLinks.create({
@@ -227,6 +284,7 @@ export async function POST(req) {
     });
 
     return NextResponse.json({
+      embedded: false,
       url: accountLink.url,
       accountId: targetAccountId,
       simulated: false,

@@ -98,7 +98,7 @@ export default function FinanceTab({
                 <CheckCircle2 size={14} /> Bank Connected
               </div>
               <button
-                onClick={() => handleConnectStripe()}
+                onClick={() => handleConnectStripe('manage')}
                 disabled={isConnectingStripe}
                 className="interactive-press"
                 style={{
@@ -112,7 +112,7 @@ export default function FinanceTab({
                   cursor: 'pointer',
                 }}
               >
-                {isConnectingStripe ? 'Opening Stripe...' : 'Manage in Stripe'}
+                {isConnectingStripe ? 'Opening Payouts...' : 'Manage Payouts'}
               </button>
             </div>
           ) : (

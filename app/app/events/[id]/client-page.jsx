@@ -41,6 +41,7 @@ const ProximityCheckInCard = dynamic(() => import('../../../src/components/Proxi
 const LiveArrivalRadar = dynamic(() => import('../../../src/components/LiveArrivalRadar'), { ssr: false });
 const InstallAppPromptCard = dynamic(() => import('../../../src/components/InstallAppPromptCard'), { ssr: false });
 const EventFlyerGenerator = dynamic(() => import('../../../src/components/EventFlyerGenerator'), { ssr: false });
+const StripeEmbeddedCheckoutModal = dynamic(() => import('../../../src/components/StripeEmbeddedCheckoutModal'), { ssr: false });
 
 function isVideoMediaUrl(url) {
   return /\.(mp4|mov|webm|m4v|ogg)(\?|#|$)/i.test(String(url || ''));
@@ -332,6 +333,7 @@ export default function EventClient({ id }) {
   const searchParams = useSearchParams();
   
   const [checkoutState, setCheckoutState] = useState('idle');
+  const [embeddedCheckout, setEmbeddedCheckout] = useState(null);
   const [showTicket, setShowTicket] = useState(null);
   const [showScanner, setShowScanner] = useState(false);
   const [showRollCallModal, setShowRollCallModal] = useState(false);
@@ -971,6 +973,17 @@ export default function EventClient({ id }) {
         })
       });
       const data = await res.json();
+      if (res.ok && data?.embedded && data?.clientSecret && !data?.simulated) {
+        setShowPaymentChoiceModal(false);
+        setEmbeddedCheckout({
+          clientSecret: data.clientSecret,
+          stripeAccount: data.stripeAccount || null,
+          sessionId: data.sessionId || null,
+          returnUrl: data.returnUrl || null,
+          title: event.title || 'Event Ticket Checkout',
+        });
+        return;
+      }
       if (res.ok && data?.url && !data?.simulated) {
         window.location.href = data.url;
         return;
@@ -4853,6 +4866,20 @@ export default function EventClient({ id }) {
           event={event}
           community={community}
           onClose={() => setShowFlyerModal(false)}
+        />
+      )}
+
+      {/* In-App Stripe Embedded Checkout */}
+      {embeddedCheckout && (
+        <StripeEmbeddedCheckoutModal
+          isOpen={true}
+          clientSecret={embeddedCheckout.clientSecret}
+          stripeAccount={embeddedCheckout.stripeAccount}
+          sessionId={embeddedCheckout.sessionId}
+          returnUrl={embeddedCheckout.returnUrl}
+          title={embeddedCheckout.title}
+          subtitle="Pay securely with Card, Apple Pay, or Google Pay inside More Community"
+          onClose={() => setEmbeddedCheckout(null)}
         />
       )}
     </div>
