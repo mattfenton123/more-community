@@ -18,6 +18,16 @@ const resend = resendApiKey ? new Resend(resendApiKey) : null;
 const SENDER_EMAIL = process.env.RESEND_FROM_EMAIL || 'More Community <onboarding@resend.dev>';
 
 const ALLOWED_CATEGORIES = new Set([
+  'Coffee, Supper & Pub Socials',
+  'Low-Key Movement & Outdoors',
+  'Books, Film & Conversation',
+  'Making, Crafts & Photography',
+  'Games, Quizzes & Play',
+  'Music, Vinyl & Live Culture',
+  'Parents, Families & Dog Owners',
+  'Founders, Remote Workers & Makers',
+  'Good Neighbours & Sustainability',
+  // Legacy categories preserved for backwards compatibility
   'Walking',
   'Running',
   'Social',
@@ -30,6 +40,17 @@ const ALLOWED_CATEGORIES = new Set([
   'Business & Founders',
   'Parents & Family',
 ]);
+
+const HOST_SEEKING_TAG = '__host:seeking';
+function parsePitchVibeTags(rawTags) {
+  const arr = Array.isArray(rawTags) ? rawTags : [];
+  const seekingHost = arr.includes(HOST_SEEKING_TAG);
+  const cleanTags = arr.filter((t) => typeof t === 'string' && !t.startsWith('__host:'));
+  return {
+    hostPreference: seekingHost ? 'seeking_host' : 'will_host',
+    vibeTags: cleanTags,
+  };
+}
 
 function escapeHtml(val) {
   return String(val ?? '')
@@ -111,6 +132,8 @@ export async function GET(req) {
         const isBacked = Boolean(caller?.id && rows.some((r) => r.user_id === caller.id));
         const isCreator = Boolean(caller?.id && p.creator_id === caller.id);
 
+        const { hostPreference, vibeTags: cleanVibeTags } = parsePitchVibeTags(p.vibe_tags);
+
         return {
           id: p.id,
           creatorId: p.creator_id,
@@ -119,10 +142,11 @@ export async function GET(req) {
           title: p.title,
           tagline: p.tagline || '',
           description: p.description,
-          category: p.category || 'Social',
+          category: p.category || 'Coffee, Supper & Pub Socials',
           town: p.town || 'Tunbridge Wells',
           typicalDay: p.typical_day || '',
-          vibeTags: Array.isArray(p.vibe_tags) ? p.vibe_tags : [],
+          hostPreference,
+          vibeTags: cleanVibeTags,
           coverImage: p.cover_image || '',
           minPeople,
           backerCount,
@@ -181,9 +205,14 @@ export async function POST(req) {
     const typicalDay = String(body.typicalDay || '').trim().slice(0, 60);
     const coverImage = String(body.coverImage || '').trim().slice(0, 400);
     const minPeople = Math.min(30, Math.max(4, parseInt(body.minPeople, 10) || 8));
-    const vibeTags = Array.isArray(body.vibeTags)
-      ? body.vibeTags.map((t) => String(t || '').trim().slice(0, 28)).filter(Boolean).slice(0, 4)
+    const hostPreference = body.hostPreference === 'seeking_host' ? 'seeking_host' : 'will_host';
+    const rawVibeTags = Array.isArray(body.vibeTags)
+      ? body.vibeTags
+          .map((t) => String(t || '').trim().slice(0, 28))
+          .filter((t) => Boolean(t) && !t.startsWith('__host:'))
+          .slice(0, 4)
       : [];
+    const vibeTags = hostPreference === 'seeking_host' ? [...rawVibeTags, HOST_SEEKING_TAG] : rawVibeTags;
 
     if (title.length < 4) {
       return NextResponse.json({ error: 'Give your idea a clear title (at least 4 characters).' }, { status: 400 });
@@ -268,10 +297,25 @@ export async function PATCH(req) {
     }
 
     if (action === 'mark_launched') {
-      if (pitch.creator_id !== caller.id) {
-        return NextResponse.json({ error: 'Only the creator can launch this pitch.' }, { status: 403 });
-      }
+      const { hostPreference } = parsePitchVibeTags(pitch.vibe_tags);
       const communityId = String(body.communityId || '').trim() || null;
+
+      let canLaunch = pitch.creator_id === caller.id;
+      if (!canLaunch && hostPreference === 'seeking_host' && communityId) {
+        const { data: commRow } = await supabase
+          .from('communities')
+          .select('id, leader_id')
+          .eq('id', communityId)
+          .maybeSingle();
+        if (commRow && commRow.leader_id === caller.id) {
+          canLaunch = true;
+        }
+      }
+
+      if (!canLaunch) {
+        return NextResponse.json({ error: 'Only the idea creator (or a host stepping up for a host-needed idea) can launch this pitch.' }, { status: 403 });
+      }
+
       await supabase
         .from('community_pitches')
         .update({
@@ -280,6 +324,33 @@ export async function PATCH(req) {
           updated_at: new Date().toISOString(),
         })
         .eq('id', pitchId);
+
+      // Notify all backers (and original creator) with a direct 1-tap link to join the newly launched community!
+      if (communityId) {
+        try {
+          const { data: backerRows } = await supabase
+            .from('community_pitch_backers')
+            .select('user_id')
+            .eq('pitch_id', pitchId);
+          const notifyIds = Array.from(
+            new Set([pitch.creator_id, ...(backerRows || []).map((b) => b.user_id)].filter((uid) => uid && uid !== caller.id))
+          );
+          if (notifyIds.length > 0) {
+            const notifRows = notifyIds.map((uid) => ({
+              user_id: uid,
+              type: 'pitch_launched',
+              title: `🎉 "${pitch.title}" is now live!`,
+              message: `The local idea you backed just launched as a real community — tap to join your founding group and catch Meetup #1.`,
+              link: `/community/${communityId}`,
+              read: false,
+            }));
+            await supabase.from('notifications').insert(notifRows);
+          }
+        } catch (notifyErr) {
+          console.warn('Could not notify pitch backers on launch:', notifyErr?.message);
+        }
+      }
+
       return NextResponse.json({ ok: true, status: 'launched', communityId });
     }
 
@@ -336,18 +407,24 @@ export async function PATCH(req) {
         new Set([pitch.creator_id, ...(allBackers || []).map((b) => b.user_id)].filter(Boolean))
       );
 
+      const { hostPreference: unlockedHostPref } = parsePitchVibeTags(pitch.vibe_tags);
       const notifRows = uniqueIds.map((uid) => ({
         user_id: uid,
         type: 'pitch_unlocked',
         title:
           uid === pitch.creator_id
             ? `🎉 "${pitch.title}" hit ${backerCount}/${minPeople} people!`
-            : `🚀 "${pitch.title}" is happening!`,
+            : `🚀 "${pitch.title}" hit its goal!`,
         message:
-          uid === pitch.creator_id
-            ? `You’ve got enough local interest to run your first meetup — tap to launch it in 15 seconds.`
-            : `${backerCount} people said I’m In! The host is locking in the first date now.`,
-        link: uid === pitch.creator_id ? `/create-community?fromPitch=${pitch.id}` : '/discover',
+          unlockedHostPref === 'seeking_host'
+            ? `${backerCount} locals said I’m In! This idea is looking for a host — tap to step up and launch Meetup #1.`
+            : uid === pitch.creator_id
+              ? `You’ve got enough local interest to run your first meetup — tap to launch it in 15 seconds.`
+              : `${backerCount} people said I’m In! The host is locking in the first date now.`,
+        link:
+          uid === pitch.creator_id || unlockedHostPref === 'seeking_host'
+            ? `/create-community?fromPitch=${pitch.id}&name=${encodeURIComponent(pitch.title)}&desc=${encodeURIComponent(pitch.description || '')}&town=${encodeURIComponent(pitch.town || '')}&category=${encodeURIComponent(pitch.category || '')}`
+            : '/discover#ideas',
         read: false,
       }));
       if (notifRows.length > 0) {

@@ -7,7 +7,7 @@ import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
 import { resolveUserAvatar } from '../lib/avatar';
 import { SITE_ORIGIN } from '../lib/eventLinks';
-import PitchIdeaModal, { CATEGORY_COVER_DEFAULTS, STARTER_PITCH_IDEAS } from './PitchIdeaModal';
+import PitchIdeaModal, { CATEGORY_COVER_DEFAULTS, INSPIRATION_CATEGORIES } from './PitchIdeaModal';
 
 export default function GaugeInterestSection({ selectedTown = 'All', compact = false }) {
   const router = useRouter();
@@ -19,7 +19,7 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
   const [isLoading, setIsLoading] = useState(true);
   const [togglingId, setTogglingId] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [starterDraft, setStarterDraft] = useState(null);
+  const [selectedCategoryDraft, setSelectedCategoryDraft] = useState(null);
 
   const loadPitches = useCallback(async () => {
     try {
@@ -42,13 +42,13 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
     loadPitches();
   }, [loadPitches, user?.id]);
 
-  const handleOpenPitchModal = (starter = null) => {
+  const handleOpenPitchModal = (categoryName = null) => {
     if (!user?.id) {
       toast.info('Sign in to suggest an idea', 'Create a free account in seconds to see who else nearby would love to join.');
       router.push('/login?redirect=/discover');
       return;
     }
-    setStarterDraft(starter);
+    setSelectedCategoryDraft(categoryName);
     setModalOpen(true);
   };
 
@@ -201,7 +201,7 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
             Local Ideas Gathering Momentum
           </h2>
           <p style={{ margin: '5px 0 0', fontSize: '0.86rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-            See something you’d love to join? Tap <strong>&ldquo;I&rsquo;m In!&rdquo;</strong> — or suggest your own idea. Once enough people are keen, we’ll help get meetup #1 on the calendar.
+            Anyone can suggest a local group idea — whether you’d like to host Meetup #1 or just want to see if neighbours would join. Tap <strong>&ldquo;I&rsquo;m In!&rdquo;</strong> to back ideas you’d love to see happen.
           </p>
         </div>
 
@@ -242,70 +242,53 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
           ))}
         </div>
       ) : pitches.length === 0 ? (
-        /* Magazine-Grade Starter Showcase when zero pitches exist yet */
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '12px' }}>
-          {STARTER_PITCH_IDEAS.map((idea) => {
-            const cover = CATEGORY_COVER_DEFAULTS[idea.category] || CATEGORY_COVER_DEFAULTS.Social;
-            return (
-              <article
-                key={idea.label}
-                onClick={() => handleOpenPitchModal(idea)}
-                className="interactive-press"
-                style={{
-                  borderRadius: '18px',
-                  overflow: 'hidden',
-                  background: 'var(--surface-card)',
-                  border: '1px solid var(--hairline-border-strong)',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  transition: 'transform 0.2s ease, border-color 0.2s ease',
-                }}
-              >
-                <div
+        /* Category Inspiration Showcase (no pre-filled "Try this idea" scripts) */
+        <div>
+          <div style={{ fontSize: '0.74rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--ink-muted)', marginBottom: '10px' }}>
+            Category Inspiration
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '12px' }}>
+            {INSPIRATION_CATEGORIES.map((item) => {
+              const cover = CATEGORY_COVER_DEFAULTS[item.category] || CATEGORY_COVER_DEFAULTS.Social;
+              return (
+                <article
+                  key={item.category}
+                  onClick={() => handleOpenPitchModal(item.category)}
+                  className="interactive-press"
                   style={{
-                    height: '112px',
-                    background: `linear-gradient(180deg, rgba(10,14,26,0.18) 0%, rgba(10,14,26,0.85) 100%), url(${cover}) center/cover no-repeat`,
-                    padding: '12px 14px',
+                    borderRadius: '18px',
+                    overflow: 'hidden',
+                    background: 'var(--surface-card)',
+                    border: '1px solid var(--hairline-border-strong)',
+                    cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
-                    justifyContent: 'space-between',
+                    transition: 'transform 0.2s ease, border-color 0.2s ease',
                   }}
                 >
-                  <span
+                  <div
                     style={{
-                      alignSelf: 'flex-start',
-                      fontSize: '0.66rem',
-                      fontWeight: 800,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.06em',
-                      padding: '3px 8px',
-                      borderRadius: '999px',
-                      background: 'rgba(15,23,42,0.72)',
-                      color: '#FFFFFF',
-                      backdropFilter: 'blur(6px)',
+                      height: '112px',
+                      background: `linear-gradient(180deg, rgba(10,14,26,0.16) 0%, rgba(10,14,26,0.84) 100%), url(${cover}) center/cover no-repeat`,
+                      padding: '12px 14px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      justifyContent: 'flex-end',
                     }}
                   >
-                    {idea.emoji} {idea.category}
-                  </span>
-                  <div style={{ fontFamily: 'var(--font-heading)', fontSize: '1rem', fontWeight: 800, color: '#FFFFFF', lineHeight: 1.2 }}>
-                    {idea.title}
+                    <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 800, color: '#FFFFFF', lineHeight: 1.25 }}>
+                      {item.emoji} {item.category}
+                    </div>
                   </div>
-                </div>
-                <div style={{ padding: '13px 14px 14px', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '10px' }}>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                    {idea.tagline}
-                  </p>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 800, color: '#EB5738' }}>
-                    <span>Goal: {idea.minPeople} people</span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      Try this idea <ArrowRight size={13} />
-                    </span>
+                  <div style={{ padding: '12px 14px 14px', flex: 1 }}>
+                    <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                      {item.spark}
+                    </p>
                   </div>
-                </div>
-              </article>
-            );
-          })}
+                </article>
+              );
+            })}
+          </div>
         </div>
       ) : (
         <div
@@ -428,9 +411,24 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
                     {pitch.tagline || pitch.description}
                   </p>
 
-                  {pitch.vibeTags?.length > 0 && (
+                  {(pitch.hostPreference === 'seeking_host' || pitch.vibeTags?.length > 0) && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-                      {pitch.vibeTags.slice(0, 3).map((tag) => (
+                      {pitch.hostPreference === 'seeking_host' && (
+                        <span
+                          style={{
+                            fontSize: '0.68rem',
+                            fontWeight: 800,
+                            padding: '3px 8px',
+                            borderRadius: '999px',
+                            background: 'rgba(245, 158, 11, 0.16)',
+                            border: '1px solid rgba(245, 158, 11, 0.38)',
+                            color: '#f59e0b',
+                          }}
+                        >
+                          🙋 Looking for a host
+                        </span>
+                      )}
+                      {(pitch.vibeTags || []).slice(0, 3).map((tag) => (
                         <span
                           key={tag}
                           style={{
@@ -513,7 +511,7 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
 
                   {/* Action Buttons */}
                   <div style={{ display: 'flex', gap: '8px', marginTop: '2px' }}>
-                    {pitch.isCreator && unlocked ? (
+                    {unlocked && (pitch.isCreator || pitch.hostPreference === 'seeking_host') ? (
                       <button
                         type="button"
                         onClick={() => handleLaunchPitch(pitch)}
@@ -534,7 +532,7 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
                           gap: '6px',
                         }}
                       >
-                        <Rocket size={15} /> Launch Meetup #1 →
+                        <Rocket size={15} /> {pitch.isCreator ? 'Launch Meetup #1 →' : 'Step Up & Host →'}
                       </button>
                     ) : (
                       <button
@@ -607,10 +605,10 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
         isOpen={modalOpen}
         onClose={() => {
           setModalOpen(false);
-          setStarterDraft(null);
+          setSelectedCategoryDraft(null);
         }}
         defaultTown={selectedTown === 'All' ? 'Tunbridge Wells' : selectedTown}
-        initialStarter={starterDraft}
+        initialCategory={selectedCategoryDraft}
         onCreated={() => loadPitches()}
         toast={toast}
       />

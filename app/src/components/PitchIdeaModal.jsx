@@ -4,11 +4,21 @@ import { X, Sparkles, MapPin, Calendar, Users, Check, Flame } from 'lucide-react
 import { supabase } from '../lib/supabaseClient';
 
 export const CATEGORY_COVER_DEFAULTS = {
+  'Coffee, Supper & Pub Socials': 'https://images.unsplash.com/photo-1511632765486-a01980e01a18?auto=format&fit=crop&w=900&q=80',
+  'Low-Key Movement & Outdoors': 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=900&q=80',
+  'Books, Film & Conversation': 'https://images.unsplash.com/photo-1481627834876-b7833e8f5570?auto=format&fit=crop&w=900&q=80',
+  'Making, Crafts & Photography': 'https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?auto=format&fit=crop&w=900&q=80',
+  'Games, Quizzes & Play': 'https://images.unsplash.com/photo-1610890716171-6b1bb98ffd09?auto=format&fit=crop&w=900&q=80',
+  'Music, Vinyl & Live Culture': 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=900&q=80',
+  'Parents, Families & Dog Owners': 'https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=900&q=80',
+  'Founders, Remote Workers & Makers': 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=900&q=80',
+  'Good Neighbours & Sustainability': 'https://images.unsplash.com/photo-1466692476868-aef1dfb1e735?auto=format&fit=crop&w=900&q=80',
+  // Legacy category fallbacks for any previously created pitches
   Walking: 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=900&q=80',
   Running: 'https://images.unsplash.com/photo-1552674605-db6ffd4facb5?auto=format&fit=crop&w=900&q=80',
   Social: 'https://images.unsplash.com/photo-1511632765486-a01980e01a18?auto=format&fit=crop&w=900&q=80',
   Creative: 'https://images.unsplash.com/photo-1460661419201-fd4cecdf8a8b?auto=format&fit=crop&w=900&q=80',
-  Wellness: 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?auto=format&fit=crop&w=900&q=80',
+  Wellness: 'https://images.unsplash.com/photo-1501555088652-021faa106b9b?auto=format&fit=crop&w=900&q=80',
   'Games & Hobbies': 'https://images.unsplash.com/photo-1610890716171-6b1bb98ffd09?auto=format&fit=crop&w=900&q=80',
   Outdoors: 'https://images.unsplash.com/photo-1501555088652-021faa106b9b?auto=format&fit=crop&w=900&q=80',
   'Dog Walking': 'https://images.unsplash.com/photo-1548199973-03cce0bbc87b?auto=format&fit=crop&w=900&q=80',
@@ -17,50 +27,48 @@ export const CATEGORY_COVER_DEFAULTS = {
   'Parents & Family': 'https://images.unsplash.com/photo-1511895426328-dc8714191300?auto=format&fit=crop&w=900&q=80',
 };
 
-export const STARTER_PITCH_IDEAS = [
+export const PRIMARY_PITCH_CATEGORIES = [
+  'Coffee, Supper & Pub Socials',
+  'Low-Key Movement & Outdoors',
+  'Books, Film & Conversation',
+  'Making, Crafts & Photography',
+  'Games, Quizzes & Play',
+  'Music, Vinyl & Live Culture',
+  'Parents, Families & Dog Owners',
+  'Founders, Remote Workers & Makers',
+  'Good Neighbours & Sustainability',
+];
+
+export const INSPIRATION_CATEGORIES = [
   {
-    emoji: '🎲',
-    label: 'Board Games & Pints',
-    title: 'Thursday Board Games & Pints',
-    tagline: 'Easy-to-learn strategy & party games in a cosy pub',
-    description: 'Bring yourself (solo friendly!) for 2 hours of relaxed modern board games like Catan, Codenames, and Ticket to Ride. No rules knowledge needed — we teach everything.',
-    category: 'Games & Hobbies',
-    typicalDay: 'Thursday evenings',
-    minPeople: 6,
-    vibeTags: ['Solo Friendly', 'Beginner Friendly', 'Free'],
+    emoji: '☕',
+    category: 'Coffee, Supper & Pub Socials',
+    spark: 'Supper clubs, Sunday roasts, brunch tables & alcohol-free socials',
   },
   {
-    emoji: '🏃',
-    label: 'Sunday Slow 5K + Coffee',
-    title: 'Sunday Slow 5K & Bakery Club',
-    tagline: 'Chatty pace only — nobody gets left behind',
-    description: 'A genuinely slow, conversational 5K loop followed by pastries and coffee at a local independent café. Perfect if standard running clubs feel too intense.',
-    category: 'Running',
-    typicalDay: 'Sunday mornings',
-    minPeople: 8,
-    vibeTags: ['Beginner Friendly', 'Solo Friendly', 'Coffee After'],
+    emoji: '🌲',
+    category: 'Low-Key Movement & Outdoors',
+    spark: 'Cold-water dips, slow social runs, foraging walks & sunset hikes',
   },
   {
     emoji: '📖',
-    label: 'Silent Book Club',
-    title: 'Bring-Your-Own Silent Book Club',
-    tagline: 'Read whatever you want together, then chat if you fancy',
-    description: 'No assigned book, no homework! Grab a drink, read quietly alongside neighbours for 45 minutes, then optionally chat about what you’re reading.',
-    category: 'Creative',
-    typicalDay: 'Wednesday evenings',
-    minPeople: 8,
-    vibeTags: ['Introvert Friendly', 'Solo Friendly', 'Alcohol Free'],
+    category: 'Books, Film & Conversation',
+    spark: 'Silent reading clubs, indie cinema nights & friendly debates',
   },
   {
-    emoji: '👋',
-    label: 'New in Town Coffee Walk',
-    title: 'New in Town Saturday Stroll',
-    tagline: 'Easy 45-minute loop for anyone wanting new local mates',
-    description: 'Moved here recently or just looking to expand your circle? A friendly flat stroll around the park with a warm drink stop halfway.',
-    category: 'Walking',
-    typicalDay: 'Saturday mornings',
-    minPeople: 8,
-    vibeTags: ['Solo Friendly', 'Dog Friendly', 'Free'],
+    emoji: '🎨',
+    category: 'Making, Crafts & Photography',
+    spark: 'Photo walks, café sketching, pottery, knitting & creative swaps',
+  },
+  {
+    emoji: '🎲',
+    category: 'Games, Quizzes & Play',
+    spark: 'Pub board games, chess in the park, trivia teams & padel',
+  },
+  {
+    emoji: '🎵',
+    category: 'Music, Vinyl & Live Culture',
+    spark: 'Vinyl listening nights, open-mic jams, singalongs & gig buddies',
   },
 ];
 
@@ -81,7 +89,7 @@ export default function PitchIdeaModal({
   isOpen,
   onClose,
   defaultTown = 'Tunbridge Wells',
-  initialStarter = null,
+  initialCategory = null,
   onCreated,
   toast,
 }) {
@@ -97,10 +105,11 @@ export default function PitchIdeaModal({
   const [title, setTitle] = useState('');
   const [tagline, setTagline] = useState('');
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('Social');
+  const [category, setCategory] = useState(PRIMARY_PITCH_CATEGORIES[0]);
   const [town, setTown] = useState(defaultTown || 'Tunbridge Wells');
-  const [typicalDay, setTypicalDay] = useState('Thursday evenings');
+  const [typicalDay, setTypicalDay] = useState('');
   const [minPeople, setMinPeople] = useState(8);
+  const [hostPreference, setHostPreference] = useState('will_host'); // 'will_host' | 'seeking_host'
   const [vibeTags, setVibeTags] = useState(['Solo Friendly', 'Beginner Friendly']);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -110,14 +119,8 @@ export default function PitchIdeaModal({
     if (!dialog) return;
     if (isOpen) {
       setErrorMsg('');
-      if (initialStarter) {
-        setTitle(initialStarter.title || '');
-        setTagline(initialStarter.tagline || '');
-        setDescription(initialStarter.description || '');
-        setCategory(initialStarter.category || 'Social');
-        setTypicalDay(initialStarter.typicalDay || '');
-        setMinPeople(initialStarter.minPeople || 8);
-        setVibeTags(initialStarter.vibeTags || ['Solo Friendly']);
+      if (initialCategory && CATEGORY_COVER_DEFAULTS[initialCategory]) {
+        setCategory(initialCategory);
       }
       if (defaultTown && defaultTown !== 'All') {
         setTown(defaultTown);
@@ -132,7 +135,7 @@ export default function PitchIdeaModal({
     } else if (dialog.open) {
       dialog.close();
     }
-  }, [isOpen, initialStarter, defaultTown]);
+  }, [isOpen, initialCategory, defaultTown]);
 
   // Safari fallback for closedby="any"
   useEffect(() => {
@@ -154,17 +157,6 @@ export default function PitchIdeaModal({
       dialog.removeEventListener('pointerup', onUp);
     };
   }, []);
-
-  const applyStarter = (idea) => {
-    setTitle(idea.title);
-    setTagline(idea.tagline);
-    setDescription(idea.description);
-    setCategory(idea.category);
-    setTypicalDay(idea.typicalDay);
-    setMinPeople(idea.minPeople);
-    setVibeTags(idea.vibeTags);
-    setErrorMsg('');
-  };
 
   const toggleVibe = (tag) => {
     setVibeTags((prev) => {
@@ -209,8 +201,9 @@ export default function PitchIdeaModal({
           town: town.trim() || 'Tunbridge Wells',
           typicalDay: typicalDay.trim(),
           minPeople,
+          hostPreference,
           vibeTags,
-          coverImage: CATEGORY_COVER_DEFAULTS[category] || CATEGORY_COVER_DEFAULTS.Social,
+          coverImage: CATEGORY_COVER_DEFAULTS[category] || CATEGORY_COVER_DEFAULTS['Coffee, Supper & Pub Socials'],
         }),
       });
       const data = await res.json();
@@ -221,7 +214,9 @@ export default function PitchIdeaModal({
 
       toast?.success(
         'Your idea is live! 🔥',
-        `Once ${minPeople} people tap "I’m In!", we’ll alert everyone so you can lock in the first date.`
+        hostPreference === 'seeking_host'
+          ? `Once ${minPeople} people tap "I’m In!", we’ll alert everyone and invite a local host to step up.`
+          : `Once ${minPeople} people tap "I’m In!", we’ll alert everyone so you can lock in Meetup #1.`
       );
       setTitle('');
       setTagline('');
@@ -302,35 +297,6 @@ export default function PitchIdeaModal({
           >
             <X size={18} />
           </button>
-        </div>
-
-        {/* 1-Tap Starter Chips */}
-        <div style={{ marginBottom: '16px' }}>
-          <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', marginBottom: '8px' }}>
-            Need inspiration? Tap a starter idea:
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
-            {STARTER_PITCH_IDEAS.map((idea) => (
-              <button
-                key={idea.label}
-                type="button"
-                onClick={() => applyStarter(idea)}
-                className="interactive-press"
-                style={{
-                  padding: '7px 12px',
-                  borderRadius: '999px',
-                  border: title === idea.title ? '1.5px solid #EB5738' : '1px solid var(--hairline-border-strong)',
-                  background: title === idea.title ? 'rgba(235, 87, 56, 0.14)' : 'var(--surface-elevated)',
-                  color: title === idea.title ? '#EB5738' : 'var(--ink-primary)',
-                  fontSize: '0.78rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                {idea.emoji} {idea.label}
-              </button>
-            ))}
-          </div>
         </div>
 
         {/* Live Editorial Card Preview */}
@@ -457,7 +423,7 @@ export default function PitchIdeaModal({
                   fontSize: 'max(1rem, 0.92rem)',
                 }}
               >
-                {Object.keys(CATEGORY_COVER_DEFAULTS).map((cat) => (
+                {PRIMARY_PITCH_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>{cat}</option>
                 ))}
               </select>
@@ -541,6 +507,53 @@ export default function PitchIdeaModal({
               }}
             />
           </div>
+
+          {/* Host preference selector */}
+          <fieldset style={{ border: 'none', padding: 0, margin: 0 }}>
+            <legend style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: '8px' }}>
+              Would you host Meetup #1 once enough people are keen?
+            </legend>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '8px' }}>
+              {[
+                {
+                  id: 'will_host',
+                  title: "Yes, I'll host Meetup #1",
+                  desc: "Once it hits the target, I'll put the first date on the calendar.",
+                },
+                {
+                  id: 'seeking_host',
+                  title: 'Looking for someone to host',
+                  desc: "I'd love to join — hoping a local leader or neighbour steps up.",
+                },
+              ].map((opt) => {
+                const active = hostPreference === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setHostPreference(opt.id)}
+                    aria-pressed={active}
+                    className="interactive-press"
+                    style={{
+                      textAlign: 'left',
+                      padding: '11px 13px',
+                      borderRadius: '12px',
+                      border: active ? '1.5px solid #EB5738' : '1px solid var(--hairline-border-strong)',
+                      background: active ? 'rgba(235, 87, 56, 0.12)' : 'var(--surface-elevated)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.82rem', fontWeight: 800, color: active ? '#EB5738' : 'var(--ink-primary)', marginBottom: '3px' }}>
+                      {opt.title}
+                    </div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+                      {opt.desc}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
 
           {/* Minimum people target selector */}
           <fieldset style={{ border: 'none', padding: 0, margin: 0 }}>
