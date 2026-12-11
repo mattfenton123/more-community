@@ -2201,7 +2201,7 @@ export default function EventClient({ id }) {
                         color: '#34d399', fontSize: '0.8rem', fontWeight: 700, cursor: 'pointer'
                       }}
                     >
-                      <UserCheck size={14} /> Check-In &amp; Walk-Ins
+                      <UserCheck size={14} /> Registration &amp; Walk-Ins
                     </button>
                     <button
                       onClick={() => router.push(`/dashboard?community=${event.communityId}&duplicateEvent=${event.id}`)}
@@ -2590,7 +2590,7 @@ export default function EventClient({ id }) {
                           padding: '10px 14px', borderRadius: '12px', cursor: 'pointer'
                         }}
                       >
-                        <UserCheck size={15} /> Guest List &amp; Walk-Ins
+                        <UserCheck size={15} /> Registration &amp; Walk-Ins
                       </button>
                       <button
                         type="button"
@@ -3249,7 +3249,7 @@ export default function EventClient({ id }) {
                       gap: '6px'
                     }}
                   >
-                    <UserCheck size={15} color="#10b981" /> Open Guest List &amp; Walk-Ins
+                    <UserCheck size={15} color="#10b981" /> Open Registration &amp; Walk-Ins
                   </button>
                 )}
               </div>
@@ -3519,7 +3519,7 @@ export default function EventClient({ id }) {
                   cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
                 }}
               >
-                <UserCheck size={15} /> Guest List ({checkedInAttendeesCount}/{confirmedAttendees.length})
+                <UserCheck size={15} /> Registration ({checkedInAttendeesCount}/{confirmedAttendees.length})
               </button>
             </div>
           ) : isLive && !isEventPast(event) && isGoing ? (
@@ -3737,7 +3737,7 @@ export default function EventClient({ id }) {
                     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px',
                   }}
                 >
-                  <UserCheck size={15} /> Guest List &amp; Walk-Ins
+                  <UserCheck size={15} /> Registration &amp; Walk-Ins
                 </button>
               )}
             </>

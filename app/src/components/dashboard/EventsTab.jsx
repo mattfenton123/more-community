@@ -568,9 +568,9 @@ export default function EventsTab({
                                       onClick={() => setRollCallEvent(event)} 
                                       className="btn btn-outline interactive-press" 
                                       style={{ padding: '6px 12px', fontSize: '0.76rem', color: '#15803D', borderColor: 'rgba(21,128,61,0.35)', fontWeight: 600 }}
-                                      title="Open event check-in mode"
+                                      title="Open event registration"
                                     >
-                                      <UserCheck size={12} style={{ marginRight: '4px' }} /> Check-In
+                                      <UserCheck size={12} style={{ marginRight: '4px' }} /> Registration
                                     </button>
                                     <button onClick={() => setExpandedEventId(isExpanded ? null : event.id)} className="btn btn-outline interactive-press" style={{ padding: '6px 12px', fontSize: '0.76rem' }}>
                                       {isExpanded ? <ChevronUp size={12} style={{ marginRight: '4px' }} /> : <ChevronDown size={12} style={{ marginRight: '4px' }} />}
@@ -648,9 +648,9 @@ export default function EventsTab({
                                       onClick={() => setRollCallEvent(event)} 
                                       className="btn btn-outline interactive-press" 
                                       style={{ padding: '6px 12px', fontSize: '0.76rem', color: '#15803D', borderColor: 'rgba(21,128,61,0.35)', fontWeight: 700 }}
-                                      title="Check in attendees or register walk-ins after the event"
+                                      title="Open registration or log walk-ins after the event"
                                     >
-                                      <UserCheck size={12} style={{ marginRight: '4px' }} /> Check-In
+                                      <UserCheck size={12} style={{ marginRight: '4px' }} /> Registration
                                     </button>
                                     <button
                                       onClick={() => {
@@ -727,7 +727,7 @@ export default function EventsTab({
                             {isExpanded && attendees.length === 0 && (
                               <div style={{ borderTop: '1px solid var(--hairline-border)', padding: '12px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
                                 <span style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
-                                  No RSVPs yet — share your event or register walk-ins in Check-In.
+                                  No RSVPs yet — share your event or log walk-ins in Registration.
                                 </span>
                                 <button
                                   type="button"

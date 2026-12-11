@@ -397,7 +397,7 @@ export default function EventDayCommandCenter({
           No upcoming events scheduled yet
         </h3>
         <p style={{ margin: '0 0 18px', fontSize: '0.86rem', color: 'var(--ink-muted)' }}>
-          Once you schedule an event for {community?.name || 'this community'}, your live Event Day cockpit (check-in list, arrival ETAs, QR card, and pending pings) will appear here.
+          Once you schedule an event for {community?.name || 'this community'}, your live Event Day cockpit (registration list, arrival ETAs, QR card, and pending pings) will appear here.
         </p>
         {typeof onCreateEvent === 'function' && (
           <button
@@ -826,7 +826,7 @@ export default function EventDayCommandCenter({
               gap: '6px',
             }}
           >
-            <UserCheck size={15} /> Guest List &amp; Walk-Ins
+            <UserCheck size={15} /> Registration &amp; Walk-Ins
           </button>
 
           <button
@@ -1145,7 +1145,7 @@ export default function EventDayCommandCenter({
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
           <div style={{ fontSize: '0.94rem', fontWeight: 800, color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Users size={16} color="var(--brand-accent)" /> Live Check-In Register
+            <Users size={16} color="var(--brand-accent)" /> Live Registration
           </div>
           <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
             Tap a person to check in · live ETAs auto-update

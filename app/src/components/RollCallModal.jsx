@@ -494,7 +494,7 @@ export default function RollCallModal({ event, onClose }) {
                   gap: '4px',
                 }}
               >
-                <UserCheck size={12} /> Attendee Check-In &amp; Walk-Ins
+                <UserCheck size={12} /> Registration &amp; Walk-Ins
               </span>
               <span
                 style={{

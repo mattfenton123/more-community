@@ -1017,7 +1017,7 @@ export default function LeaderEventsCalendar({
                                   gap: '5px',
                                 }}
                               >
-                                <UserCheck size={13} /> Check-In
+                                <UserCheck size={13} /> Registration
                               </button>
                             )}
                             {onOpenEvent && (

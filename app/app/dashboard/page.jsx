@@ -2085,7 +2085,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                       color: isLiveToday ? '#FFFFFF' : 'var(--ink-muted)',
                     }}
                   >
-                    {isLiveToday ? 'LIVE TODAY' : 'Check-In & ETAs'}
+                    {isLiveToday ? 'LIVE TODAY' : 'Registration & ETAs'}
                   </span>
                 </button>
               );

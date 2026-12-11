@@ -440,7 +440,7 @@ export default function OverviewTab({
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        {isToday ? <><Radio size={15} /> Event Day Hub</> : <><UserCheck size={15} /> Guest List &amp; QR</>}
+                        {isToday ? <><Radio size={15} /> Event Day Hub</> : <><UserCheck size={15} /> Registration &amp; QR</>}
                       </button>
                       <button
                         type="button"
