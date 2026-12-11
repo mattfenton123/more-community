@@ -32,6 +32,7 @@ const ConnectQRModal = dynamic(() => import('../../src/components/ConnectQRModal
 const ImageCropModal = dynamic(() => import('../../src/components/ImageCropModal'), { ssr: false });
 const EventImporterModal = dynamic(() => import('../../src/components/dashboard/EventImporterModal'), { ssr: false });
 const StripeConnectEmbeddedModal = dynamic(() => import('../../src/components/StripeConnectEmbeddedModal'), { ssr: false });
+const LeaderProposalsInbox = dynamic(() => import('../../src/components/LeaderProposalsInbox'), { ssr: false });
 
 import { cleanLocationName, parseLocationCoords, encodeLocationWithCoords, geocodeLocation, normalizeCoords } from '../../src/lib/location';
 import { formatEventDate } from '../../src/lib/recurrence';
@@ -74,7 +75,7 @@ function stripInternalEventTags(rawDesc) {
 }
 
 export default function LeaderDashboard({ initialCommunityId }) {
-  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, users, communityMemberships, createEvent, createEventsBatch, updateEvent, toggleEventCoHost, respondCoHostInvite, cancelEvent, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, respondCommunityJoinRequest, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus, theme, setTheme } = useAppContext();
+  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, users, communityMemberships, createEvent, createEventsBatch, updateEvent, toggleEventCoHost, respondCoHostInvite, cancelEvent, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, respondCommunityJoinRequest, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus, refreshData, theme, setTheme } = useAppContext();
     const { messages } = useChat();
   const { toast } = useToast();
   const router = useRouter();
@@ -158,6 +159,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
         location: preLoc || prev.location
       }));
       setModalType('event');
+    }
+    if (searchParams?.get('open') === 'pitches') {
+      setModalType('pitches-review');
     }
   }, [searchParams]);
 
@@ -3002,73 +3006,16 @@ export default function LeaderDashboard({ initialCommunityId }) {
                   </div>
                 )}
 
-                {/* Partner & Specialist Pitches */}
-                {communityPitches.length > 0 ? (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                      Guest Workshop & Sponsor Pitches ({communityPitches.length})
-                    </div>
-                    {communityPitches.map(p => (
-                      <div key={p.id} style={{ padding: '14px', background: 'var(--surface-elevated)', borderRadius: '12px', border: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
-                          <div>
-                            <div style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.95rem' }}>{p.title || p.businessName || 'Specialist Session'}</div>
-                            <div style={{ fontSize: '0.78rem', color: 'var(--teal-300)', marginTop: '2px' }}>
-                              Type: {p.type || p.discipline || 'Workshop'} {p.fee ? `• Offer: £${p.fee}` : ''}
-                            </div>
-                            <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                              By: {p.authorName || p.contactName || 'Local Specialist'} ({p.contactEmail || p.email || 'Partner'})
-                            </div>
-                          </div>
-                          {p.status === 'pending' ? (
-                            <div style={{ display: 'flex', gap: '6px' }}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  updateServiceStatus(p.id, 'approved');
-                                  toast.success('Idea Approved! 🎉', 'Partner collaboration accepted.');
-                                }}
-                                className="btn btn-primary interactive-press"
-                                style={{ padding: '6px 12px', fontSize: '0.78rem', borderRadius: '8px', background: 'var(--teal-500)' }}
-                              >
-                                Approve Idea ✓
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  updateServiceStatus(p.id, 'rejected');
-                                  toast.info('Request Declined', 'This suggestion has been dismissed.');
-                                }}
-                                className="btn btn-outline interactive-press"
-                                style={{ padding: '6px 10px', fontSize: '0.78rem', borderRadius: '8px', color: '#f87171', borderColor: 'rgba(239,68,68,0.3)' }}
-                              >
-                                Decline
-                              </button>
-                            </div>
-                          ) : (
-                            <span style={{ fontSize: '0.75rem', padding: '3px 8px', borderRadius: '6px', background: p.status === 'approved' ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)', color: p.status === 'approved' ? '#4ade80' : '#f87171', fontWeight: 600 }}>
-                              {p.status === 'approved' ? 'Approved' : 'Declined'}
-                            </span>
-                          )}
-                        </div>
-                        {p.description && (
-                          <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.45, background: 'var(--surface-elevated)', padding: '8px 10px', borderRadius: '8px' }}>
-                            {p.description}
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  pendingProposedEvents.length === 0 && (
-                    <div style={{ padding: '24px', textAlign: 'center', color: 'var(--ink-secondary)', background: 'var(--surface-elevated)', borderRadius: '12px', border: '1px dashed var(--hairline-border-strong)' }}>
-                      No incoming requests right now. When local instructors, venues, or members suggest a session or offer via your community page, they&rsquo;ll appear here for a quick 1-tap review.
-                    </div>
-                  )
-                )}
+                {/* Persisted Business Sponsor & Guest Workshop Proposals Inbox */}
+                <LeaderProposalsInbox
+                  community={community}
+                  onEventCreated={() => {
+                    refreshData?.();
+                  }}
+                />
 
-                <div style={{ padding: '12px 14px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)', borderRadius: '12px', fontSize: '0.8rem', color: '#fef08a', lineHeight: 1.45 }}>
-                  💡 <strong>100% Leader Revenue Control:</strong> Any sponsorship or workshop fee you negotiate with local businesses or guides goes 100% to you and your community club fund.
+                <div style={{ padding: '12px 14px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)', borderRadius: '12px', fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                  💡 <strong style={{ color: 'var(--ink-primary)' }}>100% Leader Veto &amp; Club Funding:</strong> Nothing goes live until you approve. Local club sponsorships send <strong style={{ color: '#10b981' }}>80% (£12/mo)</strong> straight to your club fund, and guest workshops share your agreed per-ticket cut.
                 </div>
               </div>
             )}

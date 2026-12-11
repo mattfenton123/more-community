@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { logServerError } from '../../../../src/lib/monitoring';
+import {
+  activateSponsorProposal,
+  deactivateSponsorSubscription,
+} from '../../../../src/lib/sponsorActivation';
 
 const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_mock', {
   apiVersion: '2023-10-16',
@@ -116,9 +120,26 @@ export async function POST(req) {
         return NextResponse.json({ received: true });
       }
 
-      const { type, eventId, userId, communityId, referredBy, guestName } = session.metadata || {};
+      const { type, eventId, proposalId, userId, communityId, referredBy, guestName } = session.metadata || {};
 
-      if (type === 'leader_pro' && communityId) {
+      if (type === 'sponsor_subscription' && proposalId) {
+        if (isConnectEvent && communityId) {
+          const ownsComm = await verifyConnectOwnsCommunity(communityId);
+          if (!ownsComm) {
+            console.warn(`Blocked Connect account ${event.account} mismatch for sponsor proposal ${proposalId}`);
+            return NextResponse.json({ error: 'Account/community mismatch' }, { status: 403 });
+          }
+        }
+        const subscriptionId = typeof session.subscription === 'string'
+          ? session.subscription
+          : session.subscription?.id || null;
+        await activateSponsorProposal({
+          supabaseAdmin,
+          proposalId,
+          stripeSessionId: session.id,
+          stripeSubscriptionId: subscriptionId,
+        });
+      } else if (type === 'leader_pro' && communityId) {
         // Leader Pro upgrades MUST come from the platform Stripe account, never a Connect account
         if (isConnectEvent) {
           console.warn(`Blocked Connect account ${event.account} attempting leader_pro upgrade for ${communityId}`);
@@ -182,9 +203,21 @@ export async function POST(req) {
     // 2. Subscription Cancelled / Ended
     if (event.type === 'customer.subscription.deleted') {
       const subscription = event.data.object;
-      const { type, communityId, userId } = subscription.metadata || {};
+      const { type, proposalId, communityId, userId } = subscription.metadata || {};
 
-      if (type === 'leader_pro' && communityId) {
+      if (type === 'sponsor_subscription' && (proposalId || subscription.id)) {
+        if (isConnectEvent && communityId) {
+          const ownsComm = await verifyConnectOwnsCommunity(communityId);
+          if (!ownsComm) {
+            return NextResponse.json({ error: 'Account/community mismatch' }, { status: 403 });
+          }
+        }
+        await deactivateSponsorSubscription({
+          supabaseAdmin,
+          proposalId: proposalId || null,
+          stripeSubscriptionId: subscription.id || null,
+        });
+      } else if (type === 'leader_pro' && communityId) {
         if (isConnectEvent) {
           return NextResponse.json({ error: 'Forbidden event origin' }, { status: 403 });
         }

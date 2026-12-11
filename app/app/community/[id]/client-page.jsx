@@ -2251,10 +2251,20 @@ export default function CommunityProfile() {
 
             {/* Community Supporters */}
             {(() => {
+              const seenSponsorIds = new Set();
               const supporters = sponsorshipAssignments
-                .filter(a => (a.target_id === communityId && a.target_type === 'community') || a.target_type === 'global')
-                .map(a => sponsors.find(s => s.id === a.sponsor_id))
-                .filter(Boolean);
+                .filter(
+                  (a) =>
+                    (a.target_id === communityId && a.target_type === 'community') ||
+                    a.target_type === 'region' ||
+                    a.target_type === 'global'
+                )
+                .map((a) => sponsors.find((s) => s.id === a.sponsor_id))
+                .filter((s) => {
+                  if (!s || seenSponsorIds.has(s.id)) return false;
+                  seenSponsorIds.add(s.id);
+                  return true;
+                });
 
               if (supporters.length > 0) {
                 return (
@@ -2263,12 +2273,19 @@ export default function CommunityProfile() {
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>
                       {supporters.map(sponsor => (
                         <div key={sponsor.id} onClick={() => navigate.push(`/sponsors/${sponsor.id}`)} className="interactive-press community-supporter-card" style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '14px', display: 'flex', alignItems: 'center', gap: '14px', cursor: 'pointer' }}>
-                          <div style={{ width: '52px', height: '52px', borderRadius: '10px', background: '#FFFFFF', overflow: 'hidden', padding: '4px', flexShrink: 0, border: '1px solid var(--hairline-border)' }}>
-                            <img src={sponsor.logo} alt={sponsor.name} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                          <div style={{ width: '54px', height: '54px', borderRadius: '12px', background: '#FFFFFF', overflow: 'hidden', flexShrink: 0, border: '1px solid var(--hairline-border)' }}>
+                            <img src={sponsor.logo} alt={sponsor.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                           </div>
-                          <div>
-                            <div style={{ fontSize: '0.7rem', color: 'var(--teal-300)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.06em', marginBottom: '2px' }}>{sponsor.tier === 'Headline' ? 'Headline Sponsor' : 'Community Supporter'}</div>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: '0.7rem', color: 'var(--brand-accent)', textTransform: 'uppercase', fontWeight: 800, letterSpacing: '0.06em', marginBottom: '2px' }}>{sponsor.tier === 'Headline' ? 'Town Supporter' : 'Community Supporter'}</div>
                             <div className="supporter-name" style={{ fontSize: '1rem', color: 'var(--ink-primary)', fontWeight: 700 }}>{sponsor.name}</div>
+                            {sponsor.perk ? (
+                              <div style={{ fontSize: '0.78rem', color: '#d97706', fontWeight: 600, marginTop: '3px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                🎁 {sponsor.perk}
+                              </div>
+                            ) : sponsor.tagline ? (
+                              <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>{sponsor.tagline}</div>
+                            ) : null}
                           </div>
                         </div>
                       ))}
@@ -2309,28 +2326,17 @@ export default function CommunityProfile() {
                   flexWrap: 'wrap'
                 }}>
                   <div style={{ maxWidth: '460px' }}>
-                    <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--teal-300)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '4px' }}>
-                      Partner or Host with Us
+                    <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--brand-accent)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '4px' }}>
+                      Work With {community?.name}
                     </div>
                     <div style={{ fontSize: '0.98rem', fontWeight: 700, fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)', marginBottom: '4px' }}>
-                      Local instructor, coach, or independent business?
+                      Local business, venue, or instructor?
                     </div>
                     <div style={{ fontSize: '0.82rem', color: 'var(--ink-muted)', lineHeight: 1.45 }}>
-                      Pitch a guest session or member perk directly to {community?.name}'s host.
+                      Back {community?.name} as a local sponsor (80% funds the club) or pitch a guest workshop.
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPartnerModalTab('session');
-                        setShowPartnerModal(true);
-                      }}
-                      className="btn btn-outline interactive-press"
-                      style={{ fontSize: '0.8rem', padding: '8px 14px', borderRadius: '10px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                    >
-                      <Calendar size={14} /> Host a Session
-                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -2338,9 +2344,20 @@ export default function CommunityProfile() {
                         setShowPartnerModal(true);
                       }}
                       className="btn btn-outline interactive-press"
-                      style={{ fontSize: '0.8rem', padding: '8px 14px', borderRadius: '10px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                      style={{ fontSize: '0.8rem', padding: '8px 14px', borderRadius: '10px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                     >
-                      <Store size={14} /> Sponsor &amp; Offer Perk
+                      <Store size={14} /> Sponsor this club
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPartnerModalTab('session');
+                        setShowPartnerModal(true);
+                      }}
+                      className="btn btn-outline interactive-press"
+                      style={{ fontSize: '0.8rem', padding: '8px 14px', borderRadius: '10px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                    >
+                      <Calendar size={14} /> Pitch a workshop
                     </button>
                   </div>
                 </div>
@@ -2944,7 +2961,7 @@ export default function CommunityProfile() {
                 className="btn btn-primary interactive-press" 
                 style={{ width: '100%', marginTop: '24px', padding: '16px', borderRadius: '14px', fontSize: '1.05rem', fontWeight: 700, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', boxShadow: '0 8px 24px rgba(235, 87, 56,0.2)' }}
               >
-                <Store size={18} /> Offer a Member Perk or Sponsor (£15/mo)
+                <Store size={18} /> Sponsor This Club (£15/mo · 80% to Club)
               </button>
             )}
           </>

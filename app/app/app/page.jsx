@@ -363,9 +363,12 @@ export default function HomeFeed() {
         ? items.sort((a, b) => a.timestamp - b.timestamp)
         : items.sort((a, b) => b.timestamp - a.timestamp);
 
-    const globalAssignment = sponsorshipAssignments?.find((a) => a.target_type === 'global');
-    const globalSponsor = globalAssignment
-      ? sponsors?.find((s) => s.id === globalAssignment.sponsor_id)
+    const joinedSet = new Set(user?.joinedCommunities || []);
+    const feedSponsorAssignment =
+      sponsorshipAssignments?.find((a) => a.target_type === 'global' || a.target_type === 'region') ||
+      sponsorshipAssignments?.find((a) => a.target_type === 'community' && joinedSet.has(a.target_id));
+    const globalSponsor = feedSponsorAssignment
+      ? sponsors?.find((s) => s.id === feedSponsorAssignment.sponsor_id)
       : null;
 
     if (globalSponsor && activeFeedTab === 'Feed') {
@@ -373,8 +376,13 @@ export default function HomeFeed() {
         type: 'sponsored_post',
         id: `sponsored-${globalSponsor.id}`,
         data: {
-          text: 'We are incredibly proud to support More Community and help local communities thrive. Check out our story to see why we believe real-life connection is the foundation of wellbeing.',
-          media: globalSponsor.videoUrl,
+          text:
+            globalSponsor.perk
+              ? `${globalSponsor.perk}${globalSponsor.bio ? ` — ${globalSponsor.bio}` : ''}`
+              : (globalSponsor.community_support_statement ||
+                globalSponsor.bio ||
+                'We are proud to support More Community and help local communities thrive.'),
+          media: globalSponsor.videoUrl || null,
         },
         sponsor: globalSponsor,
         timestamp: Date.now(),

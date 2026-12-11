@@ -91,6 +91,7 @@ export function buildCommunityRoundupEmailContent({
   unsubscribeUrl = '',
   config = DEFAULT_COMMUNITY_EMAIL_CONFIG,
   baseUrl = SITE_ORIGIN,
+  sponsor = null,
 } = {}) {
   const cfg = normalizeCommunityEmailConfig(config);
   const cleanBase = String(baseUrl || SITE_ORIGIN).replace(/\/$/, '');
@@ -216,6 +217,20 @@ export function buildCommunityRoundupEmailContent({
                   </td>
                 </tr>
               </table>
+
+              ${sponsor?.name ? `
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:20px;">
+                <tr>
+                  <td style="padding:12px 14px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.22);border-radius:12px;font-size:0.78rem;color:#cbd5e1;line-height:1.45;">
+                    <span style="color:#fbbf24;font-weight:800;text-transform:uppercase;font-size:0.68rem;letter-spacing:0.05em;">Supported by</span><br/>
+                    <a href="${escapeHtml(sponsor.id ? `${cleanBase}/sponsors/${encodeURIComponent(sponsor.id)}` : (sponsor.cta_url || sponsor.url || `${cleanBase}/partner`))}" target="_blank" style="color:#ffffff;font-weight:800;text-decoration:none;">
+                      ${escapeHtml(sponsor.name)} →
+                    </a>
+                    ${sponsor.perk ? `<div style="color:#d6d3d1;margin-top:2px;">${escapeHtml(sponsor.perk)}</div>` : ''}
+                  </td>
+                </tr>
+              </table>
+              ` : ''}
             </td>
           </tr>
           <tr>
@@ -272,15 +287,15 @@ export function buildRsvpConfirmationPreviewHtml({
   return `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
-<body style="margin:0;padding:0;background-color:#090d16;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f8fafc;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#090d16;padding:22px 14px;">
+<body style="margin:0;padding:0;background-color:#0e0e0e;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f4f1ea;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0e0e0e;padding:22px 14px;">
     <tr>
       <td align="center">
         <table role="presentation" width="100%" style="max-width:560px;background:#1B1B1B;border-radius:20px;overflow:hidden;border:1px solid rgba(255,255,255,0.08);" cellspacing="0" cellpadding="0">
           <tr>
-            <td style="padding:20px 24px;background:linear-gradient(135deg,#134e4a 0%,#042f2e 100%);border-bottom:1px solid rgba(255,255,255,0.1);">
+            <td style="padding:20px 24px;background:linear-gradient(135deg,#2a1610 0%,#1B1B1B 100%);border-bottom:1px solid rgba(255,255,255,0.08);">
               <div style="font-size:1.25rem;font-weight:800;color:#ffffff;">More Community</div>
-              <div style="font-size:0.74rem;color:#F79984;margin-top:3px;font-weight:600;">COMMUNITY TICKET CONFIRMATION</div>
+              <div style="font-size:0.74rem;color:#F79984;margin-top:3px;font-weight:700;letter-spacing:0.05em;">COMMUNITY TICKET CONFIRMATION</div>
             </td>
           </tr>
           <tr>

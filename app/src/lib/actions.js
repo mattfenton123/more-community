@@ -9,7 +9,8 @@ import {
   savePushRecord,
   sendPushNotificationToUser,
 } from './pushServer';
-import { sendWeeklyDigestEmail, sendCommunityRoundupEmail, sendWaitlistSpotEmail } from './emailService';
+import { sendWeeklyDigestEmail, sendCommunityRoundupEmail, sendWaitlistSpotEmail, sendLeaderWelcomeEmail } from './emailService';
+import { getCommunityPrimarySponsor } from './sponsorEmailLookup';
 import { extractInternalEmail } from './profileSanitize';
 import {
   WEEKLY_DIGEST_STORE_KEY,
@@ -358,12 +359,12 @@ export async function createCommunityAction(communityData, token) {
     }
   }
 
-  // Notify platform admins of the new group so they can review & verify
+  // Notify platform admins of the new group & send warm Leader Welcome Email
   try {
     const { data: creatorRow } = creatorId
       ? await supabaseAdmin.from('users').select('name').eq('id', creatorId).maybeSingle()
       : { data: null };
-    const creatorName = creatorRow?.name || 'A member';
+    const creatorName = creatorRow?.name || authUser?.user_metadata?.full_name || 'A member';
     await notifyPlatformAdmins({
       type: 'community',
       title: `🆕 New Group Created: ${data.name}`,
@@ -371,6 +372,14 @@ export async function createCommunityAction(communityData, token) {
       link: `/admin?tab=communities&filter=unverified`,
       tag: `admin-new-group-${data.id}`,
     });
+
+    if (authUser?.email) {
+      await sendLeaderWelcomeEmail({
+        to: authUser.email,
+        name: creatorName,
+        community: data,
+      }).catch((e) => console.warn('Leader welcome email skipped:', e?.message));
+    }
   } catch (adminNotifErr) {
     console.warn('Admin new-group notification skipped:', adminNotifErr?.message);
   }
@@ -4492,6 +4501,7 @@ export async function sendTestCommunityEmailAction(communityId, rawConfig, token
   );
   const eventsForEmail = liveEvents.length > 0 ? liveEvents : SAMPLE_COMMUNITY_EVENTS;
   const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
+  const primarySponsor = await getCommunityPrimarySponsor(supabaseAdmin, communityId);
 
   const res = await sendCommunityRoundupEmail({
     to: caller.email,
@@ -4500,6 +4510,7 @@ export async function sendTestCommunityEmailAction(communityId, rawConfig, token
     events: eventsForEmail,
     unsubscribeUrl: `${baseUrl}/settings`,
     config,
+    sponsor: primarySponsor,
   });
 
   if (!res?.success) {
@@ -4599,6 +4610,7 @@ export async function sendCommunityRoundupNowAction(communityId, rawConfig, toke
   }
 
   const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
+  const primarySponsor = await getCommunityPrimarySponsor(supabaseAdmin, communityId);
   let sentCount = 0;
   let skippedOptOut = 0;
   let simulated = false;
@@ -4636,6 +4648,7 @@ export async function sendCommunityRoundupNowAction(communityId, rawConfig, toke
       events: upcomingEvents,
       unsubscribeUrl,
       config,
+      sponsor: primarySponsor,
     });
     if (res?.success) {
       sentCount += 1;

@@ -1,10 +1,10 @@
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { parseEventDateTime, parseEventEndDateTime } from '../../../../src/lib/calendar';
 import { cleanLocationName } from '../../../../src/lib/location';
 import { sendPushNotificationToUser } from '../../../../src/lib/pushServer';
-import { sendWalkInFollowUpEmail, sendEventAfterglowEmail } from '../../../../src/lib/emailService';
+import { sendWalkInFollowUpEmail, sendEventAfterglowEmail, sendDay3ActivationEmail } from '../../../../src/lib/emailService';
 import { extractInternalEmail } from '../../../../src/lib/profileSanitize';
 import { logServerError } from '../../../../src/lib/monitoring';
 
@@ -347,10 +347,99 @@ export async function GET(req) {
       });
     }
 
+    // Respectful Day-3 Activation Nudge (runs during UK daytime 10:00–12:59, strictly once per member with 0 RSVPs)
+    let day3NudgesSent = 0;
+    if (ukHour >= 10 && ukHour <= 12 && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      try {
+        const [{ data: allComms }, { data: allRsvpUsers }, { data: allPrefs }, { data: allProfiles }] = await Promise.all([
+          supabase.from('communities').select('id, name, location_name, visibility, is_private'),
+          supabase.from('event_rsvps').select('user_id'),
+          supabase.from('user_email_preferences').select('user_id, weekly_digest_opt_in, unsubscribe_token, day3_nudge_sent_at'),
+          supabase.from('users').select('id, name, location, is_suspended'),
+        ]);
+
+        const commById = new Map((allComms || []).map((c) => [c.id, c]));
+        const rsvpUserSet = new Set((allRsvpUsers || []).map((r) => r.user_id).filter(Boolean));
+        const prefByUser = new Map((allPrefs || []).map((p) => [p.user_id, p]));
+        const profileByUser = new Map((allProfiles || []).map((u) => [u.id, u]));
+
+        const upcomingPublic = (events || [])
+          .map((ev) => {
+            if (ev.status === 'cancelled' || ev.status === 'draft' || ev.status === 'proposed') return null;
+            const comm = commById.get(ev.community_id);
+            if (!comm || comm.is_private || comm.visibility === 'private' || comm.visibility === 'invite-only' || comm.id === 'more-leaders-network') {
+              return null;
+            }
+            const dt = parseEventDateTime(ev.date, ev.time);
+            if (!dt || dt.getTime() <= now || dt.getTime() > now + 14 * 24 * 60 * 60 * 1000) return null;
+            return { ...ev, communityName: comm.name, _ts: dt.getTime() };
+          })
+          .filter(Boolean)
+          .sort((a, b) => a._ts - b._ts);
+
+        if (upcomingPublic.length > 0) {
+          const minAgeMs = 72 * 60 * 60 * 1000;
+          const maxAgeMs = 96 * 60 * 60 * 1000;
+          const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
+
+          const authUsers = [];
+          let page = 1;
+          while (page <= 10) {
+            const { data: authPage } = await supabase.auth.admin.listUsers({ page, perPage: 200 });
+            const batch = authPage?.users || [];
+            authUsers.push(...batch);
+            if (batch.length < 200) break;
+            page += 1;
+          }
+          for (const au of authUsers) {
+            if (!au?.id || !au?.email || String(au.id).startsWith('guest_')) continue;
+            const createdTs = au.created_at ? new Date(au.created_at).getTime() : 0;
+            const ageMs = now - createdTs;
+            if (ageMs < minAgeMs || ageMs > maxAgeMs) continue;
+            if (rsvpUserSet.has(au.id)) continue;
+
+            const profile = profileByUser.get(au.id);
+            if (!profile || profile.is_suspended) continue;
+
+            const pref = prefByUser.get(au.id);
+            if (pref?.day3_nudge_sent_at) continue;
+            if (pref && pref.weekly_digest_opt_in === false) continue;
+
+            const unsubToken = pref?.unsubscribe_token || randomBytes(24).toString('hex');
+            const unsubscribeUrl = `${baseUrl}/api/email/unsubscribe?token=${encodeURIComponent(unsubToken)}`;
+
+            const res = await sendDay3ActivationEmail({
+              to: au.email,
+              name: profile.name || au.user_metadata?.full_name || 'friend',
+              town: profile.location || '',
+              upcomingEvents: upcomingPublic.slice(0, 3),
+              unsubscribeUrl,
+            });
+            if (res?.success) {
+              day3NudgesSent += 1;
+              await supabase.from('user_email_preferences').upsert(
+                {
+                  user_id: au.id,
+                  weekly_digest_opt_in: pref?.weekly_digest_opt_in ?? true,
+                  unsubscribe_token: unsubToken,
+                  day3_nudge_sent_at: new Date().toISOString(),
+                  updated_at: new Date().toISOString(),
+                },
+                { onConflict: 'user_id' }
+              );
+            }
+          }
+        }
+      } catch (nudgeErr) {
+        console.warn('Day-3 activation nudge skipped:', nudgeErr?.message);
+      }
+    }
+
     return NextResponse.json({
       status: 'ok',
       timestamp: new Date().toISOString(),
       notificationsCreated,
+      day3NudgesSent,
       eventsProcessed: eventReports.length,
       details: eventReports
     });

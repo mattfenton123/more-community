@@ -1,14 +1,15 @@
-import { useState, useEffect } from 'react';
+"use client";
+import { useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, ExternalLink, MapPin, Target, Users, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, MapPin, Target, Users, ShieldCheck, CheckCircle2, Gift } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 
 export default function SponsorProfile() {
   const router = useRouter();
   const { id } = useParams();
   const { sponsors, sponsorshipAssignments, communities } = useAppContext();
-  
-  const sponsor = sponsors.find(s => s.id === id);
+
+  const sponsor = (sponsors || []).find((s) => s.id === id);
 
   useEffect(() => {
     if (!sponsor?.id) return;
@@ -22,142 +23,256 @@ export default function SponsorProfile() {
       }),
     }).catch(() => {});
   }, [sponsor?.id]);
-  
+
   if (!sponsor) {
-    return <div style={{ padding: '40px', textAlign: 'center', color: 'var(--white)' }}>Sponsor not found</div>;
+    return (
+      <div style={{ padding: '48px 20px', textAlign: 'center', color: 'var(--ink-primary)', minHeight: '60vh' }}>
+        <p style={{ marginBottom: '14px', fontSize: '1rem', fontWeight: 700 }}>Sponsor not found</p>
+        <button
+          type="button"
+          onClick={() => router.back()}
+          className="btn btn-outline"
+          style={{ padding: '8px 16px', borderRadius: '10px' }}
+        >
+          Go Back
+        </button>
+      </div>
+    );
   }
 
-  // Find communities they sponsor
-  const sponsoredCommunities = sponsorshipAssignments
-    .filter(a => a.sponsor_id === id && a.target_type === 'community')
-    .map(a => communities.find(c => c.id === a.target_id))
+  const heroImage =
+    sponsor.hero_image ||
+    sponsor.heroImage ||
+    'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=1200&q=80';
+  const industry = sponsor.category || sponsor.industry || '';
+  const supportStatement =
+    sponsor.community_support_statement ||
+    sponsor.communitySupportStatement ||
+    `${sponsor.name} proudly backs local grassroots communities on More Community.`;
+  const ctaUrl = sponsor.cta_url || sponsor.url || '';
+  const ctaText = sponsor.cta_text || 'Visit Website';
+
+  const sponsoredCommunities = (sponsorshipAssignments || [])
+    .filter((a) => a.sponsor_id === id && a.target_type === 'community')
+    .map((a) => (communities || []).find((c) => c.id === a.target_id))
     .filter(Boolean);
 
-  const isRegionalSponsor = sponsorshipAssignments.some(a => a.sponsor_id === id && a.target_type === 'region');
+  const isRegionalSponsor = (sponsorshipAssignments || []).some(
+    (a) => a.sponsor_id === id && (a.target_type === 'region' || a.target_type === 'global')
+  );
+
+  const trackClick = (eventType) => {
+    fetch('/api/public/sponsor-track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sponsorId: sponsor.id,
+        eventType,
+        sourcePath: `/sponsors/${sponsor.id}`,
+      }),
+    }).catch(() => {});
+  };
 
   return (
-    <div style={{ paddingBottom: '80px', minHeight: '100dvh', background: 'var(--slate-950)' }}>
-      {/* Header / Hero */}
-      <div style={{ position: 'relative', height: '260px' }}>
-        <div style={{ 
-          position: 'absolute', inset: 0, 
-          background: `url(${sponsor.heroImage || 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=1200&q=80'})`, 
-          backgroundSize: 'cover', backgroundPosition: 'center' 
-        }}>
-          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(18, 18, 18,0.3) 0%, rgba(18, 18, 18,0.95) 100%)' }}></div>
+    <div style={{ paddingBottom: '88px', minHeight: '100dvh', background: 'var(--surface-canvas)', color: 'var(--ink-primary)' }}>
+      {/* Hero */}
+      <div style={{ position: 'relative', height: '250px' }}>
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundImage: `url(${heroImage})`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+          }}
+        >
+          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(18, 18, 18, 0.25) 0%, rgba(18, 18, 18, 0.9) 100%)' }} />
         </div>
-        
-        <button 
+
+        <button
+          type="button"
           onClick={() => router.back()}
+          aria-label="Go back"
           className="interactive-press"
-          style={{ position: 'absolute', top: '20px', left: '20px', width: '40px', height: '40px', borderRadius: '50%', background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(10px)', border: '1px solid rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', cursor: 'pointer', zIndex: 10 }}
+          style={{
+            position: 'absolute',
+            top: '20px',
+            left: '20px',
+            width: '40px',
+            height: '40px',
+            borderRadius: '50%',
+            background: 'rgba(0,0,0,0.55)',
+            backdropFilter: 'blur(10px)',
+            border: '1px solid rgba(255,255,255,0.16)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: '#FFFFFF',
+            cursor: 'pointer',
+            zIndex: 10,
+          }}
         >
           <ArrowLeft size={20} />
         </button>
 
         {sponsor.tier === 'Headline' && (
-          <div style={{ position: 'absolute', top: '20px', right: '20px', padding: '6px 14px', borderRadius: '99px', background: 'rgba(234,179,8,0.2)', border: '1px solid rgba(234,179,8,0.5)', color: '#fde047', fontSize: '0.75rem', fontWeight: 800, backdropFilter: 'blur(10px)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Target size={14} /> HEADLINE SPONSOR
+          <div
+            style={{
+              position: 'absolute',
+              top: '20px',
+              right: '20px',
+              padding: '6px 14px',
+              borderRadius: '99px',
+              background: 'rgba(234,179,8,0.22)',
+              border: '1px solid rgba(234,179,8,0.55)',
+              color: '#fef08a',
+              fontSize: '0.73rem',
+              fontWeight: 800,
+              backdropFilter: 'blur(10px)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+            }}
+          >
+            <Target size={14} /> TOWN SUPPORTER
           </div>
         )}
 
-        <div style={{ position: 'absolute', bottom: '20px', left: '20px', right: '20px', display: 'flex', gap: '16px', alignItems: 'flex-end' }}>
-          <div style={{ width: '80px', height: '80px', borderRadius: '20px', background: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', border: '3px solid var(--slate-900)', boxShadow: '0 8px 24px rgba(0,0,0,0.4)' }}>
+        <div style={{ position: 'absolute', bottom: '20px', left: '20px', right: '20px', maxWidth: '720px', margin: '0 auto', display: 'flex', gap: '16px', alignItems: 'flex-end' }}>
+          <div style={{ width: '78px', height: '78px', borderRadius: '18px', background: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', border: '3px solid rgba(255,255,255,0.2)', boxShadow: '0 8px 24px rgba(0,0,0,0.4)', flexShrink: 0 }}>
             <img src={sponsor.logo} alt={sponsor.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           </div>
-          <div style={{ flex: 1, paddingBottom: '4px' }}>
-            <h1 style={{ margin: '0 0 4px 0', fontSize: '1.6rem', fontWeight: 800, color: 'var(--white)' }}>{sponsor.name}</h1>
-            <div style={{ display: 'flex', gap: '12px', fontSize: '0.85rem', color: 'var(--slate-300)' }}>
-              {sponsor.industry && <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><Target size={14} /> {sponsor.industry}</span>}
-              {sponsor.location && <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><MapPin size={14} /> {sponsor.location}</span>}
+          <div style={{ flex: 1, paddingBottom: '4px', minWidth: 0 }}>
+            <h1 style={{ margin: '0 0 4px 0', fontSize: '1.55rem', fontWeight: 800, color: '#FFFFFF', fontFamily: 'var(--font-heading)' }}>
+              {sponsor.name}
+            </h1>
+            <div style={{ display: 'flex', gap: '12px', fontSize: '0.84rem', color: 'rgba(255,255,255,0.85)', flexWrap: 'wrap' }}>
+              {industry && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <Target size={13} /> {industry}
+                </span>
+              )}
+              {sponsor.location && (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <MapPin size={13} /> {sponsor.location}
+                </span>
+              )}
             </div>
           </div>
         </div>
       </div>
 
-      <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: '32px' }}>
+      <div style={{ maxWidth: '720px', margin: '0 auto', padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+        {/* Exclusive Member Offer / Perk Card */}
+        {sponsor.perk && (
+          <div
+            style={{
+              background: 'rgba(245, 158, 11, 0.1)',
+              border: '1.5px solid rgba(245, 158, 11, 0.35)',
+              borderRadius: '18px',
+              padding: '18px 20px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', color: '#d97706', fontWeight: 800, fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              <Gift size={16} /> Member Offer
+            </div>
+            <p style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--ink-primary)', lineHeight: 1.5 }}>
+              {sponsor.perk}
+            </p>
+            {ctaUrl && (
+              <a
+                href={ctaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackClick('perk_click')}
+                className="btn btn-primary interactive-press"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  marginTop: '12px',
+                  padding: '9px 16px',
+                  borderRadius: '10px',
+                  fontSize: '0.84rem',
+                  fontWeight: 700,
+                  textDecoration: 'none',
+                }}
+              >
+                {ctaText} <ExternalLink size={14} />
+              </a>
+            )}
+          </div>
+        )}
+
         {/* About */}
-        <div>
-          <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: '0 0 12px 0', color: 'var(--white)' }}>About {sponsor.name}</h3>
-          <p style={{ color: 'var(--slate-300)', fontSize: '0.95rem', lineHeight: 1.6, margin: 0 }}>
-            {sponsor.bio}
+        <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '18px', padding: '20px' }}>
+          <h2 style={{ fontSize: '1.08rem', fontWeight: 800, margin: '0 0 10px 0', color: 'var(--ink-primary)', fontFamily: 'var(--font-heading)' }}>
+            About {sponsor.name}
+          </h2>
+          {sponsor.tagline && (
+            <p style={{ color: 'var(--brand-accent)', fontSize: '0.9rem', fontWeight: 700, margin: '0 0 8px 0' }}>
+              {sponsor.tagline}
+            </p>
+          )}
+          <p style={{ color: 'var(--ink-secondary)', fontSize: '0.94rem', lineHeight: 1.6, margin: 0 }}>
+            {sponsor.bio || supportStatement}
           </p>
-          {sponsor.url && (
+          {ctaUrl && !sponsor.perk && (
             <a
-              href={sponsor.url}
+              href={ctaUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => {
-                fetch('/api/public/sponsor-track', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    sponsorId: sponsor.id,
-                    eventType: 'website_click',
-                    sourcePath: `/sponsors/${sponsor.id}`,
-                  }),
-                }).catch(() => {});
-              }}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--teal-400)', textDecoration: 'none', fontWeight: 600, fontSize: '0.9rem', marginTop: '12px' }}
+              onClick={() => trackClick('website_click')}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: 'var(--brand-accent)', textDecoration: 'none', fontWeight: 700, fontSize: '0.9rem', marginTop: '14px' }}
             >
-              Visit Website <ExternalLink size={16} />
+              {ctaText} <ExternalLink size={15} />
             </a>
           )}
         </div>
 
         {/* Community Commitment */}
-        <div style={{ background: 'rgba(235, 87, 56,0.05)', border: '1px solid rgba(235, 87, 56,0.2)', borderRadius: '20px', padding: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px', color: 'var(--teal-400)' }}>
-            <ShieldCheck size={20} />
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: 0 }}>Community Commitment</h3>
+        <div style={{ background: 'var(--brand-accent-soft)', border: '1px solid var(--hairline-border-strong)', borderRadius: '18px', padding: '18px 20px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--brand-accent)' }}>
+            <ShieldCheck size={19} />
+            <h3 style={{ fontSize: '1rem', fontWeight: 800, margin: 0 }}>Community Commitment</h3>
           </div>
-          <p style={{ color: 'var(--slate-200)', fontSize: '0.95rem', lineHeight: 1.6, margin: 0 }}>
-            {sponsor.communitySupportStatement}
+          <p style={{ color: 'var(--ink-primary)', fontSize: '0.92rem', lineHeight: 1.55, margin: 0 }}>
+            {supportStatement}
           </p>
         </div>
-
-        {/* Alignment Details */}
-        {sponsor.alignmentDetails && (
-          <div>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: '0 0 12px 0', color: 'var(--white)' }}>Why We Align</h3>
-            <p style={{ color: 'var(--slate-300)', fontSize: '0.95rem', lineHeight: 1.6, margin: 0 }}>
-              {sponsor.alignmentDetails}
-            </p>
-          </div>
-        )}
-
-        {/* Image Gallery */}
-        {sponsor.imageGallery && sponsor.imageGallery.length > 0 && (
-          <div>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: '0 0 16px 0', color: 'var(--white)' }}>Gallery</h3>
-            <div style={{ display: 'flex', gap: '12px', overflowX: 'auto', WebkitOverflowScrolling: 'touch', paddingBottom: '8px' }}>
-              {sponsor.imageGallery.map((img, idx) => (
-                <div key={idx} style={{ flex: '0 0 240px', height: '160px', borderRadius: '16px', overflow: 'hidden', boxShadow: '0 4px 12px rgba(0,0,0,0.2)' }}>
-                  <img src={img} alt={`${sponsor.name} gallery ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
 
         {/* Supported Communities */}
         {sponsoredCommunities.length > 0 && (
           <div>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, margin: '0 0 16px 0', color: 'var(--white)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Users size={18} color="var(--teal-500)" /> Communities Supported
+            <h3 style={{ fontSize: '1.05rem', fontWeight: 800, margin: '0 0 12px 0', color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '8px', fontFamily: 'var(--font-heading)' }}>
+              <Users size={18} color="var(--brand-accent)" /> Clubs Backed by {sponsor.name}
             </h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {sponsoredCommunities.map(c => (
-                <div key={c.id} onClick={() => router.push(`/community/${c.id}`)} className="interactive-press" style={{ display: 'flex', alignItems: 'center', gap: '16px', padding: '16px', background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '16px', cursor: 'pointer' }}>
-                  <div style={{ width: '50px', height: '50px', borderRadius: '12px', overflow: 'hidden', flexShrink: 0 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {sponsoredCommunities.map((c) => (
+                <div
+                  key={c.id}
+                  onClick={() => router.push(`/community/${c.id}`)}
+                  className="interactive-press"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '14px',
+                    padding: '14px',
+                    background: 'var(--surface-card)',
+                    border: '1px solid var(--hairline-border)',
+                    borderRadius: '16px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ width: '48px', height: '48px', borderRadius: '12px', overflow: 'hidden', flexShrink: 0 }}>
                     <img src={c.image} alt={c.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   </div>
-                  <div style={{ flex: 1 }}>
-                    <h4 style={{ margin: '0 0 4px 0', fontSize: '1rem', color: 'var(--white)' }}>{c.name}</h4>
-                    <span style={{ fontSize: '0.8rem', color: 'var(--slate-400)' }}>{c.metrics?.members || 0} members</span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <h4 style={{ margin: '0 0 2px 0', fontSize: '0.96rem', color: 'var(--ink-primary)' }}>{c.name}</h4>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>{c.members ?? c.metrics?.members ?? 1} members</span>
                   </div>
-                  <div style={{ padding: '6px 12px', background: 'var(--slate-800)', borderRadius: '99px', fontSize: '0.75rem', fontWeight: 600, color: 'var(--teal-400)' }}>
-                    View
+                  <div style={{ padding: '6px 12px', background: 'var(--surface-elevated)', borderRadius: '99px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--brand-accent)' }}>
+                    View Club
                   </div>
                 </div>
               ))}
@@ -166,13 +281,15 @@ export default function SponsorProfile() {
         )}
 
         {isRegionalSponsor && (
-           <div style={{ textAlign: 'center', padding: '24px', background: 'rgba(234,179,8,0.05)', border: '1px solid rgba(234,179,8,0.2)', borderRadius: '20px' }}>
-             <CheckCircle2 size={32} color="#eab308" style={{ margin: '0 auto 12px' }} />
-             <h4 style={{ margin: '0 0 8px 0', color: '#fef08a', fontSize: '1.1rem' }}>Regional Headline Sponsor</h4>
-             <p style={{ margin: 0, color: 'var(--slate-300)', fontSize: '0.9rem', lineHeight: 1.5 }}>
-               {sponsor.name} is a cornerstone supporter of the Tunbridge Wells region, helping keep More Community accessible to everyone.
-             </p>
-           </div>
+          <div style={{ textAlign: 'center', padding: '22px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.28)', borderRadius: '18px' }}>
+            <CheckCircle2 size={30} color="#d97706" style={{ margin: '0 auto 10px' }} />
+            <h4 style={{ margin: '0 0 6px 0', color: 'var(--ink-primary)', fontSize: '1.05rem', fontWeight: 800 }}>
+              Town-Wide Community Supporter
+            </h4>
+            <p style={{ margin: 0, color: 'var(--ink-secondary)', fontSize: '0.88rem', lineHeight: 1.5 }}>
+              {sponsor.name} helps keep local clubs across the area open, free, and welcoming for everyone.
+            </p>
+          </div>
         )}
       </div>
     </div>

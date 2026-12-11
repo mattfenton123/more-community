@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendTicketConfirmationEmail, sendWalkInFollowUpEmail } from '../../../../src/lib/emailService';
+import { getCommunityPrimarySponsor } from '../../../../src/lib/sponsorEmailLookup';
 import { formatShareLocation } from '../../../../src/lib/location';
 import { getDefaultAvatar } from '../../../../src/lib/avatar';
 import { findExistingUserByEmail } from '../../../../src/lib/guestDedupe';
@@ -348,6 +349,9 @@ export async function POST(request) {
         }
 
         try {
+          const primarySponsor = event?.community_id
+            ? await getCommunityPrimarySponsor(db, event.community_id)
+            : null;
           await sendTicketConfirmationEmail({
             to: plusOneData.email,
             name: plusOneData.name,
@@ -355,6 +359,7 @@ export async function POST(request) {
             community: event.communities,
             isGuest: true,
             customNote: rsvpCustomNote,
+            sponsor: primarySponsor,
           });
         } catch (emailErr) {
           console.error('[GuestRSVP] +1 confirmation email error:', emailErr?.message || emailErr);
@@ -392,6 +397,9 @@ export async function POST(request) {
             }
           } catch {}
         }
+        const primarySponsor = event?.community_id
+          ? await getCommunityPrimarySponsor(db, event.community_id)
+          : null;
         await sendTicketConfirmationEmail({
           to: cleanEmail,
           name: cleanName,
@@ -400,6 +408,7 @@ export async function POST(request) {
           isGuest: true,
           plusOne: plusOneData,
           customNote: rsvpCustomNote,
+          sponsor: primarySponsor,
         });
       }
     } catch (emailErr) {

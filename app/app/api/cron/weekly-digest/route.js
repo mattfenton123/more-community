@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { parseEventDateTime } from '../../../../src/lib/calendar';
 import { sendWeeklyDigestEmail, sendCommunityRoundupEmail } from '../../../../src/lib/emailService';
+import { getCommunityPrimarySponsor } from '../../../../src/lib/sponsorEmailLookup';
 import { logServerError } from '../../../../src/lib/monitoring';
 import {
   WEEKLY_DIGEST_STORE_KEY,
@@ -251,6 +252,7 @@ export async function GET(req) {
         if (commEvents.length === 0 && !commCfg.leaderNoteBody) continue;
 
         const memberIds = Array.from(new Set(memberIdsByComm.get(row.community_id) || []));
+        const commSponsor = await getCommunityPrimarySponsor(supabase, row.community_id);
         let sentForComm = 0;
         for (const uid of memberIds) {
           if (String(uid).startsWith('guest_')) continue;
@@ -284,6 +286,7 @@ export async function GET(req) {
             events: commEvents,
             unsubscribeUrl,
             config: commCfg,
+            sponsor: commSponsor,
           });
           if (sendRes?.success) {
             sentForComm += 1;

@@ -3110,3 +3110,39 @@ button:disabled, [role="button"][aria-disabled="true"] {
     padding: 24px 28px;
   }
 }
+
+/* ============================================================
+   Native Top-Layer Modal Dialogs (Modern Web Guidance)
+   ============================================================ */
+dialog.more-modal-dialog {
+  padding: 0;
+  border: none;
+  background: transparent;
+  width: min(560px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  max-height: 92dvh;
+  margin: auto;
+  overflow: visible;
+  color: var(--ink-primary);
+}
+
+dialog.more-modal-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.more-modal-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.more-modal-dialog::backdrop {
+  background: rgba(12, 12, 14, 0.74);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+[data-theme="light"] dialog.more-modal-dialog::backdrop {
+  background: rgba(28, 25, 21, 0.56);
+}
+

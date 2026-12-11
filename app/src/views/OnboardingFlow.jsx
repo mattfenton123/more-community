@@ -2,6 +2,7 @@ import { useState, useRef, useMemo, useEffect } from 'react';
 import { ArrowRight, Camera, Check, Users, Calendar, MessageCircle, Eye, Type, Moon, Sun, Monitor, Activity, Heart, X as XIcon, MapPin, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useAppContext } from '../context/AppContext';
+import { supabase } from '../lib/supabaseClient';
 import { useToast } from '../components/Toast';
 import { resolveUserAvatar, isPlaceholderAvatar } from '../lib/avatar';
 import { isCommunityPubliclyListed, getCommunityVisibility } from '../lib/communityVisibility';
@@ -333,6 +334,16 @@ export default function OnboardingFlow({ onComplete }) {
       };
 
       await updateUser(authUser.id, updates);
+
+      // Fire-and-forget Day-0 Welcome Email (server-side idempotent via welcome_email_sent_at)
+      supabase.auth.getSession().then(({ data: { session } }) => {
+        if (session?.access_token) {
+          fetch('/api/email/welcome', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${session.access_token}` },
+          }).catch(() => {});
+        }
+      }).catch(() => {});
 
       // Auto-join communities user swiped right on during swipe matching
       if (swipedLiked && swipedLiked.length > 0) {

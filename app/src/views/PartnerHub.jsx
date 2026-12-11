@@ -1,27 +1,38 @@
 "use client";
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import {
   Users,
   MapPin,
   Calendar,
   Store,
-  Sparkles,
   Search,
   ChevronRight,
   Clock,
   CheckCircle2,
   XCircle,
   BarChart3,
-  Shield,
   Award,
-  Layers,
+  CreditCard,
+  ExternalLink,
+  Sparkles,
+  Loader2,
+  Building2,
 } from 'lucide-react';
 import { useSearchParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import dynamic from 'next/dynamic';
+import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
 import { cleanLocationName, matchCommunityLocation } from '../lib/location';
-import CommunityPartnerModal from '../components/CommunityPartnerModal';
-import Link from 'next/link';
+import { useToast } from '../components/Toast';
 import AppHeader from '../components/AppHeader';
+import SponsorCommunityModal from '../components/SponsorCommunityModal';
+import WorkshopPitchModal from '../components/WorkshopPitchModal';
+
+const StripeEmbeddedCheckoutModal = dynamic(
+  () => import('../components/StripeEmbeddedCheckoutModal'),
+  { ssr: false }
+);
 
 const NICHE_CATEGORIES = [
   { id: 'All', label: 'All Niches' },
@@ -34,63 +45,243 @@ const NICHE_CATEGORIES = [
 ];
 
 export default function PartnerHub() {
-  const { communities, user, services } = useAppContext();
+  const { communities, user, refreshData, refreshPartnerProposals } = useAppContext();
+  const { toast } = useToast();
   const searchParams = useSearchParams();
   const router = useRouter();
 
   const initialModeParam = searchParams?.get('mode');
+  const payProposalParam = searchParams?.get('payProposal');
+  const sponsorCheckoutStatus = searchParams?.get('sponsor_checkout');
+  const checkoutSessionParam = searchParams?.get('session_id');
+  const checkoutProposalParam = searchParams?.get('proposal');
+
   const [activePortalTab, setActivePortalTab] = useState(
-    initialModeParam === 'sponsors'
-      ? 'sponsors'
-      : initialModeParam === 'tracking'
-      ? 'tracking'
-      : 'partners'
-  ); // 'partners' | 'sponsors' | 'tracking'
+    initialModeParam === 'partners'
+      ? 'partners'
+      : initialModeParam === 'tracking' || payProposalParam || sponsorCheckoutStatus
+        ? 'tracking'
+        : 'sponsors'
+  ); // 'sponsors' | 'partners' | 'tracking'
 
   useEffect(() => {
     if (initialModeParam === 'sponsors' || initialModeParam === 'partners' || initialModeParam === 'tracking') {
       setActivePortalTab(initialModeParam);
+    } else if (payProposalParam || sponsorCheckoutStatus) {
+      setActivePortalTab('tracking');
     }
-  }, [initialModeParam]);
+  }, [initialModeParam, payProposalParam, sponsorCheckoutStatus]);
 
   const [selectedNiche, setSelectedNiche] = useState('All');
   const [locationSearch, setLocationSearch] = useState('');
   const [selectedRegion, setSelectedRegion] = useState('All Regions');
-  const [activePartnerCommunity, setActivePartnerCommunity] = useState(null);
-  const [activeModalTab, setActiveModalTab] = useState('session');
-  const [modalBundleClubs, setModalBundleClubs] = useState([]);
+
+  // Dedicated modal state (separated cleanly!)
+  const [sponsorModalClubs, setSponsorModalClubs] = useState([]);
+  const [showSponsorModal, setShowSponsorModal] = useState(false);
+  const [workshopModalClub, setWorkshopModalClub] = useState(null);
 
   // Multi-club sponsor selection state (Business Sponsors tab only)
   const [selectedClubIds, setSelectedClubIds] = useState([]);
 
-  // Filter welcoming communities
+  // Live persisted proposals from Supabase (/api/partner-proposals?scope=mine)
+  const [myProposals, setMyProposals] = useState([]);
+  const [loadingProposals, setLoadingProposals] = useState(false);
+
+  // In-app Stripe Embedded Checkout state for activating approved sponsor offers
+  const [activatingId, setActivatingId] = useState(null);
+  const [embeddedCheckout, setEmbeddedCheckout] = useState(null);
+  const autoOpenedPayRef = useRef(false);
+
+  const loadMyProposals = useCallback(async () => {
+    if (!user?.id) {
+      setMyProposals([]);
+      return;
+    }
+    setLoadingProposals(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) return;
+      const res = await fetch('/api/partner-proposals?scope=mine', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setMyProposals(Array.isArray(json?.proposals) ? json.proposals : []);
+      }
+    } catch (err) {
+      console.warn('Could not load partner proposals:', err?.message || err);
+    } finally {
+      setLoadingProposals(false);
+    }
+  }, [user?.id]);
+
+  useEffect(() => {
+    loadMyProposals();
+  }, [loadMyProposals]);
+
+  // Handle return URL activation if browser redirected back after Stripe payment
+  useEffect(() => {
+    if (sponsorCheckoutStatus !== 'success' || !checkoutProposalParam || !user?.id) return;
+    (async () => {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
+        if (!token) return;
+        const res = await fetch('/api/partner-proposals/activate', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            proposalId: checkoutProposalParam,
+            sessionId: checkoutSessionParam || undefined,
+          }),
+        });
+        if (res.ok) {
+          toast.success('Sponsorship is LIVE! 🎉', 'Your business now appears on the club page and feed.');
+          await Promise.all([loadMyProposals(), refreshData?.(), refreshPartnerProposals?.()]);
+        }
+      } catch {}
+    })();
+  }, [sponsorCheckoutStatus, checkoutProposalParam, checkoutSessionParam, user?.id, loadMyProposals, refreshData, refreshPartnerProposals, toast]);
+
+  const startSponsorCheckout = useCallback(
+    async (proposal) => {
+      if (!proposal?.id) return;
+      setActivatingId(proposal.id);
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
+        if (!token) {
+          router.push(`/login?redirect=${encodeURIComponent(`/partner?mode=tracking&payProposal=${proposal.id}`)}`);
+          return;
+        }
+
+        const res = await fetch('/api/stripe/checkout', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            type: 'sponsor_subscription',
+            proposalId: proposal.id,
+            communityId: proposal.communityId,
+            embedded: true,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.error || 'Could not start Stripe checkout');
+
+        if (data.simulated) {
+          const actRes = await fetch('/api/partner-proposals/activate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+            body: JSON.stringify({ proposalId: proposal.id, sessionId: data.sessionId }),
+          });
+          if (actRes.ok) {
+            toast.success('Sponsorship is LIVE! 🎉', 'Your business is now active across the community.');
+            await Promise.all([loadMyProposals(), refreshData?.(), refreshPartnerProposals?.()]);
+          }
+          return;
+        }
+
+        if (data.embedded && data.clientSecret) {
+          setEmbeddedCheckout({
+            proposalId: proposal.id,
+            clientSecret: data.clientSecret,
+            stripeAccount: data.stripeAccount || null,
+            sessionId: data.sessionId || null,
+            returnUrl: data.returnUrl || null,
+            title: `Activate ${proposal.title}`,
+            subtitle: `£${Number(proposal.monthlyAmount || 15)}/mo monthly sponsorship · Cancel anytime`,
+          });
+        } else if (data.url) {
+          window.location.href = data.url;
+        } else {
+          throw new Error('Checkout could not be opened. Please try again.');
+        }
+      } catch (err) {
+        toast.error('Checkout failed', err?.message || 'Could not start sponsorship payment');
+      } finally {
+        setActivatingId(null);
+      }
+    },
+    [router, toast, loadMyProposals, refreshData, refreshPartnerProposals]
+  );
+
+  // Auto-open in-app Stripe checkout when arriving from leader approval notification/email (?payProposal=<id>)
+  useEffect(() => {
+    if (!payProposalParam || autoOpenedPayRef.current || myProposals.length === 0) return;
+    const match = myProposals.find((p) => p.id === payProposalParam && p.status === 'approved_awaiting_payment');
+    if (match) {
+      autoOpenedPayRef.current = true;
+      startSponsorCheckout(match);
+    }
+  }, [payProposalParam, myProposals, startSponsorCheckout]);
+
+  const handleCheckoutComplete = async ({ sessionId }) => {
+    const activeProposalId = embeddedCheckout?.proposalId;
+    const activeStripeAccount = embeddedCheckout?.stripeAccount;
+    setEmbeddedCheckout(null);
+    if (!activeProposalId) return;
+
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (token) {
+        const res = await fetch('/api/partner-proposals/activate', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            proposalId: activeProposalId,
+            sessionId: sessionId || embeddedCheckout?.sessionId,
+            stripeAccount: activeStripeAccount || undefined,
+          }),
+        });
+        if (res.ok) {
+          toast.success('Sponsorship is LIVE! 🎉', 'Your business now appears on the club page, feed & emails.');
+        } else {
+          toast.success('Payment received!', 'Your sponsorship is activating now.');
+        }
+      }
+      await Promise.all([loadMyProposals(), refreshData?.(), refreshPartnerProposals?.()]);
+    } catch {
+      await loadMyProposals();
+    }
+  };
+
+  // Filter welcoming public communities
   const availableCommunities = useMemo(() => {
-    return (communities || []).filter((c) => c.accepts_pitches !== false && !c.is_private);
+    return (communities || []).filter(
+      (c) => c.id !== 'more-leaders-network' && c.accepts_pitches !== false && !c.is_private
+    );
   }, [communities]);
 
   const filteredCommunities = useMemo(() => {
     return availableCommunities.filter((comm) => {
       if (selectedNiche !== 'All') {
         const nicheDef = NICHE_CATEGORIES.find((n) => n.id === selectedNiche);
-        if (nicheDef && nicheDef.match) {
-          const categoryStr =
-            (comm.category || '') + ' ' + (comm.name || '') + ' ' + (comm.description || '');
-          const hasMatch = nicheDef.match.some((m) =>
-            categoryStr.toLowerCase().includes(m.toLowerCase())
-          );
-          if (!hasMatch) return false;
+        if (nicheDef?.match) {
+          const categoryStr = `${comm.category || ''} ${comm.name || ''} ${comm.description || ''}`;
+          if (!nicheDef.match.some((m) => categoryStr.toLowerCase().includes(m.toLowerCase()))) {
+            return false;
+          }
         }
       }
-
       if (selectedRegion !== 'All Regions') {
         const regionQuery = selectedRegion === 'South East (All)' ? 'south east' : selectedRegion;
         if (!matchCommunityLocation(comm, regionQuery)) return false;
       }
-
-      if (locationSearch.trim()) {
-        if (!matchCommunityLocation(comm, locationSearch.trim())) return false;
+      if (locationSearch.trim() && !matchCommunityLocation(comm, locationSearch.trim())) {
+        return false;
       }
-
       return true;
     });
   }, [availableCommunities, selectedNiche, selectedRegion, locationSearch]);
@@ -101,35 +292,34 @@ export default function PartnerHub() {
     );
   };
 
-  const selectedClubs = useMemo(() => {
-    return (communities || []).filter((c) => selectedClubIds.includes(c.id));
-  }, [communities, selectedClubIds]);
+  const selectedClubs = useMemo(
+    () => (communities || []).filter((c) => selectedClubIds.includes(c.id)),
+    [communities, selectedClubIds]
+  );
 
-  const combinedAudience = useMemo(() => {
-    return selectedClubs.reduce(
-      (acc, c) => acc + (c.members ?? c.member_count ?? c.members_count ?? 1),
-      0
-    );
-  }, [selectedClubs]);
+  const combinedAudience = useMemo(
+    () => selectedClubs.reduce((acc, c) => acc + (c.members ?? c.member_count ?? c.members_count ?? 1), 0),
+    [selectedClubs]
+  );
 
-  // Tracking dashboard data for current user
-  const mySubmissions = useMemo(() => {
-    if (!user?.id) return [];
-    return (services || [])
-      .filter((s) => s.userId === user.id)
-      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-  }, [services, user?.id]);
-
-  const openPitchModal = (community, tab = 'session', bundle = []) => {
+  const openSponsorFlow = (clubs) => {
     if (!user?.id) {
-      router.push(`/login?redirect=${encodeURIComponent(`/partner?mode=${tab === 'sponsor' ? 'sponsors' : 'partners'}`)}`);
+      router.push(`/login?redirect=${encodeURIComponent('/partner?mode=sponsors')}`);
       return;
     }
-    setActivePartnerCommunity(community);
-    setActiveModalTab(tab);
-    setModalBundleClubs(bundle);
+    setSponsorModalClubs(clubs);
+    setShowSponsorModal(true);
   };
 
+  const openWorkshopFlow = (club) => {
+    if (!user?.id) {
+      router.push(`/login?redirect=${encodeURIComponent('/partner?mode=partners')}`);
+      return;
+    }
+    setWorkshopModalClub(club);
+  };
+
+  const actionNeededCount = myProposals.filter((p) => p.status === 'approved_awaiting_payment').length;
   const isSponsorTab = activePortalTab === 'sponsors';
   const isTrackingTab = activePortalTab === 'tracking';
 
@@ -142,279 +332,193 @@ export default function PartnerHub() {
         paddingBottom: '100px',
       }}
     >
-      <AppHeader title="Partner & Sponsor Portal" showBack />
+      <AppHeader title="Work With Local Communities" showBack />
 
-      {/* Top Portal Mode Switcher */}
+      {/* Top Ecosystem Hero & Clear 2-Door Selector */}
       <div
         style={{
-          padding: '20px 20px 18px',
+          padding: '22px 20px 20px',
           background: isSponsorTab
-            ? 'linear-gradient(180deg, rgba(245, 158, 11, 0.12) 0%, transparent 100%)'
-            : 'linear-gradient(180deg, rgba(235, 87, 56, 0.12) 0%, transparent 100%)',
+            ? 'linear-gradient(180deg, rgba(245, 158, 11, 0.10) 0%, transparent 100%)'
+            : 'linear-gradient(180deg, rgba(235, 87, 56, 0.10) 0%, transparent 100%)',
           borderBottom: '1px solid var(--hairline-border)',
         }}
       >
-        <div style={{ maxWidth: '840px', margin: '0 auto' }}>
-          {/* 3 Separated Purpose-Built Portal Tabs */}
+        <div style={{ maxWidth: '860px', margin: '0 auto' }}>
+          {/* Ecosystem Framing Subtitle */}
+          <div style={{ marginBottom: '14px' }}>
+            <div style={{ fontSize: '0.73rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--brand-accent)' }}>
+              More Community Ecosystem
+            </div>
+            <h1 style={{ fontSize: '1.6rem', fontWeight: 800, margin: '4px 0 6px', fontFamily: 'var(--font-heading)', lineHeight: 1.2, color: 'var(--ink-primary)' }}>
+              Work With Local Communities
+            </h1>
+            <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--ink-secondary)', lineHeight: 1.5, maxWidth: '640px' }}>
+              Two distinct ways to get involved — choose the door that matches what you do.
+            </p>
+          </div>
+
+          {/* 2 Clear Doors + My Portal Tab */}
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-              gap: '6px',
-              background: 'var(--surface-card)',
-              border: '1px solid var(--hairline-border)',
-              borderRadius: '14px',
-              padding: '5px',
-              marginBottom: '20px',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: '10px',
+              marginBottom: '16px',
             }}
           >
-            {[
-              {
-                id: 'partners',
-                label: 'Workshop Partners',
-                short: 'Workshops',
-                icon: Award,
-                accent: '#EB5738',
-              },
-              {
-                id: 'sponsors',
-                label: 'Business Sponsors',
-                short: 'Sponsors',
-                icon: Store,
-                accent: '#f59e0b',
-              },
-              {
-                id: 'tracking',
-                label: `My Portal (${mySubmissions.length})`,
-                short: `My Portal (${mySubmissions.length})`,
-                icon: BarChart3,
-                accent: '#10b981',
-              },
-            ].map((tab) => {
-              const active = activePortalTab === tab.id;
-              const Icon = tab.icon;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActivePortalTab(tab.id)}
-                  className="interactive-press"
+            <button
+              type="button"
+              onClick={() => setActivePortalTab('sponsors')}
+              className="interactive-press"
+              style={{
+                textAlign: 'left',
+                padding: '14px 16px',
+                borderRadius: '16px',
+                background: activePortalTab === 'sponsors' ? 'rgba(245, 158, 11, 0.12)' : 'var(--surface-card)',
+                border: activePortalTab === 'sponsors' ? '2px solid #d97706' : '1px solid var(--hairline-border)',
+                cursor: 'pointer',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
+                  <Store size={16} color="#d97706" /> Back a Local Club
+                </span>
+                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#d97706' }}>From £15/mo</span>
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+                For cafés, pubs, clinics &amp; local shops. 80% funds the club — seen on club pages, feeds, emails &amp; ROI reports.
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActivePortalTab('partners')}
+              className="interactive-press"
+              style={{
+                textAlign: 'left',
+                padding: '14px 16px',
+                borderRadius: '16px',
+                background: activePortalTab === 'partners' ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
+                border: activePortalTab === 'partners' ? '2px solid var(--brand-accent)' : '1px solid var(--hairline-border)',
+                cursor: 'pointer',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
+                  <Award size={16} color="var(--brand-accent)" /> Lead a Guest Workshop
+                </span>
+                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#10b981' }}>£0 Upfront</span>
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+                For instructors, coaches &amp; guides. Earn per ticket booked in-app while sharing a small cut with the club fund.
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActivePortalTab('tracking')}
+              className="interactive-press"
+              style={{
+                textAlign: 'left',
+                padding: '14px 16px',
+                borderRadius: '16px',
+                background: activePortalTab === 'tracking' ? 'rgba(16, 185, 129, 0.12)' : 'var(--surface-card)',
+                border: activePortalTab === 'tracking' ? '2px solid #10b981' : '1px solid var(--hairline-border)',
+                cursor: 'pointer',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
+                  <BarChart3 size={16} color="#10b981" /> My Portal
+                </span>
+                <span
                   style={{
-                    padding: '10px 8px',
-                    borderRadius: '10px',
-                    border: active ? `1px solid ${tab.accent}55` : '1px solid transparent',
-                    background: active ? `${tab.accent}18` : 'transparent',
-                    color: active ? tab.accent : 'var(--ink-secondary)',
-                    fontWeight: active ? 800 : 600,
-                    fontSize: '0.8rem',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis',
+                    fontSize: '0.72rem',
+                    fontWeight: 800,
+                    padding: '2px 8px',
+                    borderRadius: '99px',
+                    background: actionNeededCount > 0 ? '#EB5738' : 'var(--surface-elevated)',
+                    color: actionNeededCount > 0 ? '#FFFFFF' : 'var(--ink-secondary)',
                   }}
                 >
-                  <Icon size={15} style={{ flexShrink: 0 }} />
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                    {tab.label}
-                  </span>
-                </button>
-              );
-            })}
+                  {actionNeededCount > 0 ? `${actionNeededCount} Ready to Pay` : `${myProposals.length} Active`}
+                </span>
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+                Track leader approvals, activate approved sponsorships in-app via Stripe &amp; open live pages.
+              </div>
+            </button>
           </div>
 
-          {/* Dedicated Hero per Portal Tab */}
-          {activePortalTab === 'partners' && (
-            <>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '4px 10px',
-                  borderRadius: '99px',
-                  background: 'rgba(235, 87, 56, 0.14)',
-                  border: '1px solid rgba(235, 87, 56, 0.3)',
-                  color: '#EB5738',
-                  fontSize: '0.73rem',
-                  fontWeight: 800,
-                  marginBottom: '10px',
-                }}
-              >
-                <Award size={13} /> For Instructors, Coaches, Guides &amp; Creative Hosts
-              </div>
-              <h1
-                style={{
-                  fontSize: '1.65rem',
-                  fontWeight: 800,
-                  margin: '0 0 8px 0',
-                  fontFamily: 'var(--font-heading)',
-                  lineHeight: 1.2,
-                  color: 'var(--ink-primary)',
-                }}
-              >
-                Host Paid Workshops &amp; Guest Sessions
-              </h1>
-              <p
-                style={{
-                  color: 'var(--ink-secondary)',
-                  fontSize: '0.9rem',
-                  lineHeight: 1.5,
-                  margin: 0,
-                  maxWidth: '640px',
-                }}
-              >
-                Partner 1-on-1 with active local clubs to run guided hikes, yoga, breathwork, running clinics, or creative workshops. <strong>£0 upfront cost</strong> — share ticket revenue fairly with the club host.
-              </p>
-
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-                  gap: '10px',
-                  marginTop: '18px',
-                }}
-              >
-                <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '12px 14px' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Upfront Fee</div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#10b981', marginTop: '2px' }}>£0 / Free</div>
+          {/* Compact "How it works" 3-step bar for the selected flow */}
+          {!isTrackingTab && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                gap: '8px',
+              }}
+            >
+              {(isSponsorTab
+                ? [
+                    { n: '1', title: 'Pick a club (£0 today)', desc: 'Offer a post-meetup hub, small perk, or pure brand support.' },
+                    { n: '2', title: 'Leader approves', desc: '100% leader veto keeps every club trusted and authentic.' },
+                    { n: '3', title: 'Pay in-app & go live', desc: 'Seen on club page, feed, emails & monthly ROI report.' },
+                  ]
+                : [
+                    { n: '1', title: 'Pitch your session (£0 upfront)', desc: 'Set your ticket price, group size & club fund share.' },
+                    { n: '2', title: 'Leader picks a date', desc: 'Published directly to the club calendar & Discover feed.' },
+                    { n: '3', title: 'Members book in-app', desc: 'Stripe tickets & QR check-in handled automatically.' },
+                  ]
+              ).map((step) => (
+                <div
+                  key={step.n}
+                  style={{
+                    background: 'var(--surface-card)',
+                    border: '1px solid var(--hairline-border)',
+                    borderRadius: '12px',
+                    padding: '10px 12px',
+                    display: 'flex',
+                    gap: '10px',
+                    alignItems: 'flex-start',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '22px',
+                      height: '22px',
+                      borderRadius: '50%',
+                      background: isSponsorTab ? 'rgba(245, 158, 11, 0.18)' : 'var(--brand-accent-soft)',
+                      color: isSponsorTab ? '#d97706' : 'var(--brand-accent)',
+                      fontSize: '0.72rem',
+                      fontWeight: 800,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      marginTop: '1px',
+                    }}
+                  >
+                    {step.n}
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--ink-primary)' }}>{step.title}</div>
+                    <div style={{ fontSize: '0.73rem', color: 'var(--ink-secondary)', lineHeight: 1.35, marginTop: '2px' }}>
+                      {step.desc}
+                    </div>
+                  </div>
                 </div>
-                <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '12px 14px' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Revenue Model</div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#EB5738', marginTop: '2px' }}>Per-Ticket Split</div>
-                </div>
-                <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '12px 14px' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Safety &amp; Trust</div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--ink-primary)', marginTop: '2px' }}>Direct Host Approval</div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {activePortalTab === 'sponsors' && (
-            <>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '4px 10px',
-                  borderRadius: '99px',
-                  background: 'rgba(245, 158, 11, 0.14)',
-                  border: '1px solid rgba(245, 158, 11, 0.35)',
-                  color: '#f59e0b',
-                  fontSize: '0.73rem',
-                  fontWeight: 800,
-                  marginBottom: '10px',
-                }}
-              >
-                <Store size={13} /> For Local Cafés, Clinics, Pubs &amp; Independent Brands
-              </div>
-              <h1
-                style={{
-                  fontSize: '1.65rem',
-                  fontWeight: 800,
-                  margin: '0 0 8px 0',
-                  fontFamily: 'var(--font-heading)',
-                  lineHeight: 1.2,
-                  color: 'var(--ink-primary)',
-                }}
-              >
-                Sponsor Local Clubs &amp; Drive Real Footfall
-              </h1>
-              <p
-                style={{
-                  color: 'var(--ink-secondary)',
-                  fontSize: '0.9rem',
-                  lineHeight: 1.5,
-                  margin: 0,
-                  maxWidth: '680px',
-                }}
-              >
-                <strong>No margin-killing discounts required.</strong> Become an <em>Official Post-Meetup Hub</em> (£0 discount), offer a penny-cost treat (e.g. free oat milk/upsize), or sponsor as a local ESG supporter. <strong>80% of club sponsorships go straight into the club&apos;s grassroots fund.</strong>
-              </p>
-
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-                  gap: '10px',
-                  marginTop: '18px',
-                }}
-              >
-                <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '12px 14px' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Local Club Partner</div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#f59e0b', marginTop: '2px' }}>From £15 / mo</div>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>1 post-walk group pays for the month</div>
-                </div>
-                <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '12px 14px' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Club Fund Share</div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#10b981', marginTop: '2px' }}>80% to Club</div>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>Keeps grassroots clubs free forever</div>
-                </div>
-                <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '12px 14px' }}>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Measured ROI</div>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--ink-primary)', marginTop: '2px' }}>Monthly Report</div>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>App reach, clicks &amp; Personal AI discovery</div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {activePortalTab === 'tracking' && (
-            <>
-              <div
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '4px 10px',
-                  borderRadius: '99px',
-                  background: 'rgba(16, 185, 129, 0.14)',
-                  border: '1px solid rgba(16, 185, 129, 0.35)',
-                  color: '#10b981',
-                  fontSize: '0.73rem',
-                  fontWeight: 800,
-                  marginBottom: '10px',
-                }}
-              >
-                <BarChart3 size={13} /> Partner &amp; Sponsor Tracking Dashboard
-              </div>
-              <h1
-                style={{
-                  fontSize: '1.65rem',
-                  fontWeight: 800,
-                  margin: '0 0 8px 0',
-                  fontFamily: 'var(--font-heading)',
-                  lineHeight: 1.2,
-                  color: 'var(--ink-primary)',
-                }}
-              >
-                My Active Pitches &amp; Sponsorships
-              </h1>
-              <p
-                style={{
-                  color: 'var(--ink-secondary)',
-                  fontSize: '0.9rem',
-                  lineHeight: 1.5,
-                  margin: 0,
-                  maxWidth: '640px',
-                }}
-              >
-                Track leader approvals, active member perks, and guest workshop proposals across every community you&apos;ve partnered with.
-              </p>
-            </>
+              ))}
+            </div>
           )}
         </div>
       </div>
 
-      {/* Main Content Container */}
-      <div style={{ maxWidth: '840px', margin: '0 auto', padding: '20px 20px 0' }}>
+      {/* Main Content */}
+      <div style={{ maxWidth: '860px', margin: '0 auto', padding: '20px 20px 0' }}>
         {isTrackingTab ? (
-          /* ===== TRACKING DASHBOARD ===== */
+          /* ===== LIVE MY PORTAL TRACKER ===== */
           <div>
             {!user?.id ? (
               <div
@@ -429,7 +533,7 @@ export default function PartnerHub() {
                 <div style={{ fontSize: '2rem', marginBottom: '10px' }}>🔐</div>
                 <h3 style={{ margin: '0 0 6px 0', color: 'var(--ink-primary)' }}>Sign in to view your Portal</h3>
                 <p style={{ margin: '0 0 16px 0', fontSize: '0.86rem', color: 'var(--ink-secondary)' }}>
-                  Sign in with your account to track your workshop proposals and active local sponsorships.
+                  Track leader approvals, activate approved sponsorships in-app, and view live workshops.
                 </p>
                 <Link
                   href="/login?redirect=%2Fpartner%3Fmode%3Dtracking"
@@ -439,7 +543,12 @@ export default function PartnerHub() {
                   Sign In to Partner Portal
                 </Link>
               </div>
-            ) : mySubmissions.length === 0 ? (
+            ) : loadingProposals ? (
+              <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--ink-muted)' }}>
+                <Loader2 size={24} className="spin" style={{ margin: '0 auto 10px' }} />
+                <div>Loading your proposals...</div>
+              </div>
+            ) : myProposals.length === 0 ? (
               <div
                 style={{
                   padding: '40px 20px',
@@ -450,65 +559,63 @@ export default function PartnerHub() {
                 }}
               >
                 <div style={{ fontSize: '2.2rem', marginBottom: '10px' }}>🤝</div>
-                <h3 style={{ margin: '0 0 6px 0', color: 'var(--ink-primary)' }}>No pitches or sponsorships yet</h3>
+                <h3 style={{ margin: '0 0 6px 0', color: 'var(--ink-primary)' }}>No sponsorships or workshop pitches yet</h3>
                 <p style={{ margin: '0 0 18px 0', fontSize: '0.86rem', color: 'var(--ink-secondary)', maxWidth: '420px', marginInline: 'auto' }}>
-                  Pick a local community to pitch a guest workshop or sponsor a club with a member perk.
+                  Choose a local club to back as a sponsor or pitch a guest workshop — £0 upfront to get started.
                 </p>
                 <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
                   <button
                     type="button"
-                    onClick={() => setActivePortalTab('partners')}
+                    onClick={() => setActivePortalTab('sponsors')}
                     className="btn btn-primary interactive-press"
                     style={{ padding: '10px 18px', borderRadius: '10px', fontSize: '0.85rem', fontWeight: 700 }}
                   >
-                    🎓 Browse Clubs for Workshops
+                    🏪 Back a Local Club
                   </button>
                   <button
                     type="button"
-                    onClick={() => setActivePortalTab('sponsors')}
+                    onClick={() => setActivePortalTab('partners')}
                     className="btn btn-outline interactive-press"
                     style={{ padding: '10px 18px', borderRadius: '10px', fontSize: '0.85rem', fontWeight: 700 }}
                   >
-                    🏪 Sponsor a Local Club
+                    🎓 Pitch a Workshop
                   </button>
                 </div>
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {/* Summary strip */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', marginBottom: '6px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px', marginBottom: '4px' }}>
                   <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '14px', textAlign: 'center' }}>
                     <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#10b981' }}>
-                      {mySubmissions.filter((s) => s.status === 'approved').length}
+                      {myProposals.filter((s) => s.status === 'active').length}
                     </div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Approved &amp; Live</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Live</div>
                   </div>
                   <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '14px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#f59e0b' }}>
-                      {mySubmissions.filter((s) => s.status === 'pending').length}
+                    <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#EB5738' }}>
+                      {actionNeededCount}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Ready to Pay</div>
+                  </div>
+                  <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '14px', textAlign: 'center' }}>
+                    <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#d97706' }}>
+                      {myProposals.filter((s) => s.status === 'pending').length}
                     </div>
                     <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Pending Review</div>
                   </div>
-                  <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '14px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
-                      {mySubmissions.reduce((sum, s) => {
-                        const c = (communities || []).find((x) => x.id === s.communityId);
-                        return sum + (c?.members ?? c?.member_count ?? 1);
-                      }, 0)}
-                    </div>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', fontWeight: 700, textTransform: 'uppercase' }}>Total Member Reach</div>
-                  </div>
                 </div>
 
-                {mySubmissions.map((item) => {
+                {myProposals.map((item) => {
                   const targetComm = (communities || []).find((c) => c.id === item.communityId);
-                  const isSponsorItem = item.type === 'business_sponsor' || item.tier;
+                  const isSponsorItem = item.type === 'business_sponsor';
                   const statusCfg =
-                    item.status === 'approved'
-                      ? { label: 'Approved & Live', color: '#10b981', bg: 'rgba(16, 185, 129, 0.14)', Icon: CheckCircle2 }
-                      : item.status === 'rejected'
-                      ? { label: 'Declined', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.14)', Icon: XCircle }
-                      : { label: 'Pending Leader Review', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.14)', Icon: Clock };
+                    item.status === 'active'
+                      ? { label: 'Live & Active', color: '#10b981', bg: 'rgba(16, 185, 129, 0.14)', Icon: CheckCircle2 }
+                      : item.status === 'approved_awaiting_payment'
+                        ? { label: 'Approved · Complete Payment', color: '#EB5738', bg: 'rgba(235, 87, 56, 0.14)', Icon: CreditCard }
+                        : item.status === 'declined'
+                          ? { label: 'Declined', color: '#ef4444', bg: 'rgba(239, 68, 68, 0.14)', Icon: XCircle }
+                          : { label: 'Pending Leader Review', color: '#d97706', bg: 'rgba(245, 158, 11, 0.14)', Icon: Clock };
                   const StatusIcon = statusCfg.Icon;
 
                   return (
@@ -516,7 +623,10 @@ export default function PartnerHub() {
                       key={item.id}
                       style={{
                         background: 'var(--surface-card)',
-                        border: '1px solid var(--hairline-border)',
+                        border:
+                          item.status === 'approved_awaiting_payment'
+                            ? '1.5px solid var(--brand-accent)'
+                            : '1px solid var(--hairline-border)',
                         borderRadius: '16px',
                         padding: '16px',
                         display: 'flex',
@@ -524,76 +634,162 @@ export default function PartnerHub() {
                         gap: '10px',
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', flexWrap: 'wrap' }}>
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>
-                            <span
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
+                        <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', flex: 1, minWidth: '220px' }}>
+                          {item.bannerUrl && (
+                            <img
+                              src={item.bannerUrl}
+                              alt={item.title}
+                              style={{ width: '50px', height: '50px', borderRadius: '12px', objectFit: 'cover', flexShrink: 0, border: '1px solid var(--hairline-border)' }}
+                            />
+                          )}
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginBottom: '4px' }}>
+                              <span
+                                style={{
+                                  fontSize: '0.68rem',
+                                  fontWeight: 800,
+                                  padding: '2px 8px',
+                                  borderRadius: '99px',
+                                  background: isSponsorItem ? 'rgba(245, 158, 11, 0.14)' : 'var(--brand-accent-soft)',
+                                  color: isSponsorItem ? '#d97706' : 'var(--brand-accent)',
+                                }}
+                              >
+                                {isSponsorItem
+                                  ? item.tier === 'town_supporter'
+                                    ? '🏪 Town Supporter (£49/mo)'
+                                    : '🏪 Club Partner (£15/mo)'
+                                  : '🎓 Guest Workshop'}
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: '0.68rem',
+                                  fontWeight: 800,
+                                  padding: '2px 8px',
+                                  borderRadius: '99px',
+                                  background: statusCfg.bg,
+                                  color: statusCfg.color,
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                }}
+                              >
+                                <StatusIcon size={12} /> {statusCfg.label}
+                              </span>
+                            </div>
+                            <div style={{ fontWeight: 800, fontSize: '1.02rem', color: 'var(--ink-primary)' }}>
+                              {item.title}
+                            </div>
+                            <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
+                              {targetComm ? (
+                                <>
+                                  Club: <strong>{targetComm.name}</strong> ({targetComm.members ?? targetComm.member_count ?? 1} members)
+                                </>
+                              ) : (
+                                <>Target: <strong>Town-Wide Communities</strong></>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                          {item.status === 'approved_awaiting_payment' && isSponsorItem && (
+                            <button
+                              type="button"
+                              disabled={activatingId === item.id}
+                              onClick={() => startSponsorCheckout(item)}
+                              className="btn btn-primary interactive-press"
                               style={{
-                                fontSize: '0.68rem',
+                                padding: '9px 15px',
+                                borderRadius: '10px',
+                                fontSize: '0.82rem',
                                 fontWeight: 800,
-                                padding: '2px 8px',
-                                borderRadius: '99px',
-                                background: isSponsorItem ? 'rgba(245, 158, 11, 0.14)' : 'rgba(235, 87, 56, 0.14)',
-                                color: isSponsorItem ? '#f59e0b' : '#EB5738',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px',
                               }}
                             >
-                              {isSponsorItem ? '🏪 Business Sponsor' : '🎓 Guest Workshop'}
-                            </span>
-                            <span
+                              {activatingId === item.id ? <Loader2 size={14} className="spin" /> : <CreditCard size={14} />}
+                              Pay £{Number(item.monthlyAmount || 15)}/mo &amp; Go Live
+                            </button>
+                          )}
+
+                          {item.status === 'active' && item.sponsorId && (
+                            <Link
+                              href={`/sponsors/${item.sponsorId}`}
+                              className="btn btn-outline interactive-press"
                               style={{
-                                fontSize: '0.68rem',
-                                fontWeight: 800,
-                                padding: '2px 8px',
-                                borderRadius: '99px',
-                                background: statusCfg.bg,
-                                color: statusCfg.color,
+                                padding: '8px 12px',
+                                borderRadius: '10px',
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
+                                textDecoration: 'none',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                              }}
+                            >
+                              Live Sponsor Page <ExternalLink size={13} />
+                            </Link>
+                          )}
+
+                          {item.status === 'active' && item.scheduledEventId && (
+                            <Link
+                              href={`/events/${item.scheduledEventId}`}
+                              className="btn btn-outline interactive-press"
+                              style={{
+                                padding: '8px 12px',
+                                borderRadius: '10px',
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
+                                textDecoration: 'none',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                              }}
+                            >
+                              Live Event Page <ExternalLink size={13} />
+                            </Link>
+                          )}
+
+                          {targetComm && (
+                            <Link
+                              href={`/community/${targetComm.id}`}
+                              style={{
+                                padding: '8px 12px',
+                                borderRadius: '10px',
+                                background: 'var(--surface-elevated)',
+                                border: '1px solid var(--hairline-border)',
+                                color: 'var(--ink-primary)',
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
+                                textDecoration: 'none',
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '4px',
                               }}
                             >
-                              <StatusIcon size={12} /> {statusCfg.label}
-                            </span>
-                          </div>
-                          <div style={{ fontWeight: 800, fontSize: '1.02rem', color: 'var(--ink-primary)' }}>
-                            {item.title}
-                          </div>
-                          <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                            Target Club: <strong>{targetComm?.name || item.communityId}</strong>
-                            {targetComm ? ` (${targetComm.members ?? targetComm.member_count ?? 1} members)` : ''}
-                          </div>
+                              View Club <ChevronRight size={14} />
+                            </Link>
+                          )}
                         </div>
-
-                        {targetComm && (
-                          <Link
-                            href={`/community/${targetComm.id}`}
-                            style={{
-                              padding: '7px 12px',
-                              borderRadius: '9px',
-                              background: 'var(--surface-elevated)',
-                              border: '1px solid var(--hairline-border)',
-                              color: 'var(--ink-primary)',
-                              fontSize: '0.78rem',
-                              fontWeight: 700,
-                              textDecoration: 'none',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '4px',
-                            }}
-                          >
-                            View Club <ChevronRight size={14} />
-                          </Link>
-                        )}
                       </div>
 
                       {item.perk && (
                         <div style={{ fontSize: '0.82rem', padding: '8px 12px', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.1)', color: '#d97706', fontWeight: 600 }}>
-                          🎁 Member Perk: {item.perk}
+                          🎁 Member Offer: {item.perk}
                         </div>
                       )}
-                      {!isSponsorItem && item.ticketPrice > 0 && (
-                        <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
-                          Ticket: <strong>£{item.ticketPrice}</strong> • Club Fund Share: <strong>£{item.clubCut || 0}/ticket</strong> • Capacity: {item.minCapacity || 4}–{item.maxCapacity || 14}
+                      {!isSponsorItem && (
+                        <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                          Ticket: <strong>{item.ticketPrice > 0 ? `£${item.ticketPrice}` : 'Free'}</strong> · Club Fund Share:{' '}
+                          <strong>£{item.clubCut || 0}/ticket</strong> · Capacity: {item.minCapacity}–{item.maxCapacity}
+                          {item.sessionDetails?.scheduledDate ? ` · Scheduled: ${item.sessionDetails.scheduledDate} at ${item.sessionDetails.scheduledTime || '10:00'}` : ''}
+                        </div>
+                      )}
+                      {item.leaderNote && (
+                        <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', padding: '8px 12px', borderRadius: '10px', background: 'var(--surface-elevated)' }}>
+                          💬 Leader note: {item.leaderNote}
                         </div>
                       )}
                     </div>
@@ -603,16 +799,12 @@ export default function PartnerHub() {
             )}
           </div>
         ) : (
-          /* ===== SEPARATED DIRECTORY FOR WORKSHOP PARTNERS OR BUSINESS SPONSORS ===== */
+          /* ===== SEPARATED DIRECTORY FOR SPONSORS OR WORKSHOPS ===== */
           <>
-            {/* Search & Catchment Filter */}
+            {/* Search & Filters */}
             <div style={{ display: 'flex', gap: '10px', marginBottom: '12px', flexWrap: 'wrap' }}>
               <div style={{ flex: 1, minWidth: '220px', position: 'relative' }}>
-                <Search
-                  size={16}
-                  color="var(--ink-muted)"
-                  style={{ position: 'absolute', left: '12px', top: '13px' }}
-                />
+                <Search size={16} color="var(--ink-muted)" style={{ position: 'absolute', left: '12px', top: '13px' }} />
                 <input
                   type="text"
                   placeholder="Search by town (e.g. Tunbridge Wells, Sevenoaks, Brighton) or county..."
@@ -632,18 +824,8 @@ export default function PartnerHub() {
               </div>
             </div>
 
-            {/* Regional Quick Filter Chips */}
-            <div
-              style={{
-                display: 'flex',
-                gap: '6px',
-                overflowX: 'auto',
-                paddingBottom: '8px',
-                marginBottom: '10px',
-                WebkitOverflowScrolling: 'touch',
-              }}
-              className="no-scrollbar"
-            >
+            {/* Regional Filter Chips */}
+            <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '8px', marginBottom: '10px' }} className="no-scrollbar">
               {['All Regions', 'South East (All)', 'Kent', 'East Sussex', 'London'].map((reg) => {
                 const isSelected = selectedRegion === reg;
                 const matchCount =
@@ -661,9 +843,7 @@ export default function PartnerHub() {
                       padding: '5px 12px',
                       borderRadius: '99px',
                       background: isSelected ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
-                      border: isSelected
-                        ? '1px solid var(--brand-accent)'
-                        : '1px solid var(--hairline-border-strong)',
+                      border: isSelected ? '1px solid var(--brand-accent)' : '1px solid var(--hairline-border-strong)',
                       color: isSelected ? 'var(--brand-accent)' : 'var(--ink-secondary)',
                       fontSize: '0.78rem',
                       fontWeight: isSelected ? 700 : 500,
@@ -675,15 +855,7 @@ export default function PartnerHub() {
                     }}
                   >
                     <span>{reg}</span>
-                    <span
-                      style={{
-                        fontSize: '0.7rem',
-                        opacity: 0.85,
-                        background: 'var(--surface-elevated)',
-                        padding: '1px 6px',
-                        borderRadius: '10px',
-                      }}
-                    >
+                    <span style={{ fontSize: '0.7rem', opacity: 0.85, background: 'var(--surface-elevated)', padding: '1px 6px', borderRadius: '10px' }}>
                       {matchCount}
                     </span>
                   </button>
@@ -691,18 +863,8 @@ export default function PartnerHub() {
               })}
             </div>
 
-            {/* Niche Category Pills */}
-            <div
-              style={{
-                display: 'flex',
-                gap: '8px',
-                overflowX: 'auto',
-                paddingBottom: '12px',
-                marginBottom: '18px',
-                WebkitOverflowScrolling: 'touch',
-              }}
-              className="no-scrollbar"
-            >
+            {/* Niche Pills */}
+            <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '12px', marginBottom: '16px' }} className="no-scrollbar">
               {NICHE_CATEGORIES.map((niche) => {
                 const isSelected = selectedNiche === niche.id;
                 return (
@@ -714,9 +876,7 @@ export default function PartnerHub() {
                     style={{
                       padding: '7px 14px',
                       borderRadius: '99px',
-                      border: isSelected
-                        ? '1px solid var(--brand-accent)'
-                        : '1px solid var(--hairline-border-strong)',
+                      border: isSelected ? '1px solid var(--brand-accent)' : '1px solid var(--hairline-border-strong)',
                       background: isSelected ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
                       color: isSelected ? 'var(--brand-accent)' : 'var(--ink-secondary)',
                       fontSize: '0.8rem',
@@ -731,12 +891,12 @@ export default function PartnerHub() {
               })}
             </div>
 
-            {/* Multi-Club Sponsor Floating Bundle Bar (BUSINESS SPONSORS TAB ONLY) */}
+            {/* Multi-Club Sponsor Floating Bundle Bar */}
             {isSponsorTab && selectedClubIds.length > 0 && (
               <div
                 style={{
                   background: 'var(--surface-card)',
-                  border: '1.5px solid rgba(245, 158, 11, 0.5)',
+                  border: '1.5px solid rgba(245, 158, 11, 0.55)',
                   borderRadius: '16px',
                   padding: '14px 18px',
                   marginBottom: '18px',
@@ -750,10 +910,17 @@ export default function PartnerHub() {
               >
                 <div>
                   <div style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
-                    {selectedClubIds.length} Local {selectedClubIds.length === 1 ? 'Club' : 'Clubs'} Selected for Sponsorship
+                    {selectedClubIds.length} Local {selectedClubIds.length === 1 ? 'Club' : 'Clubs'} Selected
                   </div>
                   <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                    Combined Reach: <strong>{combinedAudience} local members</strong> • Bundle: <strong>£{selectedClubIds.length * 15}/mo</strong> (£{selectedClubIds.length * 12}/mo directly to club funds)
+                    Combined reach: <strong>{combinedAudience} local members</strong> ·{' '}
+                    {selectedClubIds.length >= 4 ? (
+                      <strong>Save with Town Supporter (£49/mo)</strong>
+                    ) : (
+                      <>
+                        <strong>£{selectedClubIds.length * 15}/mo</strong> (£{selectedClubIds.length * 12}/mo direct to club funds)
+                      </>
+                    )}
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '8px' }}>
@@ -767,55 +934,33 @@ export default function PartnerHub() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (selectedClubs.length > 0) {
-                        openPitchModal(selectedClubs[0], 'sponsor', selectedClubs);
-                      }
-                    }}
+                    onClick={() => openSponsorFlow(selectedClubs)}
                     className="btn btn-primary interactive-press"
-                    style={{
-                      padding: '8px 16px',
-                      borderRadius: '10px',
-                      fontSize: '0.82rem',
-                      fontWeight: 800,
-                      background: '#f59e0b',
-                      color: '#090d16',
-                      border: 'none',
-                    }}
+                    style={{ padding: '8px 16px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 800 }}
                   >
-                    Sponsor All ({selectedClubs.length}) →
+                    Sponsor Selected ({selectedClubs.length}) →
                   </button>
                 </div>
               </div>
             )}
 
             {/* Directory Header */}
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: '12px',
-                flexWrap: 'wrap',
-                gap: '8px',
-              }}
-            >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
               <div style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)', fontWeight: 600 }}>
-                {filteredCommunities.length}{' '}
-                {filteredCommunities.length === 1 ? 'Community' : 'Communities'} Open to{' '}
+                {filteredCommunities.length} {filteredCommunities.length === 1 ? 'Club' : 'Clubs'} Open to{' '}
                 {isSponsorTab ? 'Local Sponsors' : 'Guest Workshops'}
               </div>
-              {isSponsorTab && filteredCommunities.length > 0 && (
+              {isSponsorTab && filteredCommunities.length > 1 && (
                 <button
                   type="button"
                   onClick={() => {
                     const allIds = filteredCommunities.map((c) => c.id);
                     const allSelected = allIds.every((id) => selectedClubIds.includes(id));
-                    if (allSelected) {
-                      setSelectedClubIds((prev) => prev.filter((id) => !allIds.includes(id)));
-                    } else {
-                      setSelectedClubIds((prev) => Array.from(new Set([...prev, ...allIds])));
-                    }
+                    setSelectedClubIds(
+                      allSelected
+                        ? selectedClubIds.filter((id) => !allIds.includes(id))
+                        : Array.from(new Set([...selectedClubIds, ...allIds]))
+                    );
                   }}
                   style={{
                     background: 'rgba(245, 158, 11, 0.14)',
@@ -829,7 +974,7 @@ export default function PartnerHub() {
                   }}
                 >
                   {filteredCommunities.every((c) => selectedClubIds.includes(c.id))
-                    ? 'Deselect All in Catchment'
+                    ? 'Deselect All'
                     : `+ Select All ${filteredCommunities.length} for Town Bundle`}
                 </button>
               )}
@@ -848,9 +993,7 @@ export default function PartnerHub() {
                   }}
                 >
                   <div style={{ fontSize: '2rem', marginBottom: '10px' }}>🔍</div>
-                  <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                    No communities found
-                  </div>
+                  <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--ink-primary)' }}>No communities found</div>
                   <p style={{ color: 'var(--ink-muted)', fontSize: '0.85rem', margin: '4px 0 0' }}>
                     Try selecting &ldquo;All Niches&rdquo; or clearing your town filter.
                   </p>
@@ -865,9 +1008,7 @@ export default function PartnerHub() {
                       key={comm.id}
                       style={{
                         background: 'var(--surface-card)',
-                        border: isSelected
-                          ? '1.5px solid rgba(245, 158, 11, 0.55)'
-                          : '1px solid var(--hairline-border)',
+                        border: isSelected ? '1.5px solid rgba(245, 158, 11, 0.55)' : '1px solid var(--hairline-border)',
                         borderRadius: '16px',
                         padding: '16px',
                         display: 'flex',
@@ -875,14 +1016,7 @@ export default function PartnerHub() {
                         gap: '12px',
                       }}
                     >
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'flex-start',
-                          justifyContent: 'space-between',
-                          gap: '12px',
-                        }}
-                      >
+                      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}>
                         <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start', flex: 1, minWidth: 0 }}>
                           <img
                             src={
@@ -891,24 +1025,11 @@ export default function PartnerHub() {
                               'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?auto=format&fit=crop&w=120&q=80'
                             }
                             alt={comm.name}
-                            style={{
-                              width: '54px',
-                              height: '54px',
-                              borderRadius: '14px',
-                              objectFit: 'cover',
-                              flexShrink: 0,
-                            }}
+                            style={{ width: '54px', height: '54px', borderRadius: '14px', objectFit: 'cover', flexShrink: 0 }}
                           />
                           <div style={{ minWidth: 0 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                              <h3
-                                style={{
-                                  fontSize: '1.02rem',
-                                  fontWeight: 700,
-                                  color: 'var(--ink-primary)',
-                                  margin: 0,
-                                }}
-                              >
+                              <h3 style={{ fontSize: '1.02rem', fontWeight: 700, color: 'var(--ink-primary)', margin: 0 }}>
                                 {comm.name}
                               </h3>
                               <span
@@ -925,17 +1046,7 @@ export default function PartnerHub() {
                               </span>
                             </div>
 
-                            <div
-                              style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '10px',
-                                fontSize: '0.78rem',
-                                color: 'var(--ink-muted)',
-                                marginTop: '4px',
-                                flexWrap: 'wrap',
-                              }}
-                            >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '0.78rem', color: 'var(--ink-muted)', marginTop: '4px', flexWrap: 'wrap' }}>
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                 <MapPin size={12} color="var(--brand-accent)" />
                                 {cleanLocationName(comm.location_name || comm.city) || 'Local Area'}
@@ -965,7 +1076,6 @@ export default function PartnerHub() {
                           </div>
                         </div>
 
-                        {/* Multi-club bundle checkbox ONLY on Business Sponsors tab */}
                         {isSponsorTab && (
                           <label
                             style={{
@@ -984,29 +1094,43 @@ export default function PartnerHub() {
                               type="checkbox"
                               checked={isSelected}
                               onChange={() => toggleClubSelection(comm.id)}
-                              style={{ accentColor: '#f59e0b', width: '16px', height: '16px' }}
+                              style={{ accentColor: '#d97706', width: '16px', height: '16px' }}
                             />
-                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>
-                              Bundle
-                            </span>
+                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>Bundle</span>
                           </label>
                         )}
                       </div>
 
-                      {/* Focused Single-Purpose CTA per Tab */}
-                      <div
-                        style={{
-                          display: 'flex',
-                          gap: '8px',
-                          borderTop: '1px solid var(--hairline-border)',
-                          paddingTop: '10px',
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        {!isSponsorTab ? (
+                      <div style={{ display: 'flex', gap: '8px', borderTop: '1px solid var(--hairline-border)', paddingTop: '10px', flexWrap: 'wrap' }}>
+                        {isSponsorTab ? (
                           <button
                             type="button"
-                            onClick={() => openPitchModal(comm, 'session', [])}
+                            onClick={() => openSponsorFlow([comm])}
+                            className="interactive-press"
+                            style={{
+                              flex: 1,
+                              minWidth: '170px',
+                              padding: '10px 14px',
+                              borderRadius: '10px',
+                              background: 'rgba(245, 158, 11, 0.14)',
+                              border: '1px solid rgba(245, 158, 11, 0.45)',
+                              color: '#d97706',
+                              fontSize: '0.83rem',
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '6px',
+                            }}
+                          >
+                            <Store size={15} />
+                            Sponsor This Club (£15/mo)
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => openWorkshopFlow(comm)}
                             className="btn btn-primary interactive-press"
                             style={{
                               flex: 1,
@@ -1022,32 +1146,7 @@ export default function PartnerHub() {
                             }}
                           >
                             <Calendar size={15} />
-                            Pitch Guest Workshop (£0 Upfront)
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => openPitchModal(comm, 'sponsor', [comm])}
-                            className="interactive-press"
-                            style={{
-                              flex: 1,
-                              minWidth: '170px',
-                              padding: '10px 14px',
-                              borderRadius: '10px',
-                              background: 'rgba(245, 158, 11, 0.16)',
-                              border: '1px solid rgba(245, 158, 11, 0.45)',
-                              color: '#d97706',
-                              fontSize: '0.83rem',
-                              fontWeight: 800,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              gap: '6px',
-                            }}
-                          >
-                            <Store size={15} />
-                            Sponsor &amp; Offer Perk (£15/mo)
+                            Pitch a Workshop (£0 Upfront)
                           </button>
                         )}
 
@@ -1075,24 +1174,106 @@ export default function PartnerHub() {
                 })
               )}
             </div>
+
+            {/* Subtle Town-Wide & Corporate Backing Card (Sponsors tab footer) */}
+            {isSponsorTab && filteredCommunities.length > 0 && (
+              <div
+                style={{
+                  marginTop: '24px',
+                  padding: '18px 20px',
+                  borderRadius: '18px',
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border-strong)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '14px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ display: 'flex', gap: '12px', alignItems: 'flex-start', maxWidth: '520px' }}>
+                  <div
+                    style={{
+                      width: '40px',
+                      height: '40px',
+                      borderRadius: '12px',
+                      background: 'rgba(245, 158, 11, 0.14)',
+                      color: '#d97706',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Building2 size={20} />
+                  </div>
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: '0.95rem', color: 'var(--ink-primary)' }}>
+                      Want Town-Wide or Corporate Backing?
+                    </div>
+                    <p style={{ margin: '3px 0 0', fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                      Feature across Discover, Home Feed, Events &amp; multiple clubs across the town for £49/mo with automated monthly impact reports.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => openSponsorFlow(filteredCommunities.slice(0, 5))}
+                  className="btn btn-outline interactive-press"
+                  style={{
+                    padding: '9px 16px',
+                    borderRadius: '10px',
+                    fontSize: '0.82rem',
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <Sparkles size={14} /> Explore Town Supporter (£49/mo)
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>
 
-      {/* Dedicated Locked-Mode Modal */}
-      {activePartnerCommunity && (
-        <CommunityPartnerModal
-          isOpen={Boolean(activePartnerCommunity)}
-          onClose={() => {
-            setActivePartnerCommunity(null);
-            setModalBundleClubs([]);
-          }}
-          community={activePartnerCommunity}
-          selectedCommunities={modalBundleClubs}
-          initialTab={activeModalTab}
-          lockedMode={true}
-        />
-      )}
+      {/* Separate Dedicated Modals */}
+      <SponsorCommunityModal
+        isOpen={showSponsorModal}
+        onClose={() => {
+          setShowSponsorModal(false);
+          setSponsorModalClubs([]);
+        }}
+        community={sponsorModalClubs[0] || availableCommunities[0]}
+        selectedCommunities={sponsorModalClubs}
+        onSubmitted={() => {
+          setSelectedClubIds([]);
+          loadMyProposals();
+        }}
+      />
+
+      <WorkshopPitchModal
+        isOpen={Boolean(workshopModalClub)}
+        onClose={() => setWorkshopModalClub(null)}
+        community={workshopModalClub}
+        onSubmitted={() => {
+          loadMyProposals();
+        }}
+      />
+
+      {/* In-App Stripe Embedded Checkout for Approved Sponsorship Activation */}
+      <StripeEmbeddedCheckoutModal
+        isOpen={Boolean(embeddedCheckout)}
+        clientSecret={embeddedCheckout?.clientSecret || null}
+        stripeAccount={embeddedCheckout?.stripeAccount || null}
+        sessionId={embeddedCheckout?.sessionId || null}
+        returnUrl={embeddedCheckout?.returnUrl || null}
+        title={embeddedCheckout?.title || 'Activate Sponsorship'}
+        subtitle={embeddedCheckout?.subtitle || 'Complete your monthly sponsorship safely inside More Community'}
+        onClose={() => setEmbeddedCheckout(null)}
+        onComplete={handleCheckoutComplete}
+      />
     </div>
   );
 }

@@ -56,6 +56,7 @@ export async function POST(req) {
     const {
       type = 'event',
       eventId,
+      proposalId,
       userId: incomingUserId,
       communityId: incomingCommunityId,
       interval = 'annual',
@@ -75,7 +76,11 @@ export async function POST(req) {
     const userId = authUser.id;
     const safeReferredBy = referredBy && referredBy !== userId ? String(referredBy).slice(0, 80) : '';
 
-    if ((type === 'event' && !eventId) || ((type === 'subscription' || type === 'leader_pro') && !incomingCommunityId)) {
+    if (
+      (type === 'event' && !eventId) ||
+      ((type === 'subscription' || type === 'leader_pro') && !incomingCommunityId) ||
+      (type === 'sponsor_subscription' && !proposalId)
+    ) {
       return NextResponse.json({ error: 'Missing required parameters' }, { status: 400 });
     }
 
@@ -153,6 +158,49 @@ export async function POST(req) {
       // Pro leaders get 2% reduced platform fee (60% discount), standard leaders pay 5%
       const isProLeader = Boolean(commData.is_insured || commData.insurance_tier === 'pro');
       feePercent = isProLeader ? 2 : 5;
+    } else if (type === 'sponsor_subscription') {
+      const { data: propRow, error: propErr } = await supabase
+        .from('partner_proposals')
+        .select('*')
+        .eq('id', proposalId)
+        .maybeSingle();
+
+      if (propErr || !propRow) {
+        return NextResponse.json({ error: 'Sponsorship proposal not found' }, { status: 404 });
+      }
+      if (propRow.type !== 'business_sponsor') {
+        return NextResponse.json({ error: 'This proposal does not require a sponsor subscription' }, { status: 400 });
+      }
+      if (propRow.proposer_user_id !== userId && !isPlatformAdminEmail(authUser.email)) {
+        return NextResponse.json({ error: 'Forbidden: You can only activate your own sponsorship proposal' }, { status: 403 });
+      }
+      if (propRow.status === 'active') {
+        return NextResponse.json({ error: 'This sponsorship is already active and live' }, { status: 409 });
+      }
+      if (propRow.status !== 'approved_awaiting_payment') {
+        return NextResponse.json({ error: 'This sponsorship must be approved by the community leader before payment' }, { status: 400 });
+      }
+
+      const isTownTier = propRow.tier === 'town_supporter';
+      verifiedPrice = isTownTier ? 49.00 : 15.00;
+      verifiedTitle = isTownTier
+        ? `Town Supporter Sponsorship — ${propRow.title}`
+        : `Local Club Sponsorship — ${propRow.title}`;
+      communityId = propRow.community_id || '';
+      isSubscription = true;
+      recurringInterval = 'month';
+      feePercent = isTownTier ? 0 : 20; // 80% (£12/mo) to the club, 20% (£3/mo) platform fee
+
+      if (!isTownTier && communityId && communityId !== 'regional') {
+        const { data: commData } = await supabase
+          .from('communities')
+          .select('stripe_account_id')
+          .eq('id', communityId)
+          .maybeSingle();
+        if (commData?.stripe_account_id && !commData.stripe_account_id.startsWith('acct_express_demo')) {
+          leaderStripeAccountId = commData.stripe_account_id;
+        }
+      }
     } else {
       // Event Ticket
       const { data: eventData, error: eventErr } = await supabase
@@ -242,11 +290,15 @@ export async function POST(req) {
     let hasConnectedLeader = false;
 
     // For Direct Charges, verify the leader's connected account has charges_enabled before creating Checkout
-    if (leaderStripeAccountId && (type === 'event' || type === 'subscription')) {
+    if (leaderStripeAccountId && (type === 'event' || type === 'subscription' || type === 'sponsor_subscription')) {
       try {
         const acct = await stripe.accounts.retrieve(leaderStripeAccountId);
         if (acct && !acct.deleted && acct.charges_enabled) {
           hasConnectedLeader = true;
+        } else if (type === 'sponsor_subscription') {
+          // Graceful fallback for sponsor subscriptions: collect via platform so sponsors can go live even before leader finishes Connect onboarding
+          hasConnectedLeader = false;
+          leaderStripeAccountId = null;
         } else {
           return NextResponse.json(
             {
@@ -258,19 +310,27 @@ export async function POST(req) {
         }
       } catch (acctErr) {
         console.error('Connected account lookup failed:', acctErr);
-        return NextResponse.json(
-          {
-            error:
-              'Could not verify this community’s payout account. Please reconnect in Dashboard → Finance.',
-          },
-          { status: 400 }
-        );
+        if (type === 'sponsor_subscription') {
+          hasConnectedLeader = false;
+          leaderStripeAccountId = null;
+        } else {
+          return NextResponse.json(
+            {
+              error:
+                'Could not verify this community’s payout account. Please reconnect in Dashboard → Finance.',
+            },
+            { status: 400 }
+          );
+        }
       }
     }
 
     const getSuccessUrl = () => {
       if (type === 'leader_pro') {
         return `${baseUrl}/dashboard?community=${communityId}&tab=overview&shield=success&session_id={CHECKOUT_SESSION_ID}`;
+      }
+      if (type === 'sponsor_subscription') {
+        return `${baseUrl}/partner?mode=tracking&sponsor_checkout=success&proposal=${encodeURIComponent(proposalId || '')}&session_id={CHECKOUT_SESSION_ID}`;
       }
       if (type === 'subscription') {
         return `${baseUrl}/community/${communityId}?checkout=success&session_id={CHECKOUT_SESSION_ID}`;
@@ -282,6 +342,9 @@ export async function POST(req) {
       if (type === 'leader_pro') {
         return `${baseUrl}/dashboard?community=${communityId}&tab=overview&shield=cancelled`;
       }
+      if (type === 'sponsor_subscription') {
+        return `${baseUrl}/partner?mode=tracking&sponsor_checkout=cancelled`;
+      }
       if (type === 'subscription') {
         return `${baseUrl}/community/${communityId}?checkout=cancelled`;
       }
@@ -291,6 +354,7 @@ export async function POST(req) {
     const sessionMetadata = {
       type,
       eventId: eventId || '',
+      proposalId: proposalId || '',
       userId,
       communityId: communityId || '',
       referredBy: safeReferredBy,
@@ -311,7 +375,9 @@ export async function POST(req) {
               name: isSubscription ? verifiedTitle : `Ticket: ${verifiedTitle}`,
               description: type === 'leader_pro'
                 ? '£5M Organiser Legal Protection, Council Safety Packs, Digital Waivers, Verified Trust Shield & 2% Reduced Ticket Fees'
-                : (isSubscription ? 'Monthly community membership' : (ticketQuantity === 2 ? 'Community event ticket (You + 1 Guest)' : 'Community event ticket')),
+                : type === 'sponsor_subscription'
+                  ? 'Monthly local community sponsorship on More Community (cancel anytime)'
+                  : (isSubscription ? 'Monthly community membership' : (ticketQuantity === 2 ? 'Community event ticket (You + 1 Guest)' : 'Community event ticket')),
             },
             unit_amount: unitAmountPence,
             ...(isSubscription ? { recurring: { interval: recurringInterval } } : {}),
@@ -355,6 +421,16 @@ export async function POST(req) {
     const session = hasConnectedLeader
       ? await stripe.checkout.sessions.create(sessionConfig, { stripeAccount: leaderStripeAccountId })
       : await stripe.checkout.sessions.create(sessionConfig);
+
+    if (type === 'sponsor_subscription' && proposalId && session?.id) {
+      await supabase
+        .from('partner_proposals')
+        .update({
+          stripe_checkout_session_id: session.id,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', proposalId);
+    }
 
     const resolvedReturnUrl = successUrlTemplate.replace('{CHECKOUT_SESSION_ID}', encodeURIComponent(session.id));
     return NextResponse.json({

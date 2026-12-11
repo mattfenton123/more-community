@@ -18,7 +18,113 @@ function escapeHtml(val) {
     .replace(/'/g, '&#39;');
 }
 
-export async function sendTicketConfirmationEmail({ to, name, event, community, isGuest = false, plusOne = null, customNote = null }) {
+function getBaseOrigin() {
+  return (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
+}
+
+function renderSponsorFooterStrip(sponsor, baseUrl) {
+  if (!sponsor?.name) return '';
+  const cleanBase = (baseUrl || getBaseOrigin()).replace(/\/$/, '');
+  const sponsorHref = sponsor.id
+    ? `${cleanBase}/sponsors/${encodeURIComponent(sponsor.id)}`
+    : sponsor.cta_url || sponsor.url || `${cleanBase}/partner`;
+
+  return `
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:20px;">
+      <tr>
+        <td style="padding:12px 14px;background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.22);border-radius:12px;font-size:0.78rem;color:#cbd5e1;line-height:1.45;">
+          <span style="color:#fbbf24;font-weight:800;text-transform:uppercase;font-size:0.68rem;letter-spacing:0.05em;">Supported by</span><br/>
+          <a href="${escapeHtml(sponsorHref)}" target="_blank" style="color:#ffffff;font-weight:800;text-decoration:none;">
+            ${escapeHtml(sponsor.name)} →
+          </a>
+          ${sponsor.perk ? `<div style="color:#d6d3d1;margin-top:2px;">${escapeHtml(sponsor.perk)}</div>` : ''}
+        </td>
+      </tr>
+    </table>
+  `;
+}
+
+/**
+ * Shared warm charcoal + vermilion coral More Community email layout shell.
+ */
+export function renderMoreEmailShell({
+  title = 'More Community',
+  eyebrow = 'MORE COMMUNITY',
+  bodyHtml = '',
+  footerNote = 'More Community — Connecting people in real life.',
+  unsubscribeUrl = '',
+  sponsor = null,
+  baseUrl = '',
+}) {
+  const cleanBase = (baseUrl || getBaseOrigin()).replace(/\/$/, '');
+  const sponsorStrip = renderSponsorFooterStrip(sponsor, cleanBase);
+  return `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${escapeHtml(title)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#0e0e0e;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#f4f1ea;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0e0e0e;padding:28px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" style="max-width:560px;background:#1B1B1B;border-radius:20px;overflow:hidden;border:1px solid rgba(255,255,255,0.08);box-shadow:0 18px 40px rgba(0,0,0,0.45);" cellspacing="0" cellpadding="0">
+          <tr>
+            <td style="padding:22px 26px;background:linear-gradient(135deg,#2a1610 0%,#1B1B1B 100%);border-bottom:1px solid rgba(255,255,255,0.08);">
+              <div style="font-size:1.35rem;font-weight:800;color:#ffffff;letter-spacing:-0.4px;">More Community</div>
+              <div style="font-size:0.74rem;color:#F79984;margin-top:4px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">${escapeHtml(eyebrow)}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:26px;">
+              ${bodyHtml}
+              ${sponsorStrip}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:16px 26px;background:rgba(0,0,0,0.22);border-top:1px solid rgba(255,255,255,0.06);text-align:center;font-size:0.74rem;color:#78716c;line-height:1.5;">
+              ${footerNote}<br/>
+              <a href="${escapeHtml(`${cleanBase}/settings`)}" style="color:#a8a29e;text-decoration:underline;">Manage preferences</a>
+              ${unsubscribeUrl ? ` · <a href="${escapeHtml(unsubscribeUrl)}" style="color:#a8a29e;text-decoration:underline;">Unsubscribe in 1 click</a>` : ''}
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+async function deliverEmail({ to, subject, html, unsubscribeUrl = '', replyTo = undefined, logLabel = 'Email' }) {
+  if (resend) {
+    try {
+      const headers = unsubscribeUrl
+        ? {
+            'List-Unsubscribe': `<${unsubscribeUrl}>`,
+            'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+          }
+        : undefined;
+      const data = await resend.emails.send({
+        from: SENDER_EMAIL,
+        to,
+        subject,
+        html,
+        ...(replyTo ? { reply_to: replyTo } : {}),
+        ...(headers ? { headers } : {}),
+      });
+      return { success: true, data };
+    } catch (err) {
+      console.error(`[EmailService: ${logLabel} Error]`, err);
+      return { success: false, error: err.message };
+    }
+  }
+  console.log(`[EmailService: Simulated Mode] ${logLabel} -> ${to} | Subject: "${subject}"`);
+  return { success: true, simulated: true };
+}
+
+export async function sendTicketConfirmationEmail({ to, name, event, community, isGuest = false, plusOne = null, customNote = null, sponsor = null }) {
   if (!to || !event) {
     return { success: false, error: 'Missing recipient or event' };
   }
@@ -56,17 +162,17 @@ export async function sendTicketConfirmationEmail({ to, name, event, community, 
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(subject)}</title>
 </head>
-<body style="margin: 0; padding: 0; background-color: #090d16; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #f8fafc;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #090d16; padding: 32px 16px;">
+<body style="margin: 0; padding: 0; background-color: #0e0e0e; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #f4f1ea;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: #0e0e0e; padding: 32px 16px;">
     <tr>
       <td align="center">
         <table role="presentation" width="100%" style="max-width: 560px; background: #1B1B1B; border-radius: 20px; overflow: hidden; border: 1px solid rgba(255,255,255,0.08); box-shadow: 0 20px 40px rgba(0,0,0,0.5);" cellspacing="0" cellpadding="0">
           
           <!-- Header Bar -->
           <tr>
-            <td style="padding: 24px 28px; background: linear-gradient(135deg, #134e4a 0%, #042f2e 100%); border-bottom: 1px solid rgba(255,255,255,0.1);">
+            <td style="padding: 24px 28px; background: linear-gradient(135deg, #2a1610 0%, #1B1B1B 100%); border-bottom: 1px solid rgba(255,255,255,0.08);">
               <div style="font-size: 1.4rem; font-weight: 800; color: #ffffff; letter-spacing: -0.5px;">More Community</div>
-              <div style="font-size: 0.8rem; color: #F79984; margin-top: 4px; font-weight: 600;">COMMUNITY TICKET CONFIRMATION</div>
+              <div style="font-size: 0.78rem; color: #F79984; margin-top: 4px; font-weight: 700; letter-spacing: 0.05em;">COMMUNITY TICKET CONFIRMATION</div>
             </td>
           </tr>
 
@@ -160,6 +266,7 @@ export async function sendTicketConfirmationEmail({ to, name, event, community, 
                   View Event Page on More Community
                 </a>
               </div>
+              ${renderSponsorFooterStrip(sponsor, getBaseOrigin())}
             </td>
           </tr>
 
@@ -414,6 +521,7 @@ export async function sendCommunityRoundupEmail({
   events = [],
   unsubscribeUrl = '',
   config = undefined,
+  sponsor = null,
 }) {
   if (!to || !community) {
     return { success: false, error: 'Missing recipient or community' };
@@ -427,6 +535,7 @@ export async function sendCommunityRoundupEmail({
     unsubscribeUrl,
     config,
     baseUrl,
+    sponsor,
   });
 
   if (resend) {
@@ -744,9 +853,9 @@ export async function sendWaitlistSpotEmail({
       <td align="center">
         <table role="presentation" width="100%" style="max-width:560px;background:#1B1B1B;border-radius:20px;overflow:hidden;border:1px solid rgba(255,255,255,0.08);" cellspacing="0" cellpadding="0">
           <tr>
-            <td style="padding:22px 26px;background:linear-gradient(135deg,#134e4a 0%,#042f2e 100%);border-bottom:1px solid rgba(255,255,255,0.1);">
+            <td style="padding:22px 26px;background:linear-gradient(135deg,#2a1610 0%,#1B1B1B 100%);border-bottom:1px solid rgba(255,255,255,0.08);">
               <div style="font-size:1.3rem;font-weight:800;color:#ffffff;">More Community</div>
-              <div style="font-size:0.74rem;color:#5eead4;margin-top:3px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">WAITLIST UPDATE · ${safeComm}</div>
+              <div style="font-size:0.74rem;color:#F79984;margin-top:3px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">WAITLIST UPDATE · ${safeComm}</div>
             </td>
           </tr>
           <tr>
@@ -817,4 +926,418 @@ export async function sendWaitlistSpotEmail({
   }
   console.log(`[EmailService: Simulated Mode] Waitlist email (${autoConfirmed ? 'promoted' : 'spot_open'}) to ${to} for ${event.title}`);
   return { success: true, simulated: true };
+}
+
+function renderUpcomingEventCardsHtml(events = [], baseUrl = '') {
+  const cleanBase = (baseUrl || getBaseOrigin()).replace(/\/$/, '');
+  if (!Array.isArray(events) || events.length === 0) return '';
+  return `
+    <div style="font-size:0.74rem;color:#EB5738;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;margin:20px 0 10px;">
+      Upcoming Real-Life Meetups Near You
+    </div>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:18px;">
+      ${events
+        .slice(0, 3)
+        .map((ev) => {
+          const evLink = getEventUrl(ev, { origin: cleanBase });
+          const loc = cleanLocationName(ev.location) || 'See event page';
+          const price = Number(ev.ticket_price ?? ev.ticketPrice ?? 0);
+          const priceLabel = price > 0 ? `£${price.toFixed(price % 1 === 0 ? 0 : 2)}` : 'Free';
+          return `
+            <tr>
+              <td style="padding:13px 15px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.09);border-radius:12px;">
+                <div style="font-size:0.7rem;color:#F79984;font-weight:700;text-transform:uppercase;letter-spacing:0.04em;">
+                  ${escapeHtml(ev.communityName || 'Local Club')} · ${escapeHtml(priceLabel)}
+                </div>
+                <div style="font-size:0.96rem;font-weight:800;color:#ffffff;margin:3px 0 4px;">
+                  <a href="${escapeHtml(evLink)}" target="_blank" style="color:#ffffff;text-decoration:none;">
+                    ${escapeHtml(ev.title || 'Community Meetup')}
+                  </a>
+                </div>
+                <div style="font-size:0.8rem;color:#cbd5e1;line-height:1.45;">
+                  📅 ${escapeHtml([ev.date, ev.time].filter(Boolean).join(' · '))}<br/>
+                  📍 ${escapeHtml(loc)}
+                </div>
+                <div style="margin-top:8px;">
+                  <a href="${escapeHtml(evLink)}" target="_blank" style="display:inline-block;background:#EB5738;color:#ffffff;font-size:0.76rem;font-weight:700;text-decoration:none;padding:6px 12px;border-radius:999px;">
+                    View &amp; RSVP →
+                  </a>
+                </div>
+              </td>
+            </tr>
+            <tr><td style="height:9px;"></td></tr>
+          `;
+        })
+        .join('')}
+    </table>
+  `;
+}
+
+/**
+ * Day-0 Member Welcome Email (warm note from Matt & Alex + live local upcoming meetups).
+ */
+export async function sendMemberWelcomeEmail({
+  to,
+  name = '',
+  town = '',
+  upcomingEvents = [],
+  unsubscribeUrl = '',
+}) {
+  if (!to) return { success: false, error: 'Missing recipient' };
+  const baseUrl = getBaseOrigin();
+  const firstName = escapeHtml(String(name || 'there').trim().split(/\s+/)[0] || 'there');
+  const safeTown = escapeHtml(cleanLocationName(town) || 'your area');
+  const subject = `Welcome to More Community, ${String(name || 'friend').trim().split(/\s+/)[0] || 'friend'} 👋`;
+
+  const bodyHtml = `
+    <h1 style="margin:0 0 12px;font-size:1.38rem;line-height:1.3;color:#ffffff;font-weight:800;">
+      Welcome in, ${firstName}!
+    </h1>
+    <p style="margin:0 0 14px;color:#d6d3d1;font-size:0.94rem;line-height:1.6;">
+      We're Matt &amp; Alex, and we're really glad you're here. We started More Community because real-life connection — a morning walk, a run club, a pub quiz, or a shared coffee — beats endless scrolling every time.
+    </p>
+    <p style="margin:0 0 18px;color:#a8a29e;font-size:0.9rem;line-height:1.55;">
+      No pressure and no awkward networking: just friendly local clubs and real meetups around <strong style="color:#ffffff;">${safeTown}</strong>.
+    </p>
+
+    ${renderUpcomingEventCardsHtml(upcomingEvents, baseUrl)}
+
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:18px;">
+      <tr>
+        <td align="center">
+          <a href="${escapeHtml(`${baseUrl}/discover`)}" target="_blank" style="display:block;background:#EB5738;color:#ffffff;font-weight:800;font-size:0.95rem;text-decoration:none;padding:13px 22px;border-radius:12px;text-align:center;">
+            Explore Local Clubs &amp; Meetups →
+          </a>
+        </td>
+      </tr>
+    </table>
+
+    <p style="margin:0;color:#a8a29e;font-size:0.84rem;line-height:1.55;">
+      Warmly,<br/>
+      <strong style="color:#ffffff;">Matt &amp; Alex</strong> · More Community<br/>
+      <span style="font-size:0.78rem;color:#78716c;">P.S. Hit reply anytime if you'd like a recommendation for a friendly first meetup!</span>
+    </p>
+  `;
+
+  const html = renderMoreEmailShell({
+    title: subject,
+    eyebrow: 'WELCOME TO MORE COMMUNITY',
+    bodyHtml,
+    footerNote: 'You received this welcome note because you created an account on morecommunity.app.',
+    unsubscribeUrl,
+    baseUrl,
+  });
+
+  return deliverEmail({
+    to,
+    subject,
+    html,
+    unsubscribeUrl,
+    replyTo: 'matt@morecommunity.app',
+    logLabel: 'Member Welcome',
+  });
+}
+
+/**
+ * Day-0 Leader Welcome Email (triggered when a user launches a new community).
+ */
+export async function sendLeaderWelcomeEmail({ to, name = '', community = {} }) {
+  if (!to || !community?.id) return { success: false, error: 'Missing recipient or community' };
+  const baseUrl = getBaseOrigin();
+  const firstName = escapeHtml(String(name || 'there').trim().split(/\s+/)[0] || 'there');
+  const commName = escapeHtml(community.name || 'your new club');
+  const dashUrl = `${baseUrl}/dashboard?community=${encodeURIComponent(community.id)}`;
+  const commUrl = `${baseUrl}/community/${encodeURIComponent(community.id)}`;
+  const subject = `🎉 ${community.name || 'Your club'} is live on More Community!`;
+
+  const bodyHtml = `
+    <h1 style="margin:0 0 10px;font-size:1.35rem;line-height:1.3;color:#ffffff;font-weight:800;">
+      Congrats on launching ${commName}, ${firstName}!
+    </h1>
+    <p style="margin:0 0 18px;color:#d6d3d1;font-size:0.92rem;line-height:1.6;">
+      People like you are the heartbeat of local towns. Here are the 3 fastest steps to get your first 10 founding members together:
+    </p>
+
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;margin-bottom:20px;">
+      <tr>
+        <td style="padding:16px 18px;font-size:0.86rem;color:#e2e8f0;line-height:1.65;">
+          <div style="margin-bottom:8px;"><strong style="color:#F79984;">1. Put Meetup #1 on the calendar</strong> — even a casual 45-minute coffee or walk gives people a reason to say yes.</div>
+          <div style="margin-bottom:8px;"><strong style="color:#F79984;">2. Share your 1-tap WhatsApp link</strong> — your club link now shows a rich preview card with your cover photo when shared.</div>
+          <div><strong style="color:#F79984;">3. Turn on club funding (optional)</strong> — connect Stripe inside Dashboard → Finance to sell tickets or receive 80% (£12/mo) from local business sponsors.</div>
+        </td>
+      </tr>
+    </table>
+
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:14px;">
+      <tr>
+        <td align="center">
+          <a href="${escapeHtml(dashUrl)}" target="_blank" style="display:block;background:#EB5738;color:#ffffff;font-weight:800;font-size:0.94rem;text-decoration:none;padding:13px 22px;border-radius:12px;text-align:center;">
+            Open Your Leader Workspace →
+          </a>
+        </td>
+      </tr>
+    </table>
+
+    <div style="text-align:center;margin-bottom:16px;">
+      <a href="${escapeHtml(commUrl)}" target="_blank" style="color:#a8a29e;font-size:0.82rem;text-decoration:underline;">
+        View your public club page
+      </a>
+    </div>
+
+    <p style="margin:0;color:#a8a29e;font-size:0.82rem;line-height:1.5;">
+      Need a hand getting your first meetup off the ground? Just reply to this email — we're always happy to help.<br/>
+      <strong style="color:#ffffff;">Matt &amp; Alex</strong> · More Community
+    </p>
+  `;
+
+  const html = renderMoreEmailShell({
+    title: subject,
+    eyebrow: 'NEW COMMUNITY LAUNCHED',
+    bodyHtml,
+    footerNote: `Sent because you created ${commName} on morecommunity.app.`,
+    baseUrl,
+  });
+
+  return deliverEmail({
+    to,
+    subject,
+    html,
+    replyTo: 'matt@morecommunity.app',
+    logLabel: 'Leader Welcome',
+  });
+}
+
+/**
+ * Respectful Day-3 Activation Nudge (sent once if a member hasn't RSVPed yet).
+ */
+export async function sendDay3ActivationEmail({
+  to,
+  name = '',
+  town = '',
+  upcomingEvents = [],
+  unsubscribeUrl = '',
+}) {
+  if (!to || upcomingEvents.length === 0) return { success: false, error: 'Missing recipient or events' };
+  const baseUrl = getBaseOrigin();
+  const firstName = escapeHtml(String(name || 'there').trim().split(/\s+/)[0] || 'there');
+  const safeTown = escapeHtml(cleanLocationName(town) || 'your area');
+  const subject = `Fancy trying a friendly local meetup this week, ${String(name || 'friend').trim().split(/\s+/)[0] || 'friend'}?`;
+
+  const bodyHtml = `
+    <h1 style="margin:0 0 10px;font-size:1.32rem;line-height:1.3;color:#ffffff;font-weight:800;">
+      Looking for an easy first meetup, ${firstName}?
+    </h1>
+    <p style="margin:0 0 16px;color:#cbd5e1;font-size:0.9rem;line-height:1.55;">
+      Almost everyone who comes to a More Community meetup comes solo the first time — hosts always greet newcomers and make it effortless to settle in. Here are a few relaxed sessions coming up around <strong style="color:#ffffff;">${safeTown}</strong>:
+    </p>
+
+    ${renderUpcomingEventCardsHtml(upcomingEvents, baseUrl)}
+
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+      <tr>
+        <td align="center">
+          <a href="${escapeHtml(`${baseUrl}/events`)}" target="_blank" style="display:block;background:#EB5738;color:#ffffff;font-weight:800;font-size:0.92rem;text-decoration:none;padding:12px 20px;border-radius:12px;text-align:center;">
+            Browse All Upcoming Events →
+          </a>
+        </td>
+      </tr>
+    </table>
+  `;
+
+  const html = renderMoreEmailShell({
+    title: subject,
+    eyebrow: 'THIS WEEK NEAR YOU',
+    bodyHtml,
+    footerNote: 'A one-time welcome check-in from More Community.',
+    unsubscribeUrl,
+    baseUrl,
+  });
+
+  return deliverEmail({
+    to,
+    subject,
+    html,
+    unsubscribeUrl,
+    logLabel: 'Day-3 Nudge',
+  });
+}
+
+/**
+ * Leader alert when a local business or instructor submits a Sponsor Offer or Workshop Pitch.
+ */
+export async function sendPartnerProposalLeaderEmail({
+  to,
+  leaderName = 'Leader',
+  communityName = 'your community',
+  communityId = '',
+  proposal = {},
+}) {
+  if (!to || !proposal?.title) return { success: false, error: 'Missing recipient or proposal' };
+  const baseUrl = getBaseOrigin();
+  const isSponsor = proposal.type === 'business_sponsor';
+  const safeLeader = escapeHtml(String(leaderName || 'Leader').trim().split(/\s+/)[0] || 'Leader');
+  const safeComm = escapeHtml(communityName);
+  const safeTitle = escapeHtml(proposal.title);
+  const reviewUrl = `${baseUrl}/dashboard?community=${encodeURIComponent(communityId)}&open=pitches`;
+
+  const subject = isSponsor
+    ? `🏪 ${proposal.title} offered to sponsor ${communityName}`
+    : `🎓 New workshop pitch for ${communityName}: ${proposal.title}`;
+
+  const summaryLine = isSponsor
+    ? proposal.tier === 'town_supporter'
+      ? `Town Supporter offer (£49/mo)${proposal.perk ? ` · Member Offer: ${escapeHtml(proposal.perk)}` : ''}`
+      : `Local Club Partner offer (£15/mo — <strong style="color:#10b981;">£12/mo direct to your club fund</strong>)${proposal.perk ? `<br/>🎁 Member Offer: ${escapeHtml(proposal.perk)}` : ''}`
+    : `Guest Workshop (£0 upfront) · Ticket: £${Number(proposal.ticketPrice || 0)} · <strong style="color:#10b981;">Club Fund Share: £${Number(proposal.clubCut || 0)}/ticket</strong>`;
+
+  const bodyHtml = `
+    <h1 style="margin:0 0 10px;font-size:1.3rem;line-height:1.3;color:#ffffff;font-weight:800;">
+      Hi ${safeLeader}, you have a new ${isSponsor ? 'sponsor offer' : 'workshop pitch'}
+    </h1>
+    <p style="margin:0 0 16px;color:#cbd5e1;font-size:0.9rem;line-height:1.55;">
+      <strong style="color:#ffffff;">${safeTitle}</strong> reached out to collaborate with <strong style="color:#ffffff;">${safeComm}</strong>. Nothing goes live unless you approve.
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="14" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.09);border-radius:14px;margin-bottom:20px;">
+      <tr>
+        <td style="font-size:0.86rem;color:#e2e8f0;line-height:1.55;">
+          <div style="font-weight:800;color:#ffffff;font-size:0.98rem;margin-bottom:4px;">${safeTitle}</div>
+          <div>${summaryLine}</div>
+          ${proposal.description ? `<div style="margin-top:8px;color:#cbd5e1;">${escapeHtml(proposal.description)}</div>` : ''}
+        </td>
+      </tr>
+    </table>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+      <tr>
+        <td align="center">
+          <a href="${escapeHtml(reviewUrl)}" target="_blank" style="display:block;background:#EB5738;color:#ffffff;font-weight:800;font-size:0.94rem;text-decoration:none;padding:13px 20px;border-radius:12px;text-align:center;">
+            Review &amp; Approve in Leader Inbox →
+          </a>
+        </td>
+      </tr>
+    </table>
+  `;
+
+  const html = renderMoreEmailShell({
+    title: subject,
+    eyebrow: isSponsor ? 'NEW CLUB SPONSOR OFFER' : 'NEW WORKSHOP PITCH',
+    bodyHtml,
+    footerNote: `Sent to leaders of ${safeComm} on morecommunity.app.`,
+    baseUrl,
+  });
+
+  return deliverEmail({ to, subject, html, logLabel: 'Partner Proposal Leader Alert' });
+}
+
+/**
+ * Sent to a Business Sponsor when a Club Leader approves their offer (1-tap in-app Stripe activation link).
+ */
+export async function sendSponsorApprovedPaymentEmail({
+  to,
+  businessName = 'Partner',
+  communityName = 'the club',
+  monthlyAmount = 15,
+  proposalId = '',
+  leaderNote = '',
+}) {
+  if (!to || !proposalId) return { success: false, error: 'Missing recipient or proposalId' };
+  const baseUrl = getBaseOrigin();
+  const payUrl = `${baseUrl}/partner?mode=tracking&payProposal=${encodeURIComponent(proposalId)}`;
+  const subject = `🎉 ${communityName} approved ${businessName}'s sponsorship!`;
+
+  const bodyHtml = `
+    <h1 style="margin:0 0 10px;font-size:1.32rem;line-height:1.3;color:#ffffff;font-weight:800;">
+      You're approved by ${escapeHtml(communityName)}!
+    </h1>
+    <p style="margin:0 0 16px;color:#cbd5e1;font-size:0.92rem;line-height:1.55;">
+      Great news — <strong style="color:#ffffff;">${escapeHtml(communityName)}</strong> has approved <strong style="color:#ffffff;">${escapeHtml(businessName)}</strong> as an official supporter.
+    </p>
+    ${leaderNote ? `
+      <div style="padding:12px 14px;border-radius:12px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.09);font-size:0.86rem;color:#f4f1ea;margin-bottom:18px;">
+        <strong>Note from the host:</strong> ${escapeHtml(leaderNote)}
+      </div>
+    ` : ''}
+    <p style="margin:0 0 18px;color:#a8a29e;font-size:0.88rem;line-height:1.55;">
+      Tap below to complete your <strong style="color:#ffffff;">£${Number(monthlyAmount)}/mo</strong> subscription safely inside More Community via Stripe (cancel anytime). Your business placements on the club page, feed, emails, and partner profile will go live immediately.
+    </p>
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+      <tr>
+        <td align="center">
+          <a href="${escapeHtml(payUrl)}" target="_blank" style="display:block;background:#EB5738;color:#ffffff;font-weight:800;font-size:0.95rem;text-decoration:none;padding:13px 22px;border-radius:12px;text-align:center;">
+            Pay £${Number(monthlyAmount)}/mo &amp; Go Live in App →
+          </a>
+        </td>
+      </tr>
+    </table>
+  `;
+
+  const html = renderMoreEmailShell({
+    title: subject,
+    eyebrow: 'SPONSORSHIP APPROVED',
+    bodyHtml,
+    footerNote: 'Sent via More Community Partner Portal.',
+    baseUrl,
+  });
+
+  return deliverEmail({ to, subject, html, logLabel: 'Sponsor Approved Payment' });
+}
+
+/**
+ * Sent to an Instructor / Workshop Host when a Club Leader approves & schedules their workshop.
+ */
+export async function sendWorkshopApprovedEmail({
+  to,
+  hostName = 'Partner',
+  workshopTitle = 'your workshop',
+  communityName = 'the club',
+  eventId = null,
+  scheduleDate = '',
+  scheduleTime = '',
+  scheduleLocation = '',
+  leaderNote = '',
+}) {
+  if (!to) return { success: false, error: 'Missing recipient' };
+  const baseUrl = getBaseOrigin();
+  const targetUrl = eventId
+    ? `${baseUrl}/events/${encodeURIComponent(eventId)}`
+    : `${baseUrl}/partner?mode=tracking`;
+  const subject = `🎉 Workshop Approved: ${workshopTitle} with ${communityName}`;
+
+  const bodyHtml = `
+    <h1 style="margin:0 0 10px;font-size:1.32rem;line-height:1.3;color:#ffffff;font-weight:800;">
+      Your workshop is approved, ${escapeHtml(String(hostName || 'Partner').split(/\s+/)[0])}!
+    </h1>
+    <p style="margin:0 0 16px;color:#cbd5e1;font-size:0.92rem;line-height:1.55;">
+      <strong style="color:#ffffff;">${escapeHtml(communityName)}</strong> accepted <strong style="color:#ffffff;">${escapeHtml(workshopTitle)}</strong>${eventId ? ' and published it live on their club calendar!' : '!'}
+    </p>
+    ${scheduleDate ? `
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="14" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.09);border-radius:14px;margin-bottom:18px;">
+        <tr>
+          <td style="font-size:0.86rem;color:#e2e8f0;line-height:1.6;">
+            <div><strong>📅 Date &amp; Time:</strong> ${escapeHtml(scheduleDate)}${scheduleTime ? ` at ${escapeHtml(scheduleTime)}` : ''}</div>
+            ${scheduleLocation ? `<div><strong>📍 Location:</strong> ${escapeHtml(cleanLocationName(scheduleLocation))}</div>` : ''}
+          </td>
+        </tr>
+      </table>
+    ` : ''}
+    ${leaderNote ? `<p style="margin:0 0 16px;color:#cbd5e1;font-size:0.86rem;">💬 Host note: ${escapeHtml(leaderNote)}</p>` : ''}
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+      <tr>
+        <td align="center">
+          <a href="${escapeHtml(targetUrl)}" target="_blank" style="display:block;background:#EB5738;color:#ffffff;font-weight:800;font-size:0.94rem;text-decoration:none;padding:13px 20px;border-radius:12px;text-align:center;">
+            ${eventId ? 'View Live Event Page →' : 'Open Partner Portal →'}
+          </a>
+        </td>
+      </tr>
+    </table>
+  `;
+
+  const html = renderMoreEmailShell({
+    title: subject,
+    eyebrow: 'WORKSHOP PUBLISHED',
+    bodyHtml,
+    footerNote: 'Sent via More Community Partner Portal.',
+    baseUrl,
+  });
+
+  return deliverEmail({ to, subject, html, logLabel: 'Workshop Approved' });
 }

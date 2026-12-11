@@ -200,6 +200,34 @@ export function AppProvider({ children }) {
 
   const [services, setServices] = useState([]);
 
+  const refreshPartnerProposals = useCallback(async () => {
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) {
+        setServices([]);
+        return [];
+      }
+      const headers = { Authorization: `Bearer ${token}` };
+      const [mineRes, leaderRes] = await Promise.all([
+        fetch('/api/partner-proposals?scope=mine', { headers }).then((r) => (r.ok ? r.json() : { proposals: [] })).catch(() => ({ proposals: [] })),
+        fetch('/api/partner-proposals?scope=leader_all', { headers }).then((r) => (r.ok ? r.json() : { proposals: [] })).catch(() => ({ proposals: [] })),
+      ]);
+      const byId = new Map();
+      [...(mineRes?.proposals || []), ...(leaderRes?.proposals || [])].forEach((p) => {
+        if (p?.id) byId.set(p.id, p);
+      });
+      const merged = Array.from(byId.values()).sort(
+        (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+      );
+      setServices(merged);
+      return merged;
+    } catch (err) {
+      console.warn('Could not refresh partner proposals:', err?.message || err);
+      return [];
+    }
+  }, []);
+
   const pitchService = (serviceData) => {
     const newService = {
       id: `srv-${Date.now()}`,
@@ -210,7 +238,34 @@ export function AppProvider({ children }) {
     setServices(prev => [newService, ...prev]);
   };
 
-  const updateServiceStatus = (serviceId, newStatus) => {
+  const updateServiceStatus = async (serviceId, newStatus) => {
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(serviceId || ''));
+    if (isUuid) {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
+        if (token) {
+          const action = newStatus === 'approved' || newStatus === 'active' ? 'approve' : 'decline';
+          const res = await fetch('/api/partner-proposals', {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ proposalId: serviceId, action }),
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (json?.proposal) {
+              setServices((prev) => prev.map((s) => (s.id === serviceId ? json.proposal : s)));
+              return json.proposal;
+            }
+          }
+        }
+      } catch (err) {
+        console.error('updateServiceStatus API error:', err);
+      }
+    }
     setServices(prev => prev.map(s => s.id === serviceId ? { ...s, status: newStatus } : s));
   };
 
@@ -900,7 +955,7 @@ export function AppProvider({ children }) {
       // Experiences marketplace is paused while multi-supplier catalog is prepared
       setExperiences(initialExperiences);
 
-      // Batch 2 (Non-blocking background hydration of secondary tables + auth notifications)
+      // Batch 2 (Non-blocking background hydration of secondary tables + live sponsors + auth notifications)
       const rawUsersList = usersRes?.data || usersRef.current;
       Promise.all([
         supabase.from('reviews').select('*'),
@@ -909,8 +964,10 @@ export function AppProvider({ children }) {
         supabase.from('event_carpools').select('*'),
         supabase.from('event_carpool_passengers').select('*'),
         supabase.from('event_comments').select('*'),
+        supabase.from('sponsors').select('*'),
+        supabase.from('sponsorship_assignments').select('*'),
       ])
-        .then(([revRes, pollsRes, pollVotesRes, cpRes, cpPassRes, evCommentsRes]) => {
+        .then(([revRes, pollsRes, pollVotesRes, cpRes, cpPassRes, evCommentsRes, sponsorsRes, assignRes]) => {
           if (!isMounted) return;
           if (revRes && revRes.data) setReviews(revRes.data);
           if (pollsRes && pollsRes.data) setPolls(pollsRes.data);
@@ -928,10 +985,17 @@ export function AppProvider({ children }) {
           if (evCommentsRes && !evCommentsRes.error && Array.isArray(evCommentsRes.data)) {
             hydrateEventComments(evCommentsRes.data, rawUsersList);
           }
+          if (sponsorsRes && !sponsorsRes.error && Array.isArray(sponsorsRes.data)) {
+            setSponsors(sponsorsRes.data.filter((s) => s.status !== 'cancelled'));
+          }
+          if (assignRes && !assignRes.error && Array.isArray(assignRes.data)) {
+            setSponsorshipAssignments(assignRes.data);
+          }
         })
         .catch((err) => console.warn('Background secondary batch error:', err));
 
       if (authUser?.id) {
+        refreshPartnerProposals();
         Promise.all([
           supabase
             .from('notifications')
@@ -3374,6 +3438,7 @@ export function AppProvider({ children }) {
       setPrescribingLinks,
       pitchService,
       updateServiceStatus,
+      refreshPartnerProposals,
       theme, setTheme,
       highContrast, setHighContrast,
       largeText, setLargeText,

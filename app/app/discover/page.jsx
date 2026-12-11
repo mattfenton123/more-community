@@ -625,9 +625,11 @@ export default function Discover() {
     setActiveFeaturedIdx(clamped);
   };
 
-  // Global sponsor
+  // Global / Town-wide Headline sponsor
   const globalSponsor = useMemo(() => {
-    const globalAssignment = sponsorshipAssignments?.find((a) => a.target_type === 'global');
+    const globalAssignment = sponsorshipAssignments?.find(
+      (a) => a.target_type === 'global' || a.target_type === 'region'
+    );
     return globalAssignment ? sponsors?.find((s) => s.id === globalAssignment.sponsor_id) : null;
   }, [sponsors, sponsorshipAssignments]);
 
