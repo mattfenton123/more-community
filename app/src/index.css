@@ -3317,6 +3317,10 @@ dialog.more-modal-dialog.more-modal-dialog--lightbox[open]:where(:not([data-clos
   flex: 1;
 }
 
+.more-modal-header-main--centered {
+  align-items: center;
+}
+
 .more-modal-icon {
   width: 40px;
   height: 40px;

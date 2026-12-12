@@ -187,6 +187,21 @@ export default function BaseModal({
     dialog.addEventListener('cancel', handleCancel);
     dialog.addEventListener('close', handleClose);
 
+    // When `closedby="none"` suppresses native Escape on a dirty form, surface the
+    // visible confirmation bar on Escape so keyboard users see why the modal stayed open.
+    const handleDirtyEscapeFeedback = (event) => {
+      if (event.key !== 'Escape') return;
+      if (!dirtyGuard || preventClose || effectiveClosedBy !== 'none') return;
+      if (event.target instanceof Element && event.target.closest('dialog') !== dialog) return;
+      if (!showDirtyConfirm) {
+        setShowDirtyConfirm(true);
+        requestAnimationFrame(() => {
+          discardBtnRef.current?.focus();
+        });
+      }
+    };
+    dialog.addEventListener('keydown', handleDirtyEscapeFeedback);
+
     // Safari fallback for `closedby="any"`: require BOTH pointerdown and pointerup outside dialog box
     let cleanupSafariFallback = null;
     const nativeClosedBySupported =
@@ -235,6 +250,7 @@ export default function BaseModal({
     return () => {
       dialog.removeEventListener('cancel', handleCancel);
       dialog.removeEventListener('close', handleClose);
+      dialog.removeEventListener('keydown', handleDirtyEscapeFeedback);
       if (cleanupSafariFallback) cleanupSafariFallback();
     };
   }, [preventClose, dirtyGuard, showDirtyConfirm, effectiveClosedBy, closeWithTransition, requestDismiss]);
@@ -340,7 +356,14 @@ export default function BaseModal({
           header
         ) : showDefaultHeader ? (
           <div className="more-modal-header">
-            <div className="more-modal-header-main">
+            <div
+              className={[
+                'more-modal-header-main',
+                !subtitle && !eyebrow ? 'more-modal-header-main--centered' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+            >
               {icon && <div className="more-modal-icon">{icon}</div>}
               <div style={{ minWidth: 0, flex: 1 }}>
                 {eyebrow && <div className="more-modal-eyebrow">{eyebrow}</div>}

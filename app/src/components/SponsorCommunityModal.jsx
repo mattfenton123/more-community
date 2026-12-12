@@ -109,6 +109,7 @@ export default function SponsorCommunityModal({
   const { toast } = useToast();
   const fileInputRef = useRef(null);
   const titleId = useId();
+  const fieldPrefix = useId();
 
   const targetClubs =
     Array.isArray(selectedCommunities) && selectedCommunities.length > 0
@@ -601,11 +602,17 @@ export default function SponsorCommunityModal({
             /* ===== STEP 2: YOUR BUSINESS & MARGIN-SAFE OFFER ===== */
             <>
               <div>
-                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '6px' }}>
+                <label
+                  htmlFor={`${fieldPrefix}-business-name`}
+                  style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '6px' }}
+                >
                   Business Name *
                 </label>
                 <input
+                  id={`${fieldPrefix}-business-name`}
+                  name="businessName"
                   type="text"
+                  autoComplete="organization"
                   autoFocus
                   placeholder="e.g. The Pantiles Bakehouse"
                   value={businessName}
@@ -624,9 +631,9 @@ export default function SponsorCommunityModal({
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '6px' }}>
+                <div style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '6px' }}>
                   Business Type
-                </label>
+                </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                   {BUSINESS_CATEGORIES.map((cat) => {
                     const active = category === cat.id;
@@ -655,13 +662,19 @@ export default function SponsorCommunityModal({
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '6px' }}>
+                  <label
+                    htmlFor={`${fieldPrefix}-website`}
+                    style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '6px' }}
+                  >
                     Website or Instagram
                   </label>
                   <div style={{ position: 'relative' }}>
                     <Globe size={14} color="var(--ink-muted)" style={{ position: 'absolute', left: '11px', top: '13px' }} />
                     <input
+                      id={`${fieldPrefix}-website`}
+                      name="website"
                       type="text"
+                      autoComplete="url"
                       placeholder="thebakehouse.co.uk or @handle"
                       value={website}
                       onChange={(e) => setWebsite(e.target.value)}
@@ -679,10 +692,15 @@ export default function SponsorCommunityModal({
                   </div>
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '6px' }}>
+                  <label
+                    htmlFor={`${fieldPrefix}-tagline`}
+                    style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '6px' }}
+                  >
                     Short Tagline <span style={{ color: 'var(--ink-muted)', fontWeight: 500 }}>(optional)</span>
                   </label>
                   <input
+                    id={`${fieldPrefix}-tagline`}
+                    name="tagline"
                     type="text"
                     placeholder="e.g. Specialty coffee & sourdough"
                     value={tagline}
@@ -704,7 +722,7 @@ export default function SponsorCommunityModal({
               {/* Photo / Logo Upload + Quick Presets */}
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <label style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                  <label htmlFor={`${fieldPrefix}-photo`} style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
                     Logo or Venue Photo
                   </label>
                   <button
@@ -729,6 +747,8 @@ export default function SponsorCommunityModal({
                     {uploadingPhoto ? 'Uploading...' : 'Upload Own'}
                   </button>
                   <input
+                    id={`${fieldPrefix}-photo`}
+                    name="sponsorPhoto"
                     ref={fileInputRef}
                     type="file"
                     accept="image/*"
@@ -782,7 +802,10 @@ export default function SponsorCommunityModal({
 
               {/* Margin-Safe Member Offer */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '4px' }}>
+                <label
+                  htmlFor={`${fieldPrefix}-perk`}
+                  style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '4px' }}
+                >
                   Member Offer <span style={{ color: 'var(--ink-muted)', fontWeight: 500 }}>(optional — no margin-killing discounts needed)</span>
                 </label>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
@@ -813,6 +836,8 @@ export default function SponsorCommunityModal({
                   })}
                 </div>
                 <input
+                  id={`${fieldPrefix}-perk`}
+                  name="memberOffer"
                   type="text"
                   placeholder="Describe your perk or leave blank for pure brand support"
                   value={perk}
@@ -834,10 +859,15 @@ export default function SponsorCommunityModal({
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '6px' }}>
+                <label
+                  htmlFor={`${fieldPrefix}-note`}
+                  style={{ display: 'block', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '6px' }}
+                >
                   Quick note to the club leader <span style={{ color: 'var(--ink-muted)', fontWeight: 500 }}>(optional)</span>
                 </label>
                 <textarea
+                  id={`${fieldPrefix}-note`}
+                  name="noteToLeader"
                   rows={2}
                   placeholder="e.g. We're 2 minutes from your Sunday meeting point — would love to host the group for coffee afterwards!"
                   value={noteToLeader}
