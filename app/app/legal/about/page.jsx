@@ -346,7 +346,7 @@ export default function AboutPage() {
                   Technical Lead
                 </div>
                 <p style={{ margin: 0, fontSize: '0.82rem', lineHeight: 1.5, color: 'var(--ink-secondary)' }}>
-                  Building the platform, mobile experience, AI leader co-pilot, and calm infrastructure that keeps local groups thriving.
+                  Founder of Inspired Ventures (former top-10% B Corp) and Impact Marathon Series — with 20+ years partnering with community leaders, wellness coaches, and charities to bring people together in real life, channelling £2m+ into communities worldwide. Leads the More platform so organisers spend less time on admin and more time with people.
                 </p>
               </div>
             </div>
