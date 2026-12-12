@@ -42,32 +42,38 @@ export const PRIMARY_PITCH_CATEGORIES = [
 
 export const INSPIRATION_CATEGORIES = [
   {
-    emoji: '☕',
+    iconName: 'coffee',
+    tone: 'amber',
     category: 'Coffee, Supper & Pub Socials',
     spark: 'Supper clubs, Sunday roasts, brunch tables & alcohol-free socials',
   },
   {
-    emoji: '🌲',
+    iconName: 'trail',
+    tone: 'spruce',
     category: 'Low-Key Movement & Outdoors',
     spark: 'Cold-water dips, slow social runs, foraging walks & sunset hikes',
   },
   {
-    emoji: '📖',
+    iconName: 'book',
+    tone: 'accent',
     category: 'Books, Film & Conversation',
     spark: 'Silent reading clubs, indie cinema nights & friendly debates',
   },
   {
-    emoji: '🎨',
+    iconName: 'palette',
+    tone: 'amber',
     category: 'Making, Crafts & Photography',
     spark: 'Photo walks, café sketching, pottery, knitting & creative swaps',
   },
   {
-    emoji: '🎲',
+    iconName: 'dice',
+    tone: 'accent',
     category: 'Games, Quizzes & Play',
     spark: 'Pub board games, chess in the park, trivia teams & padel',
   },
   {
-    emoji: '🎵',
+    iconName: 'music',
+    tone: 'spruce',
     category: 'Music, Vinyl & Live Culture',
     spark: 'Vinyl listening nights, open-mic jams, singalongs & gig buddies',
   },

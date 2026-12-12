@@ -8,6 +8,7 @@ import { useToast } from './Toast';
 import { resolveUserAvatar } from '../lib/avatar';
 import { SITE_ORIGIN } from '../lib/eventLinks';
 import PitchIdeaModal, { CATEGORY_COVER_DEFAULTS, INSPIRATION_CATEGORIES } from './PitchIdeaModal';
+import { MoreBadgeIcon } from './ui/MoreIcon';
 
 export default function GaugeInterestSection({ selectedTown = 'All', compact = false }) {
   const router = useRouter();
@@ -276,8 +277,22 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
                       justifyContent: 'flex-end',
                     }}
                   >
-                    <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 800, color: '#FFFFFF', lineHeight: 1.25 }}>
-                      {item.emoji} {item.category}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
+                      <MoreBadgeIcon
+                        name={item.iconName || 'sparkles'}
+                        size={16}
+                        boxSize={30}
+                        tone={item.tone || 'accent'}
+                        style={{
+                          background: 'rgba(18, 18, 18, 0.72)',
+                          borderColor: 'rgba(244, 241, 234, 0.28)',
+                          color: '#F4F1EA',
+                          backdropFilter: 'blur(6px)',
+                        }}
+                      />
+                      <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.96rem', fontWeight: 800, color: '#FFFFFF', lineHeight: 1.25 }}>
+                        {item.category}
+                      </div>
                     </div>
                   </div>
                   <div style={{ padding: '12px 14px 14px', flex: 1 }}>

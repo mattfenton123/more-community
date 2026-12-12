@@ -22,15 +22,16 @@ import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
 import BaseModal from './ui/BaseModal';
+import MoreIcon from './ui/MoreIcon';
 
 const BUSINESS_CATEGORIES = [
-  { id: 'Café / Coffee', label: '☕ Café / Coffee' },
-  { id: 'Pub / Kitchen', label: '🍺 Pub / Kitchen' },
-  { id: 'Fitness / Physio', label: '🏋️ Fitness / Physio' },
-  { id: 'Wellness / Studio', label: '🌿 Wellness / Studio' },
-  { id: 'Local Shop', label: '🛍️ Local Shop' },
-  { id: 'Pets & Vets', label: '🐾 Pets & Vets' },
-  { id: 'Local Brand', label: '🏢 Local Brand' },
+  { id: 'Café / Coffee', label: 'Café / Coffee', iconName: 'coffee', tone: 'amber' },
+  { id: 'Pub / Kitchen', label: 'Pub / Kitchen', iconName: 'pub', tone: 'amber' },
+  { id: 'Fitness / Physio', label: 'Fitness / Physio', iconName: 'dumbbell', tone: 'accent' },
+  { id: 'Wellness / Studio', label: 'Wellness / Studio', iconName: 'wellness', tone: 'spruce' },
+  { id: 'Local Shop', label: 'Local Shop', iconName: 'shop', tone: 'accent' },
+  { id: 'Pets & Vets', label: 'Pets & Vets', iconName: 'paw', tone: 'amber' },
+  { id: 'Local Brand', label: 'Local Brand', iconName: 'building', tone: 'spruce' },
 ];
 
 const MARGIN_SAFE_OFFERS = [
@@ -277,7 +278,7 @@ export default function SponsorCommunityModal({
                 marginBottom: '4px',
               }}
             >
-              <Store size={13} /> Back a Local Club · £0 Today
+              <MoreIcon name="store" size={15} tone="amber" /> Back a Local Club · £0 Today
             </div>
             <h1
               id={titleId}
@@ -651,9 +652,13 @@ export default function SponsorCommunityModal({
                           background: active ? 'var(--brand-accent-soft)' : 'var(--surface-elevated)',
                           border: active ? '1px solid var(--brand-accent)' : '1px solid var(--hairline-border-strong)',
                           color: active ? 'var(--brand-accent)' : 'var(--ink-secondary)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
                         }}
                       >
-                        {cat.label}
+                        <MoreIcon name={cat.iconName} size={14} active={active} tone={cat.tone} />
+                        <span>{cat.label}</span>
                       </button>
                     );
                   })}

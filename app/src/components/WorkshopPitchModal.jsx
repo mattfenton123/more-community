@@ -22,6 +22,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
 import BaseModal from './ui/BaseModal';
+import MoreIcon from './ui/MoreIcon';
 
 const DISCIPLINES = [
   '🧘 Yoga & Pilates',
@@ -253,7 +254,7 @@ export default function WorkshopPitchModal({
                 marginBottom: '4px',
               }}
             >
-              <Award size={13} /> Lead a Guest Workshop · £0 Upfront
+              <MoreIcon name="workshop" size={15} tone="accent" /> Lead a Guest Workshop · £0 Upfront
             </div>
             <h1
               id={titleId}

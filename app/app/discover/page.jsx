@@ -25,6 +25,7 @@ import { SkeletonList, SkeletonCard } from '../../src/components/SkeletonCard';
 import { useToast } from '../../src/components/Toast';
 import dynamic from 'next/dynamic';
 import AppHeader from '../../src/components/AppHeader';
+import MoreIcon from '../../src/components/ui/MoreIcon';
 import TownAlertCard from '../../src/components/TownAlertCard';
 import SwipeDiscovery from '../../src/components/SwipeDiscovery';
 import GaugeInterestSection from '../../src/components/GaugeInterestSection';
@@ -49,16 +50,18 @@ import { getEventPath } from '../../src/lib/eventLinks';
 const MapView = dynamic(() => import('../../src/components/MapView'), { ssr: false });
 
 const CATEGORY_PILLS = [
-  { id: 'All', label: 'All' },
-  { id: 'For You', label: 'For You' },
-  { id: 'Saved', label: 'Saved', icon: 'heart' },
-  { id: 'Nearby', label: 'Nearby', icon: 'pin' },
-  { id: 'Walking', label: 'Walking', keywords: ['walk', 'walking', 'hik', 'trail', 'ramble', 'stroll'] },
-  { id: 'Dog Walking', label: 'Dog Walking', keywords: ['dog', 'pup', 'golden'] },
-  { id: 'Running', label: 'Running', keywords: ['run', 'jog', 'track', 'marathon', '5k'] },
+  { id: 'All', label: 'All', iconName: 'grid', tone: 'accent' },
+  { id: 'For You', label: 'For You', iconName: 'sparkles', tone: 'amber' },
+  { id: 'Saved', label: 'Saved', iconName: 'heart', tone: 'accent' },
+  { id: 'Nearby', label: 'Nearby', iconName: 'pin', tone: 'accent' },
+  { id: 'Walking', label: 'Walking', iconName: 'walk', tone: 'spruce', keywords: ['walk', 'walking', 'hik', 'trail', 'ramble', 'stroll'] },
+  { id: 'Dog Walking', label: 'Dog Walking', iconName: 'paw', tone: 'amber', keywords: ['dog', 'pup', 'golden'] },
+  { id: 'Running', label: 'Running', iconName: 'run', tone: 'accent', keywords: ['run', 'jog', 'track', 'marathon', '5k'] },
   {
     id: 'Wellness',
     label: 'Wellness',
+    iconName: 'wellness',
+    tone: 'spruce',
     keywords: [
       'well',
       'wellbeing',
@@ -75,10 +78,10 @@ const CATEGORY_PILLS = [
       'calm',
     ],
   },
-  { id: 'Adventure', label: 'Adventure', keywords: ['adventure', 'hik', 'climb', 'camp', 'wild swim', 'outdoor', 'nature', 'ecology'] },
-  { id: 'Volunteering', label: 'Volunteering', keywords: ['volunteer', 'charity', 'community support', 'ambassador', 'cic'] },
-  { id: 'Creative', label: 'Creative', keywords: ['creative', 'art', 'craft', 'photo', 'music', 'book', 'theatre', 'write', 'pottery', 'dance'] },
-  { id: 'Business', label: 'Business', keywords: ['business', 'network', 'startup', 'founder', 'career', 'finance', 'leader'] },
+  { id: 'Adventure', label: 'Adventure', iconName: 'trail', tone: 'spruce', keywords: ['adventure', 'hik', 'climb', 'camp', 'wild swim', 'outdoor', 'nature', 'ecology'] },
+  { id: 'Volunteering', label: 'Volunteering', iconName: 'volunteering', tone: 'accent', keywords: ['volunteer', 'charity', 'community support', 'ambassador', 'cic'] },
+  { id: 'Creative', label: 'Creative', iconName: 'palette', tone: 'amber', keywords: ['creative', 'art', 'craft', 'photo', 'music', 'book', 'theatre', 'write', 'pottery', 'dance'] },
+  { id: 'Business', label: 'Business', iconName: 'briefcase', tone: 'spruce', keywords: ['business', 'network', 'startup', 'founder', 'career', 'finance', 'leader'] },
 ];
 
 const EXCLUDED_TOWN_PATTERNS = [
@@ -1024,17 +1027,21 @@ export default function Discover() {
                   scrollSnapAlign: 'start',
                 }}
               >
-                {pill.icon === 'heart' && (
-                  <Heart
-                    size={13}
-                    fill={isActive ? 'currentColor' : 'none'}
-                    color={isActive ? 'currentColor' : '#DC2626'}
-                  />
-                )}
-                {pill.icon === 'pin' && (
-                  <MapPin
-                    size={13}
-                    color={isActive ? 'currentColor' : 'var(--brand-accent)'}
+                {pill.iconName && (
+                  <MoreIcon
+                    name={pill.iconName}
+                    size={15}
+                    active={isActive}
+                    tone={pill.tone || 'accent'}
+                    color={
+                      isActive
+                        ? 'currentColor'
+                        : pill.tone === 'spruce'
+                          ? 'var(--brand-secondary)'
+                          : pill.tone === 'amber'
+                            ? 'var(--amber-400)'
+                            : 'var(--brand-accent)'
+                    }
                   />
                 )}
                 <span>{pill.label}</span>

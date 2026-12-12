@@ -1,7 +1,8 @@
 "use client";
 import { useRouter as useNavigate, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { Activity, Compass, Calendar, Sparkles, MessageCircle, Shield, Crown, ChevronLeft, Bell, Sun, Moon, Monitor, X, QrCode, MoreVertical, Plus } from 'lucide-react';
+import { ChevronLeft, Sun, Moon, Monitor, X, MoreVertical, Plus } from 'lucide-react';
+import MoreIcon from './ui/MoreIcon';
 import { useChat } from '../context/ChatContext';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -59,12 +60,12 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
 
   const isLeader = Array.isArray(user?.ledCommunities) && user.ledCommunities.length > 0;
   const desktopNavItems = [
-    { id: 'home', label: 'Home', icon: Activity, href: '/app', active: currentPath === '/app' || currentPath === '/' },
-    { id: 'discover', label: 'Discover', icon: Compass, href: '/discover', active: Boolean(currentPath?.startsWith('/discover')) },
-    { id: 'events', label: 'Events', icon: Calendar, href: '/events', active: Boolean(currentPath?.startsWith('/events')) },
-    { id: 'chat', label: 'Chat', icon: MessageCircle, href: '/chat', badge: unreadChatCount, active: Boolean(currentPath?.startsWith('/chat')) },
-    ...(isLeader ? [{ id: 'leader', label: 'Leader', icon: Crown, href: '/dashboard', active: Boolean(currentPath?.startsWith('/dashboard')) }] : []),
-    ...((user?.isAdmin || currentPath?.startsWith('/admin')) ? [{ id: 'admin', label: 'Admin', icon: Shield, href: '/admin', active: Boolean(currentPath?.startsWith('/admin')) }] : []),
+    { id: 'home', label: 'Home', iconName: 'home', tone: 'accent', href: '/app', active: currentPath === '/app' || currentPath === '/' },
+    { id: 'discover', label: 'Discover', iconName: 'discover', tone: 'accent', href: '/discover', active: Boolean(currentPath?.startsWith('/discover')) },
+    { id: 'events', label: 'Events', iconName: 'events', tone: 'accent', href: '/events', active: Boolean(currentPath?.startsWith('/events')) },
+    { id: 'chat', label: 'Chat', iconName: 'chat', tone: 'accent', href: '/chat', badge: unreadChatCount, active: Boolean(currentPath?.startsWith('/chat')) },
+    ...(isLeader ? [{ id: 'leader', label: 'Leader', iconName: 'leader', tone: 'amber', href: '/dashboard', active: Boolean(currentPath?.startsWith('/dashboard')) }] : []),
+    ...((user?.isAdmin || currentPath?.startsWith('/admin')) ? [{ id: 'admin', label: 'Admin', iconName: 'admin', tone: 'spruce', href: '/admin', active: Boolean(currentPath?.startsWith('/admin')) }] : []),
   ];
 
   const handleBack = () => {
@@ -121,7 +122,7 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
         title="Notifications"
         aria-label="Notifications"
       >
-        <Bell size={19} color={theme === 'light' ? '#4A433B' : 'var(--slate-300)'} />
+        <MoreIcon name="bell" size={19} color={theme === 'light' ? '#4A433B' : 'var(--slate-300)'} />
         {unreadCount > 0 && (
           <div
             className="notification-badge"
@@ -149,7 +150,7 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
           title="Share My QR"
           aria-label="Share My QR"
         >
-          <QrCode size={18} color={theme === 'light' ? '#4A433B' : 'var(--slate-300)'} />
+          <MoreIcon name="qr" size={18} color={theme === 'light' ? '#4A433B' : 'var(--slate-300)'} />
         </button>
       )}
       {!isDesktop && (
@@ -258,15 +259,13 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
         )}
       </div>
       <nav className="desktop-nav-bar" aria-label="Primary navigation">
-        {desktopNavItems.map(item => {
-          const Icon = item.icon;
-          return (
+        {desktopNavItems.map(item => (
             <Link
               key={item.id}
               href={item.href}
               className={`desktop-nav-item ${item.active ? 'active' : ''}`}
             >
-              <Icon size={15} strokeWidth={item.active ? 2.4 : 2} />
+              <MoreIcon name={item.iconName} size={17} active={item.active} tone={item.tone} />
               <span>{item.label}</span>
               {item.badge > 0 && (
                 <span className="desktop-nav-badge">
@@ -274,8 +273,7 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
                 </span>
               )}
             </Link>
-          );
-        })}
+        ))}
       </nav>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
@@ -354,7 +352,7 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
                   textAlign: 'left',
                 }}
               >
-                <QrCode size={16} /> Share My QR
+                <MoreIcon name="qr" size={16} /> Share My QR
               </button>
             )}
             <button
@@ -403,7 +401,7 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
                   textAlign: 'left',
                 }}
               >
-                <Shield size={16} /> Platform Admin
+                <MoreIcon name="admin" size={16} tone="spruce" /> Platform Admin
               </button>
             )}
           </div>

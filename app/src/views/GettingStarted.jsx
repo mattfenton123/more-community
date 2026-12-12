@@ -5,6 +5,7 @@ import { useAppContext } from '../context/AppContext';
 import { useToast } from '../components/Toast';
 import { Compass, Users, MapPin, Check, ArrowRight, Sparkles, Activity } from 'lucide-react';
 import AppHeader from '../components/AppHeader';
+import { MoreBadgeIcon } from '../components/ui/MoreIcon';
 import { FALLBACK_IMAGES } from '../lib/constants';
 import { getCommunityLocation } from '../lib/location';
 import { getCommunitySlug } from '../lib/communityLinks';
@@ -111,13 +112,8 @@ export default function GettingStarted() {
         textAlign: 'center',
         background: 'linear-gradient(to bottom, rgba(235, 87, 56,0.08), transparent)',
       }}>
-        <div style={{
-          width: '64px', height: '64px', borderRadius: '50%',
-          background: 'rgba(235, 87, 56,0.12)', border: '1px solid rgba(235, 87, 56,0.25)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          margin: '0 auto 20px', fontSize: '1.8rem',
-        }}>
-          <Sparkles size={28} color="var(--teal-400)" />
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '20px' }}>
+          <MoreBadgeIcon name="sparkles" size={30} boxSize={64} tone="accent" style={{ borderRadius: '20px' }} />
         </div>
         <h1 style={{
           fontFamily: 'var(--font-heading)',

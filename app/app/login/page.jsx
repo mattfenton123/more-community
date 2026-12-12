@@ -4,6 +4,7 @@ import { Mail, ArrowRight, Users, Calendar, MessageCircle, KeyRound, CheckCircle
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '../../src/context/AuthContext';
+import MoreIcon from '../../src/components/ui/MoreIcon';
 import { FALLBACK_IMAGES, LAUNCH_CITY } from '../../src/lib/constants';
 import { checkPasswordStrengthAndBreach } from '../../src/lib/passwordSecurity';
 
@@ -243,13 +244,13 @@ function LoginScreenContent() {
           {/* Value proposition labels */}
           <div style={{ display: 'flex', justifyContent: 'center', gap: '16px', flexWrap: 'wrap', marginTop: '16px', marginBottom: '8px' }}>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: 'var(--slate-400)', letterSpacing: '0.02em' }}>
-              <Calendar size={14} style={{ color: 'var(--teal-400)', opacity: 0.7 }} /> Discover Events
+              <MoreIcon name="events" size={16} tone="accent" color="var(--brand-accent)" /> Discover Events
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: 'var(--slate-400)', letterSpacing: '0.02em' }}>
-              <MessageCircle size={14} style={{ color: 'var(--teal-400)', opacity: 0.7 }} /> Chat Locally
+              <MoreIcon name="chat" size={16} tone="amber" color="var(--amber-400)" /> Chat Locally
             </span>
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: 'var(--slate-400)', letterSpacing: '0.02em' }}>
-              <Users size={14} style={{ color: 'var(--teal-400)', opacity: 0.7 }} /> Meet IRL
+              <MoreIcon name="users" size={16} tone="spruce" color="var(--brand-secondary)" /> Meet IRL
             </span>
           </div>
         </div>

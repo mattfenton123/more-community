@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Compass, MessageCircle, User, Activity, Calendar, Shield, Crown } from 'lucide-react';
+import MoreIcon from './ui/MoreIcon';
 import { useAppContext } from '../context/AppContext';
 import { useChat } from '../context/ChatContext';
 import { getProfilePath } from '../lib/profileLinks';
@@ -74,16 +74,16 @@ export default function BottomNav() {
   const showAdminSlot = Boolean(isAdmin && (!isLeader || currentPath?.startsWith('/admin')));
 
   const navItems = [
-    { id: 'home', label: 'Home', icon: Activity, href: '/app' },
-    { id: 'discover', label: 'Discover', icon: Compass, href: '/discover' },
-    { id: 'events', label: 'Events', icon: Calendar, href: '/events' },
-    { id: 'chat', label: 'Chat', icon: MessageCircle, href: '/chat', badge: unreadChatCount },
+    { id: 'home', label: 'Home', iconName: 'home', tone: 'accent', href: '/app' },
+    { id: 'discover', label: 'Discover', iconName: 'discover', tone: 'accent', href: '/discover' },
+    { id: 'events', label: 'Events', iconName: 'events', tone: 'accent', href: '/events' },
+    { id: 'chat', label: 'Chat', iconName: 'chat', tone: 'accent', href: '/chat', badge: unreadChatCount },
     ...(showAdminSlot
-      ? [{ id: 'admin', label: 'Admin', icon: Shield, href: '/admin' }]
+      ? [{ id: 'admin', label: 'Admin', iconName: 'admin', tone: 'spruce', href: '/admin' }]
       : isLeader
-        ? [{ id: 'leader', label: 'Leader', icon: Crown, href: '/dashboard' }]
+        ? [{ id: 'leader', label: 'Leader', iconName: 'leader', tone: 'amber', href: '/dashboard' }]
         : []),
-    { id: 'profile', label: 'Profile', icon: User, href: user?.id ? getProfilePath(user, users) : '/login' },
+    { id: 'profile', label: 'Profile', iconName: 'profile', tone: 'accent', href: user?.id ? getProfilePath(user, users) : '/login' },
   ];
 
   return (
@@ -95,12 +95,11 @@ export default function BottomNav() {
           (item.id === 'profile' && currentPath?.startsWith('/profile')) ||
           (item.id === 'admin' && currentPath?.startsWith('/admin')) ||
           (item.id === 'leader' && (currentPath?.startsWith('/dashboard') || (currentPath?.startsWith('/community/') && currentPath?.includes('/admin'))));
-        const Icon = item.icon;
         
         return (
           <Link key={item.id} href={item.href} aria-current={isActive ? 'page' : undefined} className={`bottom-nav-item ${isActive ? 'active' : ''}`}>
             <div className="icon-wrapper">
-              <Icon size={24} strokeWidth={isActive ? 2.5 : 2} />
+              <MoreIcon name={item.iconName} size={24} active={isActive} tone={item.tone} />
               {item.badge > 0 && (
                 <div className="nav-badge" aria-label={`${item.badge} unread`}>
                   {item.badge > 9 ? '9+' : item.badge}

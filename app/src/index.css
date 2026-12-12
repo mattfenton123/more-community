@@ -33,6 +33,7 @@
 
   --amber-500: #D99B3D;
   --amber-400: #E5B263;
+  --amber-soft: rgba(217, 155, 61, 0.18);
 
   --red-500: #E04848;
   --red-400: #F07171;
@@ -96,6 +97,9 @@
   --brand-accent-soft: rgba(200, 90, 50, 0.12);
   --brand-secondary: #265E4F;
   --brand-secondary-soft: rgba(38, 94, 79, 0.12);
+  --amber-500: #B47A1D;
+  --amber-400: #9C6715;
+  --amber-soft: rgba(180, 122, 29, 0.14);
 
   --slate-950: #F7F3EC;
   --slate-900: #FFFFFF;
@@ -3536,5 +3540,58 @@ details.more-modal-accordion .more-modal-accordion-body {
   padding: 0 16px 16px 16px;
   border-top: 1px solid var(--hairline-border);
   padding-top: 14px;
+}
+
+/* ============================================================
+   Campfire Duotone Branded Icon Badges (<MoreIcon> / <MoreBadgeIcon>)
+   ============================================================ */
+.more-icon {
+  transition: transform 150ms var(--ease-out-expo), color 150ms ease;
+}
+
+.more-badge-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 13px;
+  flex-shrink: 0;
+  border: 1px solid var(--hairline-border-strong);
+  transition: transform 160ms var(--ease-out-expo), border-color 160ms ease, background 160ms ease;
+}
+
+.more-badge-icon--accent {
+  background: var(--brand-accent-soft);
+  border-color: rgba(235, 87, 56, 0.30);
+  color: var(--brand-accent);
+}
+
+.more-badge-icon--spruce {
+  background: var(--brand-secondary-soft);
+  border-color: rgba(58, 142, 118, 0.34);
+  color: var(--brand-secondary);
+}
+
+.more-badge-icon--amber {
+  background: var(--amber-soft);
+  border-color: rgba(217, 155, 61, 0.34);
+  color: var(--amber-400);
+}
+
+.more-badge-icon--neutral {
+  background: var(--surface-elevated);
+  border-color: var(--hairline-border-strong);
+  color: var(--ink-primary);
+}
+
+[data-theme="light"] .more-badge-icon--accent {
+  border-color: rgba(200, 90, 50, 0.28);
+}
+
+[data-theme="light"] .more-badge-icon--spruce {
+  border-color: rgba(38, 94, 79, 0.28);
+}
+
+[data-theme="light"] .more-badge-icon--amber {
+  border-color: rgba(180, 122, 29, 0.28);
 }
 

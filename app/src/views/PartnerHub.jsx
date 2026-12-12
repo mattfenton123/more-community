@@ -27,6 +27,7 @@ import { cleanLocationName, matchCommunityLocation } from '../lib/location';
 import { getCommunityPath } from '../lib/communityLinks';
 import { useToast } from '../components/Toast';
 import AppHeader from '../components/AppHeader';
+import MoreIcon from '../components/ui/MoreIcon';
 import SponsorCommunityModal from '../components/SponsorCommunityModal';
 import WorkshopPitchModal from '../components/WorkshopPitchModal';
 
@@ -36,13 +37,13 @@ const StripeEmbeddedCheckoutModal = dynamic(
 );
 
 const NICHE_CATEGORIES = [
-  { id: 'All', label: 'All Niches' },
-  { id: 'Dogs', label: '🐕 Dogs & Pets', match: ['Dog Walking', 'Pets'] },
-  { id: 'Running', label: '🏃 Running & Athletics', match: ['Running', 'Athletics', 'Fitness'] },
-  { id: 'Walking', label: '🚶 Walking & Hiking', match: ['Walking', 'Hiking', 'Adventure'] },
-  { id: 'Wellness', label: '🧘 Wellness & Yoga', match: ['Wellness', 'Yoga', 'Mental Health'] },
-  { id: 'Creative', label: '🎨 Creative & Arts', match: ['Creative', 'Art', 'Photography', 'Craft'] },
-  { id: 'Social', label: '☕ Food & Social', match: ['Food & Drink', 'Social', 'Book Club', 'Coffee'] },
+  { id: 'All', label: 'All Niches', iconName: 'grid', tone: 'accent' },
+  { id: 'Dogs', label: 'Dogs & Pets', iconName: 'paw', tone: 'amber', match: ['Dog Walking', 'Pets'] },
+  { id: 'Running', label: 'Running & Athletics', iconName: 'run', tone: 'accent', match: ['Running', 'Athletics', 'Fitness'] },
+  { id: 'Walking', label: 'Walking & Hiking', iconName: 'walk', tone: 'spruce', match: ['Walking', 'Hiking', 'Adventure'] },
+  { id: 'Wellness', label: 'Wellness & Yoga', iconName: 'wellness', tone: 'spruce', match: ['Wellness', 'Yoga', 'Mental Health'] },
+  { id: 'Creative', label: 'Creative & Arts', iconName: 'palette', tone: 'amber', match: ['Creative', 'Art', 'Photography', 'Craft'] },
+  { id: 'Social', label: 'Food & Social', iconName: 'coffee', tone: 'amber', match: ['Food & Drink', 'Social', 'Book Club', 'Coffee'] },
 ];
 
 export default function PartnerHub() {
@@ -887,9 +888,18 @@ export default function PartnerHub() {
                       fontWeight: isSelected ? 700 : 500,
                       whiteSpace: 'nowrap',
                       cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
                     }}
                   >
-                    {niche.label}
+                    <MoreIcon
+                      name={niche.iconName || 'grid'}
+                      size={15}
+                      active={isSelected}
+                      tone={niche.tone || 'accent'}
+                    />
+                    <span>{niche.label}</span>
                   </button>
                 );
               })}
