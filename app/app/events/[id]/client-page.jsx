@@ -42,6 +42,7 @@ const LiveArrivalRadar = dynamic(() => import('../../../src/components/LiveArriv
 const InstallAppPromptCard = dynamic(() => import('../../../src/components/InstallAppPromptCard'), { ssr: false });
 const EventFlyerGenerator = dynamic(() => import('../../../src/components/EventFlyerGenerator'), { ssr: false });
 const StripeEmbeddedCheckoutModal = dynamic(() => import('../../../src/components/StripeEmbeddedCheckoutModal'), { ssr: false });
+import ConfirmDialog, { useConfirmDialog } from '../../../src/components/ui/ConfirmDialog';
 
 function isVideoMediaUrl(url) {
   return /\.(mp4|mov|webm|m4v|ogg)(\?|#|$)/i.test(String(url || ''));
@@ -328,6 +329,7 @@ export default function EventClient({ id }) {
   const router = useRouter();
   const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData, isLoading: isAppLoading } = useAppContext();
   const { toast } = useToast();
+  const { confirm, confirmDialogProps } = useConfirmDialog();
   const [event, setEvent] = useState(null);
   const [community, setCommunity] = useState(null);
   const searchParams = useSearchParams();
@@ -844,7 +846,13 @@ export default function EventClient({ id }) {
 
   const handleNudgeNonResponders = async () => {
     if (isNudgingNonResponders || nonResponderCount === 0) return;
-    if (!window.confirm(`Send a friendly RSVP nudge to ${nonResponderCount} ${nonResponderCount === 1 ? 'person' : 'people'} who haven't replied yet?`)) return;
+    const confirmed = await confirm({
+      title: `Send RSVP nudge to ${nonResponderCount} ${nonResponderCount === 1 ? 'person' : 'people'}?`,
+      description: `This sends a friendly reminder to members who haven't replied yet for "${event?.title || 'this event'}".`,
+      confirmLabel: 'Send nudge',
+      tone: 'primary',
+    });
+    if (!confirmed) return;
     setIsNudgingNonResponders(true);
     try {
       const [{ nudgeNonRespondersAction }, { data: sessionData }] = await Promise.all([
@@ -1720,7 +1728,13 @@ export default function EventClient({ id }) {
                     type="button"
                     onClick={async (e) => {
                       e.stopPropagation();
-                      if (!window.confirm(`Remove this ${isVid ? 'video' : 'photo'} from event memories?`)) return;
+                      const confirmed = await confirm({
+                        title: `Remove this ${isVid ? 'video' : 'photo'}?`,
+                        description: 'This removes the item from event memories.',
+                        confirmLabel: `Remove ${isVid ? 'video' : 'photo'}`,
+                        tone: 'danger',
+                      });
+                      if (!confirmed) return;
                       const next = event.galleryImages.filter((_, idx) => idx !== pIdx);
                       try {
                         await updateEvent(event.id, { galleryImages: next });
@@ -4882,6 +4896,8 @@ export default function EventClient({ id }) {
           onClose={() => setEmbeddedCheckout(null)}
         />
       )}
+
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   );
 }

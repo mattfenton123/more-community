@@ -6,6 +6,8 @@ import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
 import InfoExplainer from './InfoExplainer';
 import { getCarpoolHandshakeMessage } from '../lib/carpool';
+import BaseModal from './ui/BaseModal';
+import ConfirmDialog from './ui/ConfirmDialog';
 
 export default function CarpoolHub({ event, user, isAttendee = false, community, openOfferSignal = 0, canOfferRide }) {
   const { toast } = useToast();
@@ -581,41 +583,44 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
       </div>
 
       {/* Offer a Lift Modal */}
-      {showOfferModal && (
-        <div role="dialog" aria-modal="true" className="modal-overlay" style={{
-          position: 'fixed', inset: 0, zIndex: 100000,
-          background: 'rgba(18, 18, 18, 0.75)', backdropFilter: 'blur(16px)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px'
-        }}>
-          <div style={{
-            width: '100%', maxWidth: '460px',
-            background: 'var(--surface-card)',
-            border: '1px solid var(--hairline-border-strong)',
-            borderRadius: '24px', padding: '24px',
-            boxShadow: '0 20px 50px rgba(0,0,0,0.45)',
-            position: 'relative'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
-                  Offer a Carpool Ride 🚗
-                </h3>
-                <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', marginTop: '2px' }}>
-                  {event.title}
-                </div>
-              </div>
-              <button
-                type="button"
-                aria-label="Close modal"
-                onClick={() => setShowOfferModal(false)}
-                className="interactive-press"
-                style={{ background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '50%', width: '32px', height: '32px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-muted)', cursor: 'pointer' }}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateOffer}>
+      <BaseModal
+        isOpen={showOfferModal}
+        onClose={() => setShowOfferModal(false)}
+        size="sm"
+        closedby={isSubmitting || Boolean(origin.trim()) ? 'none' : 'any'}
+        dirtyGuard={Boolean(origin.trim()) && !isSubmitting}
+        preventClose={isSubmitting}
+        title="Offer a Carpool Ride 🚗"
+        subtitle={event.title}
+        icon={<Car size={18} />}
+        footer={
+          <button
+            type="submit"
+            form="carpool-offer-form"
+            disabled={isSubmitting}
+            className="interactive-press"
+            style={{
+              width: '100%',
+              padding: '13px',
+              minHeight: '46px',
+              borderRadius: '12px',
+              background: 'linear-gradient(135deg, #10b981 0%, #EB5738 100%)',
+              color: '#FFFFFF',
+              fontWeight: 800,
+              fontSize: '0.96rem',
+              border: 'none',
+              cursor: isSubmitting ? 'wait' : 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+            }}
+          >
+            <Car size={18} /> {isSubmitting ? 'Publishing...' : 'Publish Ride Offer 🚗'}
+          </button>
+        }
+      >
+        <form id="carpool-offer-form" onSubmit={handleCreateOffer}>
               {/* Departure Area */}
               <div style={{ marginBottom: '16px' }}>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '6px' }}>
@@ -748,8 +753,8 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
               </div>
 
               {/* Extra Notes */}
-              <div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--slate-200)', marginBottom: '6px' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: '6px' }}>
                   Notes (Boot space, dogs, etc.)
                 </label>
                 <input
@@ -764,84 +769,21 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
                   }}
                 />
               </div>
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="interactive-press"
-                style={{
-                  width: '100%', padding: '14px', borderRadius: '12px',
-                  background: 'linear-gradient(135deg, #10b981 0%, #EB5738 100%)',
-                  color: '#FFFFFF', fontWeight: 800, fontSize: '0.98rem', border: 'none',
-                  cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
-                }}
-              >
-                <Car size={18} /> {isSubmitting ? 'Publishing...' : 'Publish Ride Offer 🚗'}
-              </button>
             </form>
-          </div>
-        </div>
-      )}
+      </BaseModal>
 
-      {/* In-app Confirmation Modal (replaces browser window.confirm) */}
-      {pendingConfirm && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="carpool-confirm-title"
-          className="modal-overlay"
-          onClick={() => !isConfirmBusy && setPendingConfirm(null)}
-          style={{
-            position: 'fixed', inset: 0, zIndex: 100060,
-            background: 'rgba(12, 12, 12, 0.72)', backdropFilter: 'blur(8px)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '18px'
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%', maxWidth: '400px', borderRadius: '22px', padding: '24px',
-              background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)',
-              boxShadow: '0 24px 60px rgba(0,0,0,0.45)'
-            }}
-          >
-            <h4 id="carpool-confirm-title" style={{ margin: '0 0 10px', fontFamily: 'var(--font-heading)', fontSize: '1.2rem', color: 'var(--ink-primary)' }}>
-              {pendingConfirm.title}
-            </h4>
-            <p style={{ margin: '0 0 22px', fontSize: '0.88rem', lineHeight: 1.5, color: 'var(--ink-secondary)' }}>
-              {pendingConfirm.body}
-            </p>
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button
-                type="button"
-                disabled={isConfirmBusy}
-                onClick={() => setPendingConfirm(null)}
-                className="btn interactive-press"
-                style={{
-                  flex: 1, padding: '12px 14px', borderRadius: '12px',
-                  background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
-                  color: 'var(--ink-primary)', fontWeight: 600, cursor: 'pointer'
-                }}
-              >
-                Keep It
-              </button>
-              <button
-                type="button"
-                disabled={isConfirmBusy}
-                onClick={handleRunPendingConfirm}
-                className="btn interactive-press"
-                style={{
-                  flex: 1, padding: '12px 14px', borderRadius: '12px',
-                  background: 'var(--red-500)', border: 'none',
-                  color: '#FFFFFF', fontWeight: 700, cursor: 'pointer'
-                }}
-              >
-                {isConfirmBusy ? 'Updating...' : pendingConfirm.confirmLabel}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* In-app Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={Boolean(pendingConfirm)}
+        onClose={() => !isConfirmBusy && setPendingConfirm(null)}
+        onConfirm={handleRunPendingConfirm}
+        title={pendingConfirm?.title || 'Are you sure?'}
+        description={pendingConfirm?.body}
+        confirmLabel={pendingConfirm?.confirmLabel || 'Confirm'}
+        cancelLabel="Keep It"
+        tone="danger"
+        loading={isConfirmBusy}
+      />
     </div>
   );
 }

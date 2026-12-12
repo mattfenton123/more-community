@@ -30,9 +30,10 @@ const ReelViewer = dynamic(() => import('../../../src/components/ReelViewer'), {
 const LeaderSetupChecklist = dynamic(() => import('../../../src/components/LeaderSetupChecklist'), { ssr: false });
 const TownCrossPollination = dynamic(() => import('../../../src/components/TownCrossPollination'), { ssr: false });
 const TownChaptersBlueprint = dynamic(() => import('../../../src/components/TownChaptersBlueprint'), { ssr: false });
-const SpecialistVaultModal = dynamic(() => import('../../../src/components/SpecialistVaultModal'), { ssr: false });
 const CommunityPartnerModal = dynamic(() => import('../../../src/components/CommunityPartnerModal'), { ssr: false });
 const StripeEmbeddedCheckoutModal = dynamic(() => import('../../../src/components/StripeEmbeddedCheckoutModal'), { ssr: false });
+import ConfirmDialog, { useConfirmDialog } from '../../../src/components/ui/ConfirmDialog';
+import BaseModal from '../../../src/components/ui/BaseModal';
 
 const triggerConfetti = (opts) => {
   import('canvas-confetti')
@@ -99,6 +100,7 @@ export default function CommunityProfile() {
   const { user, communities, events, communityMemberships, users, eventRsvps, uploadImage, addEventPhoto, joinCommunity, leaveCommunity, experiences, services, updateServiceStatus, reviews, updateCommunity, approveChapter, declineChapter, sponsors, sponsorshipAssignments, addCommunityHighlight, polls, pollVotes, votePoll, deletePoll, theme, isLoading: isAppLoading } = useAppContext();
   const { feedPosts, createFeedPost, likeFeedPost, deleteFeedPost } = useFeed();
   const { toast } = useToast();
+  const { confirm, confirmDialogProps } = useConfirmDialog();
   const searchParams = useSearchParams();
   const tabParam = searchParams?.get('tab');
   const autoJoinParam = searchParams?.get('autoJoin');
@@ -135,7 +137,6 @@ export default function CommunityProfile() {
   const [showUploader, setShowUploader] = useState(false);
   const [showPostEmojiPicker, setShowPostEmojiPicker] = useState(false);
   const [showCalendarModal, setShowCalendarModal] = useState(false);
-  const [showSpecialistApply, setShowSpecialistApply] = useState(false);
   const [showPartnerModal, setShowPartnerModal] = useState(false);
   const [partnerModalTab, setPartnerModalTab] = useState('session');
   const fileInputRef = useRef(null);
@@ -635,7 +636,13 @@ export default function CommunityProfile() {
 
   const handleDeletePhoto = async (photoIndex, e) => {
     e.stopPropagation();
-    if (!window.confirm("Are you sure you want to delete this photo?")) return;
+    const confirmed = await confirm({
+      title: 'Delete this photo?',
+      description: 'This removes the photo from the community gallery.',
+      confirmLabel: 'Delete photo',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
     try {
       const currentGallery = community?.gallery_photos || [];
       const updatedGallery = currentGallery.filter((_, idx) => idx !== photoIndex);
@@ -845,7 +852,13 @@ export default function CommunityProfile() {
               <button
                 type="button"
                 onClick={async () => {
-                  if (window.confirm(`Decline chapter application "${community.name}"?`)) {
+                  const confirmed = await confirm({
+                    title: 'Decline chapter application?',
+                    description: `"${community.name}" will be declined and remain hidden from the chapter network.`,
+                    confirmLabel: 'Decline application',
+                    tone: 'danger',
+                  });
+                  if (confirmed) {
                     await declineChapter(community.id);
                     toast.info('Application Declined', `"${community.name}" will remain hidden.`);
                   }
@@ -2478,7 +2491,13 @@ export default function CommunityProfile() {
                     navigate.push(`/login?redirect=/community/${community.id}`);
                     return;
                   }
-                  if (window.confirm('Are you sure you want to report this community for review?')) {
+                  const confirmed = await confirm({
+                    title: 'Report this community?',
+                    description: 'Our moderation team will review this community confidentially.',
+                    confirmLabel: 'Submit report',
+                    tone: 'warning',
+                  });
+                  if (confirmed) {
                     try {
                       const [{ flagCommunityAction }, { supabase }] = await Promise.all([
                         import('../../../src/lib/actions'),
@@ -3257,98 +3276,100 @@ export default function CommunityProfile() {
           }}
         />
       )}
-      <SpecialistVaultModal
-        isOpen={showSpecialistApply}
-        onClose={() => setShowSpecialistApply(false)}
-        mode="apply"
-        onProposalSubmitted={() => {
-          toast.success('Your workshop pitch was submitted to this community!');
-        }}
-      />
 
       {/* Calendar Subscription Modal */}
-      {showCalendarModal && (
-        <div className="modal-overlay" onClick={() => setShowCalendarModal(false)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 10000 }}>
-          <div className="glass-panel" onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: '420px', padding: '24px', borderRadius: '24px', background: 'var(--slate-900)', border: '1px solid rgba(255,255,255,0.1)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '1.25rem', fontFamily: 'var(--font-heading)', color: 'var(--white)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Calendar size={20} color="var(--teal-400)" /> Subscribe to Calendar
-                </h3>
-                <p style={{ margin: '4px 0 0 0', fontSize: '0.82rem', color: 'var(--slate-400)' }}>
-                  Sync {community.name} meetups directly to your phone. Recurring events auto-update.
-                </p>
-              </div>
-              <button onClick={() => setShowCalendarModal(false)} style={{ background: 'none', border: 'none', color: 'var(--slate-400)', cursor: 'pointer', padding: '4px' }}>
-                <X size={20} />
+      <BaseModal
+        isOpen={showCalendarModal}
+        onClose={() => setShowCalendarModal(false)}
+        size="sm"
+        closedby="any"
+        title="Subscribe to Calendar"
+        subtitle={`Sync ${community.name} meetups directly to your phone. Recurring events auto-update.`}
+        icon={<Calendar size={20} />}
+      >
+        {(() => {
+          const urls = getCalendarFeedUrls(community.id, community.calendar_token);
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <a
+                href={urls.webcal}
+                className="interactive-press"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--hairline-border-strong)',
+                  padding: '14px 16px',
+                  borderRadius: '14px',
+                  textDecoration: 'none',
+                  color: 'var(--ink-primary)',
+                }}
+              >
+                <span style={{ fontSize: '1.4rem' }}>🍏</span>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.94rem' }}>Apple Calendar (iPhone &amp; Mac)</div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>One-tap subscribe with automatic updates</div>
+                </div>
+              </a>
+
+              <a
+                href={urls.google}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="interactive-press"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--hairline-border-strong)',
+                  padding: '14px 16px',
+                  borderRadius: '14px',
+                  textDecoration: 'none',
+                  color: 'var(--ink-primary)',
+                }}
+              >
+                <span style={{ fontSize: '1.4rem' }}>📅</span>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.94rem' }}>Google Calendar</div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>Sync with your Google account</div>
+                </div>
+              </a>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (navigator.clipboard) {
+                    navigator.clipboard.writeText(urls.http);
+                    toast.success('Feed Link Copied!', 'Paste into Outlook or any calendar app.');
+                  }
+                }}
+                className="interactive-press"
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                  background: 'var(--brand-accent-soft)',
+                  border: '1px solid rgba(235, 87, 56, 0.3)',
+                  padding: '14px 16px',
+                  borderRadius: '14px',
+                  color: 'var(--brand-accent)',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  width: '100%',
+                }}
+              >
+                <span style={{ fontSize: '1.4rem' }}>📋</span>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.94rem' }}>Copy .ICS Feed URL</div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>For Outlook, Proton, or manual subscription</div>
+                </div>
               </button>
             </div>
-
-            {(() => {
-              const urls = getCalendarFeedUrls(community.id, community.calendar_token);
-              return (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <a 
-                    href={urls.webcal} 
-                    className="interactive-press"
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: '12px',
-                      background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)',
-                      padding: '14px 16px', borderRadius: '14px', textDecoration: 'none', color: 'var(--white)'
-                    }}
-                  >
-                    <span style={{ fontSize: '1.4rem' }}>🍏</span>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>Apple Calendar (iPhone & Mac)</div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>One-tap subscribe with automatic updates</div>
-                    </div>
-                  </a>
-
-                  <a 
-                    href={urls.google} 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="interactive-press"
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: '12px',
-                      background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)',
-                      padding: '14px 16px', borderRadius: '14px', textDecoration: 'none', color: 'var(--white)'
-                    }}
-                  >
-                    <span style={{ fontSize: '1.4rem' }}>📅</span>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>Google Calendar</div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>Sync with your Google account</div>
-                    </div>
-                  </a>
-
-                  <button 
-                    onClick={() => {
-                      if (navigator.clipboard) {
-                        navigator.clipboard.writeText(urls.http);
-                        toast.success('Feed Link Copied!', 'Paste into Outlook or any calendar app.');
-                      }
-                    }}
-                    className="interactive-press"
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: '12px',
-                      background: 'rgba(235, 87, 56,0.08)', border: '1px solid rgba(235, 87, 56,0.25)',
-                      padding: '14px 16px', borderRadius: '14px', color: 'var(--teal-400)',
-                      cursor: 'pointer', textAlign: 'left', width: '100%'
-                    }}
-                  >
-                    <span style={{ fontSize: '1.4rem' }}>📋</span>
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>Copy .ICS Feed URL</div>
-                      <div style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>For Outlook, Proton, or manual subscription</div>
-                    </div>
-                  </button>
-                </div>
-              );
-            })()}
-          </div>
-        </div>
-      )}
+          );
+        })()}
+      </BaseModal>
       
       {/* Mobile Floating Bottom Action Dock */}
       <div className="community-mobile-dock">
@@ -3421,6 +3442,8 @@ export default function CommunityProfile() {
           onClose={() => setEmbeddedCheckout(null)}
         />
       )}
+
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   );
 }

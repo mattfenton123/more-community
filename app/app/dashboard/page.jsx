@@ -25,7 +25,6 @@ const EventReminderModal = dynamic(() => import('../../src/components/EventRemin
 const NetworkEventPreviewModal = dynamic(() => import('../../src/components/NetworkEventPreviewModal'), { ssr: false });
 const ProfileImageModal = dynamic(() => import('../../src/components/ProfileImageModal'), { ssr: false });
 const LeaderShieldModal = dynamic(() => import('../../src/components/LeaderShieldModal'), { ssr: false });
-const SpecialistVaultModal = dynamic(() => import('../../src/components/SpecialistVaultModal'), { ssr: false });
 const LeaderAICoPilot = dynamic(() => import('../../src/components/LeaderAICoPilot'), { ssr: false });
 const EventStudioModal = dynamic(() => import('../../src/components/EventStudioModal'), { ssr: false });
 const ConnectQRModal = dynamic(() => import('../../src/components/ConnectQRModal'), { ssr: false });
@@ -33,6 +32,8 @@ const ImageCropModal = dynamic(() => import('../../src/components/ImageCropModal
 const EventImporterModal = dynamic(() => import('../../src/components/dashboard/EventImporterModal'), { ssr: false });
 const StripeConnectEmbeddedModal = dynamic(() => import('../../src/components/StripeConnectEmbeddedModal'), { ssr: false });
 const LeaderProposalsInbox = dynamic(() => import('../../src/components/LeaderProposalsInbox'), { ssr: false });
+import BaseModal from '../../src/components/ui/BaseModal';
+import ConfirmDialog from '../../src/components/ui/ConfirmDialog';
 
 import { cleanLocationName, parseLocationCoords, encodeLocationWithCoords, geocodeLocation, normalizeCoords } from '../../src/lib/location';
 import { formatEventDate } from '../../src/lib/recurrence';
@@ -112,7 +113,6 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const [coverCropDraft, setCoverCropDraft] = useState(null); // { src, fileName, directSave, revokeOnClose }
   const [eventSaveError, setEventSaveError] = useState('');
   const [openSettingsGroup, setOpenSettingsGroup] = useState('branding'); // 'branding' | 'messaging' | 'access' | 'advanced' | null
-  const [specialistModalState, setSpecialistModalState] = useState({ isOpen: false, mode: 'inspect', specialist: null });
   const [eventsSubTab, setEventsSubTab] = useState(() => (searchParams?.get('tab') === 'network' ? 'network' : searchParams?.get('tab') === 'experiences' ? 'trips' : 'my-events')); // 'my-events' | 'calendar' | 'network' | 'trips'
   const [openEventMenuId, setOpenEventMenuId] = useState(null);
   const [showAICoPilot, setShowAICoPilot] = useState(false);
@@ -2553,35 +2553,68 @@ export default function LeaderDashboard({ initialCommunityId }) {
       )}
 
       {(isEditing || (modalType && modalType !== 'community' && modalType !== 'event' && modalType !== 'edit-event')) && (
-        <div className="modal-overlay" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px', zIndex: 10000 }}>
-          <div className="glass-panel" style={{
-            width: '100%',
-            maxWidth: modalType === 'whatsapp' ? '540px' : modalType === 'coleader' ? '540px' : (isEditing || modalType === 'event' || modalType === 'edit-event') ? '680px' : '580px',
-            maxHeight: '90vh',
-            display: 'flex',
-            flexDirection: 'column',
-            borderRadius: '20px',
-            background: 'var(--surface-card)',
-            border: '1px solid var(--hairline-border-strong)',
-            boxShadow: '0 25px 60px rgba(0,0,0,0.7)',
-            overflow: 'hidden'
-          }}>
-            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--hairline-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2 style={{ margin: 0, fontSize: '1.2rem', fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)' }}>
-                {isEditing ? 'Edit Profile' : 
-                 modalType === 'pitches-review' ? 'Guest Sessions & Sponsor Partnerships' :
-                 modalType === 'chapter-info' ? 'Multi-Town Chapter Network' :
-                 modalType === 'event' ? (eventForm.resolvedDates && eventForm.resolvedDates.length > 1 ? `Create Schedule (${eventForm.resolvedDates.length} Events)` : 'Create Event') : 
-                 modalType === 'edit-event' ? 'Edit Event' :
-                 modalType === 'members' ? 'Manage Members' : 
-                 modalType === 'whatsapp' ? 'WhatsApp Integration' : 'Promote Co-Leader'}
-              </h2>
-              <button onClick={() => { setIsEditing(false); setModalType(null); setEditingEventId(null); setCoLeaderSearch(''); }} className="interactive-press" style={{ background: 'var(--surface-elevated)', border: 'none', color: 'var(--ink-primary)', cursor: 'pointer', width: '36px', height: '36px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <X size={18} />
+        <BaseModal
+          isOpen={true}
+          onClose={() => {
+            if (isUploading) return;
+            setIsEditing(false);
+            setModalType(null);
+            setEditingEventId(null);
+            setCoLeaderSearch('');
+          }}
+          size={isEditing ? 'lg' : 'md'}
+          variant="custom"
+          closedby={isUploading ? 'none' : 'any'}
+          preventClose={isUploading}
+          ariaLabel={isEditing ? 'Edit Profile' : modalType || 'Dashboard Modal'}
+          dialogStyle={{
+            width: `min(${
+              modalType === 'whatsapp' || modalType === 'coleader'
+                ? '540px'
+                : isEditing || modalType === 'event' || modalType === 'edit-event'
+                  ? '680px'
+                  : '580px'
+            }, calc(100vw - 24px))`,
+          }}
+        >
+          <div className="more-modal-card" style={{ maxHeight: '92dvh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+            <div className="more-modal-header">
+              <h1 className="more-modal-title">
+                {isEditing
+                  ? 'Edit Profile'
+                  : modalType === 'pitches-review'
+                    ? 'Guest Sessions & Sponsor Partnerships'
+                    : modalType === 'chapter-info'
+                      ? 'Multi-Town Chapter Network'
+                      : modalType === 'event'
+                        ? eventForm.resolvedDates && eventForm.resolvedDates.length > 1
+                          ? `Create Schedule (${eventForm.resolvedDates.length} Events)`
+                          : 'Create Event'
+                        : modalType === 'edit-event'
+                          ? 'Edit Event'
+                          : modalType === 'members'
+                            ? 'Manage Members'
+                            : modalType === 'whatsapp'
+                              ? 'WhatsApp Integration'
+                              : 'Promote Co-Leader'}
+              </h1>
+              <button
+                type="button"
+                disabled={isUploading}
+                aria-label="Close modal"
+                onClick={() => {
+                  setIsEditing(false);
+                  setModalType(null);
+                  setEditingEventId(null);
+                  setCoLeaderSearch('');
+                }}
+                className="more-modal-close"
+              >
+                <X size={20} />
               </button>
             </div>
-          
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', flex: 1, overflowY: 'auto', padding: '20px' }}>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: '20px 20px max(20px, env(safe-area-inset-bottom)) 20px' }}>
             {/* Edit Profile */}
             {isEditing && (
               <>
@@ -3313,91 +3346,46 @@ export default function LeaderDashboard({ initialCommunityId }) {
             </div>
           ) : null}
           </div> {/* closes inner modal card */}
-        </div>
+        </BaseModal>
       )}
 
       {/* Heavy-Safeguard Community Deletion Modal */}
       {isDeleteModalOpen && community && (
-        <div className="modal-overlay" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px', zIndex: 10000 }}>
-          <div className="glass-panel" style={{ width: '100%', maxWidth: '480px', borderRadius: '20px', border: '1px solid rgba(239,68,68,0.4)', background: 'linear-gradient(180deg, #1e1014 0%, #1B1B1B 100%)', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7)', overflow: 'hidden' }}>
-            
-            {/* Header */}
-            <div style={{ padding: '20px', borderBottom: '1px solid rgba(239,68,68,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(239,68,68,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ef4444' }}>
-                  <Trash2 size={22} />
-                </div>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--ink-primary)', fontWeight: 700 }}>Delete Community</h3>
-                  <div style={{ fontSize: '0.75rem', color: '#f87171', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Strict Safeguard Mode</div>
-                </div>
-              </div>
-              <button 
-                type="button"
-                onClick={() => { setIsDeleteModalOpen(false); setDeleteConfirmText(''); setDeleteConfirmChecked(false); }}
-                style={{ background: 'none', border: 'none', color: 'var(--ink-secondary)', cursor: 'pointer', padding: '6px' }}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* Warning Body */}
-            <div style={{ padding: '24px 20px', display: 'flex', flexDirection: 'column', gap: '18px' }}>
-              <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.25)', color: '#DC2626', fontSize: '0.85rem', lineHeight: 1.5 }}>
-                <strong style={{ color: '#ef4444', display: 'block', marginBottom: '6px' }}>⚠️ Warning: This action cannot be reversed!</strong>
-                Deleting <strong>{community.name}</strong> will permanently erase:
-                <ul style={{ margin: '8px 0 0 16px', padding: 0 }}>
-                  <li>All {memberList.length} member connections and roles</li>
-                  <li>All past & upcoming events, RSVPs, and ticket records</li>
-                  <li>All community feed posts, comments, and chat channels</li>
-                  <li>The community public page and branding</li>
-                </ul>
-              </div>
-
-              {/* Step 1: Type exact name */}
-              <div>
-                <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-primary)', marginBottom: '8px' }}>
-                  1. To confirm, type <span style={{ color: '#ef4444', userSelect: 'all', background: 'rgba(239,68,68,0.15)', padding: '2px 6px', borderRadius: '4px' }}>{community.name}</span> below:
-                </label>
-                <input
-                  type="text"
-                  value={deleteConfirmText}
-                  onChange={e => setDeleteConfirmText(e.target.value)}
-                  placeholder={`Type "${community.name}"`}
-                  style={{
-                    width: '100%',
-                    padding: '12px 14px',
-                    borderRadius: '10px',
-                    background: 'var(--slate-900)',
-                    border: deleteConfirmText === community.name ? '1px solid #22c55e' : '1px solid rgba(255,255,255,0.15)',
-                    color: 'var(--ink-primary)',
-                    fontSize: '0.95rem'
-                  }}
-                  autoFocus
-                />
-              </div>
-
-              {/* Step 2: Confirmation Checkbox */}
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer', userSelect: 'none' }}>
-                <input
-                  type="checkbox"
-                  checked={deleteConfirmChecked}
-                  onChange={e => setDeleteConfirmChecked(e.target.checked)}
-                  style={{ marginTop: '3px', width: '18px', height: '18px', accentColor: '#ef4444' }}
-                />
-                <span style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
-                  I understand that this action is permanent, and that all data and members for <strong>{community.name}</strong> will be permanently destroyed.
-                </span>
-              </label>
-            </div>
-
-            {/* Actions */}
-            <div style={{ padding: '16px 20px', borderTop: '1px solid var(--hairline-border)', background: 'var(--surface-elevated)', display: 'flex', gap: '10px' }}>
+        <BaseModal
+          isOpen={Boolean(isDeleteModalOpen && community)}
+          onClose={() => {
+            if (isDeletingCommunity) return;
+            setIsDeleteModalOpen(false);
+            setDeleteConfirmText('');
+            setDeleteConfirmChecked(false);
+          }}
+          size="sm"
+          closedby={isDeletingCommunity ? 'none' : 'closerequest'}
+          preventClose={isDeletingCommunity}
+          eyebrow="Strict Safeguard Mode"
+          title="Delete Community"
+          icon={<Trash2 size={20} color="#ef4444" />}
+          cardStyle={{ border: '1px solid rgba(239,68,68,0.45)' }}
+          footer={
+            <div style={{ display: 'flex', gap: '10px', width: '100%' }}>
               <button
                 type="button"
-                onClick={() => { setIsDeleteModalOpen(false); setDeleteConfirmText(''); setDeleteConfirmChecked(false); }}
+                autoFocus
+                disabled={isDeletingCommunity}
+                onClick={() => {
+                  setIsDeleteModalOpen(false);
+                  setDeleteConfirmText('');
+                  setDeleteConfirmChecked(false);
+                }}
                 className="btn btn-outline interactive-press"
-                style={{ flex: 1, padding: '12px', borderRadius: '10px', color: 'var(--ink-secondary)' }}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  minHeight: '44px',
+                  borderRadius: '10px',
+                  borderColor: 'var(--hairline-border-strong)',
+                  color: 'var(--ink-primary)',
+                }}
               >
                 Cancel
               </button>
@@ -3409,125 +3397,90 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 style={{
                   flex: 2,
                   padding: '12px',
+                  minHeight: '44px',
                   borderRadius: '10px',
-                  background: (deleteConfirmText === community.name && deleteConfirmChecked) ? '#ef4444' : 'rgba(239,68,68,0.2)',
-                  color: 'var(--ink-primary)',
+                  background: deleteConfirmText === community.name && deleteConfirmChecked ? '#ef4444' : 'rgba(239,68,68,0.2)',
+                  color: deleteConfirmText === community.name && deleteConfirmChecked ? '#FFFFFF' : 'var(--ink-muted)',
                   fontWeight: 700,
                   border: 'none',
-                  cursor: (deleteConfirmText === community.name && deleteConfirmChecked && !isDeletingCommunity) ? 'pointer' : 'not-allowed',
-                  opacity: (deleteConfirmText === community.name && deleteConfirmChecked && !isDeletingCommunity) ? 1 : 0.45,
+                  cursor: deleteConfirmText === community.name && deleteConfirmChecked && !isDeletingCommunity ? 'pointer' : 'not-allowed',
+                  opacity: deleteConfirmText === community.name && deleteConfirmChecked && !isDeletingCommunity ? 1 : 0.55,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: '8px'
+                  gap: '8px',
                 }}
               >
                 <Trash2 size={16} />
                 {isDeletingCommunity ? 'Deleting Community...' : 'Permanently Delete'}
               </button>
             </div>
+          }
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={{ padding: '14px', borderRadius: '12px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.25)', color: 'var(--ink-primary)', fontSize: '0.85rem', lineHeight: 1.5 }}>
+              <strong style={{ color: '#ef4444', display: 'block', marginBottom: '6px' }}>⚠️ Warning: This action cannot be reversed!</strong>
+              Deleting <strong>{community.name}</strong> will permanently erase:
+              <ul style={{ margin: '8px 0 0 16px', padding: 0, color: 'var(--ink-secondary)' }}>
+                <li>All {memberList.length} member connections and roles</li>
+                <li>All past &amp; upcoming events, RSVPs, and ticket records</li>
+                <li>All community feed posts, comments, and chat channels</li>
+                <li>The community public page and branding</li>
+              </ul>
+            </div>
 
+            <div>
+              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--ink-primary)', marginBottom: '8px' }}>
+                1. To confirm, type{' '}
+                <span style={{ color: '#ef4444', userSelect: 'all', background: 'rgba(239,68,68,0.15)', padding: '2px 6px', borderRadius: '4px' }}>
+                  {community.name}
+                </span>{' '}
+                below:
+              </label>
+              <input
+                type="text"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder={`Type "${community.name}"`}
+                style={{
+                  width: '100%',
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  background: 'var(--surface-elevated)',
+                  border: deleteConfirmText === community.name ? '1px solid #22c55e' : '1px solid var(--hairline-border-strong)',
+                  color: 'var(--ink-primary)',
+                  fontSize: '0.95rem',
+                }}
+              />
+            </div>
+
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer', userSelect: 'none' }}>
+              <input
+                type="checkbox"
+                checked={deleteConfirmChecked}
+                onChange={(e) => setDeleteConfirmChecked(e.target.checked)}
+                style={{ marginTop: '3px', width: '18px', height: '18px', accentColor: '#ef4444' }}
+              />
+              <span style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+                I understand that this action is permanent, and that all data and members for <strong>{community.name}</strong> will be permanently destroyed.
+              </span>
+            </label>
           </div>
-        </div>
+        </BaseModal>
       )}
 
       {/* Remove Member Confirmation Modal */}
-      {memberToRemove && community && (
-        <div
-          className="modal-overlay"
-          onClick={() => !isRemovingMember && setMemberToRemove(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px',
-            zIndex: 10050,
-            background: 'rgba(18, 18, 18, 0.72)',
-            backdropFilter: 'blur(6px)',
-          }}
-        >
-          <div
-            className="modal-content"
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: '420px',
-              borderRadius: '20px',
-              background: 'var(--surface-card)',
-              border: '1px solid rgba(220, 38, 38, 0.35)',
-              padding: '22px',
-              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.45)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '16px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <img
-                src={resolveUserAvatar(memberToRemove)}
-                alt={memberToRemove.name}
-                style={{
-                  width: '44px',
-                  height: '44px',
-                  borderRadius: '50%',
-                  objectFit: 'cover',
-                  border: '2px solid rgba(220, 38, 38, 0.35)',
-                  flexShrink: 0,
-                }}
-              />
-              <div>
-                <h3
-                  style={{
-                    margin: 0,
-                    fontFamily: 'var(--font-heading)',
-                    fontSize: '1.08rem',
-                    fontWeight: 700,
-                    color: 'var(--ink-primary)',
-                  }}
-                >
-                  Remove {memberToRemove.name}?
-                </h3>
-                <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', marginTop: '2px' }}>
-                  from {community.name}
-                </div>
-              </div>
-            </div>
-
-            <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-              They will lose access to member-only community channels and updates. You can always welcome them back later if they rejoin.
-            </p>
-
-            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
-              <button
-                type="button"
-                disabled={isRemovingMember}
-                onClick={() => setMemberToRemove(null)}
-                className="btn btn-outline interactive-press"
-                style={{ padding: '9px 16px', borderRadius: '10px', fontSize: '0.84rem', fontWeight: 700 }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isRemovingMember}
-                onClick={confirmRemoveMember}
-                className="btn btn-danger interactive-press"
-                style={{
-                  padding: '9px 16px',
-                  borderRadius: '10px',
-                  fontSize: '0.84rem',
-                  fontWeight: 700,
-                  opacity: isRemovingMember ? 0.65 : 1,
-                }}
-              >
-                {isRemovingMember ? 'Removing...' : 'Yes, Remove Member'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        isOpen={Boolean(memberToRemove && community)}
+        onClose={() => !isRemovingMember && setMemberToRemove(null)}
+        onConfirm={confirmRemoveMember}
+        title={memberToRemove ? `Remove ${memberToRemove.name}?` : 'Remove member?'}
+        description={`They will lose access to member-only channels and updates in ${community?.name || 'this community'}. You can always welcome them back later if they rejoin.`}
+        confirmLabel="Yes, Remove Member"
+        cancelLabel="Cancel"
+        tone="danger"
+        loading={isRemovingMember}
+      />
 
       {/* Cancel Event "Are You Sure?" Confirmation Modal (with 1-Tap Refund All for Paid Events) */}
       {cancelConfirmId && (() => {
@@ -3544,74 +3497,23 @@ export default function LeaderDashboard({ initialCommunityId }) {
         const ticketPriceNum = Number(targetEv.ticketPrice ?? targetEv.ticket_price ?? 0);
         const estRefundTotal = paidStripeRsvps.length * ticketPriceNum;
         return (
-          <div
-            onClick={() => !isRefundingEvent && setCancelConfirmId(null)}
-            style={{
-              position: 'fixed',
-              inset: 0,
-              zIndex: 100001,
-              background: 'rgba(18, 18, 18, 0.82)',
-              backdropFilter: 'blur(10px)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              padding: '16px',
-            }}
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                width: '100%',
-                maxWidth: '460px',
-                background: 'var(--surface-card)',
-                border: '1.5px solid rgba(239, 68, 68, 0.4)',
-                borderRadius: '20px',
-                padding: '22px',
-                boxShadow: '0 24px 60px rgba(0,0,0,0.6)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '14px',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                <h3 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                  Are you sure you want to cancel?
-                </h3>
-                <button
-                  type="button"
-                  disabled={isRefundingEvent}
-                  onClick={() => setCancelConfirmId(null)}
-                  style={{ background: 'transparent', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer', padding: '4px' }}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)' }}>
-                <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--ink-primary)' }}>{targetEv.title}</div>
-                <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '3px' }}>
-                  {targetEv.date}{targetEv.time ? ` at ${targetEv.time}` : ''} · {evRsvps.filter((r) => r.status === 'going' || r.status === 'checked_in').length} going
-                </div>
-              </div>
-
-              {paidStripeRsvps.length > 0 ? (
-                <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.35)', fontSize: '0.82rem', color: 'var(--ink-primary)', lineHeight: 1.45 }}>
-                  <strong>{paidStripeRsvps.length} online paid ticket{paidStripeRsvps.length === 1 ? '' : 's'}</strong> (est. <strong>£{estRefundTotal.toFixed(2)}</strong>) found on Stripe. Choose <strong>Cancel &amp; Refund All</strong> to automatically issue full refunds back to attendees&apos; cards (including platform fee).
-                </div>
-              ) : (
-                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-                  This will mark the event as cancelled and remove it from upcoming schedules. This action cannot be undone.
-                </p>
-              )}
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
+          <BaseModal
+            isOpen={true}
+            onClose={() => !isRefundingEvent && setCancelConfirmId(null)}
+            size="sm"
+            closedby={isRefundingEvent ? 'none' : 'any'}
+            preventClose={isRefundingEvent}
+            title="Cancel this event?"
+            cardStyle={{ border: '1.5px solid rgba(239, 68, 68, 0.4)' }}
+            footer={
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', width: '100%' }}>
                 {paidStripeRsvps.length > 0 && (
                   <button
                     type="button"
                     disabled={isRefundingEvent}
                     onClick={() => handleCancelEvent(targetEv.id, { refundPaid: true })}
                     className="btn btn-danger interactive-press"
-                    style={{ width: '100%', padding: '11px 16px', borderRadius: '11px', fontSize: '0.88rem', fontWeight: 800, cursor: isRefundingEvent ? 'not-allowed' : 'pointer' }}
+                    style={{ width: '100%', padding: '11px 16px', minHeight: '44px', borderRadius: '11px', fontSize: '0.88rem', fontWeight: 800, cursor: isRefundingEvent ? 'not-allowed' : 'pointer' }}
                   >
                     {isRefundingEvent
                       ? 'Processing Stripe Refunds...'
@@ -3624,23 +3526,44 @@ export default function LeaderDashboard({ initialCommunityId }) {
                     disabled={isRefundingEvent}
                     onClick={() => handleCancelEvent(targetEv.id, { refundPaid: false })}
                     className={paidStripeRsvps.length > 0 ? 'btn btn-outline interactive-press' : 'btn btn-danger interactive-press'}
-                    style={{ flex: 1, padding: '10px 14px', borderRadius: '11px', fontSize: '0.82rem', fontWeight: 700 }}
+                    style={{ flex: 1, padding: '10px 14px', minHeight: '42px', borderRadius: '11px', fontSize: '0.82rem', fontWeight: 700 }}
                   >
                     {paidStripeRsvps.length > 0 ? 'Cancel Without Refunding' : 'Yes, Cancel Event'}
                   </button>
                   <button
                     type="button"
+                    autoFocus
                     disabled={isRefundingEvent}
                     onClick={() => setCancelConfirmId(null)}
                     className="btn btn-outline interactive-press"
-                    style={{ flex: 1, padding: '10px 14px', borderRadius: '11px', fontSize: '0.82rem', fontWeight: 600 }}
+                    style={{ flex: 1, padding: '10px 14px', minHeight: '42px', borderRadius: '11px', fontSize: '0.82rem', fontWeight: 600, borderColor: 'var(--hairline-border-strong)', color: 'var(--ink-primary)' }}
                   >
                     Keep Event
                   </button>
                 </div>
               </div>
+            }
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)' }}>
+                <div style={{ fontWeight: 700, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>{targetEv.title}</div>
+                <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', marginTop: '3px' }}>
+                  {targetEv.date}
+                  {targetEv.time ? ` at ${targetEv.time}` : ''} · {evRsvps.filter((r) => r.status === 'going' || r.status === 'checked_in').length} going
+                </div>
+              </div>
+
+              {paidStripeRsvps.length > 0 ? (
+                <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.35)', fontSize: '0.82rem', color: 'var(--ink-primary)', lineHeight: 1.45 }}>
+                  <strong>{paidStripeRsvps.length} online paid ticket{paidStripeRsvps.length === 1 ? '' : 's'}</strong> (est. <strong>£{estRefundTotal.toFixed(2)}</strong>) found on Stripe. Choose <strong>Cancel &amp; Refund All</strong> to automatically issue full refunds back to attendees&apos; cards (including platform fee).
+                </div>
+              ) : (
+                <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+                  This will mark the event as cancelled and remove it from upcoming schedules. This action cannot be undone.
+                </p>
+              )}
             </div>
-          </div>
+          </BaseModal>
         );
       })()}
 
@@ -3731,148 +3654,81 @@ export default function LeaderDashboard({ initialCommunityId }) {
       )}
 
       {/* Discovery Modal */}
-      {isDiscoveryModalOpen && (
-        <div 
-          className="modal-overlay" 
-          onClick={() => setIsDiscoveryModalOpen(false)}
-          style={{ 
-            position: 'fixed', 
-            inset: 0, 
-            zIndex: 99999, 
-            background: 'rgba(18, 18, 18, 0.85)', 
-            backdropFilter: 'blur(8px)', 
-            display: 'flex', 
-            alignItems: 'center', 
-            justifyContent: 'center', 
-            padding: '16px' 
-          }}
-        >
-          <div 
-            onClick={e => e.stopPropagation()}
-            className="modal-content"
-            style={{ 
-              background: '#1B1B1B', 
-              border: '1px solid var(--hairline-border-strong)', 
-              borderRadius: '20px', 
-              maxWidth: '740px', 
-              width: '100%', 
-              maxHeight: '90vh', 
-              display: 'flex', 
-              flexDirection: 'column', 
-              overflow: 'hidden', 
-              boxShadow: '0 25px 50px -12px rgba(0,0,0,0.7)' 
-            }}
-          >
-            {/* Header */}
-            <div style={{ padding: '18px 22px', borderBottom: '1px solid var(--hairline-border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2 style={{ margin: 0, fontSize: '1.2rem', fontFamily: 'Outfit, sans-serif', color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Globe color="#F27257" size={20} /> Third-Party Discovery
-              </h2>
-              <button 
-                onClick={() => setIsDiscoveryModalOpen(false)} 
-                className="interactive-press" 
-                style={{ 
-                  background: 'var(--surface-elevated)', 
-                  border: '1px solid var(--hairline-border-strong)', 
-                  color: 'var(--ink-muted)', 
-                  cursor: 'pointer', 
-                  borderRadius: '50%', 
-                  width: '32px', 
-                  height: '32px', 
-                  display: 'flex', 
-                  alignItems: 'center', 
-                  justifyContent: 'center' 
-                }}
-              >
-                <X size={18} />
-              </button>
-            </div>
-            
-            {/* Scrollable Body */}
-            <div style={{ padding: '20px 22px', flex: 1, overflowY: 'auto' }}>
-              <p style={{ color: 'var(--ink-muted)', fontSize: '0.88rem', margin: '0 0 16px 0', lineHeight: 1.5 }}>
-                Search for premium experiences from our partners to offer your community members.
-              </p>
-              
-              {/* Responsive Search Controls - Fits width-ways cleanly on all screens */}
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginBottom: '24px' }}>
-                <select 
-                  value={discoveryProvider} 
-                  onChange={e => setDiscoveryProvider(e.target.value)}
-                  style={{ flex: '1 1 140px', minWidth: '130px', padding: '12px 14px', background: '#1B1B1B', border: '1px solid #334155', color: 'var(--ink-primary)', borderRadius: '12px', fontSize: '0.9rem' }}
-                >
-                  <option value="viator">Viator Partner</option>
-                  <option value="google">Google Places</option>
-                </select>
-                <input 
-                  type="text" 
-                  placeholder="Search destination (e.g. Tunbridge Wells)" 
-                  value={discoverySearchTerm} 
-                  onChange={e => setDiscoverySearchTerm(e.target.value)} 
-                  onKeyDown={e => e.key === 'Enter' && handleSimulateApiSearch()}
-                  style={{ flex: '2 1 200px', minWidth: '180px', padding: '12px 16px', background: '#1B1B1B', border: '1px solid #334155', color: 'var(--ink-primary)', borderRadius: '12px', fontSize: '0.9rem' }} 
-                />
-                <button 
-                  onClick={handleSimulateApiSearch}
-                  disabled={isDiscovering || !discoverySearchTerm.trim()}
-                  className="btn btn-primary interactive-press" 
-                  style={{ flex: '1 1 110px', minWidth: '100px', padding: '12px 20px', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', opacity: (isDiscovering || !discoverySearchTerm.trim()) ? 0.7 : 1 }}
-                >
-                  {isDiscovering ? <span className="spinner" style={{ width: '16px', height: '16px', border: '2px solid rgba(255,255,255,0.3)', borderTopColor: 'white', borderRadius: '50%', animation: 'spin 1s linear infinite' }}></span> : <Search size={16} />}
-                  Search
-                </button>
-              </div>
-
-              {isDiscovering && (
-                <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--ink-muted)' }}>
-                  <div className="spinner" style={{ width: '32px', height: '32px', border: '3px solid rgba(255,255,255,0.1)', borderTopColor: '#F27257', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 16px' }}></div>
-                  Querying {discoveryProvider === 'viator' ? 'Viator Partner API' : 'Google Places API'}...
-                </div>
-              )}
-
-              {!isDiscovering && discoveryResults && (
-                <div>
-                  <h3 style={{ fontSize: '1rem', color: 'var(--ink-primary)', marginBottom: '16px' }}>Results ({discoveryResults.length})</h3>
-                  <div style={{ display: 'grid', gap: '14px' }}>
-                    {discoveryResults.map(exp => (
-                      <div key={exp.id} style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', padding: '14px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px', alignItems: 'center' }}>
-                        <img src={exp.image} alt={exp.title} style={{ width: '90px', height: '90px', objectFit: 'cover', borderRadius: '10px', flexShrink: 0 }} />
-                        <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-                          <div style={{ fontSize: '0.72rem', color: '#F27257', fontWeight: 600, textTransform: 'uppercase', marginBottom: '4px' }}>{exp.category} • {exp.source}</div>
-                          <h4 style={{ color: 'var(--ink-primary)', margin: '0 0 4px 0', fontSize: '0.95rem', lineHeight: 1.3 }}>{exp.title}</h4>
-                          <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', marginBottom: '8px', overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{exp.description}</div>
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
-                            <span>{exp.duration}</span>
-                            <span>⭐ {exp.rating}</span>
-                            <span style={{ color: 'var(--ink-primary)', fontWeight: 600 }}>£{exp.basePrice} base</span>
-                          </div>
-                        </div>
-                        <div style={{ flexShrink: 0, width: '100%', maxWidth: '160px', display: 'flex', justifyContent: 'flex-end' }}>
-                          <button onClick={() => handleImportExperience(exp)} className="btn btn-outline interactive-press" style={{ width: '100%', padding: '8px 14px', borderRadius: '8px', fontSize: '0.82rem', whiteSpace: 'nowrap' }}>
-                            Import
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+      <BaseModal
+        isOpen={isDiscoveryModalOpen}
+        onClose={() => setIsDiscoveryModalOpen(false)}
+        size="lg"
+        closedby="any"
+        title="Third-Party Discovery"
+        subtitle="Search for premium experiences from our partners to offer your community members."
+        icon={<Globe size={20} />}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+            <select
+              value={discoveryProvider}
+              onChange={(e) => setDiscoveryProvider(e.target.value)}
+              style={{ flex: '1 1 140px', minWidth: '130px', padding: '12px 14px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-primary)', borderRadius: '12px', fontSize: '0.9rem' }}
+            >
+              <option value="viator">Viator Partner</option>
+              <option value="google">Google Places</option>
+            </select>
+            <input
+              type="text"
+              placeholder="Search destination (e.g. Tunbridge Wells)"
+              value={discoverySearchTerm}
+              onChange={(e) => setDiscoverySearchTerm(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleSimulateApiSearch()}
+              style={{ flex: '2 1 200px', minWidth: '180px', padding: '12px 16px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-primary)', borderRadius: '12px', fontSize: '0.9rem' }}
+            />
+            <button
+              type="button"
+              onClick={handleSimulateApiSearch}
+              disabled={isDiscovering || !discoverySearchTerm.trim()}
+              className="btn btn-primary interactive-press"
+              style={{ flex: '1 1 110px', minWidth: '100px', padding: '12px 20px', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', opacity: isDiscovering || !discoverySearchTerm.trim() ? 0.7 : 1 }}
+            >
+              {isDiscovering ? <span className="spinner" style={{ width: '16px', height: '16px', border: '2px solid rgba(255,255,255,0.3)', borderTopColor: 'white', borderRadius: '50%', animation: 'spin 1s linear infinite' }} /> : <Search size={16} />}
+              Search
+            </button>
           </div>
+
+          {isDiscovering && (
+            <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--ink-muted)' }}>
+              <div className="spinner" style={{ width: '32px', height: '32px', border: '3px solid var(--hairline-border)', borderTopColor: 'var(--brand-accent)', borderRadius: '50%', animation: 'spin 1s linear infinite', margin: '0 auto 16px' }} />
+              Querying {discoveryProvider === 'viator' ? 'Viator Partner API' : 'Google Places API'}...
+            </div>
+          )}
+
+          {!isDiscovering && discoveryResults && (
+            <div>
+              <h2 style={{ fontSize: '1rem', color: 'var(--ink-primary)', margin: '0 0 14px' }}>Results ({discoveryResults.length})</h2>
+              <div style={{ display: 'grid', gap: '12px' }}>
+                {discoveryResults.map((exp) => (
+                  <div key={exp.id} style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', padding: '14px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px', alignItems: 'center' }}>
+                    <img src={exp.image} alt={exp.title} style={{ width: '90px', height: '90px', objectFit: 'cover', borderRadius: '10px', flexShrink: 0 }} />
+                    <div style={{ flex: '1 1 240px', minWidth: 0 }}>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--brand-accent)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>{exp.category} • {exp.source}</div>
+                      <h3 style={{ color: 'var(--ink-primary)', margin: '0 0 4px 0', fontSize: '0.95rem', lineHeight: 1.3 }}>{exp.title}</h3>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)', marginBottom: '8px', overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{exp.description}</div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
+                        <span>{exp.duration}</span>
+                        <span>⭐ {exp.rating}</span>
+                        <span style={{ color: 'var(--ink-primary)', fontWeight: 600 }}>£{exp.basePrice} base</span>
+                      </div>
+                    </div>
+                    <div style={{ flexShrink: 0, width: '100%', maxWidth: '160px', display: 'flex', justifyContent: 'flex-end' }}>
+                      <button type="button" onClick={() => handleImportExperience(exp)} className="btn btn-outline interactive-press" style={{ width: '100%', padding: '8px 14px', borderRadius: '8px', fontSize: '0.82rem', whiteSpace: 'nowrap' }}>
+                        Import
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-      )}
-
-      <SpecialistVaultModal
-        isOpen={specialistModalState.isOpen}
-        onClose={() => setSpecialistModalState({ ...specialistModalState, isOpen: false })}
-        specialist={specialistModalState.specialist}
-        mode={specialistModalState.mode}
-        onProposalSubmitted={() => {
-          toast.success('Your specialist pitch has been dispatched to local leaders!');
-        }}
-      />
-
-
+      </BaseModal>
 
       <LeaderShieldModal
         isOpen={showShieldModal}
@@ -3888,66 +3744,28 @@ export default function LeaderDashboard({ initialCommunityId }) {
 
       
 
-      {/* MARKUP MODAL FIXED VIEWPORT */}
-      {markupInfoExp && (
-                <div 
-                  onClick={() => setMarkupInfoExp(null)}
-                  style={{
-                    position: 'fixed',
-                    inset: 0,
-                    zIndex: 99999,
-                    background: 'rgba(18, 18, 18, 0.85)',
-                    backdropFilter: 'blur(8px)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '16px'
-                  }}
-                >
-                  <div 
-                    onClick={e => e.stopPropagation()}
-                    style={{
-                      background: '#1B1B1B',
-                      border: '1px solid var(--hairline-border-strong)',
-                      borderRadius: '20px',
-                      maxWidth: '560px',
-                      width: '100%',
-                      maxHeight: '90vh',
-                      overflowY: 'auto',
-                      boxShadow: '0 25px 50px -12px rgba(0,0,0,0.7)',
-                      padding: '24px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '20px',
-                      position: 'relative'
-                    }}
-                  >
-                    {/* Header */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                      <div>
-                        <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--teal-400)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                          Transparent Financial Breakdown
-                        </span>
-                        <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--ink-primary)', margin: '4px 0 0', fontFamily: 'var(--font-heading)' }}>
-                          How Your Markup Works
-                        </h3>
-                        <p style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', margin: '4px 0 0' }}>
-                          {markupInfoExp.title}
-                        </p>
-                      </div>
-                      <button 
-                        onClick={() => setMarkupInfoExp(null)}
-                        className="interactive-press"
-                        style={{
-                          width: '32px', height: '32px', borderRadius: '50%',
-                          background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
-                          color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <X size={18} />
-                      </button>
-                    </div>
+      {/* MARKUP MODAL */}
+      <BaseModal
+        isOpen={Boolean(markupInfoExp)}
+        onClose={() => setMarkupInfoExp(null)}
+        size="md"
+        closedby="any"
+        eyebrow="Transparent Financial Breakdown"
+        title="How Your Markup Works"
+        subtitle={markupInfoExp?.title}
+        footer={
+          <button
+            type="button"
+            onClick={() => setMarkupInfoExp(null)}
+            className="btn btn-primary interactive-press"
+            style={{ width: '100%', padding: '12px', minHeight: '44px', borderRadius: '12px', fontWeight: 700, fontSize: '0.9rem' }}
+          >
+            Got it, thanks!
+          </button>
+        }
+      >
+        {markupInfoExp && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
 
                     {/* 3-Pillar Breakdown: Option B for Viator/TourRadar vs Option A for Direct Venues */}
                     {(() => {
@@ -4087,17 +3905,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
                       );
                     })()}
 
-                    {/* Close Button */}
-                    <button
-                      onClick={() => setMarkupInfoExp(null)}
-                      className="btn btn-primary interactive-press"
-                      style={{ width: '100%', padding: '12px', borderRadius: '12px', fontWeight: 700, fontSize: '0.9rem' }}
-                    >
-                      Got it, thanks!
-                    </button>
-                  </div>
-                </div>
-              )}
+          </div>
+        )}
+      </BaseModal>
 
       {coverCropDraft && (
         <ImageCropModal
@@ -4115,125 +3925,139 @@ export default function LeaderDashboard({ initialCommunityId }) {
         />
       )}
 
-      {justPublishedEvent && (
-        <div
-          onClick={() => setJustPublishedEvent(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 100000,
-            background: 'rgba(18, 18, 18, 0.78)',
-            backdropFilter: 'blur(10px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '18px',
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: '420px',
-              borderRadius: '22px',
-              background: 'var(--surface-card)',
-              border: '1px solid var(--hairline-border-strong)',
-              padding: '24px 22px',
-              boxShadow: '0 24px 60px rgba(0,0,0,0.45)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '14px',
-              textAlign: 'center',
-            }}
+      <BaseModal
+        isOpen={Boolean(justPublishedEvent)}
+        onClose={() => setJustPublishedEvent(null)}
+        size="sm"
+        closedby="any"
+        title={
+          justPublishedEvent?.count > 1
+            ? `${justPublishedEvent.count} Events Are Live! 🎉`
+            : 'Your Event Is Live! 🎉'
+        }
+        subtitle={
+          justPublishedEvent
+            ? `${justPublishedEvent.title} · ${justPublishedEvent.date}${justPublishedEvent.time ? ` · ${justPublishedEvent.time}` : ''}`
+            : ''
+        }
+        footer={
+          <button
+            type="button"
+            onClick={() => setJustPublishedEvent(null)}
+            className="btn btn-outline interactive-press"
+            style={{ width: '100%', padding: '11px', minHeight: '42px', borderRadius: '11px', borderColor: 'var(--hairline-border-strong)', color: 'var(--ink-primary)', fontWeight: 700 }}
           >
-            <div style={{ fontSize: '2.2rem', lineHeight: 1 }}>🎉</div>
-            <div>
-              <h3 style={{ margin: '0 0 6px', fontSize: '1.25rem', fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)' }}>
-                {justPublishedEvent.count > 1
-                  ? `${justPublishedEvent.count} Events Are Live!`
-                  : 'Your Event Is Live!'}
-              </h3>
-              <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--brand-accent)' }}>
-                {justPublishedEvent.title}
-              </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', marginTop: '4px' }}>
-                {justPublishedEvent.date}{justPublishedEvent.time ? ` · ${justPublishedEvent.time}` : ''} — share it now while momentum is fresh!
-              </div>
-            </div>
+            Done
+          </button>
+        }
+      >
+        {justPublishedEvent && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+              Share it now while momentum is fresh!
+            </p>
+            <a
+              href={getWhatsAppShareUrl(justPublishedEvent, community?.name, events)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="interactive-press"
+              style={{
+                width: '100%',
+                padding: '12px 16px',
+                minHeight: '44px',
+                borderRadius: '12px',
+                background: '#16a34a',
+                color: '#FFFFFF',
+                fontWeight: 800,
+                fontSize: '0.88rem',
+                textDecoration: 'none',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                boxSizing: 'border-box',
+              }}
+            >
+              <Share2 size={16} /> Share to WhatsApp
+            </a>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
-              <a
-                href={getWhatsAppShareUrl(justPublishedEvent, community?.name, events)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="interactive-press"
-                style={{
-                  width: '100%',
-                  padding: '12px 16px',
-                  borderRadius: '12px',
-                  background: '#16a34a',
-                  color: '#FFFFFF',
-                  fontWeight: 800,
-                  fontSize: '0.88rem',
-                  textDecoration: 'none',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  boxSizing: 'border-box',
-                }}
-              >
-                <Share2 size={16} /> Share to WhatsApp
-              </a>
+            <button
+              type="button"
+              onClick={() => {
+                const origin = typeof window !== 'undefined' ? window.location.origin : SITE_ORIGIN;
+                const url = justPublishedEvent.id
+                  ? `${origin}${getEventPath(justPublishedEvent, events)}`
+                  : `${origin}/community/${getCommunitySlug(community, communities)}`;
+                if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                  navigator.clipboard.writeText(url);
+                  toast.success('Event link copied! 🔗', 'Paste it anywhere to invite people.');
+                }
+              }}
+              className="interactive-press"
+              style={{
+                width: '100%',
+                padding: '11px 16px',
+                minHeight: '44px',
+                borderRadius: '12px',
+                background: 'var(--surface-elevated)',
+                border: '1px solid var(--hairline-border-strong)',
+                color: 'var(--ink-primary)',
+                fontWeight: 700,
+                fontSize: '0.85rem',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+              }}
+            >
+              <Copy size={15} /> Copy Event Link
+            </button>
 
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
               <button
                 type="button"
                 onClick={() => {
-                  const origin = typeof window !== 'undefined' ? window.location.origin : SITE_ORIGIN;
-                  const url = justPublishedEvent.id
-                    ? `${origin}${getEventPath(justPublishedEvent, events)}`
-                    : `${origin}/community/${getCommunitySlug(community, communities)}`;
-                  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-                    navigator.clipboard.writeText(url);
-                    toast.success('Event link copied! 🔗', 'Paste it anywhere to invite people.');
-                  }
+                  setJustPublishedEvent(null);
+                  setActiveTab('social hub');
                 }}
                 className="interactive-press"
                 style={{
-                  width: '100%',
-                  padding: '11px 16px',
+                  padding: '10px 12px',
+                  minHeight: '42px',
                   borderRadius: '12px',
-                  background: 'var(--surface-elevated)',
-                  border: '1px solid var(--hairline-border-strong)',
-                  color: 'var(--ink-primary)',
+                  background: 'var(--brand-accent-soft)',
+                  border: '1px solid rgba(235, 87, 56, 0.35)',
+                  color: 'var(--brand-accent)',
                   fontWeight: 700,
-                  fontSize: '0.85rem',
+                  fontSize: '0.82rem',
                   cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: '8px',
+                  gap: '6px',
                 }}
               >
-                <Copy size={15} /> Copy Event Link
+                <Megaphone size={14} /> Notify Group
               </button>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+              {justPublishedEvent.id && (
                 <button
                   type="button"
                   onClick={() => {
+                    const path = getEventPath(justPublishedEvent, events);
                     setJustPublishedEvent(null);
-                    setActiveTab('social hub');
+                    router.push(path);
                   }}
                   className="interactive-press"
                   style={{
                     padding: '10px 12px',
+                    minHeight: '42px',
                     borderRadius: '12px',
-                    background: 'rgba(235, 87, 56, 0.12)',
-                    border: '1px solid rgba(235, 87, 56, 0.35)',
-                    color: '#EB5738',
+                    background: 'var(--surface-elevated)',
+                    border: '1px solid var(--hairline-border-strong)',
+                    color: 'var(--ink-primary)',
                     fontWeight: 700,
-                    fontSize: '0.8rem',
+                    fontSize: '0.82rem',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
@@ -4241,56 +4065,13 @@ export default function LeaderDashboard({ initialCommunityId }) {
                     gap: '6px',
                   }}
                 >
-                  <Megaphone size={14} /> Notify Group
+                  <ExternalLink size={14} /> View Event
                 </button>
-                {justPublishedEvent.id && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const path = getEventPath(justPublishedEvent, events);
-                      setJustPublishedEvent(null);
-                      router.push(path);
-                    }}
-                    className="interactive-press"
-                    style={{
-                      padding: '10px 12px',
-                      borderRadius: '12px',
-                      background: 'var(--surface-elevated)',
-                      border: '1px solid var(--hairline-border-strong)',
-                      color: 'var(--ink-primary)',
-                      fontWeight: 700,
-                      fontSize: '0.8rem',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '6px',
-                    }}
-                  >
-                    <ExternalLink size={14} /> View Event
-                  </button>
-                )}
-              </div>
+              )}
             </div>
-
-            <button
-              type="button"
-              onClick={() => setJustPublishedEvent(null)}
-              style={{
-                marginTop: '4px',
-                background: 'none',
-                border: 'none',
-                color: 'var(--ink-muted)',
-                fontSize: '0.8rem',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-            >
-              Done
-            </button>
           </div>
-        </div>
-      )}
+        )}
+      </BaseModal>
 
       {showClubQRModal && (
         <ConnectQRModal
@@ -4323,64 +4104,19 @@ export default function LeaderDashboard({ initialCommunityId }) {
         />
       )}
 
-      {showPastDateConfirm && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="past-date-confirm-title"
-          className="modal-overlay"
-          onClick={() => setShowPastDateConfirm(false)}
-          style={{
-            position: 'fixed', inset: 0, zIndex: 100060,
-            background: 'rgba(12, 12, 12, 0.72)', backdropFilter: 'blur(8px)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '18px'
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%', maxWidth: '420px', borderRadius: '22px', padding: '24px',
-              background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)',
-              boxShadow: '0 24px 60px rgba(0,0,0,0.45)'
-            }}
-          >
-            <h3 id="past-date-confirm-title" style={{ margin: '0 0 10px', fontFamily: 'var(--font-heading)', fontSize: '1.2rem', color: 'var(--ink-primary)' }}>
-              Publish Event in the Past?
-            </h3>
-            <p style={{ margin: '0 0 22px', fontSize: '0.9rem', lineHeight: 1.5, color: 'var(--ink-secondary)' }}>
-              The date you selected has already passed. This event will be archived immediately under Past Events.
-            </p>
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button
-                type="button"
-                onClick={() => setShowPastDateConfirm(false)}
-                className="btn interactive-press"
-                style={{
-                  flex: 1, padding: '12px 14px', borderRadius: '12px',
-                  background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
-                  color: 'var(--ink-primary)', fontWeight: 600, cursor: 'pointer'
-                }}
-              >
-                Change Date
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowPastDateConfirm(false);
-                  handleCreateEvent({ allowPastDate: true });
-                }}
-                className="btn btn-primary interactive-press"
-                style={{
-                  flex: 1, padding: '12px 14px', borderRadius: '12px',
-                  fontWeight: 700, cursor: 'pointer'
-                }}
-              >
-                Publish Anyway
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        isOpen={showPastDateConfirm}
+        onClose={() => setShowPastDateConfirm(false)}
+        onConfirm={() => {
+          setShowPastDateConfirm(false);
+          handleCreateEvent({ allowPastDate: true });
+        }}
+        title="Publish Event in the Past?"
+        description="The date you selected has already passed. This event will be archived immediately under Past Events."
+        confirmLabel="Publish Anyway"
+        cancelLabel="Change Date"
+        tone="warning"
+      />
 
       {embeddedConnectModal && community && (
         <StripeConnectEmbeddedModal

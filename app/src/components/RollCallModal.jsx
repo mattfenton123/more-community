@@ -1,5 +1,5 @@
 "use client";
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useId } from 'react';
 import dynamic from 'next/dynamic';
 import QRCode from 'qrcode';
 import {
@@ -21,7 +21,9 @@ import {
   Hash,
   Bell,
   Camera,
+  Wrench,
 } from 'lucide-react';
+import BaseModal from './ui/BaseModal';
 import { useAppContext } from '../context/AppContext';
 import { supabase } from '../lib/supabaseClient';
 import {
@@ -55,8 +57,9 @@ export default function RollCallModal({ event, onClose }) {
     theme,
   } = useAppContext();
   const { toast } = useToast();
+  const titleId = useId();
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeMode, setActiveMode] = useState('registered'); // 'registered' | 'walkin'
+  const [activeMode, setActiveMode] = useState('registered'); // 'registered' | 'walkin' | 'tools'
   const [showFirstTimersOnly, setShowFirstTimersOnly] = useState(false);
   const [showBeaconComposer, setShowBeaconComposer] = useState(false);
   const [beaconText, setBeaconText] = useState('');
@@ -422,71 +425,55 @@ export default function RollCallModal({ event, onClose }) {
   };
 
   return (
-    <div
-      className="modal-overlay"
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 99999,
-        background: 'rgba(0,0,0,0.7)',
-        backdropFilter: 'blur(4px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-      }}
+    <BaseModal
+      isOpen={Boolean(event)}
+      onClose={onClose}
+      size="md"
+      variant="custom"
+      closedby={showScanner ? 'none' : 'any'}
+      ariaLabelledBy={titleId}
+      dialogStyle={{ width: 'min(580px, calc(100vw - 24px))' }}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
-        className="glass-panel"
+        className="more-modal-card"
         style={{
           width: '100%',
-          maxWidth: '560px',
-          maxHeight: '90vh',
-          borderRadius: '20px',
+          maxHeight: '92dvh',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
-          background: isLight ? '#ffffff' : '#1B1B1B',
-          border: isLight
-            ? '1px solid rgba(0,0,0,0.1)'
-            : '1px solid rgba(255,255,255,0.1)',
-          boxShadow: '0 25px 60px rgba(0,0,0,0.4)',
-          animation: 'slideDownFade 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
-          padding: 0,
         }}
       >
         {/* Header */}
         <div
           style={{
-            padding: '18px 20px',
-            borderBottom: isLight
-              ? '1px solid rgba(0,0,0,0.08)'
-              : '1px solid rgba(255,255,255,0.06)',
-            background: isLight ? '#F7F3EC' : 'rgba(0,0,0,0.25)',
+            padding: '16px 16px 14px 20px',
+            borderBottom: '1px solid var(--hairline-border)',
+            background: 'var(--surface-elevated)',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'flex-start',
+            gap: '10px',
+            flexShrink: 0,
           }}
         >
-          <div>
+          <div style={{ minWidth: 0, flex: 1 }}>
             <div
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px',
+                gap: '6px',
                 marginBottom: '4px',
                 flexWrap: 'wrap',
               }}
             >
               <span
                 style={{
-                  background: 'rgba(16,185,129,0.15)',
-                  color: '#10b981',
+                  background: 'var(--brand-secondary-soft)',
+                  color: 'var(--brand-secondary)',
                   padding: '2px 8px',
                   borderRadius: '6px',
-                  fontSize: '0.72rem',
+                  fontSize: '0.7rem',
                   fontWeight: 800,
                   textTransform: 'uppercase',
                   display: 'inline-flex',
@@ -494,22 +481,14 @@ export default function RollCallModal({ event, onClose }) {
                   gap: '4px',
                 }}
               >
-                <UserCheck size={12} /> Registration &amp; Walk-Ins
-              </span>
-              <span
-                style={{
-                  fontSize: '0.75rem',
-                  color: isLight ? '#64748b' : 'var(--slate-400)',
-                }}
-              >
-                {event.date} • {event.time}
+                <UserCheck size={12} /> Registration
               </span>
               <span
                 title="Share this 4-digit table/trail code if GPS is weak indoors"
                 style={{
-                  background: isLight ? '#EFE9DE' : 'rgba(255,255,255,0.08)',
-                  color: isLight ? '#1C1915' : '#FFFFFF',
-                  border: isLight ? '1px solid rgba(28,25,21,0.14)' : '1px solid rgba(255,255,255,0.16)',
+                  background: 'var(--surface-card)',
+                  color: 'var(--ink-primary)',
+                  border: '1px solid var(--hairline-border-strong)',
                   padding: '2px 8px',
                   borderRadius: '999px',
                   fontSize: '0.7rem',
@@ -520,14 +499,14 @@ export default function RollCallModal({ event, onClose }) {
                   gap: '3px',
                 }}
               >
-                <Hash size={11} color="#EB5738" /> Code: {getEventCheckInCode(event)}
+                <Hash size={11} color="var(--brand-accent)" /> {getEventCheckInCode(event)}
               </span>
               {firstTimerCount > 0 && (
                 <span
                   style={{
-                    background: 'rgba(217, 119, 6, 0.14)',
-                    color: '#D97706',
-                    border: '1px solid rgba(217, 119, 6, 0.30)',
+                    background: 'rgba(217, 155, 61, 0.16)',
+                    color: 'var(--amber-500)',
+                    border: '1px solid rgba(217, 155, 61, 0.32)',
                     padding: '2px 8px',
                     borderRadius: '999px',
                     fontSize: '0.7rem',
@@ -541,178 +520,57 @@ export default function RollCallModal({ event, onClose }) {
                 </span>
               )}
             </div>
-            <h2
+            <h1
+              id={titleId}
               style={{
                 margin: 0,
-                fontSize: '1.18rem',
+                fontSize: '1.15rem',
                 fontFamily: 'var(--font-heading)',
-                color: isLight ? '#1B1B1B' : '#ffffff',
+                color: 'var(--ink-primary)',
+                lineHeight: 1.25,
               }}
             >
               {event.title}
-            </h2>
+            </h1>
+            <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', marginTop: '2px' }}>
+              {event.date} • {event.time}
+            </div>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
             <button
               type="button"
               onClick={() => setShowScanner(true)}
               className="interactive-press"
               title="Open camera to scan member QR tickets"
+              aria-label="Scan member QR ticket"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '5px',
-                padding: '6px 11px',
+                padding: '0 12px',
+                minHeight: '44px',
                 borderRadius: '999px',
-                border: '1px solid rgba(16, 185, 129, 0.4)',
-                background: 'rgba(16, 185, 129, 0.14)',
-                color: '#10b981',
-                fontSize: '0.74rem',
+                border: '1px solid rgba(58, 142, 118, 0.45)',
+                background: 'var(--brand-secondary-soft)',
+                color: 'var(--brand-secondary)',
+                fontSize: '0.76rem',
                 fontWeight: 800,
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
               }}
             >
-              <QrCode size={13} /> Scan Member Pass
+              <QrCode size={15} /> Scan QR
             </button>
             <button
               type="button"
-              disabled={!commGuards.canShareExactSpot}
-              onClick={() => setShowBeaconComposer((v) => !v)}
-              className="interactive-press"
-              title={!commGuards.canShareExactSpot ? commGuards.shareExactSpotReason : "Drop a live 'We're Here' arrival beacon to everyone Going"}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '6px 10px',
-                borderRadius: '999px',
-                border: '1px solid rgba(235, 87, 56, 0.38)',
-                background: showBeaconComposer && commGuards.canShareExactSpot ? '#EB5738' : 'rgba(235, 87, 56, 0.12)',
-                color: showBeaconComposer && commGuards.canShareExactSpot ? '#FFFFFF' : '#EB5738',
-                fontSize: '0.74rem',
-                fontWeight: 700,
-                cursor: !commGuards.canShareExactSpot ? 'not-allowed' : 'pointer',
-                opacity: !commGuards.canShareExactSpot ? 0.45 : 1,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              <Radio size={13} /> Share Exact Spot
-            </button>
-            <button
               onClick={onClose}
-              className="interactive-press"
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: isLight ? '#64748b' : 'var(--slate-400)',
-                cursor: 'pointer',
-                padding: '4px',
-              }}
+              aria-label="Close registration modal"
+              className="more-modal-close"
             >
               <X size={20} />
             </button>
           </div>
         </div>
-
-        {/* 1-Tap "We're Here" Arrival Beacon Bar */}
-        {showBeaconComposer && commGuards.canShareExactSpot && (
-          <div
-            style={{
-              padding: '12px 18px',
-              background: isLight ? '#FFF7F4' : 'rgba(235, 87, 56, 0.08)',
-              borderBottom: '1px solid rgba(235, 87, 56, 0.22)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '8px',
-            }}
-          >
-            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#EB5738', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Radio size={13} /> Share Exact Spot (pins on Event Page + alerts attendees)
-            </div>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <input
-                type="text"
-                value={beaconText}
-                onChange={(e) => setBeaconText(e.target.value)}
-                placeholder="e.g. Back garden table by the oak tree — wearing a red jacket!"
-                style={{
-                  flex: 1,
-                  padding: '8px 12px',
-                  borderRadius: '10px',
-                  border: '1px solid rgba(235, 87, 56, 0.32)',
-                  background: isLight ? '#FFFFFF' : 'rgba(0,0,0,0.28)',
-                  color: isLight ? '#1C1915' : '#FFFFFF',
-                  fontSize: '0.82rem',
-                  outline: 'none',
-                }}
-              />
-              <button
-                type="button"
-                disabled={isSendingBeacon || !beaconText.trim()}
-                onClick={async () => {
-                  const msg = beaconText.trim();
-                  if (!msg || !event?.id) return;
-                  setIsSendingBeacon(true);
-                  try {
-                    let liveCoords = null;
-                    if (attachBeaconGps && typeof navigator !== 'undefined' && navigator.geolocation) {
-                      liveCoords = await new Promise((resolve) => {
-                        navigator.geolocation.getCurrentPosition(
-                          (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-                          () => resolve(null),
-                          { enableHighAccuracy: true, timeout: 4500, maximumAge: 30000 }
-                        );
-                      });
-                    }
-                    if (typeof addEventComment === 'function') {
-                      await addEventComment(event.id, formatArrivalBeaconComment(msg, liveCoords));
-                    }
-                    if (typeof sendEventReminder === 'function') {
-                      await sendEventReminder(event.id, `📍 We're Here: ${msg}`);
-                    }
-                    toast.success(
-                      "Arrival Beacon Sent! 📍",
-                      liveCoords
-                        ? "Live GPS anchor + beacon pinned to Event Page and sent to attendees."
-                        : "Pinned to the event page and sent to attendees."
-                    );
-                    setBeaconText('');
-                    setShowBeaconComposer(false);
-                  } catch (err) {
-                    toast.error('Could not send beacon', err?.message || 'Please try again.');
-                  } finally {
-                    setIsSendingBeacon(false);
-                  }
-                }}
-                className="btn btn-primary interactive-press"
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: '10px',
-                  fontSize: '0.78rem',
-                  fontWeight: 700,
-                  color: '#FFFFFF',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  opacity: isSendingBeacon || !beaconText.trim() ? 0.55 : 1,
-                }}
-              >
-                <Send size={13} /> {isSendingBeacon ? 'Sending...' : 'Ping Group'}
-              </button>
-            </div>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', color: isLight ? '#4A443C' : 'var(--slate-300)', cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={attachBeaconGps}
-                onChange={(e) => setAttachBeaconGps(e.target.checked)}
-                style={{ accentColor: '#EB5738' }}
-              />
-              <MapPin size={12} color="#EB5738" />
-              <span>Attach my live GPS pin (lets members auto-verify proximity check-in right where I&apos;m standing)</span>
-            </label>
-          </div>
-        )}
 
         {/* Zero-Signal / Offline Queue Banner */}
         {(isOffline || queuedCount > 0) && (
@@ -728,6 +586,7 @@ export default function RollCallModal({ event, onClose }) {
               justifyContent: 'space-between',
               gap: '10px',
               flexWrap: 'wrap',
+              flexShrink: 0,
             }}
           >
             <div
@@ -754,12 +613,12 @@ export default function RollCallModal({ event, onClose }) {
                 disabled={isSyncing}
                 className="interactive-press"
                 style={{
-                  padding: '4px 10px',
+                  padding: '5px 10px',
                   borderRadius: '8px',
                   border: '1px solid rgba(16, 185, 129, 0.4)',
                   background: '#10b981',
                   color: '#fff',
-                  fontSize: '0.73rem',
+                  fontSize: '0.74rem',
                   fontWeight: 800,
                   cursor: 'pointer',
                   display: 'inline-flex',
@@ -773,14 +632,13 @@ export default function RollCallModal({ event, onClose }) {
           </div>
         )}
 
-        {/* Progress, Mode Tabs & Search Bar */}
+        {/* Progress, 3 Crisp Mode Pills & Search Bar */}
         <div
           style={{
-            padding: '14px 20px',
-            background: isLight ? '#ffffff' : 'rgba(27, 27, 27,0.6)',
-            borderBottom: isLight
-              ? '1px solid rgba(0,0,0,0.06)'
-              : '1px solid rgba(255,255,255,0.04)',
+            padding: '12px 18px',
+            background: 'var(--surface-card)',
+            borderBottom: '1px solid var(--hairline-border)',
+            flexShrink: 0,
           }}
         >
           <div
@@ -793,241 +651,359 @@ export default function RollCallModal({ event, onClose }) {
               gap: '8px',
             }}
           >
-            <div
-              style={{
-                fontSize: '0.85rem',
-                fontWeight: 700,
-                color: isLight ? '#1B1B1B' : '#ffffff',
-              }}
-            >
+            <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
               Checked In:{' '}
-              <span style={{ color: '#10b981' }}>{checkedInCount}</span> /{' '}
+              <span style={{ color: 'var(--brand-secondary)' }}>{checkedInCount}</span> /{' '}
               {totalCount} ({percentCheckedIn}%)
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-              {checkedInCount < totalCount && totalCount > 0 && (
-                <>
-                  <button
-                    type="button"
-                    disabled={isPingingPending || !commGuards.canNudgeNotHereYet}
-                    onClick={handlePingPending}
-                    className="btn btn-outline interactive-press"
-                    title={!commGuards.canNudgeNotHereYet ? commGuards.nudgeNotHereYetReason : "Send a gentle push notification ONLY to people who haven't checked in yet"}
-                    style={{
-                      padding: '4px 10px',
-                      borderRadius: '8px',
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      color: '#f59e0b',
-                      borderColor: 'rgba(245,158,11,0.35)',
-                      background: 'rgba(245,158,11,0.1)',
-                      cursor: isPingingPending || !commGuards.canNudgeNotHereYet ? 'not-allowed' : 'pointer',
-                      opacity: !commGuards.canNudgeNotHereYet ? 0.45 : 1,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                    }}
-                  >
-                    <Bell size={12} /> {isPingingPending ? 'Sending...' : `Nudge Not Here Yet (${totalCount - checkedInCount})`}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!commGuards.canCheckInAll}
-                    onClick={handleCheckInAll}
-                    title={!commGuards.canCheckInAll ? commGuards.checkInAllReason : 'Mark all confirmed attendees as checked in'}
-                    className="btn btn-outline interactive-press"
-                    style={{
-                      padding: '4px 10px',
-                      borderRadius: '8px',
-                      fontSize: '0.72rem',
-                      fontWeight: 700,
-                      color: '#10b981',
-                      borderColor: 'rgba(16,185,129,0.3)',
-                      cursor: !commGuards.canCheckInAll ? 'not-allowed' : 'pointer',
-                      opacity: !commGuards.canCheckInAll ? 0.45 : 1,
-                    }}
-                  >
-                    ✓ Check In All ({totalCount - checkedInCount})
-                  </button>
-                </>
-              )}
-              {totalCount > 0 && (
-                <button
-                  type="button"
-                  disabled={isWrappingUp || !commGuards.canAskForPhotos}
-                  onClick={handleWrapUpPhotos}
-                  className="btn btn-outline interactive-press"
-                  title={!commGuards.canAskForPhotos ? commGuards.askForPhotosReason : 'Wrap up the session and invite attendees to drop photos & reviews'}
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: '8px',
-                    fontSize: '0.72rem',
-                    fontWeight: 700,
-                    color: '#EB5738',
-                    borderColor: 'rgba(235,87,56,0.35)',
-                    background: 'rgba(235,87,56,0.1)',
-                    cursor: isWrappingUp || !commGuards.canAskForPhotos ? 'not-allowed' : 'pointer',
-                    opacity: !commGuards.canAskForPhotos ? 0.45 : 1,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                  }}
-                >
-                  <Camera size={12} /> {isWrappingUp ? 'Sending...' : !commGuards.canAskForPhotos ? 'Ask for Photos (Event Day)' : 'Ask for Photos & Reviews'}
-                </button>
-              )}
-            </div>
+            {checkedInCount < totalCount && totalCount > 0 && activeMode === 'registered' && (
+              <button
+                type="button"
+                disabled={!commGuards.canCheckInAll}
+                onClick={handleCheckInAll}
+                title={!commGuards.canCheckInAll ? commGuards.checkInAllReason : 'Mark all confirmed attendees as checked in'}
+                className="btn btn-outline interactive-press"
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: '8px',
+                  fontSize: '0.74rem',
+                  fontWeight: 700,
+                  color: 'var(--brand-secondary)',
+                  borderColor: 'rgba(58, 142, 118, 0.35)',
+                  cursor: !commGuards.canCheckInAll ? 'not-allowed' : 'pointer',
+                  opacity: !commGuards.canCheckInAll ? 0.45 : 1,
+                }}
+              >
+                ✓ Check In All ({totalCount - checkedInCount})
+              </button>
+            )}
           </div>
 
           {/* Progress track */}
           <div
             style={{
               height: '6px',
-              background: isLight
-                ? 'rgba(28, 25, 21, 0.10)'
-                : 'rgba(255,255,255,0.08)',
+              background: 'var(--surface-elevated)',
               borderRadius: '99px',
               overflow: 'hidden',
-              marginBottom: '12px',
+              marginBottom: '10px',
             }}
           >
             <div
               style={{
                 height: '100%',
                 width: `${percentCheckedIn}%`,
-                background:
-                  'linear-gradient(90deg, var(--brand-secondary), #52A88F)',
+                background: 'linear-gradient(90deg, var(--brand-secondary), #52A88F)',
                 borderRadius: '99px',
                 transition: 'width 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
               }}
             />
           </div>
 
-          {/* Mode Switcher: Pre-Registered vs Walk-In / No-Ticket Roster */}
+          {/* 3 Mode Pills: Registration · Walk-In / QR · Day Tools */}
           <div
             style={{
-              display: 'flex',
-              gap: '6px',
-              marginBottom: '10px',
-              background: isLight ? '#F7F3EC' : 'rgba(0,0,0,0.28)',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, 1fr)',
+              gap: '4px',
+              marginBottom: activeMode !== 'tools' ? '10px' : 0,
+              background: 'var(--surface-elevated)',
+              border: '1px solid var(--hairline-border)',
               padding: '4px',
-              borderRadius: '11px',
+              borderRadius: '12px',
             }}
           >
-            <button
-              type="button"
-              onClick={() => setActiveMode('registered')}
-              style={{
-                flex: 1,
-                padding: '7px 10px',
-                borderRadius: '8px',
-                border: 'none',
-                fontSize: '0.78rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-                background:
-                  activeMode === 'registered'
-                    ? isLight
-                      ? '#ffffff'
-                      : '#262626'
-                    : 'transparent',
-                color:
-                  activeMode === 'registered'
-                    ? isLight
-                      ? '#1B1B1B'
-                      : '#ffffff'
-                    : isLight
-                      ? '#64748b'
-                      : 'var(--slate-400)',
-                boxShadow:
-                  activeMode === 'registered'
-                    ? '0 2px 6px rgba(0,0,0,0.08)'
-                    : 'none',
-              }}
-            >
-              Pre-Registered ({totalCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveMode('walkin')}
-              style={{
-                flex: 1,
-                padding: '7px 10px',
-                borderRadius: '8px',
-                border: 'none',
-                fontSize: '0.78rem',
-                fontWeight: 800,
-                cursor: 'pointer',
-                background:
-                  activeMode === 'walkin'
-                    ? 'rgba(235, 87, 56, 0.16)'
-                    : 'transparent',
-                color:
-                  activeMode === 'walkin'
-                    ? '#EB5738'
-                    : isLight
-                      ? '#64748b'
-                      : 'var(--slate-400)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '5px',
-              }}
-            >
-              <UserPlus size={14} /> + Walk-In / No Ticket
-            </button>
+            {[
+              { id: 'registered', label: `Registration (${totalCount})`, icon: UserCheck },
+              { id: 'walkin', label: 'Walk-In / QR', icon: UserPlus },
+              { id: 'tools', label: 'Day Tools', icon: Wrench },
+            ].map((pill) => {
+              const Icon = pill.icon;
+              const isActive = activeMode === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setActiveMode(pill.id)}
+                  style={{
+                    padding: '8px 6px',
+                    borderRadius: '9px',
+                    border: 'none',
+                    fontSize: '0.76rem',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    background: isActive ? 'var(--surface-card)' : 'transparent',
+                    color: isActive ? 'var(--ink-primary)' : 'var(--ink-muted)',
+                    boxShadow: isActive ? '0 2px 6px rgba(0,0,0,0.1)' : 'none',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '5px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  <Icon size={13} color={isActive ? 'var(--brand-accent)' : 'currentColor'} />
+                  <span>{pill.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Search box */}
-          <div style={{ position: 'relative' }}>
-            <Search
-              size={15}
-              color={isLight ? '#64748b' : 'var(--slate-400)'}
-              style={{
-                position: 'absolute',
-                left: '12px',
-                top: '50%',
-                transform: 'translateY(-50%)',
-              }}
-            />
-            <input
-              type="text"
-              placeholder={
-                activeMode === 'walkin'
-                  ? 'Search any member to add & check in (works offline)...'
-                  : 'Search attendee or type a walk-in member name...'
-              }
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '9px 12px 9px 34px',
-                borderRadius: '10px',
-                border: isLight
-                  ? '1px solid #cbd5e1'
-                  : '1px solid rgba(255,255,255,0.1)',
-                background: isLight ? '#F7F3EC' : 'rgba(0,0,0,0.2)',
-                color: isLight ? '#1B1B1B' : '#ffffff',
-                fontSize: '0.85rem',
-                outline: 'none',
-                boxSizing: 'border-box',
-              }}
-            />
-          </div>
+          {/* Search box (shown on Registration & Walk-In tabs) */}
+          {activeMode !== 'tools' && (
+            <div style={{ position: 'relative' }}>
+              <Search
+                size={15}
+                color="var(--ink-muted)"
+                style={{
+                  position: 'absolute',
+                  left: '12px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                }}
+              />
+              <input
+                type="text"
+                placeholder={
+                  activeMode === 'walkin'
+                    ? 'Search any member to add & check in (works offline)...'
+                    : 'Search attendee or type a walk-in member name...'
+                }
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '10px 12px 10px 36px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--hairline-border-strong)',
+                  background: 'var(--surface-elevated)',
+                  color: 'var(--ink-primary)',
+                  fontSize: '0.88rem',
+                  outline: 'none',
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
+          )}
         </div>
 
-        {/* Attendee & Walk-In List */}
+        {/* Scrollable Mode Body */}
         <div
           style={{
             flex: 1,
             overflowY: 'auto',
+            overscrollBehavior: 'contain',
             padding: '12px 16px',
             display: 'flex',
             flexDirection: 'column',
             gap: '8px',
           }}
         >
-          {activeMode === 'registered' ? (
+          {activeMode === 'tools' ? (
+            /* Day Tools Mode: Arrival Beacon · Nudge Pending · Photo Wrap-Up */
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {/* Arrival Beacon Card */}
+              <div
+                style={{
+                  padding: '14px',
+                  borderRadius: '14px',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid rgba(235, 87, 56, 0.28)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--brand-accent)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Radio size={15} /> Share Exact Spot (&ldquo;We&apos;re Here&rdquo; Beacon)
+                </div>
+                <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                  Pins your exact table, bench, or trailhead onto the event page and alerts confirmed attendees.
+                </p>
+                {!commGuards.canShareExactSpot ? (
+                  <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                    {commGuards.shareExactSpotReason || 'Opens on event day.'}
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <input
+                        type="text"
+                        value={beaconText}
+                        onChange={(e) => setBeaconText(e.target.value)}
+                        placeholder="e.g. Back garden table by the oak tree — red jacket!"
+                        style={{
+                          flex: 1,
+                          padding: '10px 12px',
+                          borderRadius: '10px',
+                          border: '1px solid var(--hairline-border-strong)',
+                          background: 'var(--surface-card)',
+                          color: 'var(--ink-primary)',
+                          fontSize: '0.85rem',
+                          outline: 'none',
+                        }}
+                      />
+                      <button
+                        type="button"
+                        disabled={isSendingBeacon || !beaconText.trim()}
+                        onClick={async () => {
+                          const msg = beaconText.trim();
+                          if (!msg || !event?.id) return;
+                          setIsSendingBeacon(true);
+                          try {
+                            let liveCoords = null;
+                            if (attachBeaconGps && typeof navigator !== 'undefined' && navigator.geolocation) {
+                              liveCoords = await new Promise((resolve) => {
+                                navigator.geolocation.getCurrentPosition(
+                                  (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+                                  () => resolve(null),
+                                  { enableHighAccuracy: true, timeout: 4500, maximumAge: 30000 }
+                                );
+                              });
+                            }
+                            if (typeof addEventComment === 'function') {
+                              await addEventComment(event.id, formatArrivalBeaconComment(msg, liveCoords));
+                            }
+                            if (typeof sendEventReminder === 'function') {
+                              await sendEventReminder(event.id, `📍 We're Here: ${msg}`);
+                            }
+                            toast.success(
+                              'Arrival Beacon Sent! 📍',
+                              liveCoords
+                                ? 'Live GPS anchor + beacon pinned to Event Page and sent to attendees.'
+                                : 'Pinned to the event page and sent to attendees.'
+                            );
+                            setBeaconText('');
+                          } catch (err) {
+                            toast.error('Could not send beacon', err?.message || 'Please try again.');
+                          } finally {
+                            setIsSendingBeacon(false);
+                          }
+                        }}
+                        className="btn btn-primary interactive-press"
+                        style={{
+                          padding: '10px 14px',
+                          borderRadius: '10px',
+                          fontSize: '0.8rem',
+                          fontWeight: 700,
+                          color: '#FFFFFF',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          opacity: isSendingBeacon || !beaconText.trim() ? 0.55 : 1,
+                        }}
+                      >
+                        <Send size={13} /> {isSendingBeacon ? 'Sending...' : 'Ping Group'}
+                      </button>
+                    </div>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: 'var(--ink-secondary)', cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={attachBeaconGps}
+                        onChange={(e) => setAttachBeaconGps(e.target.checked)}
+                        style={{ accentColor: 'var(--brand-accent)' }}
+                      />
+                      <MapPin size={12} color="var(--brand-accent)" />
+                      <span>Attach my live GPS pin (lets members verify proximity check-in right where I&apos;m standing)</span>
+                    </label>
+                  </>
+                )}
+              </div>
+
+              {/* Nudge Not Here Yet Card */}
+              <div
+                style={{
+                  padding: '14px',
+                  borderRadius: '14px',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--hairline-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ flex: 1, minWidth: '180px' }}>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                    Nudge Pending Attendees
+                  </div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
+                    {checkedInCount < totalCount
+                      ? `Send a gentle push ONLY to the ${totalCount - checkedInCount} attendee${totalCount - checkedInCount === 1 ? '' : 's'} not checked in yet.`
+                      : 'Everyone registered is already checked in!'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isPingingPending || !commGuards.canNudgeNotHereYet || checkedInCount >= totalCount}
+                  onClick={handlePingPending}
+                  className="btn btn-outline interactive-press"
+                  style={{
+                    padding: '9px 14px',
+                    minHeight: '40px',
+                    borderRadius: '10px',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    color: 'var(--amber-500)',
+                    borderColor: 'rgba(217, 155, 61, 0.45)',
+                    background: 'rgba(217, 155, 61, 0.12)',
+                    cursor: isPingingPending || !commGuards.canNudgeNotHereYet || checkedInCount >= totalCount ? 'not-allowed' : 'pointer',
+                    opacity: !commGuards.canNudgeNotHereYet || checkedInCount >= totalCount ? 0.45 : 1,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <Bell size={14} /> {isPingingPending ? 'Sending...' : `Nudge (${Math.max(0, totalCount - checkedInCount)})`}
+                </button>
+              </div>
+
+              {/* Photo & Review Wrap-Up Card */}
+              <div
+                style={{
+                  padding: '14px',
+                  borderRadius: '14px',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--hairline-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '12px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ flex: 1, minWidth: '180px' }}>
+                  <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                    Wrap Up: Photos &amp; Reviews
+                  </div>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
+                    Invite attendees to upload meetup photos and leave a quick 5-star review while memories are fresh.
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={isWrappingUp || !commGuards.canAskForPhotos || totalCount === 0}
+                  onClick={handleWrapUpPhotos}
+                  className="btn btn-primary interactive-press"
+                  style={{
+                    padding: '9px 14px',
+                    minHeight: '40px',
+                    borderRadius: '10px',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    cursor: isWrappingUp || !commGuards.canAskForPhotos || totalCount === 0 ? 'not-allowed' : 'pointer',
+                    opacity: !commGuards.canAskForPhotos || totalCount === 0 ? 0.45 : 1,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <Camera size={14} /> {isWrappingUp ? 'Sending...' : !commGuards.canAskForPhotos ? 'Event Day Only' : 'Ask for Photos'}
+                </button>
+              </div>
+            </div>
+          ) : activeMode === 'registered' ? (
             <>
               {firstTimerCount > 0 && (
                 <div
@@ -1172,7 +1148,7 @@ export default function RollCallModal({ event, onClose }) {
                             style={{
                               fontSize: '0.92rem',
                               fontWeight: 700,
-                              color: isLight ? '#1B1B1B' : '#ffffff',
+                              color: 'var(--ink-primary)',
                               overflow: 'hidden',
                               textOverflow: 'ellipsis',
                               whiteSpace: 'nowrap',
@@ -1460,7 +1436,7 @@ export default function RollCallModal({ event, onClose }) {
                             style={{
                               fontSize: '0.88rem',
                               fontWeight: 700,
-                              color: isLight ? '#1B1B1B' : '#ffffff',
+                              color: 'var(--ink-primary)',
                             }}
                           >
                             {cand.name}
@@ -1521,7 +1497,7 @@ export default function RollCallModal({ event, onClose }) {
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
                   <div>
-                    <div style={{ fontSize: '0.8rem', fontWeight: 800, color: isLight ? '#1C1915' : '#FFFFFF', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <UserPlus size={14} color="#EB5738" /> Brand-New Guest (Not on More Yet)
                     </div>
                     <div style={{ fontSize: '0.72rem', color: isLight ? '#6E655A' : 'var(--slate-400)', marginTop: '2px' }}>
@@ -1538,9 +1514,9 @@ export default function RollCallModal({ event, onClose }) {
                       gap: '5px',
                       padding: '6px 11px',
                       borderRadius: '999px',
-                      background: showWalkInQR ? '#EB5738' : isLight ? '#FFFFFF' : 'rgba(255,255,255,0.08)',
+                      background: showWalkInQR ? 'var(--brand-accent)' : 'var(--surface-card)',
                       border: '1px solid rgba(235, 87, 56, 0.38)',
-                      color: showWalkInQR ? '#FFFFFF' : isLight ? '#1C1915' : '#FFFFFF',
+                      color: showWalkInQR ? '#FFFFFF' : 'var(--ink-primary)',
                       fontSize: '0.74rem',
                       fontWeight: 700,
                       cursor: 'pointer',
@@ -1559,12 +1535,12 @@ export default function RollCallModal({ event, onClose }) {
                       gap: '8px',
                       padding: '12px',
                       borderRadius: '12px',
-                      background: isLight ? '#FFFFFF' : 'rgba(0,0,0,0.28)',
+                      background: 'var(--surface-card)',
                       border: '1px solid rgba(235, 87, 56, 0.22)',
                       textAlign: 'center',
                     }}
                   >
-                    <div style={{ fontSize: '0.76rem', fontWeight: 700, color: isLight ? '#1C1915' : '#FFFFFF' }}>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
                       Let the guest scan with their camera to self check-in &amp; sign the safety waiver:
                     </div>
                     <div style={{ background: '#FFFFFF', padding: '10px', borderRadius: '12px' }}>
@@ -1679,8 +1655,8 @@ export default function RollCallModal({ event, onClose }) {
                         padding: '8px 11px',
                         borderRadius: '9px',
                         border: isLight ? '1px solid #cbd5e1' : '1px solid rgba(255,255,255,0.14)',
-                        background: isLight ? '#FFFFFF' : 'rgba(0,0,0,0.28)',
-                        color: isLight ? '#1C1915' : '#FFFFFF',
+                        background: 'var(--surface-card)',
+                        color: 'var(--ink-primary)',
                         fontSize: '0.82rem',
                         outline: 'none',
                       }}
@@ -1694,8 +1670,8 @@ export default function RollCallModal({ event, onClose }) {
                         padding: '8px 11px',
                         borderRadius: '9px',
                         border: isLight ? '1px solid #cbd5e1' : '1px solid rgba(255,255,255,0.14)',
-                        background: isLight ? '#FFFFFF' : 'rgba(0,0,0,0.28)',
-                        color: isLight ? '#1C1915' : '#FFFFFF',
+                        background: 'var(--surface-card)',
+                        color: 'var(--ink-primary)',
                         fontSize: '0.82rem',
                         outline: 'none',
                       }}
@@ -1839,7 +1815,7 @@ export default function RollCallModal({ event, onClose }) {
                           style={{
                             fontSize: '0.9rem',
                             fontWeight: 700,
-                            color: isLight ? '#1B1B1B' : '#ffffff',
+                            color: 'var(--ink-primary)',
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
@@ -1896,23 +1872,17 @@ export default function RollCallModal({ event, onClose }) {
         {/* Footer */}
         <div
           style={{
-            padding: '14px 20px',
-            borderTop: isLight
-              ? '1px solid rgba(0,0,0,0.06)'
-              : '1px solid rgba(255,255,255,0.05)',
-            background: isLight ? '#F7F3EC' : 'rgba(0,0,0,0.2)',
+            padding: '12px 18px max(14px, env(safe-area-inset-bottom)) 18px',
+            borderTop: '1px solid var(--hairline-border)',
+            background: 'var(--surface-elevated)',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: '10px',
+            flexShrink: 0,
           }}
         >
-          <span
-            style={{
-              fontSize: '0.74rem',
-              color: isLight ? '#64748b' : 'var(--slate-400)',
-            }}
-          >
+          <span style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
             Works offline on trails &amp; post-event at the pub
           </span>
           <button
@@ -1921,13 +1891,10 @@ export default function RollCallModal({ event, onClose }) {
             className="btn btn-primary interactive-press"
             style={{
               padding: '10px 24px',
-              borderRadius: '10px',
+              minHeight: '42px',
+              borderRadius: '11px',
               fontWeight: 700,
               fontSize: '0.88rem',
-              background: '#D94628',
-              color: '#ffffff',
-              border: 'none',
-              cursor: 'pointer',
             }}
           >
             Done
@@ -1979,6 +1946,6 @@ export default function RollCallModal({ event, onClose }) {
           onClose={() => setShowScanner(false)}
         />
       )}
-    </div>
+    </BaseModal>
   );
 }

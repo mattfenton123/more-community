@@ -29,6 +29,7 @@ import {
 } from '../../../../src/lib/eventCollaboration';
 import SafeChatText from '../../../../src/components/SafeChatText';
 import LinkSafetyModal from '../../../../src/components/LinkSafetyModal';
+import ConfirmDialog, { useConfirmDialog } from '../../../../src/components/ui/ConfirmDialog';
 import VoiceMicButton from '../../../../src/components/VoiceMicButton';
 
 function formatMessageTime(iso) {
@@ -49,6 +50,7 @@ export default function EventChatPage() {
   const params = useParams();
   const router = useRouter();
   const { toast } = useToast();
+  const { confirm, confirmDialogProps } = useConfirmDialog();
   const {
     user,
     users = [],
@@ -545,8 +547,14 @@ export default function EventChatPage() {
                     {canDelete && (
                       <button
                         type="button"
-                        onClick={() => {
-                          if (window.confirm('Delete this message?')) handleDelete(comment.id);
+                        onClick={async () => {
+                          const confirmed = await confirm({
+                            title: 'Delete this message?',
+                            description: 'This removes your message from the event chat.',
+                            confirmLabel: 'Delete message',
+                            tone: 'danger',
+                          });
+                          if (confirmed) handleDelete(comment.id);
                         }}
                         disabled={deletingId === comment.id}
                         title="Delete message"
@@ -658,12 +666,13 @@ export default function EventChatPage() {
         </div>
       </form>
 
-      {selectedLinkAnalysis && (
-        <LinkSafetyModal
-          analysis={selectedLinkAnalysis}
-          onClose={() => setSelectedLinkAnalysis(null)}
-        />
-      )}
+      <LinkSafetyModal
+        isOpen={Boolean(selectedLinkAnalysis)}
+        linkAnalysis={selectedLinkAnalysis}
+        onClose={() => setSelectedLinkAnalysis(null)}
+      />
+
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   );
 }

@@ -9,6 +9,7 @@ import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
 import { LEADER_PRO_CONFIG, generatePliCertificatePdf, generateRamsPdf } from '../lib/insurance';
 import StripeEmbeddedCheckoutModal from './StripeEmbeddedCheckoutModal';
+import BaseModal from './ui/BaseModal';
 
 // Premium Heraldic Shield SVG Component
 const ShieldEmblem = ({ isInsured = false, size = 64 }) => (
@@ -200,54 +201,43 @@ export default function LeaderShieldModal({ isOpen, onClose, community, leaderUs
   };
 
   return (
-    <div style={{
-      position: 'fixed',
-      inset: 0,
-      zIndex: 100000,
-      background: 'rgba(5, 10, 20, 0.92)',
-      backdropFilter: 'blur(16px)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '16px'
-    }}>
-      <div 
-        className="glass-panel"
+    <BaseModal
+      isOpen={Boolean(isOpen && community)}
+      onClose={onClose}
+      size="lg"
+      variant="custom"
+      closedby={isProcessing || Boolean(embeddedCheckout) ? 'none' : 'any'}
+      preventClose={isProcessing}
+      ariaLabel="MORE Leader Pro"
+      dialogStyle={{ width: 'min(600px, calc(100vw - 24px))' }}
+    >
+      <div
+        className="more-modal-card"
         style={{
           width: '100%',
-          maxWidth: '600px',
-          maxHeight: '94vh',
+          maxHeight: '92dvh',
           overflowY: 'auto',
-          background: 'var(--surface-card)',
+          overscrollBehavior: 'contain',
           border: '1.5px solid rgba(242, 114, 87, 0.35)',
-          borderRadius: '26px',
-          padding: '28px',
+          padding: '24px 24px max(24px, env(safe-area-inset-bottom)) 24px',
           position: 'relative',
-          boxShadow: '0 30px 70px rgba(0, 0, 0, 0.8), 0 0 40px rgba(235, 87, 56, 0.15)'
         }}
       >
-        {/* Close Button */}
-        <button 
+        {/* Close Button (44x44 accessible target) */}
+        <button
+          type="button"
           onClick={onClose}
-          className="interactive-press"
+          disabled={isProcessing}
+          aria-label="Close Leader Pro modal"
+          className="more-modal-close"
           style={{
             position: 'absolute',
-            top: '20px',
-            right: '20px',
-            background: 'rgba(255, 255, 255, 0.08)',
-            border: 'none',
-            borderRadius: '50%',
-            width: '36px',
-            height: '36px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            color: 'var(--slate-400)',
-            cursor: 'pointer',
-            zIndex: 10
+            top: '16px',
+            right: '16px',
+            zIndex: 10,
           }}
         >
-          <X size={18} />
+          <X size={20} />
         </button>
 
         {/* Top Header with Heraldic Shield Emblem */}
@@ -552,6 +542,6 @@ export default function LeaderShieldModal({ isOpen, onClose, community, leaderUs
           onClose={() => setEmbeddedCheckout(null)}
         />
       )}
-    </div>
+    </BaseModal>
   );
 }

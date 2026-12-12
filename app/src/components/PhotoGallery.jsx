@@ -1,9 +1,10 @@
 "use client";
-import { useState, useRef } from 'react';
-import { Plus, X, Play } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import { Plus, X, Play, ChevronLeft, ChevronRight } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
+import BaseModal from './ui/BaseModal';
 
 function isVideoUrl(url) {
   return /\.(mp4|mov|webm|m4v|ogg)(\?|#|$)/i.test(String(url || ''));
@@ -57,7 +58,20 @@ export default function PhotoGallery({ photos = [], communityId, canUpload = tru
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const showLightbox = lightboxIndex !== null && photos[lightboxIndex];
+  const showLightbox = lightboxIndex !== null && Boolean(photos[lightboxIndex]);
+
+  useEffect(() => {
+    if (!showLightbox) return;
+    const onKey = (e) => {
+      if (e.key === 'ArrowLeft') {
+        setLightboxIndex((idx) => (idx !== null && idx > 0 ? idx - 1 : idx));
+      } else if (e.key === 'ArrowRight') {
+        setLightboxIndex((idx) => (idx !== null && idx < photos.length - 1 ? idx + 1 : idx));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showLightbox, photos.length]);
 
   return (
     <div>
@@ -149,101 +163,150 @@ export default function PhotoGallery({ photos = [], communityId, canUpload = tru
       )}
 
       {/* Lightbox */}
-      {showLightbox && (
-        <div
-          className="modal-overlay"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '20px',
-          }}
-          onClick={() => setLightboxIndex(null)}
-        >
-          <button
-            onClick={() => setLightboxIndex(null)}
-            className="interactive-press"
+      <BaseModal
+        isOpen={showLightbox}
+        onClose={() => setLightboxIndex(null)}
+        variant="lightbox"
+        closedby="any"
+        ariaLabel="Community photo gallery viewer"
+      >
+        {showLightbox && (
+          <div
             style={{
-              position: 'absolute', top: '20px', right: '20px',
-              background: 'rgba(0,0,0,0.5)', border: 'none',
-              color: 'var(--white)', width: '40px', height: '40px',
-              borderRadius: '50%', display: 'flex',
-              alignItems: 'center', justifyContent: 'center',
-              cursor: 'pointer', zIndex: 10,
+              position: 'relative',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '12px',
+              maxWidth: 'calc(100vw - 32px)',
+              padding: '8px',
             }}
           >
-            <X size={20} />
-          </button>
-
-          {isVideoUrl(photos[lightboxIndex].url) ? (
-            <video
-              key={photos[lightboxIndex].url}
-              src={photos[lightboxIndex].url}
-              controls
-              autoPlay
-              playsInline
-              onClick={e => e.stopPropagation()}
-              className="modal-content"
-              style={{
-                maxWidth: '100%',
-                maxHeight: '80vh',
-                borderRadius: '12px',
-                background: '#000',
-              }}
-            />
-          ) : (
-            <img
-              src={photos[lightboxIndex].url}
-              alt={photos[lightboxIndex].caption || 'Community photo'}
-              onClick={e => e.stopPropagation()}
-              className="modal-content"
-              style={{
-                maxWidth: '100%',
-                maxHeight: '80vh',
-                borderRadius: '12px',
-                objectFit: 'contain',
-              }}
-            />
-          )}
-
-          {photos[lightboxIndex].caption && (
-            <div style={{
-              position: 'absolute', bottom: '40px',
-              background: 'rgba(0,0,0,0.7)',
-              padding: '8px 16px', borderRadius: '8px',
-              color: 'var(--white)', fontSize: '0.9rem',
-            }}>
-              {photos[lightboxIndex].caption}
+            <div style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+              <span style={{ color: 'rgba(244, 241, 234, 0.85)', fontSize: '0.82rem', fontWeight: 700 }}>
+                {lightboxIndex + 1} / {photos.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(null)}
+                aria-label="Close photo viewer"
+                className="interactive-press"
+                style={{
+                  background: 'rgba(255, 255, 255, 0.16)',
+                  border: '1px solid rgba(255, 255, 255, 0.25)',
+                  color: '#FFFFFF',
+                  width: '44px',
+                  height: '44px',
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                }}
+              >
+                <X size={20} />
+              </button>
             </div>
-          )}
 
-          {/* Navigation arrows */}
-          {lightboxIndex > 0 && (
-            <button
-              onClick={e => { e.stopPropagation(); setLightboxIndex(lightboxIndex - 1); }}
-              style={{
-                position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)',
-                background: 'rgba(0,0,0,0.5)', border: 'none', color: 'var(--white)',
-                width: '36px', height: '36px', borderRadius: '50%',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                cursor: 'pointer', fontSize: '1.2rem',
-              }}
-            >←</button>
-          )}
-          {lightboxIndex < photos.length - 1 && (
-            <button
-              onClick={e => { e.stopPropagation(); setLightboxIndex(lightboxIndex + 1); }}
-              style={{
-                position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)',
-                background: 'rgba(0,0,0,0.5)', border: 'none', color: 'var(--white)',
-                width: '36px', height: '36px', borderRadius: '50%',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                cursor: 'pointer', fontSize: '1.2rem',
-              }}
-            >→</button>
-          )}
-        </div>
-      )}
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              {isVideoUrl(photos[lightboxIndex].url) ? (
+                <video
+                  key={photos[lightboxIndex].url}
+                  src={photos[lightboxIndex].url}
+                  controls
+                  autoPlay
+                  playsInline
+                  style={{
+                    maxWidth: 'min(92vw, 880px)',
+                    maxHeight: '76dvh',
+                    borderRadius: '14px',
+                    background: '#000',
+                  }}
+                />
+              ) : (
+                <img
+                  src={photos[lightboxIndex].url}
+                  alt={photos[lightboxIndex].caption || 'Community photo'}
+                  style={{
+                    maxWidth: 'min(92vw, 880px)',
+                    maxHeight: '76dvh',
+                    borderRadius: '14px',
+                    objectFit: 'contain',
+                    display: 'block',
+                  }}
+                />
+              )}
+
+              {lightboxIndex > 0 && (
+                <button
+                  type="button"
+                  aria-label="Previous photo"
+                  onClick={() => setLightboxIndex(lightboxIndex - 1)}
+                  style={{
+                    position: 'absolute',
+                    left: '10px',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'rgba(0, 0, 0, 0.6)',
+                    border: '1px solid rgba(255, 255, 255, 0.2)',
+                    color: '#FFFFFF',
+                    width: '44px',
+                    height: '44px',
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <ChevronLeft size={22} />
+                </button>
+              )}
+              {lightboxIndex < photos.length - 1 && (
+                <button
+                  type="button"
+                  aria-label="Next photo"
+                  onClick={() => setLightboxIndex(lightboxIndex + 1)}
+                  style={{
+                    position: 'absolute',
+                    right: '10px',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'rgba(0, 0, 0, 0.6)',
+                    border: '1px solid rgba(255, 255, 255, 0.2)',
+                    color: '#FFFFFF',
+                    width: '44px',
+                    height: '44px',
+                    borderRadius: '50%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <ChevronRight size={22} />
+                </button>
+              )}
+            </div>
+
+            {photos[lightboxIndex].caption && (
+              <div
+                style={{
+                  background: 'rgba(18, 18, 18, 0.8)',
+                  padding: '8px 16px',
+                  borderRadius: '10px',
+                  color: '#F4F1EA',
+                  fontSize: '0.88rem',
+                  textAlign: 'center',
+                  maxWidth: '520px',
+                }}
+              >
+                {photos[lightboxIndex].caption}
+              </div>
+            )}
+          </div>
+        )}
+      </BaseModal>
     </div>
   );
 }

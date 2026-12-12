@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
-import { Info, X, CheckCircle2, Sparkles } from 'lucide-react';
+import { Info, CheckCircle2, Sparkles } from 'lucide-react';
+import BaseModal from './ui/BaseModal';
 
 const STORAGE_KEY = 'more_seen_explainers_v1';
 
@@ -166,7 +166,7 @@ export const EXPLAINER_CONTENT = {
 };
 
 export function ExplainerModal({ isOpen, onClose, badge, title, summary, steps = [], tip, onAction, actionLabel }) {
-  if (!isOpen || typeof document === 'undefined') return null;
+  if (!isOpen) return null;
 
   const handleClose = (e) => {
     if (e) {
@@ -176,138 +176,33 @@ export function ExplainerModal({ isOpen, onClose, badge, title, summary, steps =
     onClose?.();
   };
 
-  return createPortal(
-    <div
-      className="modal-overlay"
-      onClick={handleClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 10050,
-        background: 'rgba(18, 18, 18, 0.78)',
-        backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px'
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: '100%',
-          maxWidth: '440px',
-          background: 'var(--surface-card)',
-          border: '1px solid rgba(242, 114, 87, 0.35)',
-          borderRadius: '20px',
-          padding: '22px',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.55)',
-          color: 'var(--ink-primary)',
-          position: 'relative'
-        }}
-      >
-        <button
-          type="button"
-          onClick={handleClose}
-          aria-label="Close explainer"
-          style={{
-            position: 'absolute',
-            top: '14px',
-            right: '14px',
-            width: '30px',
-            height: '30px',
-            borderRadius: '999px',
-            border: '1px solid rgba(255,255,255,0.12)',
-            background: 'rgba(255,255,255,0.06)',
-            color: 'var(--ink-secondary)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer'
-          }}
-        >
-          <X size={15} />
-        </button>
-
-        {badge && (
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            fontSize: '0.72rem',
-            fontWeight: 700,
-            letterSpacing: '0.06em',
-            textTransform: 'uppercase',
-            color: 'var(--brand-accent)',
-            background: 'rgba(235, 87, 56, 0.14)',
-            border: '1px solid rgba(242, 114, 87, 0.3)',
-            borderRadius: '999px',
-            padding: '4px 10px',
-            marginBottom: '10px'
-          }}>
-            <Sparkles size={12} /> {badge}
-          </div>
-        )}
-
-        <h3 style={{ margin: '0 0 8px 0', fontSize: '1.2rem', fontWeight: 700, color: 'var(--ink-primary)', paddingRight: '28px', lineHeight: 1.25 }}>
-          {title}
-        </h3>
-
-        {summary && (
-          <p style={{ margin: '0 0 14px 0', fontSize: '0.88rem', lineHeight: 1.55, color: 'var(--ink-secondary)' }}>
-            {summary}
-          </p>
-        )}
-
-        {steps.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: tip ? '14px' : '18px' }}>
-            {steps.map((s, idx) => (
-              <div key={idx} style={{
-                display: 'flex',
-                alignItems: 'flex-start',
-                gap: '10px',
-                padding: '10px 12px',
-                borderRadius: '12px',
-                background: 'rgba(255, 255, 255, 0.04)',
-                border: '1px solid rgba(255, 255, 255, 0.07)'
-              }}>
-                <CheckCircle2 size={16} color="#F27257" style={{ flexShrink: 0, marginTop: '2px' }} />
-                <span style={{ fontSize: '0.84rem', lineHeight: 1.45, color: 'var(--ink-primary)' }}>{s}</span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {tip && (
-          <div style={{
-            padding: '10px 12px',
-            borderRadius: '12px',
-            background: 'rgba(235, 87, 56, 0.1)',
-            border: '1px solid rgba(235, 87, 56, 0.25)',
-            fontSize: '0.8rem',
-            lineHeight: 1.45,
-            color: 'var(--ink-primary)',
-            marginBottom: '16px'
-          }}>
-            <strong style={{ color: 'var(--brand-accent)' }}>Tip:</strong> {tip}
-          </div>
-        )}
-
-        <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+  return (
+    <BaseModal
+      isOpen={isOpen}
+      onClose={handleClose}
+      size="sm"
+      closedby="any"
+      title={title}
+      eyebrow={badge ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}><Sparkles size={11} /> {badge}</span> : undefined}
+      footer={
+        <>
           {onAction && actionLabel && (
             <button
               type="button"
-              onClick={() => { onAction(); onClose(); }}
+              onClick={() => {
+                onAction();
+                onClose?.();
+              }}
               style={{
                 padding: '10px 16px',
+                minHeight: '42px',
                 borderRadius: '10px',
                 border: '1px solid rgba(242, 114, 87, 0.4)',
-                background: 'rgba(235, 87, 56, 0.15)',
+                background: 'var(--brand-accent-soft)',
                 color: 'var(--brand-accent)',
                 fontWeight: 600,
                 fontSize: '0.85rem',
-                cursor: 'pointer'
+                cursor: 'pointer',
               }}
             >
               {actionLabel}
@@ -315,24 +210,71 @@ export function ExplainerModal({ isOpen, onClose, badge, title, summary, steps =
           )}
           <button
             type="button"
+            autoFocus
             onClick={handleClose}
             style={{
-              padding: '10px 18px',
+              padding: '10px 20px',
+              minHeight: '42px',
               borderRadius: '10px',
               border: 'none',
-              background: 'linear-gradient(135deg, #EB5738, #D94628)',
+              background: 'var(--brand-accent)',
               color: '#FFFFFF',
               fontWeight: 700,
-              fontSize: '0.86rem',
-              cursor: 'pointer'
+              fontSize: '0.88rem',
+              cursor: 'pointer',
             }}
           >
             Got it
           </button>
-        </div>
+        </>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        {summary && (
+          <p style={{ margin: 0, fontSize: '0.9rem', lineHeight: 1.55, color: 'var(--ink-secondary)' }}>
+            {summary}
+          </p>
+        )}
+
+        {steps.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {steps.map((s, idx) => (
+              <div
+                key={idx}
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '10px',
+                  padding: '10px 12px',
+                  borderRadius: '12px',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--hairline-border)',
+                }}
+              >
+                <CheckCircle2 size={16} color="var(--brand-accent)" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <span style={{ fontSize: '0.85rem', lineHeight: 1.45, color: 'var(--ink-primary)' }}>{s}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tip && (
+          <div
+            style={{
+              padding: '10px 12px',
+              borderRadius: '12px',
+              background: 'var(--brand-accent-soft)',
+              border: '1px solid rgba(235, 87, 56, 0.25)',
+              fontSize: '0.82rem',
+              lineHeight: 1.45,
+              color: 'var(--ink-primary)',
+            }}
+          >
+            <strong style={{ color: 'var(--brand-accent)' }}>Tip:</strong> {tip}
+          </div>
+        )}
       </div>
-    </div>,
-    document.body
+    </BaseModal>
   );
 }
 

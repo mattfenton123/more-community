@@ -8,6 +8,7 @@ import { BadgeRow, useGamification, CommunityLeaderboard } from './Gamification'
 import { Shield, CheckCircle } from 'lucide-react';
 import { resolveUserAvatar } from '../lib/avatar';
 import { useToast } from './Toast';
+import BaseModal from './ui/BaseModal';
 
 function MemberRow({ member, communityId, isCurrentUserLeader, onUpgradeClick }) {
   const navigate = useNavigate();
@@ -152,53 +153,85 @@ export default function MemberDirectory({ communityId, onClose }) {
       </>)}
 
       {/* Upgrade Modal */}
-      {upgradeMember && (
-        <div role="dialog" aria-modal="true" aria-labelledby="upgrade-role-title" className="modal-overlay" onClick={() => setUpgradeMember(null)} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(18, 18, 18, 0.72)', backdropFilter: 'blur(10px)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-          <div onClick={(e) => e.stopPropagation()} style={{ background: 'var(--surface-card)', borderRadius: '24px', padding: '24px', width: '100%', maxWidth: '400px', border: '1px solid var(--hairline-border-strong)' }}>
-            <h3 id="upgrade-role-title" style={{ fontSize: '1.3rem', color: 'var(--ink-primary)', margin: '0 0 16px 0', fontFamily: 'var(--font-heading)' }}>Upgrade Role</h3>
-            <p style={{ color: 'var(--ink-secondary)', fontSize: '0.9rem', marginBottom: '24px', lineHeight: 1.5 }}>
-              You are about to promote this member to a <strong>Co-Leader</strong>. They will be granted the following permissions:
-            </p>
-            
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '32px' }}>
-              {[
-                'Edit the community profile (bio, pricing, links)',
-                'Add and manage the Welcome Video',
-                'Approve or reject Service Pitches',
-                'Create and manage official community Events',
-              ].map((perm, idx) => (
-                <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '12px', background: 'var(--surface-elevated)', padding: '12px', borderRadius: '12px', border: '1px solid var(--hairline-border)' }}>
-                  <CheckCircle size={18} color="var(--brand-accent)" style={{ flexShrink: 0 }} />
-                  <span style={{ color: 'var(--ink-primary)', fontSize: '0.85rem', lineHeight: 1.4 }}>{perm}</span>
-                </div>
-              ))}
-            </div>
-
-            <div style={{ display: 'flex', gap: '12px' }}>
-              <button type="button" onClick={() => setUpgradeMember(null)} className="btn interactive-press" style={{ flex: 1, padding: '14px', borderRadius: '12px', background: 'var(--surface-elevated)', color: 'var(--ink-primary)', border: '1px solid var(--hairline-border-strong)', fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
-              <button 
-                type="button"
-                onClick={async () => {
-                  try {
-                    if (promoteMember) {
-                      await promoteMember(communityId, upgradeMember.userId, 'Co-Leader');
-                    }
-                    toast.success('Role Updated', 'Member has been promoted to Co-Leader.');
-                    setUpgradeMember(null);
-                  } catch (err) {
-                    console.error("Failed to upgrade role:", err);
-                    toast.error('Upgrade Failed', err?.message || 'Failed to upgrade role. Please try again.');
+      <BaseModal
+        isOpen={Boolean(upgradeMember)}
+        onClose={() => setUpgradeMember(null)}
+        size="sm"
+        closedby="any"
+        title="Upgrade Role"
+        icon={<Shield size={18} />}
+        footer={
+          <div style={{ display: 'flex', gap: '10px', width: '100%' }}>
+            <button
+              type="button"
+              onClick={() => setUpgradeMember(null)}
+              className="btn interactive-press"
+              style={{
+                flex: 1,
+                padding: '12px',
+                minHeight: '44px',
+                borderRadius: '12px',
+                background: 'var(--surface-elevated)',
+                color: 'var(--ink-primary)',
+                border: '1px solid var(--hairline-border-strong)',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                if (!upgradeMember) return;
+                try {
+                  if (promoteMember) {
+                    await promoteMember(communityId, upgradeMember.userId, 'Co-Leader');
                   }
-                }} 
-                className="btn btn-primary interactive-press" 
-                style={{ flex: 1, padding: '14px', borderRadius: '12px', fontWeight: 600, cursor: 'pointer' }}
-              >
-                Confirm Upgrade
-              </button>
-            </div>
+                  toast.success('Role Updated', 'Member has been promoted to Co-Leader.');
+                  setUpgradeMember(null);
+                } catch (err) {
+                  console.error('Failed to upgrade role:', err);
+                  toast.error('Upgrade Failed', err?.message || 'Failed to upgrade role. Please try again.');
+                }
+              }}
+              className="btn btn-primary interactive-press"
+              style={{ flex: 1, padding: '12px', minHeight: '44px', borderRadius: '12px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              Confirm Upgrade
+            </button>
           </div>
+        }
+      >
+        <p style={{ color: 'var(--ink-secondary)', fontSize: '0.9rem', margin: '0 0 18px 0', lineHeight: 1.5 }}>
+          You are about to promote this member to a <strong style={{ color: 'var(--ink-primary)' }}>Co-Leader</strong>. They will be granted the following permissions:
+        </p>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {[
+            'Edit the community profile (bio, pricing, links)',
+            'Add and manage the Welcome Video',
+            'Approve or reject Service Pitches',
+            'Create and manage official community Events',
+          ].map((perm, idx) => (
+            <div
+              key={idx}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                background: 'var(--surface-elevated)',
+                padding: '12px',
+                borderRadius: '12px',
+                border: '1px solid var(--hairline-border)',
+              }}
+            >
+              <CheckCircle size={18} color="var(--brand-accent)" style={{ flexShrink: 0 }} />
+              <span style={{ color: 'var(--ink-primary)', fontSize: '0.86rem', lineHeight: 1.4 }}>{perm}</span>
+            </div>
+          ))}
         </div>
-      )}
+      </BaseModal>
     </div>
   );
 }

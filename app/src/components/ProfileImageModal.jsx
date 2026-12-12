@@ -1,6 +1,7 @@
 "use client";
-import React, { useEffect, useState } from 'react';
-import { X, ExternalLink, Camera, Maximize2, Minimize2, Download } from 'lucide-react';
+import React, { useState, useId } from 'react';
+import { X, ExternalLink, Camera, Maximize2, Minimize2 } from 'lucide-react';
+import BaseModal from './ui/BaseModal';
 
 export default function ProfileImageModal({
   isOpen,
@@ -9,173 +10,155 @@ export default function ProfileImageModal({
   name = 'User',
   subtitle = 'Profile Picture',
   isOwnProfile = false,
-  onEditPhoto = null
+  onEditPhoto = null,
 }) {
   const [isZoomed, setIsZoomed] = useState(false);
-
-  // Close on Escape key & disable background scroll
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    const originalOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = originalOverflow;
-    };
-  }, [isOpen, onClose]);
+  const titleId = useId();
 
   if (!isOpen || !imageUrl) return null;
 
   return (
-    <div
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 99999,
-        background: 'rgba(0, 0, 0, 0.88)',
-        backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '20px',
-        animation: 'profileModalFadeIn 0.2s ease-out'
-      }}
+    <BaseModal
+      isOpen={Boolean(isOpen && imageUrl)}
+      onClose={onClose}
+      variant="lightbox"
+      closedby="any"
+      ariaLabelledBy={titleId}
+      dialogStyle={{ width: 'min(560px, calc(100vw - 24px))' }}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
         style={{
-          position: 'relative',
-          maxWidth: '560px',
           width: '100%',
-          maxHeight: '92vh',
+          maxHeight: '92dvh',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          animation: 'profileModalScaleIn 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
+          paddingBottom: 'max(8px, env(safe-area-inset-bottom))',
         }}
       >
         {/* Top Info Bar */}
-        <div style={{
-          width: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: '16px',
-          padding: '0 4px'
-        }}>
-          <div>
-            <h3 style={{
-              margin: '0 0 2px 0',
-              fontSize: '1.15rem',
-              fontWeight: 700,
-              color: 'var(--white)',
-              fontFamily: 'var(--font-heading)'
-            }}>
+        <div
+          style={{
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            marginBottom: '14px',
+            padding: '0 4px',
+          }}
+        >
+          <div style={{ minWidth: 0 }}>
+            <h1
+              id={titleId}
+              style={{
+                margin: '0 0 2px 0',
+                fontSize: '1.15rem',
+                fontWeight: 700,
+                color: '#F4F1EA',
+                fontFamily: 'var(--font-heading)',
+              }}
+            >
               {name}
-            </h3>
-            <span style={{
-              fontSize: '0.78rem',
-              color: 'var(--teal-400)',
-              fontWeight: 600,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em'
-            }}>
+            </h1>
+            <span
+              style={{
+                fontSize: '0.76rem',
+                color: '#F27257',
+                fontWeight: 700,
+                textTransform: 'uppercase',
+                letterSpacing: '0.05em',
+              }}
+            >
               {subtitle}
             </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {/* Toggle Zoom button */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
             <button
               type="button"
               onClick={() => setIsZoomed(!isZoomed)}
-              title={isZoomed ? "Fit to frame" : "Zoom in"}
+              title={isZoomed ? 'Fit to frame' : 'Zoom in'}
+              aria-label={isZoomed ? 'Fit to frame' : 'Zoom in'}
               className="interactive-press"
               style={{
-                width: '36px',
-                height: '36px',
+                width: '40px',
+                height: '40px',
                 borderRadius: '50%',
-                background: 'rgba(255, 255, 255, 0.1)',
-                border: '1px solid rgba(255, 255, 255, 0.15)',
-                color: 'var(--slate-200)',
+                background: 'rgba(255, 255, 255, 0.12)',
+                border: '1px solid rgba(255, 255, 255, 0.2)',
+                color: '#F4F1EA',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                cursor: 'pointer'
+                cursor: 'pointer',
               }}
             >
               {isZoomed ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
             </button>
 
-            {/* Open Original in new tab */}
             <button
               type="button"
-              onClick={() => window.open(imageUrl, '_blank')}
+              onClick={() => window.open(imageUrl, '_blank', 'noopener,noreferrer')}
               title="Open full resolution in new tab"
+              aria-label="Open full resolution in new tab"
               className="interactive-press"
               style={{
-                width: '36px',
-                height: '36px',
+                width: '40px',
+                height: '40px',
                 borderRadius: '50%',
-                background: 'rgba(255, 255, 255, 0.1)',
-                border: '1px solid rgba(255, 255, 255, 0.15)',
-                color: 'var(--slate-200)',
+                background: 'rgba(255, 255, 255, 0.12)',
+                border: '1px solid rgba(255, 255, 255, 0.2)',
+                color: '#F4F1EA',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                cursor: 'pointer'
+                cursor: 'pointer',
               }}
             >
               <ExternalLink size={16} />
             </button>
 
-            {/* Close button */}
             <button
               type="button"
               onClick={onClose}
               title="Close (Esc)"
+              aria-label="Close photo viewer"
               className="interactive-press"
               style={{
-                width: '36px',
-                height: '36px',
+                width: '44px',
+                height: '44px',
                 borderRadius: '50%',
-                background: 'rgba(255, 255, 255, 0.12)',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
-                color: 'var(--white)',
+                background: 'rgba(255, 255, 255, 0.16)',
+                border: '1px solid rgba(255, 255, 255, 0.25)',
+                color: '#FFFFFF',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                cursor: 'pointer'
+                cursor: 'pointer',
               }}
             >
-              <X size={18} />
+              <X size={20} />
             </button>
           </div>
         </div>
 
         {/* Main Image Container */}
-        <div style={{
-          position: 'relative',
-          width: '100%',
-          maxHeight: '70vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderRadius: '24px',
-          overflow: 'hidden',
-          background: 'radial-gradient(circle at center, rgba(37, 37, 37, 0.6) 0%, rgba(27, 27, 27, 0.95) 100%)',
-          border: '1px solid rgba(235, 87, 56, 0.25)',
-          boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.9), 0 0 40px rgba(235, 87, 56, 0.1)'
-        }}>
+        <div
+          style={{
+            position: 'relative',
+            width: '100%',
+            maxHeight: '68dvh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: '22px',
+            overflow: 'hidden',
+            background: '#141414',
+            border: '1px solid rgba(235, 87, 56, 0.28)',
+            boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.9)',
+          }}
+        >
           <img
             src={imageUrl}
             alt={name}
@@ -183,26 +166,28 @@ export default function ProfileImageModal({
               width: isZoomed ? '100%' : 'auto',
               maxWidth: '100%',
               height: isZoomed ? '100%' : 'auto',
-              maxHeight: '70vh',
+              maxHeight: '68dvh',
               objectFit: isZoomed ? 'cover' : 'contain',
               display: 'block',
-              borderRadius: '20px',
-              transition: 'all 0.3s cubic-bezier(0.16, 1, 0.3, 1)',
-              cursor: isZoomed ? 'zoom-out' : 'zoom-in'
+              borderRadius: '18px',
+              transition: 'all 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
+              cursor: isZoomed ? 'zoom-out' : 'zoom-in',
             }}
             onClick={() => setIsZoomed(!isZoomed)}
           />
         </div>
 
         {/* Bottom Actions */}
-        <div style={{
-          width: '100%',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: isOwnProfile && onEditPhoto ? 'space-between' : 'center',
-          marginTop: '16px',
-          gap: '12px'
-        }}>
+        <div
+          style={{
+            width: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: isOwnProfile && onEditPhoto ? 'space-between' : 'center',
+            marginTop: '14px',
+            gap: '12px',
+          }}
+        >
           {isOwnProfile && onEditPhoto && (
             <button
               type="button"
@@ -215,12 +200,11 @@ export default function ProfileImageModal({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '8px',
-                padding: '9px 18px',
-                fontSize: '0.85rem',
+                padding: '10px 18px',
+                minHeight: '44px',
+                fontSize: '0.86rem',
                 borderRadius: '12px',
-                background: 'linear-gradient(135deg, #D94628 0%, #B83D22 100%)',
-                borderColor: '#EB5738',
-                fontWeight: 600
+                fontWeight: 700,
               }}
             >
               <Camera size={16} /> Change Profile Photo
@@ -230,31 +214,23 @@ export default function ProfileImageModal({
           <button
             type="button"
             onClick={onClose}
-            className="btn btn-outline interactive-press"
+            className="interactive-press"
             style={{
-              padding: '9px 20px',
-              fontSize: '0.85rem',
+              padding: '10px 22px',
+              minHeight: '44px',
+              fontSize: '0.86rem',
+              fontWeight: 600,
               borderRadius: '12px',
-              color: 'var(--slate-300)',
-              borderColor: 'rgba(255, 255, 255, 0.15)',
-              background: 'rgba(255, 255, 255, 0.04)'
+              color: '#F4F1EA',
+              border: '1px solid rgba(255, 255, 255, 0.22)',
+              background: 'rgba(255, 255, 255, 0.08)',
+              cursor: 'pointer',
             }}
           >
             Done
           </button>
         </div>
       </div>
-
-      <style dangerouslySetInnerHTML={{__html: `
-        @keyframes profileModalFadeIn {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-        @keyframes profileModalScaleIn {
-          from { opacity: 0; transform: scale(0.92); }
-          to { opacity: 1; transform: scale(1); }
-        }
-      `}} />
-    </div>
+    </BaseModal>
   );
 }

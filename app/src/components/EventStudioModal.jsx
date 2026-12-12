@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { createPortal } from 'react-dom';
+import BaseModal from './ui/BaseModal';
 import dynamic from 'next/dynamic';
 import {
   X,
@@ -163,21 +163,6 @@ export default function EventStudioModal({
   useEffect(() => {
     setMounted(true);
   }, []);
-
-  // Lock body scroll & Escape-to-close while modal is open
-  useEffect(() => {
-    if (!isOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape' && onClose) onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isOpen, onClose]);
 
   // Reset local UI states cleanly whenever opening a new/different event
   useEffect(() => {
@@ -595,111 +580,120 @@ export default function EventStudioModal({
     );
   };
 
-  const modalContent = (
-    <div
-      className="event-studio-backdrop modal-overlay"
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 100000,
-        background: 'rgba(10, 12, 18, 0.76)',
-        backdropFilter: 'blur(10px)',
-        WebkitBackdropFilter: 'blur(10px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <style
-        dangerouslySetInnerHTML={{
-          __html: `
-            @keyframes eventStudioPulse {
-              0%, 100% { opacity: 1; transform: scale(1); }
-              50% { opacity: 0.45; transform: scale(0.85); }
-            }
-            .event-studio-shell {
-              width: 100%;
-              height: 100dvh;
-              max-width: 100%;
-              border-radius: 0;
-              border: none;
-            }
-            .event-studio-header {
-              padding: max(12px, env(safe-area-inset-top)) 14px 12px 14px;
-            }
-            .event-studio-body {
-              display: grid;
-              grid-template-columns: minmax(0, 1fr);
-              flex: 1;
-              min-height: 0;
-              overflow: hidden;
-            }
-            .event-studio-preview-col {
-              display: none;
-            }
-            .event-studio-mobile-preview-btn {
-              display: inline-flex;
-            }
-            .event-studio-footer {
-              padding: 12px 14px max(14px, env(safe-area-inset-bottom)) 14px;
-            }
-            .event-studio-two-col {
-              display: grid;
-              grid-template-columns: minmax(0, 1fr);
-              gap: 10px;
-            }
-            @media (min-width: 520px) {
-              .event-studio-two-col {
-                grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-              }
-            }
-            @media (min-width: 920px) {
-              .event-studio-backdrop {
-                padding: 20px;
+  const isStudioDirty = Boolean(
+    (eventForm?.title?.trim() || eventForm?.description?.trim()) &&
+      !isUploading &&
+      !cropDraft &&
+      !showAiCoverModal
+  );
+
+  return (
+    <>
+      <BaseModal
+        isOpen={isOpen}
+        onClose={onClose}
+        size="full"
+        variant="custom"
+        closedby={isUploading || Boolean(cropDraft) || showAiCoverModal || isStudioDirty ? 'none' : 'any'}
+        dirtyGuard={isStudioDirty}
+        preventClose={isUploading}
+        ariaLabel={isEditing ? 'Edit Event' : 'New Event'}
+        className="event-studio-dialog"
+        dialogStyle={{ width: 'min(1080px, 100vw)', maxWidth: '100vw', maxHeight: '100dvh' }}
+      >
+        {({ requestDismiss }) => (
+        <>
+        <style
+          dangerouslySetInnerHTML={{
+            __html: `
+              @keyframes eventStudioPulse {
+                0%, 100% { opacity: 1; transform: scale(1); }
+                50% { opacity: 0.45; transform: scale(0.85); }
               }
               .event-studio-shell {
-                max-width: 1080px !important;
-                height: min(92dvh, 860px) !important;
-                border-radius: 24px !important;
-                border: 1px solid var(--hairline-border-strong) !important;
+                width: 100%;
+                height: 100dvh;
+                max-height: 100dvh;
+                max-width: 100%;
+                border-radius: 0;
+                border: none;
               }
               .event-studio-header {
-                padding: 15px 22px !important;
+                padding: max(12px, env(safe-area-inset-top)) 14px 12px 14px;
               }
               .event-studio-body {
-                grid-template-columns: minmax(0, 1.45fr) minmax(290px, 0.78fr);
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                flex: 1;
+                min-height: 0;
+                overflow: hidden;
               }
               .event-studio-preview-col {
-                display: flex !important;
-                flex-direction: column;
-                border-left: 1px solid var(--hairline-border);
-                background: var(--surface-canvas);
-                padding: 18px;
-                overflow-y: auto;
+                display: none;
               }
               .event-studio-mobile-preview-btn {
-                display: none !important;
+                display: inline-flex;
               }
               .event-studio-footer {
-                padding: 14px 22px !important;
+                padding: 12px 14px max(14px, env(safe-area-inset-bottom)) 14px;
               }
-            }
-          `,
-        }}
-      />
+              .event-studio-two-col {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                gap: 10px;
+              }
+              @media (min-width: 520px) {
+                .event-studio-two-col {
+                  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+                }
+              }
+              @media (min-width: 920px) {
+                dialog.event-studio-dialog {
+                  width: min(1080px, calc(100vw - 32px)) !important;
+                  max-height: 92dvh !important;
+                }
+                .event-studio-shell {
+                  max-width: 1080px !important;
+                  height: min(92dvh, 860px) !important;
+                  max-height: 92dvh !important;
+                  border-radius: 24px !important;
+                  border: 1px solid var(--hairline-border-strong) !important;
+                }
+                .event-studio-header {
+                  padding: 15px 22px !important;
+                }
+                .event-studio-body {
+                  grid-template-columns: minmax(0, 1.45fr) minmax(290px, 0.78fr);
+                }
+                .event-studio-preview-col {
+                  display: flex !important;
+                  flex-direction: column;
+                  border-left: 1px solid var(--hairline-border);
+                  background: var(--surface-canvas);
+                  padding: 18px;
+                  overflow-y: auto;
+                }
+                .event-studio-mobile-preview-btn {
+                  display: none !important;
+                }
+                .event-studio-footer {
+                  padding: 14px 22px !important;
+                }
+              }
+            `,
+          }}
+        />
 
-      <div
-        className="event-studio-shell"
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: 'var(--surface-card)',
-          boxShadow: '0 30px 80px rgba(0, 0, 0, 0.45)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}
-      >
+        <div
+          className="event-studio-shell"
+          style={{
+            background: 'var(--surface-card)',
+            boxShadow: '0 30px 80px rgba(0, 0, 0, 0.45)',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          }}
+        >
         {/* TOP HEADER */}
         <div
           className="event-studio-header"
@@ -798,23 +792,12 @@ export default function EventStudioModal({
             </button>
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestDismiss}
+              disabled={isUploading}
               aria-label="Close Event Studio"
-              className="interactive-press"
-              style={{
-                width: '34px',
-                height: '34px',
-                borderRadius: '50%',
-                background: 'var(--surface-card)',
-                border: '1px solid var(--hairline-border-strong)',
-                color: 'var(--ink-primary)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                cursor: 'pointer',
-              }}
+              className="more-modal-close"
             >
-              <X size={17} />
+              <X size={20} />
             </button>
           </div>
         </div>
@@ -2582,12 +2565,9 @@ export default function EventStudioModal({
           </button>
         </div>
       </div>
-    </div>
-  );
-
-  return (
-    <>
-      {createPortal(modalContent, document.body)}
+      </>
+      )}
+      </BaseModal>
       {cropDraft && (
         <ImageCropModal
           isOpen={true}

@@ -1,6 +1,8 @@
+"use client";
 import React, { useState } from 'react';
-import { X, Calendar, Clock, DollarSign, Users, Globe, Lock } from 'lucide-react';
+import { Calendar, Clock, DollarSign, Users, Globe, Lock } from 'lucide-react';
 import { isAffiliateExperience, getHostPassEconomics } from '../lib/experiencePricing';
+import BaseModal from './ui/BaseModal';
 
 export default function HostExperienceModal({ experience, communities, user, onClose, onHost }) {
   const isAffiliate = isAffiliateExperience(experience);
@@ -44,27 +46,43 @@ export default function HostExperienceModal({ experience, communities, user, onC
   };
 
   return (
-    <div style={{
-      position: 'fixed', inset: 0, zIndex: 1000, 
-      display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
-      background: 'rgba(0,0,0,0.7)', backdropFilter: 'blur(5px)'
-    }}>
-      <div style={{
-        background: 'var(--slate-900)', 
-        width: '100%', maxWidth: '500px', 
-        borderTopLeftRadius: '24px', borderTopRightRadius: '24px',
-        padding: '24px 24px 100px 24px', 
-        maxHeight: '90dvh', overflowY: 'auto',
-        animation: 'slideUp 0.3s ease-out'
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <h2 style={{ margin: 0, fontSize: '1.4rem', color: 'var(--white)', fontFamily: 'var(--font-heading)' }}>Host Experience</h2>
-          <button onClick={onClose} style={{ background: 'transparent', border: 'none', color: 'var(--slate-400)', cursor: 'pointer' }}>
-            <X size={24} />
+    <BaseModal
+      isOpen={Boolean(experience)}
+      onClose={onClose}
+      size="md"
+      closedby={date ? 'none' : 'any'}
+      dirtyGuard={Boolean(date)}
+      title="Host Experience"
+      subtitle={experience?.title}
+      icon={<Calendar size={18} />}
+      footer={
+        <div style={{ display: 'flex', gap: '10px', width: '100%' }}>
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn btn-outline interactive-press"
+            style={{
+              padding: '12px 16px',
+              minHeight: '44px',
+              borderRadius: '12px',
+              borderColor: 'var(--hairline-border-strong)',
+              color: 'var(--ink-primary)',
+            }}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form="host-experience-form"
+            className="btn btn-primary interactive-press"
+            style={{ flex: 1, padding: '12px 18px', minHeight: '44px', borderRadius: '12px', fontSize: '0.96rem', fontWeight: 700 }}
+          >
+            Host this Experience
           </button>
         </div>
-
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      }
+    >
+      <form id="host-experience-form" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
           
           <div>
             <label style={{ display: 'block', color: 'var(--slate-300)', fontSize: '0.9rem', marginBottom: '8px' }}>Community</label>
@@ -269,12 +287,7 @@ export default function HostExperienceModal({ experience, communities, user, onC
             </div>
           </div>
 
-          <button type="submit" className="btn btn-primary interactive-press" style={{ padding: '16px', borderRadius: '12px', fontSize: '1.1rem', fontWeight: 700, marginTop: '8px' }}>
-            Host this Experience
-          </button>
-
         </form>
-      </div>
-    </div>
+    </BaseModal>
   );
 }

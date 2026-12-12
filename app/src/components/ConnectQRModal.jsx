@@ -1,12 +1,13 @@
 "use client";
 import { useState, useEffect, useMemo } from 'react';
 import QRCode from 'qrcode';
-import { X, Copy, Check, Share2, Download, QrCode, Users, User } from 'lucide-react';
+import { Copy, Check, Share2, Download, QrCode, Users, User } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { resolveUserAvatar } from '../lib/avatar';
 import { getProfilePath } from '../lib/profileLinks';
 import { getCommunityPath } from '../lib/communityLinks';
 import { SITE_ORIGIN } from '../lib/eventLinks';
+import BaseModal from './ui/BaseModal';
 
 export default function ConnectQRModal({ isOpen, onClose, initialMode = 'profile', initialCommunityId = null }) {
   const { user, users = [], communities = [] } = useAppContext();
@@ -66,7 +67,7 @@ export default function ConnectQRModal({ isOpen, onClose, initialMode = 'profile
       width: 320,
       margin: 2,
       color: {
-        dark: '#1C1915',
+        dark: '#111111',
         light: '#FFFFFF',
       },
       errorCorrectionLevel: 'M',
@@ -120,85 +121,83 @@ export default function ConnectQRModal({ isOpen, onClose, initialMode = 'profile
   };
 
   return (
-    <div
-      className="modal-overlay"
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 10050,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '18px',
-        background: 'rgba(18, 18, 18, 0.72)',
-        backdropFilter: 'blur(8px)',
-      }}
-    >
-      <div
-        className="modal-content"
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: '100%',
-          maxWidth: '400px',
-          background: 'var(--surface-card)',
-          border: '1px solid var(--hairline-border-strong)',
-          borderRadius: '24px',
-          padding: '22px',
-          color: 'var(--ink-primary)',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.42)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '16px',
-        }}
-      >
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div
-              style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '10px',
-                background: 'var(--brand-accent-soft)',
-                color: 'var(--brand-accent)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <QrCode size={17} />
-            </div>
-            <div>
-              <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '1.05rem', color: 'var(--ink-primary)' }}>
-                Share My QR
-              </div>
-              <div style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
-                Let someone scan your phone to view your profile or join your group
-              </div>
-            </div>
-          </div>
+    <BaseModal
+      isOpen={Boolean(isOpen && user?.id)}
+      onClose={onClose}
+      size="sm"
+      closedby="any"
+      title="Share My QR"
+      subtitle="Let someone scan your phone to view your profile or join your group"
+      icon={<QrCode size={18} />}
+      footer={
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '8px', width: '100%' }}>
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Close QR modal"
+            onClick={handleCopy}
+            className="interactive-press"
             style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: '50%',
+              padding: '11px 12px',
+              minHeight: '44px',
+              borderRadius: '11px',
               background: 'var(--surface-elevated)',
-              border: '1px solid var(--hairline-border)',
-              color: 'var(--ink-secondary)',
-              display: 'flex',
+              border: '1px solid var(--hairline-border-strong)',
+              color: copied ? 'var(--brand-secondary)' : 'var(--ink-primary)',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              cursor: 'pointer',
+              gap: '6px',
             }}
           >
-            <X size={16} />
+            {copied ? <Check size={14} /> : <Copy size={14} />}
+            {copied ? 'Copied!' : 'Copy Link'}
+          </button>
+          <button
+            type="button"
+            onClick={handleShare}
+            className="btn btn-primary interactive-press"
+            style={{
+              padding: '11px 12px',
+              minHeight: '44px',
+              borderRadius: '11px',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              color: '#FFFFFF',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+            }}
+          >
+            <Share2 size={14} /> Share
+          </button>
+          <button
+            type="button"
+            onClick={handleDownload}
+            title="Save QR image"
+            aria-label="Save QR image"
+            className="interactive-press"
+            style={{
+              padding: '11px 14px',
+              minHeight: '44px',
+              borderRadius: '11px',
+              background: 'var(--surface-elevated)',
+              border: '1px solid var(--hairline-border-strong)',
+              color: 'var(--ink-primary)',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Download size={16} />
           </button>
         </div>
-
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
         {/* Mode Switcher (shown if user leads at least 1 community) */}
         {ledCommunities.length > 0 && (
           <div
@@ -216,11 +215,11 @@ export default function ConnectQRModal({ isOpen, onClose, initialMode = 'profile
               type="button"
               onClick={() => setMode('profile')}
               style={{
-                padding: '8px 10px',
+                padding: '9px 10px',
                 borderRadius: '9px',
                 border: 'none',
                 cursor: 'pointer',
-                fontSize: '0.78rem',
+                fontSize: '0.8rem',
                 fontWeight: 700,
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -236,11 +235,11 @@ export default function ConnectQRModal({ isOpen, onClose, initialMode = 'profile
               type="button"
               onClick={() => setMode('community')}
               style={{
-                padding: '8px 10px',
+                padding: '9px 10px',
                 borderRadius: '9px',
                 border: 'none',
                 cursor: 'pointer',
-                fontSize: '0.78rem',
+                fontSize: '0.8rem',
                 fontWeight: 700,
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -262,12 +261,12 @@ export default function ConnectQRModal({ isOpen, onClose, initialMode = 'profile
             onChange={(e) => setSelectedCommId(e.target.value)}
             style={{
               width: '100%',
-              padding: '9px 12px',
+              padding: '10px 12px',
               borderRadius: '10px',
               background: 'var(--surface-elevated)',
               border: '1px solid var(--hairline-border-strong)',
               color: 'var(--ink-primary)',
-              fontSize: '0.84rem',
+              fontSize: '0.86rem',
               fontWeight: 600,
             }}
           >
@@ -286,7 +285,7 @@ export default function ConnectQRModal({ isOpen, onClose, initialMode = 'profile
             flexDirection: 'column',
             alignItems: 'center',
             gap: '12px',
-            padding: '18px 16px',
+            padding: '16px',
             borderRadius: '18px',
             background: 'var(--surface-elevated)',
             border: '1px solid var(--hairline-border)',
@@ -317,7 +316,7 @@ export default function ConnectQRModal({ isOpen, onClose, initialMode = 'profile
               <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '1rem', color: 'var(--ink-primary)' }}>
                 {mode === 'community' && activeCommunity ? activeCommunity.name : user.name || 'More Member'}
               </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
+              <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>
                 {mode === 'community' && activeCommunity
                   ? 'Scan to join this community'
                   : user.location || 'More Community Member'}
@@ -331,7 +330,7 @@ export default function ConnectQRModal({ isOpen, onClose, initialMode = 'profile
               padding: '14px',
               borderRadius: '16px',
               border: '1px solid rgba(28, 25, 21, 0.10)',
-              boxShadow: '0 6px 20px rgba(0, 0, 0, 0.10)',
+              boxShadow: '0 6px 20px rgba(0, 0, 0, 0.12)',
             }}
           >
             {qrDataUrl ? (
@@ -373,7 +372,7 @@ export default function ConnectQRModal({ isOpen, onClose, initialMode = 'profile
             borderRadius: '12px',
             background: 'var(--brand-accent-soft)',
             border: '1px solid rgba(235, 87, 56, 0.24)',
-            fontSize: '0.76rem',
+            fontSize: '0.78rem',
             color: 'var(--ink-secondary)',
             lineHeight: 1.48,
           }}
@@ -390,71 +389,7 @@ export default function ConnectQRModal({ isOpen, onClose, initialMode = 'profile
             </>
           )}
         </div>
-
-        {/* Action Buttons */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '8px' }}>
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="interactive-press"
-            style={{
-              padding: '10px 12px',
-              borderRadius: '11px',
-              background: 'var(--surface-elevated)',
-              border: '1px solid var(--hairline-border-strong)',
-              color: copied ? '#16a34a' : 'var(--ink-primary)',
-              fontSize: '0.8rem',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-            }}
-          >
-            {copied ? <Check size={14} /> : <Copy size={14} />}
-            {copied ? 'Copied!' : 'Copy Link'}
-          </button>
-          <button
-            type="button"
-            onClick={handleShare}
-            className="btn btn-primary interactive-press"
-            style={{
-              padding: '10px 12px',
-              borderRadius: '11px',
-              fontSize: '0.8rem',
-              fontWeight: 700,
-              color: '#FFFFFF',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-            }}
-          >
-            <Share2 size={14} /> Share
-          </button>
-          <button
-            type="button"
-            onClick={handleDownload}
-            title="Save QR image"
-            aria-label="Save QR image"
-            className="interactive-press"
-            style={{
-              padding: '10px 12px',
-              borderRadius: '11px',
-              background: 'var(--surface-elevated)',
-              border: '1px solid var(--hairline-border-strong)',
-              color: 'var(--ink-primary)',
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Download size={15} />
-          </button>
-        </div>
       </div>
-    </div>
+    </BaseModal>
   );
 }

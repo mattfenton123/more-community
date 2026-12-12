@@ -1,7 +1,8 @@
 "use client";
-import React, { useState, useEffect, useRef, useId } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { X, Sparkles, MapPin, Calendar, Users, Check, Flame } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
+import BaseModal from './ui/BaseModal';
 
 export const CATEGORY_COVER_DEFAULTS = {
   'Coffee, Supper & Pub Socials': 'https://images.unsplash.com/photo-1511632765486-a01980e01a18?auto=format&fit=crop&w=900&q=80',
@@ -93,7 +94,6 @@ export default function PitchIdeaModal({
   onCreated,
   toast,
 }) {
-  const dialogRef = useRef(null);
   const titleHeadingId = useId();
   const titleInputId = useId();
   const taglineInputId = useId();
@@ -115,48 +115,17 @@ export default function PitchIdeaModal({
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (isOpen) {
-      setErrorMsg('');
-      if (initialCategory && CATEGORY_COVER_DEFAULTS[initialCategory]) {
-        setCategory(initialCategory);
-      }
-      if (defaultTown && defaultTown !== 'All') {
-        setTown(defaultTown);
-      }
-      if (!dialog.open) {
-        try {
-          dialog.showModal();
-        } catch {
-          dialog.setAttribute('open', '');
-        }
-      }
-    } else if (dialog.open) {
-      dialog.close();
+    if (!isOpen) return;
+    setErrorMsg('');
+    if (initialCategory && CATEGORY_COVER_DEFAULTS[initialCategory]) {
+      setCategory(initialCategory);
+    }
+    if (defaultTown && defaultTown !== 'All') {
+      setTown(defaultTown);
     }
   }, [isOpen, initialCategory, defaultTown]);
 
-  // Safari fallback for closedby="any"
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || typeof window === 'undefined') return;
-    if ('closedBy' in HTMLDialogElement.prototype) return;
-
-    let pressedOutside = false;
-    const isOutside = (e) => {
-      const r = dialog.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    };
-    const onDown = (e) => { pressedOutside = isOutside(e); };
-    const onUp = (e) => { if (pressedOutside && isOutside(e)) dialog.close(); };
-    dialog.addEventListener('pointerdown', onDown);
-    dialog.addEventListener('pointerup', onUp);
-    return () => {
-      dialog.removeEventListener('pointerdown', onDown);
-      dialog.removeEventListener('pointerup', onUp);
-    };
-  }, []);
+  const isDirty = Boolean(title.trim() || tagline.trim() || description.trim());
 
   const toggleVibe = (tag) => {
     setVibeTags((prev) => {
@@ -234,36 +203,27 @@ export default function PitchIdeaModal({
   const previewPercent = Math.min(100, Math.round((1 / minPeople) * 100));
 
   return (
-    <dialog
-      ref={dialogRef}
-      closedby="any"
-      aria-labelledby={titleHeadingId}
-      onClose={() => onClose?.()}
-      className="pitch-idea-dialog"
-      style={{
-        margin: 'auto',
-        padding: 0,
-        border: '1px solid var(--hairline-border-strong)',
-        borderRadius: '22px',
-        background: 'var(--surface-card)',
-        color: 'var(--ink-primary)',
-        width: 'min(640px, calc(100vw - 20px))',
-        maxHeight: 'min(90vh, 820px)',
-        overflow: 'auto',
-        boxShadow: '0 28px 80px rgba(0,0,0,0.55)',
-        overscrollBehavior: 'contain',
-      }}
+    <BaseModal
+      isOpen={isOpen}
+      onClose={onClose}
+      size="lg"
+      variant="custom"
+      closedby={isDirty || isSubmitting ? 'none' : 'any'}
+      dirtyGuard={isDirty && !isSubmitting}
+      preventClose={isSubmitting}
+      ariaLabelledBy={titleHeadingId}
+      dialogStyle={{ width: 'min(640px, calc(100vw - 24px))' }}
     >
-      <style>{`
-        .pitch-idea-dialog::backdrop {
-          background: rgba(2, 6, 23, 0.78);
-          backdrop-filter: blur(8px);
-          overflow: hidden;
-          overscroll-behavior: contain;
-        }
-      `}</style>
-
-      <div style={{ padding: '22px 24px 24px' }}>
+      {({ requestDismiss }) => (
+      <div
+        className="more-modal-card"
+        style={{
+          maxHeight: '92dvh',
+          overflowY: 'auto',
+          overscrollBehavior: 'contain',
+          padding: '22px 24px max(24px, env(safe-area-inset-bottom)) 24px',
+        }}
+      >
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '16px' }}>
           <div>
@@ -279,23 +239,12 @@ export default function PitchIdeaModal({
           </div>
           <button
             type="button"
-            onClick={() => onClose?.()}
+            onClick={requestDismiss}
+            disabled={isSubmitting}
             aria-label="Close pitch idea modal"
-            style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '11px',
-              border: '1px solid var(--hairline-border)',
-              background: 'var(--surface-elevated)',
-              color: 'var(--ink-secondary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
+            className="more-modal-close"
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
 
@@ -644,7 +593,7 @@ export default function PitchIdeaModal({
           <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '4px' }}>
             <button
               type="button"
-              onClick={() => onClose?.()}
+              onClick={requestDismiss}
               className="btn btn-outline"
               style={{ minHeight: '48px', padding: '0 18px', borderRadius: '12px', fontWeight: 700 }}
             >
@@ -672,6 +621,7 @@ export default function PitchIdeaModal({
           </div>
         </form>
       </div>
-    </dialog>
+      )}
+    </BaseModal>
   );
 }

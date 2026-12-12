@@ -27,6 +27,7 @@ import { resolveUserAvatar } from '../../../../src/lib/avatar';
 import { getProfilePath } from '../../../../src/lib/profileLinks';
 import { getSharedMeetups, getVerifiedCheckInCount } from '../../../../src/lib/inPersonGraph';
 import { useToast } from '../../../../src/components/Toast';
+import ConfirmDialog, { useConfirmDialog } from '../../../../src/components/ui/ConfirmDialog';
 
 const EmojiPicker = dynamic(() => import('emoji-picker-react'), { ssr: false });
 
@@ -36,6 +37,7 @@ export default function DirectMessage() {
   const { id: targetUserId } = useParams();
   const router = useRouter();
   const { toast } = useToast();
+  const { confirm, confirmDialogProps } = useConfirmDialog();
   const [inputText, setInputText] = useState('');
   const [threadInputText, setThreadInputText] = useState('');
   const [imageFile, setImageFile] = useState(null);
@@ -674,9 +676,15 @@ export default function DirectMessage() {
                             </button>
                             {(isOwn || user?.isAdmin) && (
                               <button
-                                onClick={() => {
+                                onClick={async () => {
                                   setSelectedMsgId(null);
-                                  if (window.confirm('Delete this message?')) {
+                                  const confirmed = await confirm({
+                                    title: 'Delete this message?',
+                                    description: 'This removes the message from your conversation.',
+                                    confirmLabel: 'Delete message',
+                                    tone: 'danger',
+                                  });
+                                  if (confirmed) {
                                     deleteDirectMessage(msg.id);
                                   }
                                 }}
@@ -1357,6 +1365,8 @@ export default function DirectMessage() {
         trustLevel={trustLevel}
         onUserBlocked={() => router.push('/chat')}
       />
+
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   );
 }

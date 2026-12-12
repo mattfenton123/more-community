@@ -1,9 +1,7 @@
 "use client";
 import { useState, useEffect, useMemo } from 'react';
-import { createPortal } from 'react-dom';
 import {
   Sparkles,
-  X,
   RefreshCw,
   Check,
   Wand2,
@@ -18,6 +16,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
+import BaseModal from './ui/BaseModal';
 
 const STYLE_OPTIONS = [
   {
@@ -274,115 +273,120 @@ export default function AiCoverGeneratorModal({
   const badgePriceLabel =
     Number(eventForm?.ticketPrice || 0) > 0 ? `£${Number(eventForm.ticketPrice)}` : 'Free';
 
-  return createPortal(
-    <div
-      className="modal-overlay ai-cover-modal-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-label="AI Event Cover Creator"
-      onClick={(e) => {
-        e.stopPropagation();
-        onClose?.();
-      }}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 2147483500,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-        background: 'rgba(12, 12, 12, 0.78)',
-        backdropFilter: 'blur(8px)',
-      }}
-    >
-      <div
-        className="modal-content"
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: '100%',
-          maxWidth: '580px',
-          maxHeight: '92vh',
-          overflowY: 'auto',
-          background: 'var(--surface-card)',
-          border: '1px solid var(--hairline-border-strong)',
-          borderRadius: '24px',
-          padding: '22px',
-          color: 'var(--ink-primary)',
-          boxShadow: '0 24px 64px rgba(0, 0, 0, 0.48)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '14px',
-        }}
-      >
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div
+  return (
+    <BaseModal
+      isOpen={isOpen}
+      onClose={onClose}
+      size="md"
+      closedby={isGenerating ? 'none' : 'any'}
+      preventClose={isGenerating}
+      title={
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+          <span>AI Event Cover Creator</span>
+          {savedKit && (
+            <span
               style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '11px',
-                background: 'var(--brand-accent-soft)',
-                color: 'var(--brand-accent)',
-                display: 'flex',
+                display: 'inline-flex',
                 alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
+                gap: '4px',
+                padding: '2px 8px',
+                borderRadius: '999px',
+                background: 'rgba(16, 185, 129, 0.14)',
+                color: '#10b981',
+                fontSize: '0.67rem',
+                fontWeight: 800,
               }}
             >
-              <Sparkles size={18} />
-            </div>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
-                <h3 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.1rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
-                  AI Event Cover Creator
-                </h3>
-                {savedKit && (
-                  <span
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '4px',
-                      padding: '2px 8px',
-                      borderRadius: '999px',
-                      background: 'rgba(16, 185, 129, 0.14)',
-                      color: '#10b981',
-                      fontSize: '0.67rem',
-                      fontWeight: 800,
-                    }}
-                  >
-                    <BookmarkCheck size={11} /> House Style Loaded
-                  </span>
-                )}
-              </div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                Creates consistent 16:9 flyers &amp; hero images sized for {resolvedCommName || 'your group'}
-              </div>
-            </div>
-          </div>
+              <BookmarkCheck size={11} /> House Style Loaded
+            </span>
+          )}
+        </span>
+      }
+      subtitle={`Creates consistent 16:9 flyers & hero images sized for ${resolvedCommName || 'your group'}`}
+      icon={<Sparkles size={18} />}
+      dialogStyle={{ width: 'min(580px, calc(100vw - 24px))' }}
+      footer={
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', width: '100%' }}>
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Close AI Cover Creator"
-            className="interactive-press"
-            style={{
-              width: '32px',
-              height: '32px',
-              borderRadius: '50%',
-              background: 'var(--surface-elevated)',
-              border: '1px solid var(--hairline-border)',
-              color: 'var(--ink-secondary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
+            disabled={isGenerating}
+            onClick={handleGenerate}
+            className={activeGenerated ? 'interactive-press' : 'btn btn-primary interactive-press'}
+            style={
+              activeGenerated
+                ? {
+                    flex: 1,
+                    minWidth: '140px',
+                    minHeight: '44px',
+                    padding: '11px 14px',
+                    borderRadius: '12px',
+                    background: 'var(--surface-elevated)',
+                    border: '1px solid var(--hairline-border-strong)',
+                    color: 'var(--ink-primary)',
+                    fontSize: '0.86rem',
+                    fontWeight: 700,
+                    cursor: isGenerating ? 'wait' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                  }
+                : {
+                    flex: 1,
+                    minHeight: '44px',
+                    padding: '11px 16px',
+                    borderRadius: '12px',
+                    fontSize: '0.9rem',
+                    fontWeight: 800,
+                    color: '#FFFFFF',
+                    cursor: isGenerating ? 'wait' : 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '7px',
+                    opacity: isGenerating ? 0.7 : 1,
+                  }
+            }
           >
-            <X size={16} />
+            {activeGenerated ? <RefreshCw size={15} /> : mode === 'update_date' ? <CalendarClock size={15} /> : <Sparkles size={15} />}
+            {isGenerating
+              ? 'Generating...'
+              : activeGenerated
+                ? 'Try Another'
+                : mode === 'update_date'
+                  ? 'Update Date on Cover'
+                  : 'Generate Cover'}
           </button>
+
+          {activeGenerated && (
+            <button
+              type="button"
+              disabled={isGenerating}
+              onClick={handleUseCover}
+              className="btn btn-primary interactive-press"
+              style={{
+                flex: 1.2,
+                minWidth: '160px',
+                minHeight: '44px',
+                padding: '11px 16px',
+                borderRadius: '12px',
+                fontSize: '0.9rem',
+                fontWeight: 800,
+                color: '#FFFFFF',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+              }}
+            >
+              <Check size={16} /> Use This Cover
+            </button>
+          )}
         </div>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
 
         {/* Mode Switcher when an existing cover is present */}
         {canUpdateDate && (
@@ -1005,85 +1009,7 @@ export default function AiCoverGeneratorModal({
             <span>Remember this style &amp; palette as {resolvedCommName || "our group"}&apos;s house look for future events</span>
           </label>
         )}
-
-        {/* Footer Actions */}
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', paddingTop: '2px' }}>
-          <button
-            type="button"
-            disabled={isGenerating}
-            onClick={handleGenerate}
-            className={activeGenerated ? 'interactive-press' : 'btn btn-primary interactive-press'}
-            style={
-              activeGenerated
-                ? {
-                    flex: 1,
-                    minWidth: '140px',
-                    padding: '12px 14px',
-                    borderRadius: '12px',
-                    background: 'var(--surface-elevated)',
-                    border: '1px solid var(--hairline-border-strong)',
-                    color: 'var(--ink-primary)',
-                    fontSize: '0.84rem',
-                    fontWeight: 700,
-                    cursor: isGenerating ? 'wait' : 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '6px',
-                  }
-                : {
-                    flex: 1,
-                    padding: '12px 16px',
-                    borderRadius: '12px',
-                    fontSize: '0.88rem',
-                    fontWeight: 800,
-                    color: '#FFFFFF',
-                    cursor: isGenerating ? 'wait' : 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '7px',
-                    opacity: isGenerating ? 0.7 : 1,
-                  }
-            }
-          >
-            {activeGenerated ? <RefreshCw size={15} /> : mode === 'update_date' ? <CalendarClock size={15} /> : <Sparkles size={15} />}
-            {isGenerating
-              ? 'Generating...'
-              : activeGenerated
-                ? 'Try Another'
-                : mode === 'update_date'
-                  ? 'Update Date on Cover'
-                  : 'Generate Cover'}
-          </button>
-
-          {activeGenerated && (
-            <button
-              type="button"
-              disabled={isGenerating}
-              onClick={handleUseCover}
-              className="btn btn-primary interactive-press"
-              style={{
-                flex: 1.2,
-                minWidth: '160px',
-                padding: '12px 16px',
-                borderRadius: '12px',
-                fontSize: '0.88rem',
-                fontWeight: 800,
-                color: '#FFFFFF',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-              }}
-            >
-              <Check size={16} /> Use This Cover
-            </button>
-          )}
-        </div>
       </div>
-    </div>,
-    document.body
+    </BaseModal>
   );
 }

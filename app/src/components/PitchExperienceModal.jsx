@@ -1,8 +1,9 @@
 "use client";
 import React, { useState } from 'react';
-import { X, Sparkles, Vote, MessageCircle, Copy, Check, ArrowRight } from 'lucide-react';
+import { Sparkles, Vote, MessageCircle, Copy, Check } from 'lucide-react';
 import { useToast } from './Toast';
 import { isAffiliateExperience } from '../lib/experiencePricing';
+import BaseModal from './ui/BaseModal';
 
 export default function PitchExperienceModal({ experience, communities, user, onClose, onPitch }) {
   const ledCommunities = communities?.filter(c => user?.ledCommunities?.includes(c.id)) || [];
@@ -67,38 +68,54 @@ export default function PitchExperienceModal({ experience, communities, user, on
   };
 
   return (
-    <div style={{
-      position: 'fixed', inset: 0, zIndex: 1000,
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      background: 'rgba(18, 18, 18,0.85)', backdropFilter: 'blur(8px)',
-      padding: '16px'
-    }}>
-      <div style={{
-        background: 'var(--slate-900)',
-        border: '1px solid var(--hairline-border-strong)',
-        width: '100%', maxWidth: '480px',
-        borderRadius: '20px', padding: '24px',
-        maxHeight: '90dvh', overflowY: 'auto',
-        color: 'var(--white)',
-        boxShadow: '0 20px 40px rgba(0,0,0,0.5)'
-      }}>
-        {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--teal-400)', fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              <Vote size={15} /> Community Interest Poll
-            </div>
-            <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.35rem', margin: '4px 0 0', color: 'var(--white)' }}>
-              Pitch to Community
-            </h2>
-          </div>
-          <button onClick={onClose} style={{ background: 'none', border: 'none', color: 'var(--slate-400)', cursor: 'pointer', padding: '4px' }}>
-            <X size={20} />
+    <BaseModal
+      isOpen={Boolean(experience)}
+      onClose={onClose}
+      size="sm"
+      closedby={isSubmitting ? 'none' : 'any'}
+      preventClose={isSubmitting}
+      eyebrow={
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <Vote size={13} /> Community Interest Poll
+        </span>
+      }
+      title={createdSuccess ? 'Poll is Live!' : 'Pitch to Community'}
+      footer={
+        createdSuccess ? (
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn btn-primary interactive-press"
+            style={{ width: '100%', padding: '12px', minHeight: '44px', borderRadius: '12px', fontWeight: 700 }}
+          >
+            Done
           </button>
-        </div>
-
-        {!createdSuccess ? (
-          <form onSubmit={handleCreatePoll} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        ) : (
+          <button
+            type="submit"
+            form="pitch-experience-poll-form"
+            disabled={isSubmitting}
+            className="btn btn-primary interactive-press"
+            style={{
+              width: '100%',
+              padding: '13px',
+              minHeight: '44px',
+              borderRadius: '12px',
+              fontSize: '0.94rem',
+              fontWeight: 700,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+            }}
+          >
+            <Sparkles size={16} /> {isSubmitting ? 'Posting Poll...' : 'Post Poll to Community'}
+          </button>
+        )
+      }
+    >
+      {!createdSuccess ? (
+        <form id="pitch-experience-poll-form" onSubmit={handleCreatePoll} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {/* Experience Mini Banner */}
             <div style={{
               display: 'flex', gap: '12px', alignItems: 'center',
@@ -197,42 +214,24 @@ export default function PitchExperienceModal({ experience, communities, user, on
               </div>
             </div>
 
-            {/* Submit Button */}
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="btn btn-primary interactive-press"
-              style={{
-                width: '100%', padding: '14px', borderRadius: '12px',
-                fontSize: '0.95rem', fontWeight: 700, marginTop: '8px',
-                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
-              }}
-            >
-              <Sparkles size={16} /> {isSubmitting ? 'Posting Poll...' : 'Post Poll to Community'}
-            </button>
           </form>
         ) : (
           /* Success Screen with 1-Tap Share */
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', textAlign: 'center', padding: '10px 0' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', textAlign: 'center', padding: '6px 0' }}>
             <div style={{
               width: '56px', height: '56px', borderRadius: '50%',
-              background: 'rgba(235, 87, 56,0.15)', border: '1px solid rgba(235, 87, 56,0.3)',
-              color: 'var(--teal-300)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+              background: 'var(--brand-accent-soft)', border: '1px solid rgba(235, 87, 56, 0.3)',
+              color: 'var(--brand-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center',
               margin: '0 auto'
             }}>
               <Check size={28} />
             </div>
 
-            <div>
-              <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.25rem', color: 'var(--white)', margin: '0 0 6px' }}>
-                Poll is Live!
-              </h3>
-              <p style={{ fontSize: '0.82rem', color: 'var(--slate-400)', margin: 0, lineHeight: 1.5 }}>
-                Your members can now vote on their preferred date in the community chat. Share the link into your WhatsApp or group chats to get fast votes!
-              </p>
-            </div>
+            <p style={{ fontSize: '0.86rem', color: 'var(--ink-secondary)', margin: 0, lineHeight: 1.5 }}>
+              Your members can now vote on their preferred date in the community chat. Share the link into your WhatsApp or group chats to get fast votes!
+            </p>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '8px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <a
                 href={whatsappUrl}
                 target="_blank"
@@ -240,7 +239,7 @@ export default function PitchExperienceModal({ experience, communities, user, on
                 className="interactive-press"
                 style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-                  background: '#25D366', color: '#000', padding: '14px', borderRadius: '12px',
+                  background: '#16a34a', color: '#ffffff', padding: '13px', minHeight: '44px', borderRadius: '12px',
                   fontWeight: 700, fontSize: '0.92rem', textDecoration: 'none'
                 }}
               >
@@ -248,11 +247,13 @@ export default function PitchExperienceModal({ experience, communities, user, on
               </a>
 
               <button
+                type="button"
                 onClick={handleCopy}
                 className="btn btn-outline interactive-press"
                 style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-                  padding: '12px', borderRadius: '12px', fontSize: '0.88rem'
+                  padding: '12px', minHeight: '44px', borderRadius: '12px', fontSize: '0.88rem',
+                  borderColor: 'var(--hairline-border-strong)', color: 'var(--ink-primary)'
                 }}
               >
                 {copied ? <Check size={16} /> : <Copy size={16} />}
@@ -261,23 +262,14 @@ export default function PitchExperienceModal({ experience, communities, user, on
             </div>
 
             <div style={{
-              marginTop: '12px', padding: '12px',
-              background: 'var(--surface-card)', borderRadius: '12px',
-              fontSize: '0.78rem', color: 'var(--slate-400)', textAlign: 'left', lineHeight: 1.5
+              padding: '12px',
+              background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '12px',
+              fontSize: '0.8rem', color: 'var(--ink-secondary)', textAlign: 'left', lineHeight: 1.5
             }}>
-              💡 <strong>Next Step</strong>: Once the community votes on the winning date, return here and tap <strong>&quot;Host for my Community&quot;</strong> to lock in the tickets and booking link.
+              💡 <strong style={{ color: 'var(--ink-primary)' }}>Next Step</strong>: Once the community votes on the winning date, return here and tap <strong>&quot;Host for my Community&quot;</strong> to lock in the tickets and booking link.
             </div>
-
-            <button
-              onClick={onClose}
-              className="btn btn-ghost"
-              style={{ marginTop: '4px', fontSize: '0.85rem', color: 'var(--slate-400)' }}
-            >
-              Done
-            </button>
           </div>
         )}
-      </div>
-    </div>
+    </BaseModal>
   );
 }

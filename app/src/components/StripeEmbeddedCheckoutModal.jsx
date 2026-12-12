@@ -1,7 +1,8 @@
 "use client";
 import React, { useEffect, useRef, useState } from 'react';
 import { loadStripe } from '@stripe/stripe-js';
-import { X, Lock, AlertCircle } from 'lucide-react';
+import { Lock, AlertCircle, ShieldCheck } from 'lucide-react';
+import BaseModal from './ui/BaseModal';
 
 const stripeInstanceCache = new Map();
 
@@ -19,8 +20,9 @@ function getStripePromise(stripeAccount) {
 }
 
 /**
- * In-app Stripe Embedded Checkout modal.
- * Keeps the entire payment journey inside More Community without redirecting away to stripe.com.
+ * In-app Stripe Embedded Checkout modal built on native <dialog> (<BaseModal>).
+ * Uses closedby="closerequest" so stray backdrop clicks never interrupt active card entry,
+ * while keeping the explicit 44x44 close button and Escape key available.
  */
 export default function StripeEmbeddedCheckoutModal({
   isOpen,
@@ -49,11 +51,6 @@ export default function StripeEmbeddedCheckoutModal({
     let embeddedInstance = null;
     setStatus('loading');
     setErrorMessage('');
-
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && onClose) onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
 
     (async () => {
       try {
@@ -87,7 +84,9 @@ export default function StripeEmbeddedCheckoutModal({
         });
 
         if (cancelled) {
-          try { checkout.destroy(); } catch {}
+          try {
+            checkout.destroy();
+          } catch {}
           return;
         }
 
@@ -107,181 +106,111 @@ export default function StripeEmbeddedCheckoutModal({
 
     return () => {
       cancelled = true;
-      window.removeEventListener('keydown', handleKeyDown);
       if (embeddedInstance) {
-        try { embeddedInstance.destroy(); } catch {}
+        try {
+          embeddedInstance.destroy();
+        } catch {}
       }
     };
-  }, [isOpen, clientSecret, stripeAccount, sessionId, returnUrl, onClose]);
+  }, [isOpen, clientSecret, stripeAccount, sessionId, returnUrl]);
 
   if (!isOpen || !clientSecret) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 100020,
-        background: 'rgba(12, 12, 14, 0.78)',
-        backdropFilter: 'blur(10px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: '100%',
-          maxWidth: '640px',
-          maxHeight: '92dvh',
-          display: 'flex',
-          flexDirection: 'column',
-          borderRadius: '22px',
-          background: 'var(--surface-card, #18181b)',
-          border: '1px solid var(--hairline-border-strong, rgba(255,255,255,0.12))',
-          boxShadow: '0 24px 64px rgba(0,0,0,0.55)',
-          overflow: 'hidden',
-        }}
-      >
-        {/* Header */}
+    <BaseModal
+      isOpen={Boolean(isOpen && clientSecret)}
+      onClose={onClose}
+      size="lg"
+      closedby="closerequest"
+      title={title}
+      subtitle={subtitle}
+      icon={<Lock size={18} color="#10b981" />}
+      noBodyPadding
+      dialogStyle={{ width: 'min(640px, calc(100vw - 24px))' }}
+      bodyStyle={{ background: '#ffffff', minHeight: '360px', position: 'relative' }}
+      footer={
         <div
           style={{
+            width: '100%',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '12px',
-            padding: '16px 20px',
-            borderBottom: '1px solid var(--hairline-border, rgba(255,255,255,0.08))',
-            flexShrink: 0,
+            gap: '10px',
+            fontSize: '0.78rem',
+            color: 'var(--ink-muted)',
           }}
         >
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Lock size={15} color="#10b981" />
-              <h3
-                style={{
-                  margin: 0,
-                  fontSize: '1.05rem',
-                  fontWeight: 800,
-                  fontFamily: 'var(--font-heading)',
-                  color: 'var(--ink-primary, #fff)',
-                  whiteSpace: 'nowrap',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                }}
-              >
-                {title}
-              </h3>
-            </div>
-            {subtitle && (
-              <p style={{ margin: '3px 0 0', fontSize: '0.78rem', color: 'var(--ink-muted, #94a3b8)' }}>
-                {subtitle}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close checkout"
-            className="interactive-press"
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
+            <ShieldCheck size={14} color="#10b981" />
+            Secured by Stripe · 256-bit TLS encryption
+          </span>
+          <span>Card · Apple Pay · Google Pay</span>
+        </div>
+      }
+    >
+      <div style={{ padding: '16px', minHeight: '360px', position: 'relative', background: '#ffffff' }}>
+        {status === 'loading' && (
+          <div
             style={{
-              width: '34px',
-              height: '34px',
-              borderRadius: '50%',
-              border: '1px solid var(--hairline-border, rgba(255,255,255,0.12))',
-              background: 'var(--surface-elevated, rgba(255,255,255,0.06))',
-              color: 'var(--ink-primary, #fff)',
+              position: 'absolute',
+              inset: 0,
               display: 'flex',
+              flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
-              cursor: 'pointer',
-              flexShrink: 0,
+              gap: '12px',
+              background: '#ffffff',
+              zIndex: 2,
             }}
           >
-            <X size={17} />
-          </button>
-        </div>
-
-        {/* Embedded Stripe Checkout Body */}
-        <div
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            padding: '16px',
-            background: '#ffffff',
-            minHeight: '360px',
-            position: 'relative',
-          }}
-        >
-          {status === 'loading' && (
             <div
               style={{
-                position: 'absolute',
-                inset: 0,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '12px',
-                background: '#ffffff',
-                zIndex: 2,
+                width: '34px',
+                height: '34px',
+                border: '3px solid rgba(235, 87, 56, 0.2)',
+                borderTopColor: '#EB5738',
+                borderRadius: '50%',
+                animation: 'spin 0.8s linear infinite',
               }}
-            >
-              <div
-                style={{
-                  width: '34px',
-                  height: '34px',
-                  border: '3px solid rgba(235, 87, 56, 0.2)',
-                  borderTopColor: '#EB5738',
-                  borderRadius: '50%',
-                  animation: 'spin 0.8s linear infinite',
-                }}
-              />
-              <span style={{ color: '#475569', fontSize: '0.88rem', fontWeight: 600 }}>
-                Loading secure Stripe checkout...
-              </span>
-            </div>
-          )}
+            />
+            <span style={{ color: '#475569', fontSize: '0.88rem', fontWeight: 600 }}>
+              Loading secure Stripe checkout...
+            </span>
+          </div>
+        )}
 
-          {status === 'error' && (
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                textAlign: 'center',
-                padding: '32px 16px',
-                gap: '12px',
-              }}
-            >
-              <AlertCircle size={32} color="#ef4444" />
-              <div style={{ color: '#0f172a', fontWeight: 700, fontSize: '0.98rem' }}>
-                Could not load checkout
-              </div>
-              <p style={{ color: '#475569', fontSize: '0.85rem', margin: 0, maxWidth: '380px', lineHeight: 1.5 }}>
-                {errorMessage}
-              </p>
-              <button
-                type="button"
-                onClick={onClose}
-                className="btn btn-primary"
-                style={{ padding: '10px 18px', borderRadius: '10px', fontWeight: 700, cursor: 'pointer' }}
-              >
-                Close
-              </button>
+        {status === 'error' && (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              textAlign: 'center',
+              padding: '32px 16px',
+              gap: '12px',
+            }}
+          >
+            <AlertCircle size={32} color="#ef4444" />
+            <div style={{ color: '#0f172a', fontWeight: 700, fontSize: '0.98rem' }}>
+              Could not load checkout
             </div>
-          )}
+            <p style={{ color: '#475569', fontSize: '0.85rem', margin: 0, maxWidth: '380px', lineHeight: 1.5 }}>
+              {errorMessage}
+            </p>
+            <button
+              type="button"
+              onClick={onClose}
+              className="btn btn-primary"
+              style={{ padding: '10px 18px', borderRadius: '10px', fontWeight: 700, cursor: 'pointer' }}
+            >
+              Close
+            </button>
+          </div>
+        )}
 
-          <div ref={mountRef} style={{ width: '100%' }} />
-        </div>
+        <div ref={mountRef} style={{ width: '100%' }} />
       </div>
-    </div>
+    </BaseModal>
   );
 }

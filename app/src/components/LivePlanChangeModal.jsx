@@ -1,8 +1,9 @@
 "use client";
-import React, { useState, useEffect, useRef, useId } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { X, Send, Copy, Check, MapPin, Clock, MessageCircle, Sparkles } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { cleanLocationName } from '../lib/location';
+import BaseModal from './ui/BaseModal';
 
 const PLAN_CHANGE_PRESETS = [
   {
@@ -60,7 +61,6 @@ export default function LivePlanChangeModal({
   onSuccess,
   toast,
 }) {
-  const dialogRef = useRef(null);
   const titleId = useId();
   const msgId = useId();
   const locId = useId();
@@ -79,53 +79,18 @@ export default function LivePlanChangeModal({
 
   const activePreset = PLAN_CHANGE_PRESETS.find((p) => p.id === updateType) || PLAN_CHANGE_PRESETS[0];
 
-  // Open / close native <dialog> top-layer modal cleanly
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (isOpen) {
-      setErrorMsg('');
-      setResult(null);
-      setCopiedWa(false);
-      setNewLocation(cleanLocationName(event?.location) || '');
-      setNewTime(event?.time || '');
-      if (!message) {
-        const defaultPreset = PLAN_CHANGE_PRESETS.find((p) => p.id === 'meeting_spot');
-        setMessage(defaultPreset?.template || '');
-      }
-      if (!dialog.open) {
-        try {
-          dialog.showModal();
-        } catch {
-          dialog.setAttribute('open', '');
-        }
-      }
-    } else if (dialog.open) {
-      dialog.close();
+    if (!isOpen) return;
+    setErrorMsg('');
+    setResult(null);
+    setCopiedWa(false);
+    setNewLocation(cleanLocationName(event?.location) || '');
+    setNewTime(event?.time || '');
+    if (!message) {
+      const defaultPreset = PLAN_CHANGE_PRESETS.find((p) => p.id === 'meeting_spot');
+      setMessage(defaultPreset?.template || '');
     }
   }, [isOpen, event?.id]);
-
-  // Progressive-enhancement click-outside fallback when closedby="any" is unsupported (e.g. Safari)
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog || typeof window === 'undefined') return;
-    if ('closedBy' in HTMLDialogElement.prototype) return;
-
-    let pressedOutside = false;
-    const isOutside = (e) => {
-      const r = dialog.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    };
-    const onDown = (e) => { pressedOutside = isOutside(e); };
-    const onUp = (e) => { if (pressedOutside && isOutside(e)) dialog.close(); };
-
-    dialog.addEventListener('pointerdown', onDown);
-    dialog.addEventListener('pointerup', onUp);
-    return () => {
-      dialog.removeEventListener('pointerdown', onDown);
-      dialog.removeEventListener('pointerup', onUp);
-    };
-  }, []);
 
   const handleSelectPreset = (preset) => {
     setUpdateType(preset.id);
@@ -191,36 +156,24 @@ export default function LivePlanChangeModal({
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      closedby="any"
-      aria-labelledby={titleId}
-      onClose={() => onClose?.()}
-      className="live-plan-dialog"
-      style={{
-        margin: 'auto',
-        padding: 0,
-        border: '1px solid var(--hairline-border-strong)',
-        borderRadius: '20px',
-        background: 'var(--surface-card)',
-        color: 'var(--ink-primary)',
-        width: 'min(540px, calc(100vw - 24px))',
-        maxHeight: 'min(88vh, 720px)',
-        overflow: 'auto',
-        boxShadow: '0 24px 64px rgba(0,0,0,0.45)',
-        overscrollBehavior: 'contain',
-      }}
+    <BaseModal
+      isOpen={isOpen}
+      onClose={onClose}
+      size="md"
+      variant="custom"
+      closedby={isSending ? 'none' : 'any'}
+      preventClose={isSending}
+      ariaLabelledBy={titleId}
     >
-      <style>{`
-        .live-plan-dialog::backdrop {
-          background: rgba(2, 6, 23, 0.72);
-          backdrop-filter: blur(6px);
-          overflow: hidden;
-          overscroll-behavior: contain;
-        }
-      `}</style>
-
-      <div style={{ padding: '20px 22px 22px' }}>
+      <div
+        className="more-modal-card"
+        style={{
+          maxHeight: '92dvh',
+          overflowY: 'auto',
+          overscrollBehavior: 'contain',
+          padding: '20px 22px max(22px, env(safe-area-inset-bottom)) 22px',
+        }}
+      >
         {/* Header */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', marginBottom: '16px' }}>
           <div>
@@ -237,22 +190,11 @@ export default function LivePlanChangeModal({
           <button
             type="button"
             onClick={() => onClose?.()}
+            disabled={isSending}
             aria-label="Close live update dialog"
-            style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '10px',
-              border: '1px solid var(--hairline-border)',
-              background: 'var(--surface-elevated)',
-              color: 'var(--ink-secondary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
+            className="more-modal-close"
           >
-            <X size={17} />
+            <X size={20} />
           </button>
         </div>
 
@@ -537,6 +479,6 @@ export default function LivePlanChangeModal({
           </form>
         )}
       </div>
-    </dialog>
+    </BaseModal>
   );
 }

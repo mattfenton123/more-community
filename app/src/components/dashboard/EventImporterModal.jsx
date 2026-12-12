@@ -17,6 +17,7 @@ import {
 import { supabase } from '../../lib/supabaseClient';
 import { getCommunityPath } from '../../lib/communityLinks';
 import { SITE_ORIGIN } from '../../lib/eventLinks';
+import BaseModal from '../ui/BaseModal';
 
 async function getAccessTokenSafe() {
   try {
@@ -238,98 +239,66 @@ export default function EventImporterModal({
     boxSizing: 'border-box',
   };
 
+  const allDraftsSelected = drafts.length > 0 && selectedDrafts.length === drafts.length;
+  const toggleAllDrafts = () => {
+    const nextVal = !allDraftsSelected;
+    setDrafts((prev) => prev.map((d) => ({ ...d, selected: nextVal })));
+  };
+
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Import Existing Events"
-      onClick={onClose}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 99998,
-        background: 'rgba(0, 0, 0, 0.72)',
-        backdropFilter: 'blur(6px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="glass-panel"
-        style={{
-          width: '100%',
-          maxWidth: '640px',
-          maxHeight: '90vh',
-          borderRadius: '20px',
-          background: 'var(--surface-card)',
-          border: '1px solid var(--hairline-border-strong)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-          padding: 0,
-        }}
-      >
-        {/* Header */}
-        <div
-          style={{
-            padding: '16px 20px',
-            borderBottom: '1px solid var(--hairline-border)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '10px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div
+    <BaseModal
+      isOpen={Boolean(isOpen && community)}
+      onClose={onClose}
+      size="lg"
+      closedby={importing || extracting ? 'none' : 'any'}
+      preventClose={importing}
+      title="Import Events & Migrate Your Club"
+      subtitle="Move from Spond, Eventbrite, Meetup, or Facebook in 60 seconds"
+      icon={<Upload size={18} />}
+      footer={
+        tab !== 'migrate' && drafts.length > 0 ? (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', width: '100%', flexWrap: 'wrap' }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', color: 'var(--ink-secondary)', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={saveAsDraft}
+                onChange={(e) => setSaveAsDraft(e.target.checked)}
+              />
+              Save as private drafts first
+            </label>
+            <button
+              type="button"
+              disabled={importing || selectedDrafts.length === 0}
+              onClick={handleConfirmImport}
+              className="btn btn-primary interactive-press"
               style={{
-                width: '34px',
-                height: '34px',
-                borderRadius: '10px',
-                background: 'rgba(20, 184, 166, 0.14)',
-                color: '#14b8a6',
-                display: 'flex',
+                padding: '11px 18px',
+                minHeight: '44px',
+                borderRadius: '11px',
+                fontSize: '0.88rem',
+                fontWeight: 800,
+                color: '#FFFFFF',
+                display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                gap: '7px',
               }}
             >
-              <Upload size={17} />
-            </div>
-            <div>
-              <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
-                Import Events &amp; Migrate Your Club
-              </h2>
-              <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>
-                Move from Spond, Eventbrite, Meetup, or Facebook in 60 seconds
-              </div>
-            </div>
+              {importing ? (
+                <>
+                  <Loader2 size={15} className="spin" /> Importing...
+                </>
+              ) : (
+                <>
+                  <Check size={16} /> Import {selectedDrafts.length} Selected Event{selectedDrafts.length === 1 ? '' : 's'}
+                </>
+              )}
+            </button>
           </div>
-          <button
-            type="button"
-            aria-label="Close event importer"
-            onClick={onClose}
-            style={{
-              background: 'var(--surface-elevated)',
-              border: 'none',
-              color: 'var(--ink-primary)',
-              width: '32px',
-              height: '32px',
-              borderRadius: '50%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-            }}
-          >
-            <X size={16} />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div style={{ padding: '18px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        ) : undefined
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           {/* Tabs */}
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', background: 'var(--surface-elevated)', padding: '4px', borderRadius: '12px', border: '1px solid var(--hairline-border)' }}>
             {[
@@ -503,14 +472,23 @@ export default function EventImporterModal({
                     <strong style={{ fontSize: '0.86rem', color: 'var(--ink-primary)' }}>
                       Review &amp; Approve ({selectedDrafts.length} of {drafts.length} selected)
                     </strong>
-                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.76rem', color: 'var(--ink-secondary)', cursor: 'pointer' }}>
-                      <input
-                        type="checkbox"
-                        checked={saveAsDraft}
-                        onChange={(e) => setSaveAsDraft(e.target.checked)}
-                      />
-                      Save as private drafts first
-                    </label>
+                    <button
+                      type="button"
+                      onClick={toggleAllDrafts}
+                      className="interactive-press"
+                      style={{
+                        padding: '5px 10px',
+                        borderRadius: '8px',
+                        background: 'var(--surface-elevated)',
+                        border: '1px solid var(--hairline-border-strong)',
+                        color: 'var(--ink-primary)',
+                        fontSize: '0.76rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {allDraftsSelected ? 'Deselect All' : 'Select All'}
+                    </button>
                   </div>
 
                   {drafts.map((d) => (
@@ -578,24 +556,11 @@ export default function EventImporterModal({
                       />
                     </div>
                   ))}
-
-                  <button
-                    type="button"
-                    disabled={importing || selectedDrafts.length === 0}
-                    onClick={handleConfirmImport}
-                    className="btn btn-primary interactive-press"
-                    style={{ padding: '11px 16px', borderRadius: '11px', fontSize: '0.86rem', fontWeight: 800, color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '7px' }}
-                  >
-                    {importing
-                      ? <><Loader2 size={15} className="spin" /> Importing...</>
-                      : <><Check size={16} /> {saveAsDraft ? 'Save' : 'Publish'} {selectedDrafts.length} Selected Event{selectedDrafts.length === 1 ? '' : 's'}</>}
-                  </button>
                 </div>
               )}
             </>
           )}
-        </div>
       </div>
-    </div>
+    </BaseModal>
   );
 }

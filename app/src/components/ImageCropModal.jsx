@@ -1,7 +1,7 @@
 "use client";
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { createPortal } from 'react-dom';
-import { X, ZoomIn, ZoomOut, RotateCcw, Check, Move } from 'lucide-react';
+import { ZoomIn, ZoomOut, RotateCcw, Check, Move } from 'lucide-react';
+import BaseModal from './ui/BaseModal';
 
 /**
  * Zero-dependency interactive Image Crop & Reposition Modal.
@@ -63,8 +63,12 @@ export default function ImageCropModal({
       }
     };
     measure();
+    const rafId = requestAnimationFrame(measure);
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', measure);
+    };
   }, [isOpen, aspectRatio]);
 
   // Base cover scale so image fills frame completely at zoom === 1
@@ -186,76 +190,58 @@ export default function ImageCropModal({
 
   if (!isOpen || !imageSrc || !mounted) return null;
 
-  const modalContent = (
-    <div
-      className="modal-overlay image-crop-modal-overlay"
-      role="dialog"
-      aria-modal="true"
-      onClick={(e) => {
-        e.stopPropagation();
-        onCancel?.();
-      }}
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 2147483500,
-        background: 'rgba(12, 12, 14, 0.82)',
-        backdropFilter: 'blur(8px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '16px',
-      }}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: '100%',
-          maxWidth: '560px',
-          background: 'var(--surface-card)',
-          border: '1px solid var(--hairline-border-strong)',
-          borderRadius: '22px',
-          padding: '18px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '14px',
-          boxShadow: '0 28px 70px rgba(0, 0, 0, 0.45)',
-          maxHeight: '92dvh',
-          overflowY: 'auto',
-        }}
-      >
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-          <div style={{ minWidth: 0 }}>
-            <h3 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.1rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
-              {title}
-            </h3>
-            <p style={{ margin: '2px 0 0', fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
-              {subtitle}
-            </p>
-          </div>
+  return (
+    <BaseModal
+      isOpen={Boolean(isOpen && imageSrc)}
+      onClose={onCancel}
+      size="md"
+      closedby={isExporting ? 'none' : 'any'}
+      preventClose={isExporting}
+      title={title}
+      subtitle={subtitle}
+      footer={
+        <>
           <button
             type="button"
             onClick={onCancel}
-            aria-label="Cancel crop"
-            className="interactive-press"
+            disabled={isExporting}
+            className="btn btn-outline interactive-press"
             style={{
-              width: '34px',
-              height: '34px',
-              borderRadius: '50%',
-              border: '1px solid var(--hairline-border)',
-              background: 'var(--surface-elevated)',
+              padding: '10px 16px',
+              minHeight: '42px',
+              borderRadius: '11px',
+              fontSize: '0.86rem',
+              fontWeight: 700,
+              borderColor: 'var(--hairline-border-strong)',
               color: 'var(--ink-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              flexShrink: 0,
             }}
           >
-            <X size={16} />
+            Cancel
           </button>
-        </div>
+          <button
+            type="button"
+            disabled={isExporting || Boolean(loadError) || !imgSize.width}
+            onClick={handleConfirm}
+            className="btn btn-primary interactive-press"
+            style={{
+              padding: '10px 20px',
+              minHeight: '42px',
+              borderRadius: '11px',
+              fontSize: '0.86rem',
+              fontWeight: 800,
+              color: '#FFFFFF',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              opacity: isExporting || Boolean(loadError) || !imgSize.width ? 0.55 : 1,
+            }}
+          >
+            <Check size={15} /> {isExporting ? 'Applying...' : 'Apply Crop'}
+          </button>
+        </>
+      }
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
 
         {/* Interactive Drag & Zoom Crop Frame */}
         <div
@@ -443,40 +429,7 @@ export default function ImageCropModal({
             <RotateCcw size={12} /> Reset
           </button>
         </div>
-
-        {/* Footer Actions */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px' }}>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="btn btn-outline interactive-press"
-            style={{ padding: '10px 16px', borderRadius: '11px', fontSize: '0.84rem', fontWeight: 700 }}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={isExporting || Boolean(loadError) || !imgSize.width}
-            onClick={handleConfirm}
-            className="btn btn-primary interactive-press"
-            style={{
-              padding: '10px 20px',
-              borderRadius: '11px',
-              fontSize: '0.84rem',
-              fontWeight: 800,
-              color: '#FFFFFF',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              opacity: isExporting || Boolean(loadError) || !imgSize.width ? 0.55 : 1,
-            }}
-          >
-            <Check size={15} /> {isExporting ? 'Applying...' : 'Apply Crop'}
-          </button>
-        </div>
       </div>
-    </div>
+    </BaseModal>
   );
-
-  return createPortal(modalContent, document.body);
 }

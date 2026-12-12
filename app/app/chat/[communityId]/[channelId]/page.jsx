@@ -29,6 +29,7 @@ import dynamic from 'next/dynamic';
 import SafeChatText from '../../../../src/components/SafeChatText';
 import VoiceMicButton from '../../../../src/components/VoiceMicButton';
 import LinkSafetyModal from '../../../../src/components/LinkSafetyModal';
+import ConfirmDialog, { useConfirmDialog } from '../../../../src/components/ui/ConfirmDialog';
 import { checkRateLimit } from '../../../../src/lib/chatSecurity';
 import { parseChannel } from '../../../../src/lib/channelMeta';
 import { getProfilePath } from '../../../../src/lib/profileLinks';
@@ -39,6 +40,7 @@ const EmojiPicker = dynamic(() => import('emoji-picker-react'), { ssr: false });
 export default function Chat() {
   const { communityId, channelId, targetUserId } = useParams();
   const navigate = useNavigate();
+  const { confirm, confirmDialogProps } = useConfirmDialog();
   const [inputText, setInputText] = useState('');
   const [threadInputText, setThreadInputText] = useState('');
   const [imageFiles, setImageFiles] = useState([]);
@@ -901,9 +903,15 @@ export default function Chat() {
                                 </button>
                                 {(isMe || isLeader || user?.isAdmin) && (
                                   <button
-                                    onClick={() => {
+                                    onClick={async () => {
                                       setSelectedMsgId(null);
-                                      if (window.confirm('Delete this message?')) {
+                                      const confirmed = await confirm({
+                                        title: 'Delete this message?',
+                                        description: 'This removes the message for everyone in the chat.',
+                                        confirmLabel: 'Delete message',
+                                        tone: 'danger',
+                                      });
+                                      if (confirmed) {
                                         if (isDirectMessage) deleteDirectMessage(msg.id);
                                         else deleteMessage(msg.id);
                                       }
@@ -1786,6 +1794,8 @@ export default function Chat() {
         onClose={() => setSelectedLinkAnalysis(null)}
         linkAnalysis={selectedLinkAnalysis}
       />
+
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   );
 }

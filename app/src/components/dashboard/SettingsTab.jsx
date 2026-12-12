@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { PREMADE_GUIDELINE_PACKS, QUICK_INSPIRATION_RULES } from '../../lib/guidelinesPacks';
 import { getCommunitySlug } from '../../lib/communityLinks';
+import ConfirmDialog, { useConfirmDialog } from '../ui/ConfirmDialog';
 
 const LeaderEmailStudio = dynamic(() => import('./LeaderEmailStudio'), { ssr: false });
 
@@ -45,6 +46,7 @@ export default function SettingsTab({
   userName = 'Leader',
   whatsappSettings
 }) {
+  const { confirm, confirmDialogProps } = useConfirmDialog();
   return (
             <div style={{ padding: '0 20px', display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '50px' }}>
               {/* Header Title */}
@@ -221,8 +223,14 @@ export default function SettingsTab({
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        if (confirm(`Replace your current ${guidelinesDraft.length} rules with the ${pack.rules.length} rules from "${pack.name}"?`)) {
+                                      onClick={async () => {
+                                        const confirmed = await confirm({
+                                          title: `Replace ${guidelinesDraft.length} current rules?`,
+                                          description: `This will replace your current draft rules with the ${pack.rules.length} rules from "${pack.name}".`,
+                                          confirmLabel: 'Replace rules',
+                                          tone: 'warning',
+                                        });
+                                        if (confirmed) {
                                           handleApplyPresetPack(pack, true);
                                         }
                                       }}
@@ -292,8 +300,14 @@ export default function SettingsTab({
                         {guidelinesDraft.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => {
-                              if (confirm('Clear all draft guidelines?')) setGuidelinesDraft([]);
+                            onClick={async () => {
+                              const confirmed = await confirm({
+                                title: 'Clear all draft guidelines?',
+                                description: 'All unsaved guideline rules in your draft list will be cleared.',
+                                confirmLabel: 'Clear all',
+                                tone: 'danger',
+                              });
+                              if (confirmed) setGuidelinesDraft([]);
                             }}
                             style={{ background: 'none', border: 'none', color: 'var(--rose-400)', fontFamily: 'var(--font-body)', fontSize: '0.75rem', cursor: 'pointer', padding: 0 }}
                           >
@@ -1008,6 +1022,7 @@ export default function SettingsTab({
                   </div>
                 )}
               </div>
+              <ConfirmDialog {...confirmDialogProps} />
             </div>
   );
 }

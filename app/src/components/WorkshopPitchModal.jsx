@@ -21,6 +21,7 @@ import Link from 'next/link';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
+import BaseModal from './ui/BaseModal';
 
 const DISCIPLINES = [
   '🧘 Yoga & Pilates',
@@ -85,7 +86,6 @@ export default function WorkshopPitchModal({
 }) {
   const { user, uploadImage, refreshPartnerProposals } = useAppContext();
   const { toast } = useToast();
-  const dialogRef = useRef(null);
   const fileInputRef = useRef(null);
   const titleId = useId();
 
@@ -120,57 +120,7 @@ export default function WorkshopPitchModal({
     }
   }, [isOpen, user?.name]);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    if (isOpen && !dialog.open) {
-      try {
-        dialog.showModal();
-      } catch {
-        // Already open
-      }
-    } else if (!isOpen && dialog.open) {
-      dialog.close();
-    }
-  }, [isOpen]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    const handleClose = () => {
-      dialog.returnValue = '';
-      onClose?.();
-    };
-    dialog.addEventListener('close', handleClose);
-
-    let cleanupFallback = () => {};
-    if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
-      let pressedOutside = false;
-      const isOutside = (e) => {
-        const r = dialog.getBoundingClientRect();
-        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-      };
-      const onDown = (e) => {
-        pressedOutside = isOutside(e);
-      };
-      const onUp = (e) => {
-        if (pressedOutside && isOutside(e)) dialog.close();
-      };
-      dialog.addEventListener('pointerdown', onDown);
-      dialog.addEventListener('pointerup', onUp);
-      cleanupFallback = () => {
-        dialog.removeEventListener('pointerdown', onDown);
-        dialog.removeEventListener('pointerup', onUp);
-      };
-    }
-
-    return () => {
-      dialog.removeEventListener('close', handleClose);
-      cleanupFallback();
-    };
-  }, [onClose]);
+  const isDirty = !submittedResult && Boolean(workshopTitle.trim() || description.trim() || qualifications.trim() || website.trim());
 
   const handlePhotoUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -257,18 +207,20 @@ export default function WorkshopPitchModal({
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="more-modal-dialog"
-      aria-labelledby={titleId}
-      {...{ closedby: 'any' }}
+    <BaseModal
+      isOpen={isOpen}
+      onClose={onClose}
+      size="md"
+      variant="custom"
+      closedby={isDirty || submitting ? 'none' : 'any'}
+      dirtyGuard={isDirty && !submitting}
+      preventClose={submitting}
+      ariaLabelledBy={titleId}
     >
+      {({ requestDismiss }) => (
       <div
+        className="more-modal-card"
         style={{
-          background: 'var(--surface-card)',
-          border: '1px solid var(--hairline-border-strong)',
-          borderRadius: '22px',
-          boxShadow: '0 24px 64px rgba(0, 0, 0, 0.42)',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
@@ -322,24 +274,12 @@ export default function WorkshopPitchModal({
 
           <button
             type="button"
-            onClick={() => dialogRef.current?.close()}
-            aria-label="Close modal"
-            className="interactive-press"
-            style={{
-              width: '34px',
-              height: '34px',
-              borderRadius: '50%',
-              background: 'var(--surface-elevated)',
-              border: '1px solid var(--hairline-border)',
-              color: 'var(--ink-primary)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
+            onClick={requestDismiss}
+            disabled={submitting}
+            aria-label="Close workshop pitch modal"
+            className="more-modal-close"
           >
-            <X size={16} />
+            <X size={20} />
           </button>
         </div>
 
@@ -459,7 +399,7 @@ export default function WorkshopPitchModal({
               <div style={{ display: 'flex', gap: '10px', width: '100%', marginTop: '4px' }}>
                 <Link
                   href="/partner?mode=tracking"
-                  onClick={() => dialogRef.current?.close()}
+                  onClick={() => onClose?.()}
                   className="btn btn-primary interactive-press"
                   style={{
                     flex: 1,
@@ -475,7 +415,7 @@ export default function WorkshopPitchModal({
                 </Link>
                 <button
                   type="button"
-                  onClick={() => dialogRef.current?.close()}
+                  onClick={() => onClose?.()}
                   className="btn btn-outline interactive-press"
                   style={{ padding: '11px 16px', borderRadius: '12px', fontSize: '0.86rem', fontWeight: 700 }}
                 >
@@ -1056,7 +996,7 @@ export default function WorkshopPitchModal({
         {!submittedResult && (
           <div
             style={{
-              padding: '14px 20px',
+              padding: '14px 20px max(16px, env(safe-area-inset-bottom)) 20px',
               borderTop: '1px solid var(--hairline-border)',
               display: 'flex',
               justifyContent: 'space-between',
@@ -1070,16 +1010,16 @@ export default function WorkshopPitchModal({
                 type="button"
                 onClick={() => setStep((s) => Math.max(1, s - 1))}
                 className="btn btn-outline interactive-press"
-                style={{ padding: '10px 14px', borderRadius: '11px', fontSize: '0.84rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                style={{ padding: '10px 14px', minHeight: '42px', borderRadius: '11px', fontSize: '0.84rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
               >
                 <ArrowLeft size={15} /> Back
               </button>
             ) : (
               <button
                 type="button"
-                onClick={() => dialogRef.current?.close()}
+                onClick={() => onClose?.()}
                 className="btn btn-outline interactive-press"
-                style={{ padding: '10px 14px', borderRadius: '11px', fontSize: '0.84rem', fontWeight: 600 }}
+                style={{ padding: '10px 14px', minHeight: '42px', borderRadius: '11px', fontSize: '0.84rem', fontWeight: 600 }}
               >
                 Cancel
               </button>
@@ -1132,6 +1072,7 @@ export default function WorkshopPitchModal({
           </div>
         )}
       </div>
-    </dialog>
+      )}
+    </BaseModal>
   );
 }
