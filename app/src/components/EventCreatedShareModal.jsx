@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from 'react';
-import { Check, Copy, MessageCircle, Calendar, MapPin, Ticket } from 'lucide-react';
+import { Check, Copy, ChatCircle as MessageCircle, CalendarBlank as Calendar, MapPin, Ticket } from '@phosphor-icons/react';
 import { useRouter as useNavigate } from 'next/navigation';
 import { useToast } from './Toast';
 import { cleanLocationName } from '../lib/location';

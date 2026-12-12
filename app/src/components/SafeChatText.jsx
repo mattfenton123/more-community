@@ -1,7 +1,7 @@
 'use client';
 import React, { useMemo } from 'react';
 import { extractUrls, analyzeLink, scanMessageForScam } from '../lib/chatSecurity';
-import { Shield, ShieldAlert, ShieldCheck, AlertTriangle, ExternalLink, Globe } from 'lucide-react';
+import { Shield, ShieldWarning as ShieldAlert, ShieldCheck, Warning as AlertTriangle, ArrowSquareOut as ExternalLink, Globe } from '@phosphor-icons/react';
 
 export default function SafeChatText({ text = '', onLinkClick, isOwn = false }) {
   const urls = useMemo(() => (text ? extractUrls(text) : []), [text]);

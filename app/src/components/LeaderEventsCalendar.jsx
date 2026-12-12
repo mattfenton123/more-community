@@ -1,23 +1,23 @@
 "use client";
 import { useState, useMemo } from 'react';
 import {
-  ChevronLeft,
-  ChevronRight,
-  Calendar as CalendarIcon,
+  CaretLeft as ChevronLeft,
+  CaretRight as ChevronRight,
+  CalendarBlank as CalendarIcon,
   Plus,
-  Edit3,
+  PencilSimple as Edit3,
   UserCheck,
-  ExternalLink,
+  ArrowSquareOut as ExternalLink,
   Copy,
   Check,
-  Download,
+  DownloadSimple as Download,
   Clock,
   MapPin,
   Users,
-  Sparkles,
-  Share2,
+  Sparkle as Sparkles,
+  ShareNetwork as Share2,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { parseEventDateTime } from '../lib/calendar';
 import { cleanLocationName } from '../lib/location';
 import { getEventPath, SITE_ORIGIN } from '../lib/eventLinks';

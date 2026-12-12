@@ -1,10 +1,35 @@
 "use client";
 import dynamic from 'next/dynamic';
 import {
-  Ban, Bell, Calendar, Camera, ChevronDown, ChevronUp, Clock, Copy, DollarSign,
-  Edit3, Eye, Globe, Lightbulb, ListChecks, Map, MapPin, MessageCircle, Plus,
-  Printer, QrCode, ScanLine, Search, Shield, Star, Upload, UserCheck, UserPlus, Users
-} from 'lucide-react';
+  Prohibit as Ban,
+  Bell,
+  CalendarBlank as Calendar,
+  Camera,
+  CaretDown as ChevronDown,
+  CaretUp as ChevronUp,
+  Clock,
+  Copy,
+  CurrencyDollar as DollarSign,
+  PencilSimple as Edit3,
+  Eye,
+  Globe,
+  Lightbulb,
+  ListChecks,
+  MapTrifold as Map,
+  MapPin,
+  ChatCircle as MessageCircle,
+  Plus,
+  Printer,
+  QrCode,
+  Scan as ScanLine,
+  MagnifyingGlass as Search,
+  Shield,
+  Star,
+  UploadSimple as Upload,
+  UserCheck,
+  UserPlus,
+  Users,
+} from '@phosphor-icons/react';
 import { isEventUpcoming, isEventPast, parseEventDateTime } from '../../lib/calendar';
 import { getEventPath } from '../../lib/eventLinks';
 import { cleanLocationName } from '../../lib/location';

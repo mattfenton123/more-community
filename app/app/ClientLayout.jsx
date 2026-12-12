@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, Component } from 'react';
+import { IconContext } from '@phosphor-icons/react';
 import { AppProvider, useAppContext } from '../src/context/AppContext';
 import { ChatProvider } from '../src/context/ChatContext';
 import { FeedProvider } from '../src/context/FeedContext';
@@ -389,13 +390,15 @@ function MainLayout({ children }) {
 export default function ClientLayout({ children }) {
   return (
     <GlobalErrorBoundary>
-      <AuthProvider>
-        <AppProvider>
-          <ToastProvider>
-            <MainLayout>{children}</MainLayout>
-          </ToastProvider>
-        </AppProvider>
-      </AuthProvider>
+      <IconContext.Provider value={{ weight: 'duotone' }}>
+        <AuthProvider>
+          <AppProvider>
+            <ToastProvider>
+              <MainLayout>{children}</MainLayout>
+            </ToastProvider>
+          </AppProvider>
+        </AuthProvider>
+      </IconContext.Provider>
     </GlobalErrorBoundary>
   );
 }

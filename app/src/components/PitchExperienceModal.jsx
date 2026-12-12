@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from 'react';
-import { Sparkles, Vote, MessageCircle, Copy, Check } from 'lucide-react';
+import { Sparkle as Sparkles, CheckSquare as Vote, ChatCircle as MessageCircle, Copy, Check } from '@phosphor-icons/react';
 import { useToast } from './Toast';
 import { isAffiliateExperience } from '../lib/experiencePricing';
 import BaseModal from './ui/BaseModal';

@@ -1,19 +1,19 @@
 "use client";
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  Send,
-  ChevronLeft,
+  PaperPlaneRight as Send,
+  CaretLeft as ChevronLeft,
   Image as ImageIcon,
   X,
-  MessageCircle,
+  ChatCircle as MessageCircle,
   Plus,
-  Smile,
+  Smiley as Smile,
   Shield,
   Users,
   Check,
-  Lock,
-  Trash2,
-} from 'lucide-react';
+  LockSimple as Lock,
+  Trash as Trash2,
+} from '@phosphor-icons/react';
 import { useAppContext } from '../../../../src/context/AppContext';
 import { useChat } from '../../../../src/context/ChatContext';
 import { useRouter, useParams } from 'next/navigation';

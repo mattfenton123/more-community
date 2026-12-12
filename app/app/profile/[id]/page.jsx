@@ -5,28 +5,28 @@ import { useAppContext } from '../../../src/context/AppContext';
 import { useAuth } from '../../../src/context/AuthContext';
 import {
   Users,
-  Calendar,
+  CalendarBlank as Calendar,
   MapPin,
-  Settings,
+  GearSix as Settings,
   Camera,
   Check,
   X,
-  MessageCircle,
-  Edit3,
+  ChatCircle as MessageCircle,
+  PencilSimple as Edit3,
   Trophy,
   Flame,
   Plus,
   Compass,
   Star,
-  LogOut,
-  ChevronRight,
+  SignOut as LogOut,
+  CaretRight as ChevronRight,
   Shield,
-  BarChart2,
+  ChartBar as BarChart2,
   Heart,
   Eye,
   QrCode,
   Flag,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import AppHeader from '../../../src/components/AppHeader';
 import ConnectQRModal from '../../../src/components/ConnectQRModal';
 import ChatTrustModal from '../../../src/components/ChatTrustModal';
@@ -1944,7 +1944,7 @@ export default function UserProfile() {
                         cursor: 'pointer',
                       }}
                     >
-                      <Heart size={15} fill="#DC2626" />
+                      <Heart size={15} color="#DC2626" weight="fill" />
                     </button>
                   </div>
                 ))}
@@ -2000,7 +2000,7 @@ export default function UserProfile() {
                         cursor: 'pointer',
                       }}
                     >
-                      <Heart size={15} fill="#DC2626" />
+                      <Heart size={15} color="#DC2626" weight="fill" />
                     </button>
                   </div>
                 ))}
@@ -2053,7 +2053,7 @@ export default function UserProfile() {
                         cursor: 'pointer',
                       }}
                     >
-                      <Heart size={15} fill="#DC2626" />
+                      <Heart size={15} color="#DC2626" weight="fill" />
                     </button>
                   </div>
                 ))}

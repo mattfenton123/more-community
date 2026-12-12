@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from 'react';
-import { Zap, MessageCircle, Clock, Star, Bell, Check, Users } from 'lucide-react';
+import { Lightning as Zap, ChatCircle as MessageCircle, Clock, Star, Bell, Check, Users } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
 

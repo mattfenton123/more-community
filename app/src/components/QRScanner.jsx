@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
-import { Camera, X, AlertTriangle, WifiOff, Trees, CheckCircle2, XCircle, Info } from 'lucide-react';
+import { Camera, X, Warning as AlertTriangle, WifiSlash as WifiOff, TreeEvergreen as Trees, CheckCircle as CheckCircle2, XCircle, Info } from '@phosphor-icons/react';
 
 export default function QRScanner({ onScan, onClose, eventTitle }) {
   const videoRef = useRef(null);

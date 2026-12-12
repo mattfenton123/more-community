@@ -1,7 +1,7 @@
 "use client";
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { TrendingUp, TrendingDown, UserCheck, AlertTriangle, Search, Megaphone, Star, Shield, MessageCircle, Calendar } from 'lucide-react';
+import { TrendUp as TrendingUp, TrendDown as TrendingDown, UserCheck, Warning as AlertTriangle, MagnifyingGlass as Search, Megaphone, Star, Shield, ChatCircle as MessageCircle, CalendarBlank as Calendar } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { useChat } from '../context/ChatContext';
 import { useToast } from '../components/Toast';
@@ -182,7 +182,7 @@ export default function MemberCRM({ communityId, onOpenBroadcast }) {
                       {member.user.name}
                     </span>
                     {member.role === 'Leader' && (
-                      <Star size={12} color="#d97706" fill="#d97706" />
+                      <Star size={12} color="#d97706" weight="fill" />
                     )}
                     {isCoLeader && (
                       <span style={{ fontSize: '0.64rem', fontWeight: 700, background: 'rgba(124, 58, 237, 0.14)', color: '#7c3aed', padding: '2px 7px', borderRadius: '6px' }}>Co-Leader</span>

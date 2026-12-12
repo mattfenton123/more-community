@@ -1,6 +1,6 @@
 "use client";
 import { useMemo } from 'react';
-import { Trophy, Flame, Crown, Medal, Shield, Calendar } from 'lucide-react';
+import { Trophy, Flame, CrownSimple as Crown, Medal, Shield, CalendarBlank as Calendar } from '@phosphor-icons/react';
 import { useRouter as useNavigate } from 'next/navigation';
 import { useAppContext } from '../../src/context/AppContext';
 import { useChat } from '../../src/context/ChatContext';

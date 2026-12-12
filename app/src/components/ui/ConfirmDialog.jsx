@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useRef, useCallback } from 'react';
-import { AlertTriangle, HelpCircle, Loader2, Trash2 } from 'lucide-react';
+import { Warning as AlertTriangle, Question as HelpCircle, CircleNotch as Loader2, Trash as Trash2 } from '@phosphor-icons/react';
 import BaseModal from './BaseModal';
 
 /**

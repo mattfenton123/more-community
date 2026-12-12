@@ -1,21 +1,21 @@
 "use client";
 import React, { useState, useMemo } from 'react';
 import {
-  Calendar,
+  CalendarBlank as Calendar,
   Plus,
-  Download,
+  DownloadSimple as Download,
   Flame,
-  MessageCircle,
+  ChatCircle as MessageCircle,
   Copy,
   Check,
   QrCode,
   Users,
-  Radio,
-  Sparkles,
+  Broadcast as Radio,
+  Sparkle as Sparkles,
   ArrowRight,
   MapPin,
   Clock,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { isEventUpcoming, parseEventDateTime } from '../../lib/calendar';
 import { getCommunitySlug } from '../../lib/communityLinks';
 import { SITE_ORIGIN, getEventPath } from '../../lib/eventLinks';

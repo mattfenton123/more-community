@@ -3,24 +3,24 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import QRCode from 'qrcode';
 import {
-  Radio,
+  Broadcast as Radio,
   UserCheck,
   Check,
   Bell,
   Camera,
   QrCode,
-  Search,
+  MagnifyingGlass as Search,
   Users,
   MapPin,
   Clock,
-  ExternalLink,
+  ArrowSquareOut as ExternalLink,
   X,
-  Navigation,
-  Sparkles,
-  Send,
+  NavigationArrow as Navigation,
+  Sparkle as Sparkles,
+  PaperPlaneRight as Send,
   Copy,
-  PoundSterling,
-} from 'lucide-react';
+  CurrencyGbp as PoundSterling,
+} from '@phosphor-icons/react';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';

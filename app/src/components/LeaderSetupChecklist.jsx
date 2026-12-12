@@ -1,18 +1,18 @@
 "use client";
 import React, { useState } from 'react';
 import {
-  CheckCircle2,
+  CheckCircle as CheckCircle2,
   Circle,
-  ChevronDown,
-  ChevronUp,
-  Share2,
-  Calendar,
-  Settings,
-  Sparkles,
-  MessageCircle,
+  CaretDown as ChevronDown,
+  CaretUp as ChevronUp,
+  ShareNetwork as Share2,
+  CalendarBlank as Calendar,
+  GearSix as Settings,
+  Sparkle as Sparkles,
+  ChatCircle as MessageCircle,
   Copy,
   Image as ImageIcon,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { useToast } from './Toast';
 import { useAppContext } from '../context/AppContext';
 import { getCommunitySlug } from '../lib/communityLinks';

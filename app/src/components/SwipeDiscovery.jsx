@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { X, Heart, MapPin, Calendar, Sparkles, Info, ArrowRight, RotateCcw, Users, Repeat } from 'lucide-react';
+import { X, Heart, MapPin, CalendarBlank as Calendar, Sparkle as Sparkles, Info, ArrowRight, ArrowCounterClockwise as RotateCcw, Users, Repeat } from '@phosphor-icons/react';
 import { cleanLocationName } from '../lib/location';
 import { parseEventDateTime, isEventUpcoming } from '../lib/calendar';
 import { getEventPath } from '../lib/eventLinks';
@@ -960,7 +960,7 @@ export default function SwipeDiscovery({ events = [], communities = [], onClose,
               boxShadow: '0 8px 24px rgba(200, 90, 50, 0.35)',
             }}
           >
-            <Heart size={27} fill="#FFFFFF" color="#FFFFFF" />
+            <Heart size={27} color="#FFFFFF" weight="fill" />
           </button>
         </div>
       </div>

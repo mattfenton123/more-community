@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, ExternalLink, MapPin, Target, Users, ShieldCheck, CheckCircle2, Gift } from 'lucide-react';
+import { ArrowLeft, ArrowSquareOut as ExternalLink, MapPin, Target, Users, ShieldCheck, CheckCircle as CheckCircle2, Gift } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 
 export default function SponsorProfile() {

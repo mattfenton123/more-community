@@ -3,21 +3,21 @@ import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react'
 import {
   Users,
   MapPin,
-  Calendar,
-  Store,
-  Search,
-  ChevronRight,
+  CalendarBlank as Calendar,
+  Storefront as Store,
+  MagnifyingGlass as Search,
+  CaretRight as ChevronRight,
   Clock,
-  CheckCircle2,
+  CheckCircle as CheckCircle2,
   XCircle,
-  BarChart3,
-  Award,
+  ChartBar as BarChart3,
+  Medal as Award,
   CreditCard,
-  ExternalLink,
-  Sparkles,
-  Loader2,
-  Building2,
-} from 'lucide-react';
+  ArrowSquareOut as ExternalLink,
+  Sparkle as Sparkles,
+  CircleNotch as Loader2,
+  Buildings as Building2,
+} from '@phosphor-icons/react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
@@ -27,7 +27,7 @@ import { cleanLocationName, matchCommunityLocation } from '../lib/location';
 import { getCommunityPath } from '../lib/communityLinks';
 import { useToast } from '../components/Toast';
 import AppHeader from '../components/AppHeader';
-import MoreIcon from '../components/ui/MoreIcon';
+import MoreIcon, { MoreBadgeIcon } from '../components/ui/MoreIcon';
 import SponsorCommunityModal from '../components/SponsorCommunityModal';
 import WorkshopPitchModal from '../components/WorkshopPitchModal';
 
@@ -347,17 +347,55 @@ export default function PartnerHub() {
         }}
       >
         <div style={{ maxWidth: '860px', margin: '0 auto' }}>
-          {/* Ecosystem Framing Subtitle */}
-          <div style={{ marginBottom: '14px' }}>
-            <div style={{ fontSize: '0.73rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--brand-accent)' }}>
-              More Community Ecosystem
+          {/* Editorial Photographic Ecosystem Banner */}
+          <div
+            style={{
+              position: 'relative',
+              borderRadius: '20px',
+              overflow: 'hidden',
+              padding: '22px 22px 20px',
+              marginBottom: '16px',
+              display: 'flex',
+              alignItems: 'flex-end',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '16px',
+              background:
+                'linear-gradient(115deg, rgba(18, 18, 18, 0.88) 0%, rgba(18, 18, 18, 0.68) 60%, rgba(18, 18, 18, 0.42) 100%), url(/images/leaders-opt.jpg) center/cover no-repeat',
+              border: '1px solid var(--hairline-border-strong)',
+            }}
+          >
+            <div style={{ maxWidth: '520px' }}>
+              <div style={{ fontSize: '0.73rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.09em', color: '#E5B263' }}>
+                More Community Ecosystem
+              </div>
+              <h1 style={{ fontSize: 'clamp(1.45rem, 3.5vw, 1.8rem)', fontWeight: 700, margin: '4px 0 6px', fontFamily: 'var(--font-heading)', lineHeight: 1.18, color: '#F4F1EA' }}>
+                Work With Local Communities
+              </h1>
+              <p style={{ margin: 0, fontSize: '0.88rem', color: 'rgba(244, 241, 234, 0.85)', lineHeight: 1.5 }}>
+                Back real clubs in your town or host guest workshops — choose the door that matches what you do.
+              </p>
             </div>
-            <h1 style={{ fontSize: '1.6rem', fontWeight: 800, margin: '4px 0 6px', fontFamily: 'var(--font-heading)', lineHeight: 1.2, color: 'var(--ink-primary)' }}>
-              Work With Local Communities
-            </h1>
-            <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--ink-secondary)', lineHeight: 1.5, maxWidth: '640px' }}>
-              Two distinct ways to get involved — choose the door that matches what you do.
-            </p>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              {[
+                { src: '/images/walking-opt.jpg', alt: 'Walking groups' },
+                { src: '/images/wellness-opt.jpg', alt: 'Wellness workshops' },
+                { src: '/images/entrepreneurs-opt.jpg', alt: 'Local business community' },
+              ].map((img) => (
+                <img
+                  key={img.src}
+                  src={img.src}
+                  alt={img.alt}
+                  style={{
+                    width: '48px',
+                    height: '48px',
+                    borderRadius: '12px',
+                    objectFit: 'cover',
+                    border: '2px solid rgba(244, 241, 234, 0.35)',
+                  }}
+                />
+              ))}
+            </div>
           </div>
 
           {/* 2 Clear Doors + My Portal Tab */}
@@ -377,16 +415,16 @@ export default function PartnerHub() {
                 textAlign: 'left',
                 padding: '14px 16px',
                 borderRadius: '16px',
-                background: activePortalTab === 'sponsors' ? 'rgba(245, 158, 11, 0.12)' : 'var(--surface-card)',
-                border: activePortalTab === 'sponsors' ? '2px solid #d97706' : '1px solid var(--hairline-border)',
+                background: activePortalTab === 'sponsors' ? 'var(--amber-soft)' : 'var(--surface-card)',
+                border: activePortalTab === 'sponsors' ? '2px solid var(--amber-500)' : '1px solid var(--hairline-border)',
                 cursor: 'pointer',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
-                  <Store size={16} color="#d97706" /> Back a Local Club
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
+                  <MoreBadgeIcon name="store" size={16} boxSize={30} tone="amber" style={{ borderRadius: '9px' }} /> Back a Local Club
                 </span>
-                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#d97706', whiteSpace: 'nowrap', flexShrink: 0 }}>From £15/mo</span>
+                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--amber-400)', whiteSpace: 'nowrap', flexShrink: 0 }}>From £15/mo</span>
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
                 For cafés, pubs, clinics &amp; local shops. 80% funds the club — seen on club pages, feeds, emails &amp; ROI reports.
@@ -407,10 +445,10 @@ export default function PartnerHub() {
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
-                  <Award size={16} color="var(--brand-accent)" /> Lead a Guest Workshop
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
+                  <MoreBadgeIcon name="workshop" size={16} boxSize={30} tone="accent" style={{ borderRadius: '9px' }} /> Lead a Guest Workshop
                 </span>
-                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#10b981', whiteSpace: 'nowrap', flexShrink: 0 }}>£0 Upfront</span>
+                <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--brand-secondary)', whiteSpace: 'nowrap', flexShrink: 0 }}>£0 Upfront</span>
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
                 For instructors, coaches &amp; guides. Earn per ticket booked in-app while sharing a small cut with the club fund.
@@ -425,14 +463,14 @@ export default function PartnerHub() {
                 textAlign: 'left',
                 padding: '14px 16px',
                 borderRadius: '16px',
-                background: activePortalTab === 'tracking' ? 'rgba(16, 185, 129, 0.12)' : 'var(--surface-card)',
-                border: activePortalTab === 'tracking' ? '2px solid #10b981' : '1px solid var(--hairline-border)',
+                background: activePortalTab === 'tracking' ? 'var(--brand-secondary-soft)' : 'var(--surface-card)',
+                border: activePortalTab === 'tracking' ? '2px solid var(--brand-secondary)' : '1px solid var(--hairline-border)',
                 cursor: 'pointer',
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
-                  <BarChart3 size={16} color="#10b981" /> My Portal
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
+                  <MoreBadgeIcon name="chart" size={16} boxSize={30} tone="spruce" style={{ borderRadius: '9px' }} /> My Portal
                 </span>
                 <span
                   style={{
@@ -532,7 +570,9 @@ export default function PartnerHub() {
                   borderRadius: '18px',
                 }}
               >
-                <div style={{ fontSize: '2rem', marginBottom: '10px' }}>🔐</div>
+                <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
+                  <MoreBadgeIcon name="shield" size={24} boxSize={48} tone="spruce" />
+                </div>
                 <h3 style={{ margin: '0 0 6px 0', color: 'var(--ink-primary)' }}>Sign in to view your Portal</h3>
                 <p style={{ margin: '0 0 16px 0', fontSize: '0.86rem', color: 'var(--ink-secondary)' }}>
                   Track leader approvals, activate approved sponsorships in-app, and view live workshops.
@@ -560,7 +600,9 @@ export default function PartnerHub() {
                   borderRadius: '18px',
                 }}
               >
-                <div style={{ fontSize: '2.2rem', marginBottom: '10px' }}>🤝</div>
+                <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
+                  <MoreBadgeIcon name="store" size={24} boxSize={48} tone="amber" />
+                </div>
                 <h3 style={{ margin: '0 0 6px 0', color: 'var(--ink-primary)' }}>No sponsorships or workshop pitches yet</h3>
                 <p style={{ margin: '0 0 18px 0', fontSize: '0.86rem', color: 'var(--ink-secondary)', maxWidth: '420px', marginInline: 'auto' }}>
                   Choose a local club to back as a sponsor or pitch a guest workshop — £0 upfront to get started.
@@ -570,17 +612,17 @@ export default function PartnerHub() {
                     type="button"
                     onClick={() => setActivePortalTab('sponsors')}
                     className="btn btn-primary interactive-press"
-                    style={{ padding: '10px 18px', borderRadius: '10px', fontSize: '0.85rem', fontWeight: 700 }}
+                    style={{ padding: '10px 18px', borderRadius: '10px', fontSize: '0.85rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                   >
-                    🏪 Back a Local Club
+                    <MoreIcon name="store" size={16} tone="amber" color="#FFFFFF" /> Back a Local Club
                   </button>
                   <button
                     type="button"
                     onClick={() => setActivePortalTab('partners')}
                     className="btn btn-outline interactive-press"
-                    style={{ padding: '10px 18px', borderRadius: '10px', fontSize: '0.85rem', fontWeight: 700 }}
+                    style={{ padding: '10px 18px', borderRadius: '10px', fontSize: '0.85rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                   >
-                    🎓 Pitch a Workshop
+                    <MoreIcon name="workshop" size={16} tone="accent" /> Pitch a Workshop
                   </button>
                 </div>
               </div>
@@ -655,13 +697,17 @@ export default function PartnerHub() {
                                   borderRadius: '99px',
                                   background: isSponsorItem ? 'rgba(245, 158, 11, 0.14)' : 'var(--brand-accent-soft)',
                                   color: isSponsorItem ? '#d97706' : 'var(--brand-accent)',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
                                 }}
                               >
+                                <MoreIcon name={isSponsorItem ? 'store' : 'workshop'} size={13} tone={isSponsorItem ? 'amber' : 'accent'} />
                                 {isSponsorItem
                                   ? item.tier === 'town_supporter'
-                                    ? '🏪 Town Supporter (£49/mo)'
-                                    : '🏪 Club Partner (£15/mo)'
-                                  : '🎓 Guest Workshop'}
+                                    ? 'Town Supporter (£49/mo)'
+                                    : 'Club Partner (£15/mo)'
+                                  : 'Guest Workshop'}
                               </span>
                               <span
                                 style={{
@@ -778,8 +824,9 @@ export default function PartnerHub() {
                       </div>
 
                       {item.perk && (
-                        <div style={{ fontSize: '0.82rem', padding: '8px 12px', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.1)', color: '#d97706', fontWeight: 600 }}>
-                          🎁 Member Offer: {item.perk}
+                        <div style={{ fontSize: '0.82rem', padding: '8px 12px', borderRadius: '10px', background: 'var(--amber-soft)', color: 'var(--amber-400)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '7px' }}>
+                          <MoreIcon name="sparkles" size={14} tone="amber" />
+                          <span>Member Offer: {item.perk}</span>
                         </div>
                       )}
                       {!isSponsorItem && (
@@ -790,8 +837,9 @@ export default function PartnerHub() {
                         </div>
                       )}
                       {item.leaderNote && (
-                        <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', padding: '8px 12px', borderRadius: '10px', background: 'var(--surface-elevated)' }}>
-                          💬 Leader note: {item.leaderNote}
+                        <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', padding: '8px 12px', borderRadius: '10px', background: 'var(--surface-elevated)', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                          <MoreIcon name="chat" size={14} tone="spruce" />
+                          <span>Leader note: {item.leaderNote}</span>
                         </div>
                       )}
                     </div>
@@ -1006,7 +1054,9 @@ export default function PartnerHub() {
                     border: '1px dashed var(--hairline-border-strong)',
                   }}
                 >
-                  <div style={{ fontSize: '2rem', marginBottom: '10px' }}>🔍</div>
+                  <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '12px' }}>
+                    <MoreBadgeIcon name="discover" size={24} boxSize={48} tone="accent" />
+                  </div>
                   <div style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--ink-primary)' }}>No communities found</div>
                   <p style={{ color: 'var(--ink-muted)', fontSize: '0.85rem', margin: '4px 0 0' }}>
                     Try selecting &ldquo;All Niches&rdquo; or clearing your town filter.

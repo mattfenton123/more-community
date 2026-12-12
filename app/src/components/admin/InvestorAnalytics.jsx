@@ -1,10 +1,25 @@
 "use client";
 import React, { useState, useMemo } from 'react';
-import { 
-  TrendingUp, Users, UserCheck, Activity, Calendar, Zap, 
-  Download, Copy, Check, BarChart3, ArrowUpRight, Sparkles, 
-  Shield, Info, Layers, MessageCircle, CheckCircle2, RefreshCw
-} from 'lucide-react';
+import {
+  TrendUp as TrendingUp,
+  Users,
+  UserCheck,
+  Pulse as Activity,
+  CalendarBlank as Calendar,
+  Lightning as Zap,
+  DownloadSimple as Download,
+  Copy,
+  Check,
+  ChartBar as BarChart3,
+  ArrowUpRight,
+  Sparkle as Sparkles,
+  Shield,
+  Info,
+  Stack as Layers,
+  ChatCircle as MessageCircle,
+  CheckCircle as CheckCircle2,
+  ArrowsClockwise as RefreshCw,
+} from '@phosphor-icons/react';
 import { 
   ResponsiveContainer, AreaChart, Area, BarChart, Bar, 
   XAxis, YAxis, Tooltip as RechartsTooltip, CartesianGrid, Legend 

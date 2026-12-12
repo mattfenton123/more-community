@@ -2,21 +2,21 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import {
-  Send,
-  MessageCircle,
+  PaperPlaneRight as Send,
+  ChatCircle as MessageCircle,
   Plus,
   Image as ImageIcon,
   X,
-  Smile,
+  Smiley as Smile,
   Megaphone,
-  ExternalLink,
-  ChevronLeft,
+  ArrowSquareOut as ExternalLink,
+  CaretLeft as ChevronLeft,
   Users,
   Hash,
-  Lock,
-  LogOut,
-  Trash2,
-} from 'lucide-react';
+  LockSimple as Lock,
+  SignOut as LogOut,
+  Trash as Trash2,
+} from '@phosphor-icons/react';
 import { useAppContext } from '../../../../src/context/AppContext';
 import { useChat } from '../../../../src/context/ChatContext';
 import { supabase } from '../../../../src/lib/supabaseClient';

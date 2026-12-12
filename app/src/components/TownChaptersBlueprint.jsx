@@ -1,7 +1,7 @@
 "use client";
 import React from 'react';
 import { useRouter } from 'next/navigation';
-import { Compass, Plus, ArrowRight, Shield, CheckCircle2, MapPin } from 'lucide-react';
+import { Compass, Plus, ArrowRight, Shield, CheckCircle as CheckCircle2, MapPin } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { getCommunitySlug } from '../lib/communityLinks';
 import { cleanLocationName } from '../lib/location';

@@ -3,17 +3,17 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
-  ChevronLeft,
-  Calendar,
+  CaretLeft as ChevronLeft,
+  CalendarBlank as Calendar,
   MapPin,
   Users,
-  Send,
-  Trash2,
-  ExternalLink,
-  CheckCircle2,
-  MessageSquare,
-  Radio,
-} from 'lucide-react';
+  PaperPlaneRight as Send,
+  Trash as Trash2,
+  ArrowSquareOut as ExternalLink,
+  CheckCircle as CheckCircle2,
+  ChatText as MessageSquare,
+  Broadcast as Radio,
+} from '@phosphor-icons/react';
 import { getLatestArrivalBeacon } from '../../../../src/lib/inPersonGraph';
 import { useAppContext } from '../../../../src/context/AppContext';
 import { useChat } from '../../../../src/context/ChatContext';

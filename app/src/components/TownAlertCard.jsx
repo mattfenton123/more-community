@@ -1,6 +1,6 @@
 "use client";
 import { useState } from 'react';
-import { Mail, Check, BellRing, Sparkles } from 'lucide-react';
+import { EnvelopeSimple as Mail, Check, BellRinging as BellRing, Sparkle as Sparkles } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 
 export default function TownAlertCard({ town = 'your area', style = {} }) {

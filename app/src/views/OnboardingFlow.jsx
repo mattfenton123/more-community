@@ -1,5 +1,5 @@
 import { useState, useRef, useMemo, useEffect } from 'react';
-import { ArrowRight, Camera, Check, Users, Calendar, MessageCircle, Eye, Type, Moon, Sun, Monitor, Activity, Heart, X as XIcon, MapPin, Sparkles } from 'lucide-react';
+import { ArrowRight, Camera, Check, Users, CalendarBlank as Calendar, ChatCircle as MessageCircle, Eye, TextT as Type, Moon, Sun, Monitor, Pulse as Activity, Heart, X as XIcon, MapPin, Sparkle as Sparkles } from '@phosphor-icons/react';
 import { useAuth } from '../context/AuthContext';
 import { useAppContext } from '../context/AppContext';
 import { supabase } from '../lib/supabaseClient';
@@ -659,7 +659,7 @@ export default function OnboardingFlow({ onComplete }) {
                   boxShadow: '0 4px 16px rgba(0,0,0,0.35)',
                 }}
               >
-                <Heart size={24} strokeWidth={2.5} fill="#22c55e" fillOpacity={0.2} />
+                <Heart size={24} color="#22c55e" weight="duotone" />
               </button>
             </div>
           </>

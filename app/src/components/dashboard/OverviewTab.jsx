@@ -2,11 +2,35 @@
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
-  Activity, BarChart3, Bell, Calendar, Camera, ChevronDown, ChevronRight, ChevronUp, Clock,
-  Crop, Crown, DollarSign, Download, Edit3, Globe, Heart, MapPin, Megaphone,
-  MessageCircle, Plus, PoundSterling, QrCode, Radio, ScanLine, Share2, Shield,
-  UserCheck, Users
-} from 'lucide-react';
+  Pulse as Activity,
+  ChartBar as BarChart3,
+  Bell,
+  CalendarBlank as Calendar,
+  Camera,
+  CaretDown as ChevronDown,
+  CaretRight as ChevronRight,
+  CaretUp as ChevronUp,
+  Clock,
+  Crop,
+  CrownSimple as Crown,
+  CurrencyDollar as DollarSign,
+  DownloadSimple as Download,
+  PencilSimple as Edit3,
+  Globe,
+  Heart,
+  MapPin,
+  Megaphone,
+  ChatCircle as MessageCircle,
+  Plus,
+  CurrencyGbp as PoundSterling,
+  QrCode,
+  Broadcast as Radio,
+  Scan as ScanLine,
+  ShareNetwork as Share2,
+  Shield,
+  UserCheck,
+  Users,
+} from '@phosphor-icons/react';
 import InfoExplainer from '../InfoExplainer';
 import LeaderSetupChecklist from '../LeaderSetupChecklist';
 import { SITE_ORIGIN } from '../../lib/eventLinks';

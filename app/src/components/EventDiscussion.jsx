@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { MessageSquare, Send, Trash2, CheckCircle2, Lock } from 'lucide-react';
+import { ChatText as MessageSquare, PaperPlaneRight as Send, Trash as Trash2, CheckCircle as CheckCircle2, LockSimple as Lock } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { useChat } from '../context/ChatContext';
 import { useToast } from './Toast';

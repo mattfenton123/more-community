@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Star, MessageCircle, MoreVertical } from 'lucide-react';
+import { Star, ChatCircle as MessageCircle, DotsThreeVertical as MoreVertical } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 
 export default function ReviewsList({ communityId, onAddReview }) {
@@ -42,7 +42,7 @@ export default function ReviewsList({ communityId, onAddReview }) {
             <div style={{ fontSize: '3rem', fontFamily: 'var(--font-heading)', color: 'var(--white)', lineHeight: 1 }}>{averageRating}</div>
             <div style={{ display: 'flex', justifyContent: 'center', gap: '2px', color: 'var(--teal-400)', margin: '8px 0' }}>
               {[1, 2, 3, 4, 5].map(i => (
-                <Star key={i} size={16} fill={i <= Math.round(averageRating) ? "currentColor" : "none"} strokeWidth={i <= Math.round(averageRating) ? 0 : 1} />
+                <Star key={i} size={16} weight={i <= Math.round(averageRating) ? 'fill' : 'duotone'} />
               ))}
             </div>
             <div style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>{totalReviews} Ratings</div>
@@ -89,7 +89,7 @@ export default function ReviewsList({ communityId, onAddReview }) {
                 </div>
                 <div style={{ display: 'flex', gap: '2px', color: 'var(--teal-400)' }}>
                   {[1, 2, 3, 4, 5].map(i => (
-                    <Star key={i} size={14} fill={i <= review.rating ? "currentColor" : "none"} strokeWidth={i <= review.rating ? 0 : 1.5} />
+                    <Star key={i} size={14} weight={i <= review.rating ? 'fill' : 'duotone'} />
                   ))}
                 </div>
               </div>

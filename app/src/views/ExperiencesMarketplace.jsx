@@ -1,7 +1,7 @@
 "use client";
 import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
-import { MapPin, Clock, Star, Users, Search, X, ArrowLeft, Sparkles, Loader2, Calendar, ArrowRight } from 'lucide-react';
+import { MapPin, Clock, Star, Users, MagnifyingGlass as Search, X, ArrowLeft, Sparkle as Sparkles, CircleNotch as Loader2, CalendarBlank as Calendar, ArrowRight } from '@phosphor-icons/react';
 import { useRouter as useNavigate } from 'next/navigation';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from '../components/Toast';
@@ -401,7 +401,7 @@ export default function ExperiencesMarketplace() {
                     <Clock size={12} /> {exp.duration}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', color: '#D97706', fontWeight: 600 }}>
-                    <Star size={12} fill="currentColor" /> {exp.rating}
+                    <Star size={12} weight="fill" /> {exp.rating}
                   </div>
                 </div>
 

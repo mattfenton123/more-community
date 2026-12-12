@@ -1,10 +1,24 @@
 "use client";
 import React, { useState } from 'react';
-import { 
-  Shield, Check, Crown, Lock, Star, Download, FileText, X, 
-  ArrowRight, Sparkles, AlertCircle, Building2, HelpCircle, 
-  Award, CheckCircle2, FileCheck, Landmark
-} from 'lucide-react';
+import {
+  Shield,
+  Check,
+  CrownSimple as Crown,
+  LockSimple as Lock,
+  Star,
+  DownloadSimple as Download,
+  FileText,
+  X,
+  ArrowRight,
+  Sparkle as Sparkles,
+  WarningCircle as AlertCircle,
+  Buildings as Building2,
+  Question as HelpCircle,
+  Medal as Award,
+  CheckCircle as CheckCircle2,
+  FileText as FileCheck,
+  Bank as Landmark,
+} from '@phosphor-icons/react';
 import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
 import { LEADER_PRO_CONFIG, generatePliCertificatePdf, generateRamsPdf } from '../lib/insurance';

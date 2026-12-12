@@ -1,6 +1,6 @@
 "use client";
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { ZoomIn, ZoomOut, RotateCcw, Check, Move } from 'lucide-react';
+import { MagnifyingGlassPlus as ZoomIn, MagnifyingGlassMinus as ZoomOut, ArrowCounterClockwise as RotateCcw, Check, ArrowsOutCardinal as Move } from '@phosphor-icons/react';
 import BaseModal from './ui/BaseModal';
 
 /**

@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useCallback } from 'react';
-import { Activity, AlertTriangle, CheckCircle2, RefreshCw, Check } from 'lucide-react';
+import { Pulse as Activity, Warning as AlertTriangle, CheckCircle as CheckCircle2, ArrowsClockwise as RefreshCw, Check } from '@phosphor-icons/react';
 import { supabase } from '../../lib/supabaseClient';
 import { getErrorLogsAction, resolveErrorLogAction } from '../../lib/actions';
 

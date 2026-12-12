@@ -2,21 +2,21 @@
 import React, { useState, useEffect, useRef, useId } from 'react';
 import {
   X,
-  Award,
-  CheckCircle2,
+  Medal as Award,
+  CheckCircle as CheckCircle2,
   ArrowRight,
   ArrowLeft,
-  Upload,
-  Calendar,
+  UploadSimple as Upload,
+  CalendarBlank as Calendar,
   Compass,
   Bell,
   Ticket,
   ShieldCheck,
   Users,
   Clock,
-  Loader2,
-  Sparkles,
-} from 'lucide-react';
+  CircleNotch as Loader2,
+  Sparkle as Sparkles,
+} from '@phosphor-icons/react';
 import Link from 'next/link';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';

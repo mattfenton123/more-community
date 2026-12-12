@@ -1,6 +1,6 @@
 "use client";
 import Link from 'next/link';
-import { Compass, Calendar, ArrowLeft } from 'lucide-react';
+import { Compass, CalendarBlank as Calendar, ArrowLeft } from '@phosphor-icons/react';
 
 export default function NotFound() {
   return (

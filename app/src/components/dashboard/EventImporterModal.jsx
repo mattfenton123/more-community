@@ -2,18 +2,18 @@
 import React, { useState, useId } from 'react';
 import {
   X,
-  Calendar,
+  CalendarBlank as Calendar,
   Globe,
   FileText,
-  Upload,
+  UploadSimple as Upload,
   Check,
-  Sparkles,
-  Share2,
+  Sparkle as Sparkles,
+  ShareNetwork as Share2,
   Copy,
   ShieldCheck,
-  Loader2,
-  AlertCircle,
-} from 'lucide-react';
+  CircleNotch as Loader2,
+  WarningCircle as AlertCircle,
+} from '@phosphor-icons/react';
 import { supabase } from '../../lib/supabaseClient';
 import { getCommunityPath } from '../../lib/communityLinks';
 import { SITE_ORIGIN } from '../../lib/eventLinks';

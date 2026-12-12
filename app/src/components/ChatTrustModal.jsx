@@ -1,6 +1,6 @@
 'use client';
 import React, { useState } from 'react';
-import { Flag, ShieldCheck } from 'lucide-react';
+import { Flag, ShieldCheck } from '@phosphor-icons/react';
 import { useToast } from './Toast';
 import { useAppContext } from '../context/AppContext';
 import { reportMemberAction } from '../lib/actions';

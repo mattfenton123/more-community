@@ -1,6 +1,6 @@
 "use client";
 import { useState, useRef, useEffect } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { ArrowsClockwise as RefreshCw } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 
 export default function PullToRefresh({ onRefresh, children }) {

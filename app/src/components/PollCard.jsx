@@ -1,6 +1,6 @@
 "use client";
 import { useState } from 'react';
-import { BarChart2, Check } from 'lucide-react';
+import { ChartBar as BarChart2, Check } from '@phosphor-icons/react';
 
 /**
  * Renders an inline poll card in the chat feed.

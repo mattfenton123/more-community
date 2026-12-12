@@ -2,24 +2,24 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Calendar as CalIcon,
-  Mic,
+  CalendarBlank as CalIcon,
+  Microphone as Mic,
   Lightbulb,
   MapPin,
-  Search,
+  MagnifyingGlass as Search,
   X,
   Check,
   Users,
-  Sparkles,
-  ChevronRight,
+  Sparkle as Sparkles,
+  CaretRight as ChevronRight,
   Archive,
-  Filter,
-  RotateCcw,
+  Funnel as Filter,
+  ArrowCounterClockwise as RotateCcw,
   Clock,
-  Layers,
+  Stack as Layers,
   Copy,
-  ExternalLink,
-} from 'lucide-react';
+  ArrowSquareOut as ExternalLink,
+} from '@phosphor-icons/react';
 import { useAppContext } from '../../src/context/AppContext';
 import { SkeletonList, SkeletonEvent } from '../../src/components/SkeletonCard';
 import { useToast } from '../../src/components/Toast';
@@ -901,7 +901,7 @@ export default function EventsHub() {
                     gap: '4px',
                   }}
                 >
-                  🤝 {myPartnerCommunity
+                  <Users size={12} /> {myPartnerCommunity
                     ? `Co-hosting with ${myPartnerCommunity.name}`
                     : `Co-hosted with ${partnerCommunities.map((p) => p.name).join(' & ')}`}
                 </span>

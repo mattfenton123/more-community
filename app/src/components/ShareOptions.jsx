@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect } from 'react';
-import { Copy, Check, Mail, Share2, MessageCircle, Twitter, Facebook } from 'lucide-react';
+import { Copy, Check, EnvelopeSimple as Mail, ShareNetwork as Share2, ChatCircle as MessageCircle, XLogo as Twitter, FacebookLogo as Facebook } from '@phosphor-icons/react';
 import { useToast } from './Toast';
 
 export default function ShareOptions({

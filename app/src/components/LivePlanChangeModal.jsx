@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useId } from 'react';
-import { X, Send, Copy, Check, MapPin, Clock, MessageCircle, Sparkles } from 'lucide-react';
+import { X, PaperPlaneRight as Send, Copy, Check, MapPin, Clock, ChatCircle as MessageCircle, Sparkle as Sparkles } from '@phosphor-icons/react';
 import { supabase } from '../lib/supabaseClient';
 import { cleanLocationName } from '../lib/location';
 import BaseModal from './ui/BaseModal';

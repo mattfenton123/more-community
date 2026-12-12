@@ -1,6 +1,6 @@
 "use client";
 import { useRouter as useNavigate } from 'next/navigation';
-import { Bell } from 'lucide-react';
+import { Bell } from '@phosphor-icons/react';
 import NotificationsFeed from '../../src/components/NotificationsFeed';
 import AppHeader from '../../src/components/AppHeader';
 import { useAppContext } from '../../src/context/AppContext';

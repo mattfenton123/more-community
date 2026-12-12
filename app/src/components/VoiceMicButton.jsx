@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useRef, useEffect } from 'react';
-import { Mic, Square, Loader2, X } from 'lucide-react';
+import { Microphone as Mic, Square, CircleNotch as Loader2, X } from '@phosphor-icons/react';
 import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
 
@@ -208,7 +208,7 @@ export default function VoiceMicButton({
             boxShadow: '0 0 0 3px rgba(220, 38, 38, 0.22)',
           }}
         >
-          <Square size={isSmall ? 10 : 12} fill="#FFFFFF" />
+          <Square size={isSmall ? 10 : 12} color="#FFFFFF" weight="fill" />
           <span>{formatTimer(elapsedSec)}</span>
         </button>
       </div>

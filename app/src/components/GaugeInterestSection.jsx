@@ -1,14 +1,14 @@
 "use client";
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { Flame, Sparkles, Check, Share2, Rocket, MapPin, Calendar, Plus, ArrowRight } from 'lucide-react';
+import { Flame, Sparkle as Sparkles, Check, ShareNetwork as Share2, RocketLaunch as Rocket, MapPin, CalendarBlank as Calendar, Plus, ArrowRight } from '@phosphor-icons/react';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
 import { resolveUserAvatar } from '../lib/avatar';
 import { SITE_ORIGIN } from '../lib/eventLinks';
 import PitchIdeaModal, { CATEGORY_COVER_DEFAULTS, INSPIRATION_CATEGORIES } from './PitchIdeaModal';
-import { MoreBadgeIcon } from './ui/MoreIcon';
+import MoreIcon, { MoreBadgeIcon } from './ui/MoreIcon';
 
 export default function GaugeInterestSection({ selectedTown = 'All', compact = false }) {
   const router = useRouter();
@@ -389,7 +389,9 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
                           <Sparkles size={11} /> Unlocked!
                         </>
                       ) : (
-                        <>🔥 {pitch.spotsNeeded} more to run</>
+                        <>
+                          <Flame size={12} weight="fill" /> {pitch.spotsNeeded} more to run
+                        </>
                       )}
                     </span>
                   </div>
@@ -438,9 +440,12 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
                             background: 'rgba(245, 158, 11, 0.16)',
                             border: '1px solid rgba(245, 158, 11, 0.38)',
                             color: '#f59e0b',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
                           }}
                         >
-                          🙋 Looking for a host
+                          <MoreIcon name="users" size={12} tone="amber" /> Looking for a host
                         </span>
                       )}
                       {(pitch.vibeTags || []).slice(0, 3).map((tag) => (
@@ -469,7 +474,7 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
                         {pitch.backerCount} / {pitch.minPeople} people in
                       </span>
                       <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
-                        {unlocked ? 'Ready for Meetup #1 🎉' : `${pitch.percentFilled}% there`}
+                        {unlocked ? 'Ready for Meetup #1' : `${pitch.percentFilled}% there`}
                       </span>
                     </div>
                     <div
@@ -581,7 +586,9 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
                             <Check size={15} /> You&rsquo;re In!
                           </>
                         ) : (
-                          <>🙋 I&rsquo;m In!</>
+                          <>
+                            <Sparkles size={15} weight="fill" /> I&rsquo;m In!
+                          </>
                         )}
                       </button>
                     )}

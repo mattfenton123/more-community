@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { getEventUrl } from '../lib/eventLinks';
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { jsPDF } from 'jspdf';
-import { X, Download, Printer, Copy, Check, Image as ImageIcon, Type, Palette, Layout, ChevronDown, MapPin, Clock, Calendar, Share2 } from 'lucide-react';
+import { X, DownloadSimple as Download, Printer, Copy, Check, Image as ImageIcon, TextT as Type, Palette, Layout, CaretDown as ChevronDown, MapPin, Clock, CalendarBlank as Calendar, ShareNetwork as Share2 } from '@phosphor-icons/react';
 import { formatShareLocation } from '../lib/location';
 
 const FLYER_FORMATS = {

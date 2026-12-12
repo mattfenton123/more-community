@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useRef, useState } from 'react';
 import { loadConnectAndInitialize } from '@stripe/connect-js';
-import { Landmark, ShieldCheck, AlertCircle, Wallet, Settings } from 'lucide-react';
+import { Bank as Landmark, ShieldCheck, WarningCircle as AlertCircle, Wallet, GearSix as Settings } from '@phosphor-icons/react';
 import BaseModal from './ui/BaseModal';
 
 /**

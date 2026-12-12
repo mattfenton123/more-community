@@ -1,6 +1,6 @@
 "use client";
 import { useState, useRef, useEffect } from 'react';
-import { LayoutDashboard, Edit3, Compass, Copy, ChevronLeft, ChevronRight, Share2, Users, Calendar, Settings, ChevronDown, ChevronUp, Image as ImageIcon, ExternalLink, Camera, Mail, Activity, Sparkles, MapPin, Clock, Star, MessageCircle, Heart, BadgeCheck, Globe, Trash2, Flag, Search, Briefcase, Check, X, MessageSquare, Lightbulb, Info, Megaphone, Video, Plus, Shield, Play, Smile, Archive, Store } from 'lucide-react';
+import { SquaresFour as LayoutDashboard, PencilSimple as Edit3, Compass, Copy, CaretLeft as ChevronLeft, CaretRight as ChevronRight, ShareNetwork as Share2, Users, CalendarBlank as Calendar, GearSix as Settings, CaretDown as ChevronDown, CaretUp as ChevronUp, Image as ImageIcon, ArrowSquareOut as ExternalLink, Camera, EnvelopeSimple as Mail, Pulse as Activity, Sparkle as Sparkles, MapPin, Clock, Star, ChatCircle as MessageCircle, Heart, SealCheck as BadgeCheck, Globe, Trash as Trash2, Flag, MagnifyingGlass as Search, Briefcase, Check, X, ChatText as MessageSquare, Lightbulb, Info, Megaphone, VideoCamera as Video, Plus, Shield, Play, Smiley as Smile, Archive, Storefront as Store } from '@phosphor-icons/react';
 import { useRouter as useNavigate, useParams, useSearchParams } from 'next/navigation';
 import { supabase } from '../../../src/lib/supabaseClient';
 import { useAppContext } from '../../../src/context/AppContext';
@@ -1469,7 +1469,7 @@ export default function CommunityProfile() {
                           return (
                             <div style={{ padding: '0px', marginBottom: '16px' }}>
                               <div style={{ display: 'flex', gap: '4px', color: 'var(--yellow-400)', marginBottom: '12px' }}>
-                                {[1,2,3,4,5].map(i => <Star key={i} size={14} fill="currentColor" />)}
+                                {[1,2,3,4,5].map(i => <Star key={i} size={14} weight="fill" />)}
                               </div>
                               <p style={{ color: 'var(--white)', fontSize: '1.05rem', lineHeight: 1.5, margin: 0, fontStyle: 'italic' }}>"{campaignText}"</p>
                             </div>
@@ -1549,7 +1549,7 @@ export default function CommunityProfile() {
                               className="interactive-press" 
                               style={{ background: post.liked ? 'rgba(235, 87, 56,0.15)' : 'rgba(255,255,255,0.05)', padding: '6px 12px', borderRadius: '20px', border: '1px solid', borderColor: post.liked ? 'rgba(235, 87, 56,0.3)' : 'transparent', display: 'flex', alignItems: 'center', gap: '6px', color: post.liked ? 'var(--teal-400)' : 'white', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600 }}
                             >
-                              <Heart size={16} fill={post.liked ? 'var(--teal-400)' : 'none'} />
+                              <Heart size={16} weight={post.liked ? 'fill' : 'duotone'} color={post.liked ? 'var(--teal-400)' : 'currentColor'} />
                               {isCampaign ? "I'm Interested" : "Upvote"} ({post.likes || 0})
                             </button>
                           );
@@ -1557,7 +1557,7 @@ export default function CommunityProfile() {
                         
                         return (
                           <button onClick={() => likeFeedPost(post.id)} className="interactive-press" style={{ background: 'none', border: 'none', display: 'flex', alignItems: 'center', gap: '6px', color: post.liked ? 'var(--teal-400)' : 'var(--slate-400)', cursor: 'pointer', fontSize: '0.85rem' }}>
-                            <Heart size={16} fill={post.liked ? "currentColor" : "none"} /> {post.likes || 0}
+                            <Heart size={16} weight={post.liked ? 'fill' : 'duotone'} /> {post.likes || 0}
                           </button>
                         );
                       })()}
@@ -1751,7 +1751,7 @@ export default function CommunityProfile() {
                           className="interactive-press" 
                           style={{ background: post.liked ? 'rgba(235, 87, 56,0.15)' : 'rgba(255,255,255,0.05)', padding: '6px 12px', borderRadius: '20px', border: '1px solid', borderColor: post.liked ? 'rgba(235, 87, 56,0.3)' : 'transparent', display: 'flex', alignItems: 'center', gap: '6px', color: post.liked ? 'var(--teal-400)' : 'white', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 600 }}
                         >
-                          <Heart size={16} fill={post.liked ? 'var(--teal-400)' : 'none'} />
+                          <Heart size={16} weight={post.liked ? 'fill' : 'duotone'} color={post.liked ? 'var(--teal-400)' : 'currentColor'} />
                           {isCampaign ? "I'm Interested" : "Upvote"} ({votes})
                         </button>
                         <button onClick={() => setExpandedComments(prev => ({...prev, [post.id]: !prev[post.id]}))} className="interactive-press" style={{ background: 'none', border: 'none', display: 'flex', alignItems: 'center', gap: '6px', color: expandedComments[post.id] ? 'var(--teal-400)' : 'var(--slate-400)', cursor: 'pointer', fontSize: '0.85rem' }}>
@@ -2037,7 +2037,7 @@ export default function CommunityProfile() {
                         </div>
                         <div style={{ display: 'flex', gap: '2px' }}>
                           {Array.from({ length: 5 }).map((_, i) => (
-                            <Star key={i} size={12} fill={i < review.rating ? 'var(--amber-400)' : 'none'} color={i < review.rating ? 'var(--amber-400)' : 'var(--slate-600)'} />
+                            <Star key={i} size={12} weight={i < review.rating ? 'fill' : 'duotone'} color={i < review.rating ? 'var(--amber-400)' : 'var(--slate-600)'} />
                           ))}
                         </div>
                       </div>

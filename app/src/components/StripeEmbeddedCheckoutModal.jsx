@@ -1,7 +1,7 @@
 "use client";
 import React, { useEffect, useRef, useState } from 'react';
 import { loadStripe } from '@stripe/stripe-js';
-import { Lock, AlertCircle, ShieldCheck } from 'lucide-react';
+import { LockSimple as Lock, WarningCircle as AlertCircle, ShieldCheck } from '@phosphor-icons/react';
 import BaseModal from './ui/BaseModal';
 
 const stripeInstanceCache = new Map();

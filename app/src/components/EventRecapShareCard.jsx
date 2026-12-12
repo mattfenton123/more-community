@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from 'react';
-import { Share2, Check, Copy, MessageCircle, Users } from 'lucide-react';
+import { ShareNetwork as Share2, Check, Copy, ChatCircle as MessageCircle, Users } from '@phosphor-icons/react';
 import { useToast } from './Toast';
 import { isEventPast } from '../lib/calendar';
 import { formatShareLocation } from '../lib/location';

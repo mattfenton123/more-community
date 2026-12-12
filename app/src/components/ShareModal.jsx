@@ -1,6 +1,6 @@
 "use client";
 import React from 'react';
-import { Share2 } from 'lucide-react';
+import { ShareNetwork as Share2 } from '@phosphor-icons/react';
 import ShareOptions from './ShareOptions';
 import BaseModal from './ui/BaseModal';
 

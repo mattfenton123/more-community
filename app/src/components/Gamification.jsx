@@ -4,21 +4,21 @@ import {
   Trophy,
   Flame,
   Star,
-  Zap,
+  Lightning as Zap,
   Target,
-  Crown,
+  CrownSimple as Crown,
   Heart,
   Users,
-  Calendar,
+  CalendarBlank as Calendar,
   Shield,
   Compass,
-  Sprout,
-  CheckCircle2,
-  Lock,
+  Plant as Sprout,
+  CheckCircle as CheckCircle2,
+  LockSimple as Lock,
   Car,
-  MessageCircle,
+  ChatCircle as MessageCircle,
   Lightbulb,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { useChat } from '../context/ChatContext';
 import { resolveUserAvatar } from '../lib/avatar';

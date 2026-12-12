@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Upload, X, Loader2, Video } from 'lucide-react';
+import { UploadSimple as Upload, X, CircleNotch as Loader2, VideoCamera as Video } from '@phosphor-icons/react';
 import { uploadVideoAction } from '../lib/actions';
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { fetchFile } from '@ffmpeg/util';

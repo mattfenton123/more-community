@@ -1,17 +1,17 @@
 "use client";
 import { useState } from 'react';
 import {
-  AlertCircle,
-  Banknote,
+  WarningCircle as AlertCircle,
+  Money as Banknote,
   Check,
-  CheckCircle2,
+  CheckCircle as CheckCircle2,
   CreditCard,
-  Crown,
+  CrownSimple as Crown,
   Info,
-  PoundSterling,
-  TrendingUp,
+  CurrencyGbp as PoundSterling,
+  TrendUp as TrendingUp,
   X,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { StatCard } from './DashboardShared';
 
 export default function FinanceTab({

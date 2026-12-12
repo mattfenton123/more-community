@@ -1,6 +1,6 @@
 "use client";
 import React from 'react';
-import { Calendar, Clock, MapPin, Ticket, ExternalLink, Plus, ShieldCheck } from 'lucide-react';
+import { CalendarBlank as Calendar, Clock, MapPin, Ticket, ArrowSquareOut as ExternalLink, Plus, ShieldCheck } from '@phosphor-icons/react';
 import { useRouter } from 'next/navigation';
 import { formatShareLocation } from '../lib/location';
 import BaseModal from './ui/BaseModal';

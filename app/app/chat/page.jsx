@@ -5,18 +5,18 @@ import { useChat } from '../../src/context/ChatContext';
 import { supabase } from '../../src/lib/supabaseClient';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
-  MessageCircle,
+  ChatCircle as MessageCircle,
   Users,
   Hash,
-  Search,
+  MagnifyingGlass as Search,
   Plus,
   Megaphone,
-  Lock,
+  LockSimple as Lock,
   X,
-  ChevronLeft,
-  Calendar,
+  CaretLeft as ChevronLeft,
+  CalendarBlank as Calendar,
   Check,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import AppHeader from '../../src/components/AppHeader';
 import { FALLBACK_IMAGES } from '../../src/lib/constants';
 import { useToast } from '../../src/components/Toast';

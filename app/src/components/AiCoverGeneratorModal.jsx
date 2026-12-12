@@ -1,19 +1,19 @@
 "use client";
 import { useState, useEffect, useMemo } from 'react';
 import {
-  Sparkles,
-  RefreshCw,
+  Sparkle as Sparkles,
+  ArrowsClockwise as RefreshCw,
   Check,
-  Wand2,
+  MagicWand as Wand2,
   Image as ImageIcon,
   Palette,
-  Type,
+  TextT as Type,
   Camera,
-  CalendarClock,
-  BookmarkCheck,
+  CalendarDots as CalendarClock,
+  BookmarkSimple as BookmarkCheck,
   Eye,
-  Layers,
-} from 'lucide-react';
+  Stack as Layers,
+} from '@phosphor-icons/react';
 import { supabase } from '../lib/supabaseClient';
 import { useToast } from './Toast';
 import BaseModal from './ui/BaseModal';

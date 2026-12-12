@@ -2,7 +2,7 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { useAppContext } from '../../src/context/AppContext';
-import { MapPin, Users, HeartPulse, ArrowRight, Compass } from 'lucide-react';
+import { MapPin, Users, Heartbeat as HeartPulse, ArrowRight, Compass } from '@phosphor-icons/react';
 import { FALLBACK_IMAGES } from '../../src/lib/constants';
 import { getCommunityLocation } from '../../src/lib/location';
 import { useToast } from '../../src/components/Toast';

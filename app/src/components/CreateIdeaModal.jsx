@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from 'react';
-import { MapPin, Lightbulb, Users } from 'lucide-react';
+import { MapPin, Lightbulb, Users } from '@phosphor-icons/react';
 import { useFeed } from '../context/FeedContext';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';

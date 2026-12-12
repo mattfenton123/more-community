@@ -5,11 +5,21 @@ import { useRouter } from 'next/navigation';
 import { useAppContext } from '../../src/context/AppContext';
 import { useToast } from '../../src/components/Toast';
 import {
-  Building2, Users, Calendar, Activity,
-  MapPin, HeartPulse, Link as LinkIcon,
-  Download, ShieldCheck, BarChart3, Stethoscope,
-  Copy, ArrowLeft, CheckCircle2
-} from 'lucide-react';
+  Buildings as Building2,
+  Users,
+  CalendarBlank as Calendar,
+  Pulse as Activity,
+  MapPin,
+  Heartbeat as HeartPulse,
+  Link as LinkIcon,
+  DownloadSimple as Download,
+  ShieldCheck,
+  ChartBar as BarChart3,
+  Stethoscope,
+  Copy,
+  ArrowLeft,
+  CheckCircle as CheckCircle2,
+} from '@phosphor-icons/react';
 import { isEventUpcoming, parseEventDateTime } from '../../src/lib/calendar';
 import { isCommunityPubliclyListed } from '../../src/lib/communityVisibility';
 

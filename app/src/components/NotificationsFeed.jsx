@@ -1,10 +1,28 @@
 "use client";
 import { useState, useRef, useEffect, useMemo } from 'react';
 import {
-  Bell, Check, CheckCheck, Calendar, Users, Megaphone, MessageCircle,
-  Ticket, Star, UserPlus, Zap, Map, Sparkles, Lightbulb, Car,
-  ChevronRight, X, ArrowLeft, Clock, Trash2, SlidersHorizontal
-} from 'lucide-react';
+  Bell,
+  Check,
+  Checks as CheckCheck,
+  CalendarBlank as Calendar,
+  Users,
+  Megaphone,
+  ChatCircle as MessageCircle,
+  Ticket,
+  Star,
+  UserPlus,
+  Lightning as Zap,
+  MapTrifold as Map,
+  Sparkle as Sparkles,
+  Lightbulb,
+  Car,
+  CaretRight as ChevronRight,
+  X,
+  ArrowLeft,
+  Clock,
+  Trash as Trash2,
+  SlidersHorizontal,
+} from '@phosphor-icons/react';
 import dynamic from 'next/dynamic';
 import { useAppContext } from '../context/AppContext';
 import { useRouter as useNavigate } from 'next/navigation';

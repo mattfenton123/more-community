@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { Check, Calendar, MapPin, Users, Share2, Ticket, ArrowRight, MessageCircle, ShieldCheck, Banknote, Sparkles } from 'lucide-react';
+import { Check, CalendarBlank as Calendar, MapPin, Users, ShareNetwork as Share2, Ticket, ArrowRight, ChatCircle as MessageCircle, ShieldCheck, Money as Banknote, Sparkle as Sparkles } from '@phosphor-icons/react';
 import { getGoogleCalendarUrl, generateIcsDataUri } from '../lib/calendarInvite';
 import { useAppContext } from '../context/AppContext';
 import { getEventUrl, SITE_ORIGIN } from '../lib/eventLinks';

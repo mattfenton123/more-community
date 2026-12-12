@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useRef } from 'react';
-import { Mail, Calendar, Plus, Search, X, Trash2, UserPlus, CheckCircle2 } from 'lucide-react';
+import { EnvelopeSimple as Mail, CalendarBlank as Calendar, Plus, MagnifyingGlass as Search, X, Trash as Trash2, UserPlus, CheckCircle as CheckCircle2 } from '@phosphor-icons/react';
 import { supabase } from '../../lib/supabaseClient';
 import { getLeaderCrmAction, saveLeaderCrmAction } from '../../lib/actions';
 

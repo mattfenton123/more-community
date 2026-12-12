@@ -1,7 +1,7 @@
 "use client";
 import { useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Lock, ArrowRight, Eye, EyeOff, ShieldAlert } from 'lucide-react';
+import { LockSimple as Lock, ArrowRight, Eye, EyeSlash as EyeOff, ShieldWarning as ShieldAlert } from '@phosphor-icons/react';
 import { sanitizeNextPath } from '../../src/lib/stagingAuth';
 
 function DevLoginContent() {

@@ -1,6 +1,6 @@
 "use client";
 import { useState, Suspense } from 'react';
-import { Mail, ArrowRight, Users, Calendar, MessageCircle, KeyRound, CheckCircle2, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { EnvelopeSimple as Mail, ArrowRight, Users, CalendarBlank as Calendar, ChatCircle as MessageCircle, Key as KeyRound, CheckCircle as CheckCircle2, WarningCircle as AlertCircle, Eye, EyeSlash as EyeOff } from '@phosphor-icons/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '../../src/context/AuthContext';

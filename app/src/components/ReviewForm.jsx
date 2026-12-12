@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from 'react';
-import { Star, Share2 } from 'lucide-react';
+import { Star, ShareNetwork as Share2 } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { useFeed } from '../context/FeedContext';
 import { useToast } from './Toast';
@@ -176,12 +176,12 @@ export default function ReviewForm({ communityId, onClose }) {
               }}
             >
               <div style={{ position: 'absolute', top: '-20px', right: '-20px', opacity: 0.1 }}>
-                <Star size={120} fill="white" />
+                <Star size={120} color="#FFFFFF" weight="fill" />
               </div>
               <div style={{ position: 'relative', zIndex: 1 }}>
                 <div style={{ display: 'flex', gap: '4px', color: '#fbbf24', marginBottom: '12px' }}>
                   {[1, 2, 3, 4, 5].map((i) => (
-                    <Star key={i} size={16} fill="currentColor" />
+                    <Star key={i} size={16} weight="fill" />
                   ))}
                 </div>
                 <h2 style={{ fontSize: '1.28rem', fontFamily: 'var(--font-heading)', color: '#FFFFFF', margin: '0 0 14px 0', lineHeight: 1.3 }}>
@@ -217,7 +217,7 @@ export default function ReviewForm({ communityId, onClose }) {
                 >
                   <Star
                     size={36}
-                    fill={i <= rating ? '#f59e0b' : 'none'}
+                    weight={i <= rating ? 'fill' : 'duotone'}
                     color={i <= rating ? '#f59e0b' : 'var(--ink-muted)'}
                   />
                 </button>

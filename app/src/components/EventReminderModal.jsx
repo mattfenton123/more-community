@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from 'react';
-import { Bell, Calendar, Clock, MapPin, AlertTriangle } from 'lucide-react';
+import { Bell, CalendarBlank as Calendar, Clock, MapPin, Warning as AlertTriangle } from '@phosphor-icons/react';
 import { formatShareLocation } from '../lib/location';
 import { getEventCommGuards } from '../lib/calendar';
 import BaseModal from './ui/BaseModal';

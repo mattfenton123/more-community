@@ -3,7 +3,7 @@ import { supabase } from '../../../src/lib/supabaseClient';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { ChevronLeft, Share2, Car, MapPin, Calendar, Clock, Users, CheckCircle2, Info, List, Activity, Check, Map, Ticket, DollarSign, Copy, ExternalLink, Navigation, Video, AlertTriangle, Image as ImageIcon, ScanLine, Archive, Repeat, MessageCircle, Banknote, CreditCard, Lock, ChevronRight, X, UserCheck, Shield, ChevronDown, Camera, HelpCircle, MessageSquare, Compass, Trees, WifiOff, Radio, Sparkles, QrCode, Bell, Play } from 'lucide-react';
+import { CaretLeft as ChevronLeft, ShareNetwork as Share2, Car, MapPin, CalendarBlank as Calendar, Clock, Users, CheckCircle as CheckCircle2, Info, List, Pulse as Activity, Check, MapTrifold as Map, Ticket, CurrencyDollar as DollarSign, Copy, ArrowSquareOut as ExternalLink, NavigationArrow as Navigation, VideoCamera as Video, Warning as AlertTriangle, Image as ImageIcon, Scan as ScanLine, Archive, Repeat, ChatCircle as MessageCircle, Money as Banknote, CreditCard, LockSimple as Lock, CaretRight as ChevronRight, X, UserCheck, Shield, CaretDown as ChevronDown, Camera, Question as HelpCircle, ChatText as MessageSquare, Compass, TreeEvergreen as Trees, WifiSlash as WifiOff, Broadcast as Radio, Sparkle as Sparkles, QrCode, Bell, Play } from '@phosphor-icons/react';
 import { useAppContext } from '../../../src/context/AppContext';
 import { useToast } from '../../../src/components/Toast';
 import { isEventPast, isEventUpcoming, isEventToday, parseEventDateTime, getEventCommGuards, downloadIcs, getGoogleCalendarEventUrl, getWhatsAppShareUrl, getCalendarFeedUrls, getUserCalendarFeedUrls } from '../../../src/lib/calendar';
@@ -1716,7 +1716,7 @@ export default function EventClient({ id }) {
                           justifyContent: 'center',
                         }}
                       >
-                        <Play size={16} fill="#FFFFFF" style={{ marginLeft: '2px' }} />
+                        <Play size={16} color="#FFFFFF" weight="fill" style={{ marginLeft: '2px' }} />
                       </div>
                     </div>
                   </>

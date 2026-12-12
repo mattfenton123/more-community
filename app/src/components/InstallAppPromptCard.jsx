@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect } from 'react';
-import { Smartphone, Download, Share, PlusSquare, CheckCircle2, X } from 'lucide-react';
+import { DeviceMobile as Smartphone, DownloadSimple as Download, Share, PlusSquare, CheckCircle as CheckCircle2, X } from '@phosphor-icons/react';
 import {
   getDeferredInstallPrompt,
   subscribePwaInstall,

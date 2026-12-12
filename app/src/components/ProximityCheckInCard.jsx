@@ -2,14 +2,14 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import {
   MapPin,
-  CheckCircle2,
-  Navigation,
+  CheckCircle as CheckCircle2,
+  NavigationArrow as Navigation,
   Hash,
   Ticket,
-  Loader2,
-  AlertCircle,
+  CircleNotch as Loader2,
+  WarningCircle as AlertCircle,
   ShieldCheck,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { parseLocationCoords, findKnownLocation } from '../lib/location';
 import {
   haversineDistanceMeters,

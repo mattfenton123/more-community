@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useMemo } from 'react';
-import { Shield, CheckCircle2, Ban, Globe, Calendar, Eye, Check, X, Sparkles, Flag } from 'lucide-react';
+import { Shield, CheckCircle as CheckCircle2, Prohibit as Ban, Globe, CalendarBlank as Calendar, Eye, Check, X, Sparkle as Sparkles, Flag } from '@phosphor-icons/react';
 import { useToast } from '../Toast';
 import { isCommunityPendingChapter } from '../../lib/communityVisibility';
 import { resolveUserAvatar } from '../../lib/avatar';

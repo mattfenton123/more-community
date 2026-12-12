@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useMemo } from 'react';
 import QRCode from 'qrcode';
-import { Copy, Check, Share2, Download, QrCode, Users, User } from 'lucide-react';
+import { Copy, Check, ShareNetwork as Share2, DownloadSimple as Download, QrCode, Users, User } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { resolveUserAvatar } from '../lib/avatar';
 import { getProfilePath } from '../lib/profileLinks';

@@ -1,7 +1,7 @@
 "use client";
 import { useRouter as useNavigate, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { ChevronLeft, Sun, Moon, Monitor, X, MoreVertical, Plus } from 'lucide-react';
+import { CaretLeft as ChevronLeft, Sun, Moon, Monitor, X, DotsThreeVertical as MoreVertical, Plus } from '@phosphor-icons/react';
 import MoreIcon from './ui/MoreIcon';
 import { useChat } from '../context/ChatContext';
 import { useState, useEffect } from 'react';

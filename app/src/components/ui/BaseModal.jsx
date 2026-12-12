@@ -1,6 +1,6 @@
 "use client";
 import React, { useEffect, useId, useRef, useState, useCallback } from 'react';
-import { X } from 'lucide-react';
+import { X } from '@phosphor-icons/react';
 
 let cachedSupportsDisplayTransition;
 function canTransitionDisplay() {

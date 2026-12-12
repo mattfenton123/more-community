@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useMemo, useId } from 'react';
-import { Mail, Save, Send, RotateCcw, Eye, Ticket, Users, Clock } from 'lucide-react';
+import { EnvelopeSimple as Mail, FloppyDisk as Save, PaperPlaneRight as Send, ArrowCounterClockwise as RotateCcw, Eye, Ticket, Users, Clock } from '@phosphor-icons/react';
 import { supabase } from '../../lib/supabaseClient';
 import {
   getCommunityEmailSettingsAction,

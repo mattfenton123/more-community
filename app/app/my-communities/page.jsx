@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAppContext } from '../../src/context/AppContext';
-import { Users, Search, Plus, Crown, ArrowRight, MessageCircle, Calendar } from 'lucide-react';
+import { Users, MagnifyingGlass as Search, Plus, CrownSimple as Crown, ArrowRight, ChatCircle as MessageCircle, CalendarBlank as Calendar } from '@phosphor-icons/react';
 import AppHeader from '../../src/components/AppHeader';
 import { FALLBACK_IMAGES } from '../../src/lib/constants';
 import { SkeletonList, SkeletonCommunityCard } from '../../src/components/SkeletonCard';

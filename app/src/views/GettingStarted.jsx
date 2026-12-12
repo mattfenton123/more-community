@@ -3,7 +3,7 @@ import { useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from '../components/Toast';
-import { Compass, Users, MapPin, Check, ArrowRight, Sparkles, Activity } from 'lucide-react';
+import { Compass, Users, MapPin, Check, ArrowRight, Sparkle as Sparkles, Pulse as Activity } from '@phosphor-icons/react';
 import AppHeader from '../components/AppHeader';
 import { MoreBadgeIcon } from '../components/ui/MoreIcon';
 import { FALLBACK_IMAGES } from '../lib/constants';
@@ -106,52 +106,121 @@ export default function GettingStarted() {
       paddingBottom: '100px',
     }}>
       <AppHeader title="Home" />
-      {/* Hero */}
-      <div style={{
-        padding: '48px 24px 32px',
-        textAlign: 'center',
-        background: 'linear-gradient(to bottom, rgba(235, 87, 56,0.08), transparent)',
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '20px' }}>
-          <MoreBadgeIcon name="sparkles" size={30} boxSize={64} tone="accent" style={{ borderRadius: '20px' }} />
-        </div>
-        <h1 style={{
-          fontFamily: 'var(--font-heading)',
-          fontSize: '2rem',
-          fontWeight: 800,
-          color: 'var(--white)',
-          margin: '0 0 12px 0',
-          lineHeight: 1.15,
-        }}>
-          Let's find your community
-        </h1>
-        <p style={{
-          color: 'var(--slate-400)',
-          fontSize: '1rem',
-          margin: '0 auto',
-          maxWidth: '320px',
-          lineHeight: 1.5,
-        }}>
-          Based on your interests, here are communities we think you'll love. Tap to join!
-        </p>
+      {/* Warm Editorial Photo Hero */}
+      <div style={{ maxWidth: '880px', margin: '0 auto', padding: '16px 20px 24px' }}>
+        <div
+          style={{
+            position: 'relative',
+            borderRadius: '24px',
+            overflow: 'hidden',
+            padding: '32px 24px 26px',
+            textAlign: 'center',
+            background:
+              'linear-gradient(180deg, rgba(18, 18, 18, 0.34) 0%, rgba(18, 18, 18, 0.88) 100%), url(/images/hero-home.jpg) center/cover no-repeat',
+            border: '1px solid var(--hairline-border-strong)',
+            boxShadow: '0 18px 40px rgba(0, 0, 0, 0.24)',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '14px' }}>
+            <MoreBadgeIcon
+              name="sparkles"
+              size={24}
+              boxSize={50}
+              tone="accent"
+              style={{
+                borderRadius: '16px',
+                background: 'rgba(18, 18, 18, 0.72)',
+                borderColor: 'rgba(235, 87, 56, 0.45)',
+                color: '#F27257',
+                backdropFilter: 'blur(8px)',
+              }}
+            />
+          </div>
+          <h1
+            style={{
+              fontFamily: 'var(--font-heading)',
+              fontSize: 'clamp(1.7rem, 4.5vw, 2.2rem)',
+              fontWeight: 700,
+              color: '#F4F1EA',
+              margin: '0 0 10px 0',
+              lineHeight: 1.15,
+            }}
+          >
+            Let&apos;s find your people
+          </h1>
+          <p
+            style={{
+              color: 'rgba(244, 241, 234, 0.85)',
+              fontSize: '0.94rem',
+              margin: '0 auto',
+              maxWidth: '420px',
+              lineHeight: 1.55,
+            }}
+          >
+            Real local walks, runs, coffee tables, and creative nights near you. Tap any group below to step in.
+          </p>
 
-        {user?.interests?.length > 0 && (
-          <div style={{
-            display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px',
-            marginTop: '20px',
-          }}>
-            {user.interests.map(interest => (
-              <span key={interest} style={{
-                padding: '6px 14px', borderRadius: '999px',
-                background: 'rgba(235, 87, 56,0.1)',
-                border: '1px solid rgba(235, 87, 56,0.2)',
-                color: 'var(--teal-300)', fontSize: '0.8rem', fontWeight: 500,
-              }}>
-                {interest}
-              </span>
+          {/* Local life photo strip */}
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              gap: '8px',
+              marginTop: '18px',
+            }}
+          >
+            {[
+              { src: '/images/walking-opt.jpg', alt: 'Local walking club' },
+              { src: '/images/running-opt.jpg', alt: 'Social running crew' },
+              { src: '/images/wellness-opt.jpg', alt: 'Mindfulness & wellness group' },
+              { src: '/images/arts-opt.jpg', alt: 'Creative local workshops' },
+            ].map((photo) => (
+              <img
+                key={photo.src}
+                src={photo.src}
+                alt={photo.alt}
+                style={{
+                  width: '54px',
+                  height: '54px',
+                  borderRadius: '14px',
+                  objectFit: 'cover',
+                  border: '2px solid rgba(244, 241, 234, 0.35)',
+                  boxShadow: '0 6px 14px rgba(0, 0, 0, 0.3)',
+                }}
+              />
             ))}
           </div>
-        )}
+
+          {user?.interests?.length > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                justifyContent: 'center',
+                gap: '8px',
+                marginTop: '16px',
+              }}
+            >
+              {user.interests.map((interest) => (
+                <span
+                  key={interest}
+                  style={{
+                    padding: '5px 12px',
+                    borderRadius: '999px',
+                    background: 'rgba(18, 18, 18, 0.65)',
+                    border: '1px solid rgba(244, 241, 234, 0.24)',
+                    color: '#F4F1EA',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    backdropFilter: 'blur(6px)',
+                  }}
+                >
+                  {interest}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Start Community Option for Leaders */}

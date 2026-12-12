@@ -1,17 +1,17 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  Calendar, 
-  Clock, 
-  Repeat, 
-  CalendarDays, 
-  Layers, 
-  Plus, 
-  X, 
-  Sparkles, 
-  CheckCircle2, 
+import {
+  CalendarBlank as Calendar,
+  Clock,
+  Repeat,
+  CalendarDots as CalendarDays,
+  Stack as Layers,
+  Plus,
+  X,
+  Sparkle as Sparkles,
+  CheckCircle as CheckCircle2,
   Info,
-  CalendarRange
-} from 'lucide-react';
+  Calendar as CalendarRange,
+} from '@phosphor-icons/react';
 import { 
   generateEventDates, 
   formatEventDate, 

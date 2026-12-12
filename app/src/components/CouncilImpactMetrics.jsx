@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from 'react';
-import { Building2, HeartHandshake, TrendingUp, Download, Users, Calendar, Award, CheckCircle2, Shield, Sparkles, FileText } from 'lucide-react';
+import { Buildings as Building2, HandHeart as HeartHandshake, TrendUp as TrendingUp, DownloadSimple as Download, Users, CalendarBlank as Calendar, Medal as Award, CheckCircle as CheckCircle2, Shield, Sparkle as Sparkles, FileText } from '@phosphor-icons/react';
 import { useToast } from './Toast';
 
 export default function CouncilImpactMetrics({ community, events = [], members = [] }) {

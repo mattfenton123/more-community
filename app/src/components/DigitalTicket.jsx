@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useRef, useState } from 'react';
-import { X, Calendar, MapPin, Ticket, WifiOff, CheckCircle2, Navigation, Download, Sparkles, Users, Banknote, Compass, ShieldCheck, MessageCircle, Sun } from 'lucide-react';
+import { X, CalendarBlank as Calendar, MapPin, Ticket, WifiSlash as WifiOff, CheckCircle as CheckCircle2, NavigationArrow as Navigation, DownloadSimple as Download, Sparkle as Sparkles, Users, Money as Banknote, Compass, ShieldCheck, ChatCircle as MessageCircle, Sun } from '@phosphor-icons/react';
 import QRCode from 'qrcode';
 import InfoExplainer from './InfoExplainer';
 import BaseModal from './ui/BaseModal';

@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Navigation, Radio, Clock, CheckCircle2, MapPin, Square, ExternalLink } from 'lucide-react';
+import { NavigationArrow as Navigation, Broadcast as Radio, Clock, CheckCircle as CheckCircle2, MapPin, Square, ArrowSquareOut as ExternalLink } from '@phosphor-icons/react';
 import 'leaflet/dist/leaflet.css';
 import { supabase } from '../lib/supabaseClient';
 import { parseLocationCoords, findKnownLocation, geocodeLocation, cleanLocationName } from '../lib/location';
@@ -680,7 +680,7 @@ export default function LiveArrivalRadar({
                     gap: '5px',
                   }}
                 >
-                  <Square size={11} fill="#ef4444" /> Stop Sharing
+                  <Square size={11} color="#ef4444" weight="fill" /> Stop Sharing
                 </button>
                 {googleMapsDirUrl && (
                   <a

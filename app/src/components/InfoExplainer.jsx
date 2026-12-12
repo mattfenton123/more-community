@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect } from 'react';
-import { Info, CheckCircle2, Sparkles } from 'lucide-react';
+import { Info, CheckCircle as CheckCircle2, Sparkle as Sparkles } from '@phosphor-icons/react';
 import BaseModal from './ui/BaseModal';
 
 const STORAGE_KEY = 'more_seen_explainers_v1';

@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useId } from 'react';
-import { X, ExternalLink, Camera, Maximize2, Minimize2 } from 'lucide-react';
+import { X, ArrowSquareOut as ExternalLink, Camera, ArrowsOut as Maximize2, ArrowsIn as Minimize2 } from '@phosphor-icons/react';
 import BaseModal from './ui/BaseModal';
 
 export default function ProfileImageModal({

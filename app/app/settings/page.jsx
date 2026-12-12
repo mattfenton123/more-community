@@ -1,24 +1,24 @@
 "use client";
 import { useState, useEffect } from 'react';
 import {
-  Smartphone,
-  Download,
+  DeviceMobile as Smartphone,
+  DownloadSimple as Download,
   User,
   Shield,
   Info,
-  ChevronRight,
-  LogOut,
+  CaretRight as ChevronRight,
+  SignOut as LogOut,
   Sun,
   Moon,
   Monitor,
-  Activity,
+  Pulse as Activity,
   Heart,
   Check,
-  Type,
-  Contrast,
-  Store,
-  Mail,
-} from 'lucide-react';
+  TextT as Type,
+  CircleHalf as Contrast,
+  Storefront as Store,
+  EnvelopeSimple as Mail,
+} from '@phosphor-icons/react';
 import AppHeader from '../../src/components/AppHeader';
 import { useRouter as useNavigate } from 'next/navigation';
 import { useAuth } from '../../src/context/AuthContext';

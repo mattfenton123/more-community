@@ -56,6 +56,7 @@ const nextConfig = {
     ];
   },
   experimental: {
+    optimizePackageImports: ['@phosphor-icons/react'],
     serverActions: {
       bodySizeLimit: '10mb',
     },

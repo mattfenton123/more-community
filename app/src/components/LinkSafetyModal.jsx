@@ -1,6 +1,6 @@
 'use client';
 import React from 'react';
-import { Shield, ShieldAlert, ShieldCheck, ExternalLink, AlertTriangle, Lock, Unlock } from 'lucide-react';
+import { Shield, ShieldWarning as ShieldAlert, ShieldCheck, ArrowSquareOut as ExternalLink, Warning as AlertTriangle, LockSimple as Lock, LockSimpleOpen as Unlock } from '@phosphor-icons/react';
 import BaseModal from './ui/BaseModal';
 
 export default function LinkSafetyModal({ isOpen, onClose, linkAnalysis }) {

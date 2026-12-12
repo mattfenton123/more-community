@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, ChevronLeft, ChevronRight, Volume2, VolumeX, Trash2 } from 'lucide-react';
+import { X, CaretLeft as ChevronLeft, CaretRight as ChevronRight, SpeakerHigh as Volume2, SpeakerSlash as VolumeX, Trash as Trash2 } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 
 export default function ReelViewer({ highlights, initialIndex = 0, onClose, isLeader, onDeleteHighlight }) {

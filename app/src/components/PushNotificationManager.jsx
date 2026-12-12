@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect } from 'react';
-import { Bell, BellOff, Loader2, Smartphone, CheckCircle2, HelpCircle, SlidersHorizontal } from 'lucide-react';
+import { Bell, BellSlash as BellOff, CircleNotch as Loader2, DeviceMobile as Smartphone, CheckCircle as CheckCircle2, Question as HelpCircle, SlidersHorizontal } from '@phosphor-icons/react';
 import { useToast } from './Toast';
 import { useAppContext } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';

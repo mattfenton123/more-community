@@ -2,7 +2,7 @@
 import { supabase } from '../lib/supabaseClient';
 import React, { useState, useRef, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { ArrowRight, Camera, Check, Link as LinkIcon, Calendar, Image as ImageIcon, MessageCircle, ChevronLeft, Plus, X, Search, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, Camera, Check, Link as LinkIcon, CalendarBlank as Calendar, Image as ImageIcon, ChatCircle as MessageCircle, CaretLeft as ChevronLeft, Plus, X, MagnifyingGlass as Search, CheckCircle as CheckCircle2 } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from '../components/Toast';
 import { COMMUNITY_TAG_CATEGORIES, ALL_COMMUNITY_TAGS } from '../lib/constants';

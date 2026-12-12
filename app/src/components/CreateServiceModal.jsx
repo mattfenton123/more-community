@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from 'react';
-import { Briefcase, Store, Coffee, Paintbrush, Dumbbell, Shield } from 'lucide-react';
+import { Briefcase, Storefront as Store, Coffee, PaintBrush as Paintbrush, Barbell as Dumbbell, Shield } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
 import BaseModal from './ui/BaseModal';

@@ -1,6 +1,6 @@
 "use client";
 import React, { useState } from 'react';
-import { Calendar, Clock, DollarSign, Users, Globe, Lock } from 'lucide-react';
+import { CalendarBlank as Calendar, Clock, CurrencyDollar as DollarSign, Users, Globe, LockSimple as Lock } from '@phosphor-icons/react';
 import { isAffiliateExperience, getHostPassEconomics } from '../lib/experiencePricing';
 import BaseModal from './ui/BaseModal';
 

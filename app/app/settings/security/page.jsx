@@ -3,16 +3,16 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   Shield,
   Eye,
-  MessageCircle,
-  Download,
-  Trash2,
+  ChatCircle as MessageCircle,
+  DownloadSimple as Download,
+  Trash as Trash2,
   Check,
-  KeyRound,
-  UserX,
-  Smartphone,
-  LogOut,
+  Key as KeyRound,
+  UserMinus as UserX,
+  DeviceMobile as Smartphone,
+  SignOut as LogOut,
   ShieldCheck,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { useRouter as useNavigate } from 'next/navigation';
 import { useAppContext } from '../../../src/context/AppContext';
 import { useAuth } from '../../../src/context/AuthContext';

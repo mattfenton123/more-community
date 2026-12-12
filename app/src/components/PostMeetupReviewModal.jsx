@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Star, Camera, Calendar, Users, CheckCircle2, Sparkles, ChevronRight } from 'lucide-react';
+import { Star, Camera, CalendarBlank as Calendar, Users, CheckCircle as CheckCircle2, Sparkle as Sparkles, CaretRight as ChevronRight } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { useFeed } from '../context/FeedContext';
 import { useToast } from './Toast';
@@ -405,7 +405,7 @@ export default function PostMeetupReviewModal({
                   >
                     <Star
                       size={34}
-                      fill={filled ? '#f59e0b' : 'none'}
+                      weight={filled ? 'fill' : 'duotone'}
                       color={filled ? '#f59e0b' : 'var(--ink-muted)'}
                     />
                   </button>

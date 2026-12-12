@@ -3,38 +3,46 @@
    ========================================= */
 
 /* --- FONTS --- */
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
 /* --- CUSTOM PROPERTIES --- */
 :root {
-    --teal-700: #0d6660;
-    --teal-600: #0f766e;
-    --teal-500: #14b8a6;
-    --teal-400: #2dd4bf;
-    --teal-300: #5eead4;
+    /* Unified Campfire & Spruce Gallery Editorial Palette (Synced with App) */
+    --brand-accent: #EB5738;
+    --brand-accent-hover: #F26B4E;
+    --brand-accent-soft: rgba(235, 87, 56, 0.15);
+    --brand-secondary: #3A8E76;
+    --brand-secondary-soft: rgba(58, 142, 118, 0.18);
 
-    --amber-500: #f59e0b;
-    --amber-400: #fbbf24;
+    /* Mapped legacy tokens for seamless full-site cohesion */
+    --teal-700: #B83D22;
+    --teal-600: #D94628;
+    --teal-500: #EB5738;
+    --teal-400: #F27257;
+    --teal-300: #F79984;
 
-    --slate-950: #020617;
-    --slate-900: #0f172a;
-    --slate-800: #1e293b;
-    --slate-700: #506070;
-    --slate-600: #6b7f94;
-    --slate-500: #8899aa;
-    --slate-400: #94a3b8;
-    --slate-300: #cbd5e1;
-    --slate-200: #e2e8f0;
-    --slate-100: #f1f5f9;
-    --slate-50: #f8fafc;
-    --white: #ffffff;
+    --amber-500: #D99B3D;
+    --amber-400: #E5B263;
 
-    --font-body: 'Plus Jakarta Sans', sans-serif;
-    --font-heading: 'Syne', sans-serif;
-    --font-display: 'Instrument Serif', serif;
+    --slate-950: #121212;
+    --slate-900: #1B1B1B;
+    --slate-800: #252525;
+    --slate-700: #3A3835;
+    --slate-600: #595651;
+    --slate-500: #7B7872;
+    --slate-400: #9E9B95;
+    --slate-300: #C8C4BC;
+    --slate-200: #E2DDD4;
+    --slate-100: #EDE9E0;
+    --slate-50: #F4F1EA;
+    --white: #F4F1EA;
+
+    --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-heading: 'Fraunces', Georgia, 'Times New Roman', serif;
+    --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
 
     --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-    --radius-sm: 8px;
+    --radius-sm: 10px;
     --radius-md: 14px;
     --radius-lg: 20px;
     --radius-xl: 28px;
@@ -142,11 +150,11 @@ strong { color: var(--white); }
     background: linear-gradient(135deg, var(--teal-600), var(--teal-500));
     color: var(--white);
     border-color: var(--teal-600);
-    box-shadow: 0 4px 20px rgba(15, 118, 110, 0.3);
+    box-shadow: 0 4px 20px rgba(217, 70, 40, 0.3);
 }
 .btn-primary:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 30px rgba(15, 118, 110, 0.4);
+    box-shadow: 0 8px 30px rgba(217, 70, 40, 0.4);
     color: var(--white);
 }
 .btn-white {
@@ -190,7 +198,7 @@ strong { color: var(--white); }
     transition: all 0.4s var(--ease-out-expo);
 }
 .navbar.scrolled {
-    background: rgba(2, 6, 23, 0.92);
+    background: rgba(18, 18, 18, 0.92);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border-bottom: 1px solid rgba(255,255,255,0.06);
@@ -226,11 +234,11 @@ strong { color: var(--white); }
     font-weight: 600; margin-left: 0.5rem;
     white-space: nowrap;
 }
-.nav-links .btn-nav:hover { box-shadow: 0 4px 15px rgba(15,118,110,0.4); }
+.nav-links .btn-nav:hover { box-shadow: 0 4px 15px rgba(217, 70, 40,0.4); }
 
 .nav-links .btn-nav-outline {
-    background: rgba(20, 184, 166, 0.1);
-    border: 1px solid rgba(20, 184, 166, 0.4);
+    background: rgba(235, 87, 56, 0.1);
+    border: 1px solid rgba(235, 87, 56, 0.4);
     color: var(--teal-300) !important;
     padding: 0.5rem 1.2rem;
     border-radius: var(--radius-full);
@@ -239,9 +247,9 @@ strong { color: var(--white); }
     white-space: nowrap;
 }
 .nav-links .btn-nav-outline:hover {
-    background: rgba(20, 184, 166, 0.2);
+    background: rgba(235, 87, 56, 0.2);
     border-color: var(--teal-400);
-    box-shadow: 0 4px 15px rgba(20, 184, 166, 0.3);
+    box-shadow: 0 4px 15px rgba(235, 87, 56, 0.3);
 }
 
 /* Nav Dropdown */
@@ -307,10 +315,10 @@ strong { color: var(--white); }
     position: absolute; inset: 0; z-index: 1;
     background: linear-gradient(
         180deg,
-        rgba(2, 6, 23, 0.4) 0%,
-        rgba(2, 6, 23, 0.6) 40%,
-        rgba(2, 6, 23, 0.85) 80%,
-        rgba(2, 6, 23, 1) 100%
+        rgba(18, 18, 18, 0.4) 0%,
+        rgba(18, 18, 18, 0.6) 40%,
+        rgba(18, 18, 18, 0.85) 80%,
+        rgba(18, 18, 18, 1) 100%
     );
 }
 .hero-content {
@@ -460,7 +468,7 @@ strong { color: var(--white); }
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    background: rgba(2, 6, 23, 0.75);
+    background: rgba(18, 18, 18, 0.75);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     padding: 0.35rem 0.9rem;
@@ -478,10 +486,10 @@ strong { color: var(--white); }
     padding-bottom: 2px;
 }
 .tag-walks { color: #34d399; }
-.tag-challenges { color: #fbbf24; }
+.tag-challenges { color: #E5B263; }
 .tag-clarity { color: #818cf8; }
 .tag-ambition { color: #f87171; }
-.tag-adventure { color: #2dd4bf; }
+.tag-adventure { color: #F27257; }
 .tag-impact { color: #fb7185; }
 .tag-togetherness { color: #c084fc; }
 .tag-creativity { color: #f472b6; }
@@ -802,10 +810,10 @@ strong { color: var(--white); }
     position: absolute; inset: 0; z-index: 1;
     background: linear-gradient(
         180deg,
-        rgba(2,6,23,1) 0%,
-        rgba(2,6,23,0.75) 30%,
-        rgba(2,6,23,0.75) 70%,
-        rgba(2,6,23,1) 100%
+        rgba(18, 18, 18,1) 0%,
+        rgba(18, 18, 18,0.75) 30%,
+        rgba(18, 18, 18,0.75) 70%,
+        rgba(18, 18, 18,1) 100%
     );
 }
 .cta-final-content {
@@ -1054,9 +1062,9 @@ strong { color: var(--white); }
     z-index: 1;
     background: linear-gradient(
         135deg,
-        rgba(2,6,23,0.92) 0%,
-        rgba(2,6,23,0.8) 50%,
-        rgba(2,6,23,0.7) 100%
+        rgba(18, 18, 18,0.92) 0%,
+        rgba(18, 18, 18,0.8) 50%,
+        rgba(18, 18, 18,0.7) 100%
     );
 }
 .tw-content {
@@ -1147,8 +1155,8 @@ strong { color: var(--white); }
 .yentw-header { text-align: center; margin-bottom: 3rem; }
 .yentw-badge {
     display: inline-flex; align-items: center; gap: 6px;
-    background: rgba(20,184,166,0.1);
-    border: 1px solid rgba(20,184,166,0.2);
+    background: rgba(235, 87, 56,0.1);
+    border: 1px solid rgba(235, 87, 56,0.2);
     border-radius: var(--radius-full);
     padding: 0.35rem 1rem; font-size: 0.72rem;
     font-weight: 600; color: var(--teal-400);
@@ -1212,7 +1220,7 @@ strong { color: var(--white); }
 }
 .btn-yentw:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 30px rgba(20,184,166,0.3);
+    box-shadow: 0 8px 30px rgba(235, 87, 56,0.3);
 }
 .pricing-grid {
     display: grid;
@@ -1220,7 +1228,7 @@ strong { color: var(--white); }
     gap: 2rem; margin-top: 4rem;
 }
 .cta-section {
-    background: linear-gradient(135deg, #0f766e 0%, #0e4f5c 30%, #0f172a 70%, #1e1b4b 100%);
+    background: linear-gradient(135deg, #D94628 0%, #265E4F 30%, #1B1B1B 70%, #25201C 100%);
     position: relative; overflow: hidden; padding: 6rem 0;
 }
 .cta-content {
@@ -1260,7 +1268,7 @@ strong { color: var(--white); }
     .nav-links {
         position: fixed; top: 0; right: -100%;
         width: 100vw; height: 100vh;
-        background: rgba(2, 6, 23, 0.96);
+        background: rgba(18, 18, 18, 0.96);
         backdrop-filter: blur(20px);
         -webkit-backdrop-filter: blur(20px);
         flex-direction: column; align-items: center; justify-content: center;

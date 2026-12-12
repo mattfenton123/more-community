@@ -3,19 +3,19 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   Users,
   MapPin,
-  Search,
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
+  MagnifyingGlass as Search,
+  CalendarBlank as Calendar,
+  CaretLeft as ChevronLeft,
+  CaretRight as ChevronRight,
   X,
   List,
-  Map as MapIcon,
-  Sparkles,
-  BadgeCheck,
+  MapTrifold as MapIcon,
+  Sparkle as Sparkles,
+  SealCheck as BadgeCheck,
   Heart,
   Plus,
   Compass,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useRouter as useNavigate } from 'next/navigation';
 import { useAppContext } from '../../src/context/AppContext';
@@ -787,43 +787,63 @@ export default function Discover() {
           </div>
         )}
 
-        {/* Editorial Page Header */}
+        {/* Editorial Photographic Local Hero */}
         <div
           style={{
+            position: 'relative',
+            borderRadius: '22px',
+            overflow: 'hidden',
+            padding: '22px 22px 20px',
+            marginBottom: '18px',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'flex-end',
             flexWrap: 'wrap',
-            gap: '12px',
-            marginBottom: '16px',
+            gap: '14px',
+            minHeight: '148px',
+            background:
+              'linear-gradient(110deg, rgba(18, 18, 18, 0.86) 0%, rgba(18, 18, 18, 0.62) 55%, rgba(18, 18, 18, 0.36) 100%), url(/images/tunbridge-wells-opt.jpg) center/cover no-repeat',
+            border: '1px solid var(--hairline-border-strong)',
+            boxShadow: '0 12px 30px rgba(0, 0, 0, 0.18)',
           }}
         >
           <div>
             <p
               style={{
                 margin: 0,
-                fontSize: '0.76rem',
+                fontSize: '0.73rem',
                 fontWeight: 700,
                 textTransform: 'uppercase',
-                letterSpacing: '0.07em',
-                color: 'var(--ink-muted)',
+                letterSpacing: '0.09em',
+                color: '#E5B263',
               }}
             >
-              Local communities around
+              Real-life local groups around
             </p>
             <h1
               style={{
                 margin: '4px 0 0',
                 fontFamily: 'var(--font-heading)',
-                fontSize: 'clamp(1.45rem, 3.5vw, 1.9rem)',
+                fontSize: 'clamp(1.5rem, 3.6vw, 2rem)',
                 fontWeight: 700,
-                color: 'var(--ink-primary)',
+                color: '#F4F1EA',
                 letterSpacing: '-0.02em',
                 lineHeight: 1.15,
               }}
             >
               {selectedTown !== 'All' ? selectedTown : user?.location || LAUNCH_LOCATION_DISPLAY}
             </h1>
+            <p
+              style={{
+                margin: '6px 0 0',
+                fontSize: '0.84rem',
+                color: 'rgba(244, 241, 234, 0.84)',
+                maxWidth: '460px',
+                lineHeight: 1.45,
+              }}
+            >
+              Show up solo or with a friend — friendly walks, coffee clubs, runs &amp; creative nights.
+            </p>
           </div>
 
           <button
@@ -833,15 +853,16 @@ export default function Discover() {
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              padding: '8px 14px',
+              padding: '9px 15px',
               borderRadius: '999px',
-              background: 'var(--brand-accent-soft)',
-              border: '1px solid var(--brand-accent)',
-              color: 'var(--teal-300)',
+              background: '#EB5738',
+              border: '1px solid rgba(244, 241, 234, 0.22)',
+              color: '#FFFFFF',
               fontSize: '0.82rem',
               fontWeight: 700,
               cursor: 'pointer',
               whiteSpace: 'nowrap',
+              boxShadow: '0 6px 18px rgba(235, 87, 56, 0.35)',
             }}
           >
             <Plus size={14} /> Start a Community
@@ -1748,7 +1769,7 @@ export default function Discover() {
                             cursor: 'pointer',
                           }}
                         >
-                          <Heart size={15} fill="#DC2626" />
+                          <Heart size={15} color="#DC2626" weight="fill" />
                         </button>
                       </div>
                     </div>
@@ -1997,7 +2018,7 @@ export default function Discover() {
                           >
                             <Heart
                               size={15}
-                              fill={isSaved ? '#EF4444' : 'none'}
+                              weight={isSaved ? 'fill' : 'duotone'}
                               color={isSaved ? '#EF4444' : '#FFFFFF'}
                             />
                           </button>

@@ -3,10 +3,18 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
-import { 
-  MapPin, Activity, Users, Calendar, 
-  ExternalLink, Layers, Navigation, Globe, CheckCircle2, Shield
-} from 'lucide-react';
+import {
+  MapPin,
+  Pulse as Activity,
+  Users,
+  CalendarBlank as Calendar,
+  ArrowSquareOut as ExternalLink,
+  Stack as Layers,
+  NavigationArrow as Navigation,
+  Globe,
+  CheckCircle as CheckCircle2,
+  Shield,
+} from '@phosphor-icons/react';
 
 const CLUSTERS = [
   { id: 'all', label: 'All South East', lat: 51.0500, lng: 0.3500, zoom: 9 },

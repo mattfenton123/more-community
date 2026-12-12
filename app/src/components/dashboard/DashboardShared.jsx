@@ -1,6 +1,6 @@
 "use client";
 import { useState, useRef, useMemo, useEffect } from 'react';
-import { ChevronDown, Search, X, Check, Plus } from 'lucide-react';
+import { CaretDown as ChevronDown, MagnifyingGlass as Search, X, Check, Plus } from '@phosphor-icons/react';
 import { cleanLocationName } from '../../lib/location';
 
 export const StatCard = ({ value, label, color, icon: Icon, accent }) => (

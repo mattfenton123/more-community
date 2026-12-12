@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useMemo, useId } from 'react';
-import { Sparkles, Eye, MousePointerClick, Send, Bot, CheckCircle2, RefreshCw, Copy, Check } from 'lucide-react';
+import { Sparkle as Sparkles, Eye, CursorClick as MousePointerClick, PaperPlaneRight as Send, Robot as Bot, CheckCircle as CheckCircle2, ArrowsClockwise as RefreshCw, Copy, Check } from '@phosphor-icons/react';
 import { supabase } from '../../lib/supabaseClient';
 import { buildSponsorImpactEmail } from '../../lib/sponsorReportTemplate';
 

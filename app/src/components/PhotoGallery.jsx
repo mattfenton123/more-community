@@ -1,6 +1,6 @@
 "use client";
 import { useState, useRef, useEffect } from 'react';
-import { Plus, X, Play, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, X, Play, CaretLeft as ChevronLeft, CaretRight as ChevronRight } from '@phosphor-icons/react';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
@@ -107,7 +107,7 @@ export default function PhotoGallery({ photos = [], communityId, canUpload = tru
                 <>
                   <video src={photo.url} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none' }} />
                   <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.28)', pointerEvents: 'none' }}>
-                    <Play size={22} color="#FFFFFF" fill="#FFFFFF" />
+                    <Play size={22} color="#FFFFFF" weight="fill" />
                   </div>
                 </>
               )}

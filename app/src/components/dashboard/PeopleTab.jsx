@@ -1,7 +1,7 @@
 "use client";
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
-import { BarChart3, Check, Crown, MessageSquare, MoreVertical, Search, Trash2, Users, X } from 'lucide-react';
+import { ChartBar as BarChart3, Check, CrownSimple as Crown, ChatText as MessageSquare, DotsThreeVertical as MoreVertical, MagnifyingGlass as Search, Trash as Trash2, Users, X } from '@phosphor-icons/react';
 import { isEventPast } from '../../lib/calendar';
 import { getProfilePath } from '../../lib/profileLinks';
 import { resolveUserAvatar } from '../../lib/avatar';

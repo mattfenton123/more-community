@@ -6,23 +6,23 @@ import {
   UserCheck,
   UserPlus,
   Check,
-  Search,
+  MagnifyingGlass as Search,
   X,
   Users,
-  RefreshCw,
-  WifiOff,
-  Sparkles,
-  Radio,
-  Send,
+  ArrowsClockwise as RefreshCw,
+  WifiSlash as WifiOff,
+  Sparkle as Sparkles,
+  Broadcast as Radio,
+  PaperPlaneRight as Send,
   QrCode,
   ShieldCheck,
-  Banknote,
+  Money as Banknote,
   MapPin,
   Hash,
   Bell,
   Camera,
   Wrench,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import BaseModal from './ui/BaseModal';
 import { useAppContext } from '../context/AppContext';
 import { supabase } from '../lib/supabaseClient';

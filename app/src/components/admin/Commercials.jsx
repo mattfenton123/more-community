@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useMemo } from 'react';
-import { Download, TrendingUp, Handshake, BarChart3, Plus, CheckCircle2, Clock, Building2, X, Trash2 } from 'lucide-react';
+import { DownloadSimple as Download, TrendUp as TrendingUp, Handshake, ChartBar as BarChart3, Plus, CheckCircle as CheckCircle2, Clock, Buildings as Building2, X, Trash as Trash2 } from '@phosphor-icons/react';
 import { useToast } from '../Toast';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { parseEventDateTime } from '../../lib/calendar';

@@ -1,11 +1,11 @@
 "use client";
 import { useState, useMemo } from 'react';
-import { Search, Users, Crown, MessageCircle, ChevronRight, Trophy, Flame } from 'lucide-react';
+import { MagnifyingGlass as Search, Users, CrownSimple as Crown, ChatCircle as MessageCircle, CaretRight as ChevronRight, Trophy, Flame } from '@phosphor-icons/react';
 import { useRouter as useNavigate } from 'next/navigation';
 import { useAppContext } from '../context/AppContext';
 import { useChat } from '../context/ChatContext';
 import { BadgeRow, useGamification, CommunityLeaderboard } from './Gamification';
-import { Shield, CheckCircle } from 'lucide-react';
+import { Shield, CheckCircle } from '@phosphor-icons/react';
 import { resolveUserAvatar } from '../lib/avatar';
 import { useToast } from './Toast';
 import BaseModal from './ui/BaseModal';

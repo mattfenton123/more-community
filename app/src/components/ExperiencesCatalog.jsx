@@ -1,5 +1,5 @@
-﻿import React, { useState } from 'react';
-import { Star, MapPin, Clock, PlusCircle, Info, ExternalLink, X, Eye, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
+import { Star, MapPin, Clock, PlusCircle, Info, ArrowSquareOut as ExternalLink, X, Eye, Sparkle as Sparkles } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { isAffiliateExperience } from '../lib/experiencePricing';
 
@@ -75,7 +75,7 @@ export default function ExperiencesCatalog({ onPitchExperience }) {
                 fontSize: '0.75rem', color: 'var(--ink-primary)', fontWeight: 700,
                 border: '1px solid rgba(255,255,255,0.1)'
               }}>
-                <Star size={12} fill="#f59e0b" color="#f59e0b" /> {exp.rating || '4.8'}
+                <Star size={12} color="#f59e0b" weight="fill" /> {exp.rating || '4.8'}
               </div>
               {exp.category && (
                 <div style={{
@@ -274,7 +274,7 @@ export default function ExperiencesCatalog({ onPitchExperience }) {
                 fontSize: '0.74rem', color: 'var(--ink-primary)', fontWeight: 700,
                 display: 'flex', alignItems: 'center', gap: '4px'
               }}>
-                <Star size={13} fill="#f59e0b" color="#f59e0b" /> {selectedExp.rating || '4.8'}
+                <Star size={13} color="#f59e0b" weight="fill" /> {selectedExp.rating || '4.8'}
               </div>
             </div>
 

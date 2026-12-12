@@ -2,15 +2,15 @@
 import { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Sparkles,
+  Sparkle as Sparkles,
   Users,
   Camera,
-  MessageCircle,
-  Calendar,
-  ChevronRight,
-  CheckCircle2,
+  ChatCircle as MessageCircle,
+  CalendarBlank as Calendar,
+  CaretRight as ChevronRight,
+  CheckCircle as CheckCircle2,
   Star,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import { resolveUserAvatar } from '../lib/avatar';
 import { getProfilePath } from '../lib/profileLinks';
 import { getEventPath } from '../lib/eventLinks';
@@ -177,7 +177,7 @@ export default function PostMeetupAfterglow({
                   cursor: 'pointer',
                 }}
               >
-                <Star size={14} fill="currentColor" /> Rate Meetup
+                <Star size={14} weight="fill" /> Rate Meetup
               </button>
             )
           )}

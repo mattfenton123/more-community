@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Send, Trash2, Flag, Image as ImageIcon, Smile } from 'lucide-react';
+import { PaperPlaneRight as Send, Trash as Trash2, Flag, Image as ImageIcon, Smiley as Smile } from '@phosphor-icons/react';
 import { useRouter as useNavigate } from 'next/navigation';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';

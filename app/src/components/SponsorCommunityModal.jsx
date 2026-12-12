@@ -2,21 +2,21 @@
 import React, { useState, useEffect, useRef, useId } from 'react';
 import {
   X,
-  Store,
-  CheckCircle2,
+  Storefront as Store,
+  CheckCircle as CheckCircle2,
   ArrowRight,
   ArrowLeft,
-  Upload,
+  UploadSimple as Upload,
   Globe,
-  Mail,
-  Sparkles,
-  BarChart3,
-  LayoutGrid,
+  EnvelopeSimple as Mail,
+  Sparkle as Sparkles,
+  ChartBar as BarChart3,
+  SquaresFour as LayoutGrid,
   Rss,
-  ExternalLink,
+  ArrowSquareOut as ExternalLink,
   ShieldCheck,
-  Loader2,
-} from 'lucide-react';
+  CircleNotch as Loader2,
+} from '@phosphor-icons/react';
 import Link from 'next/link';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';

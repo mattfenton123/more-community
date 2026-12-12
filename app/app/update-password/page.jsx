@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Lock, ArrowRight, CheckCircle2, Eye, EyeOff, AlertTriangle, ArrowLeft } from 'lucide-react';
+import { LockSimple as Lock, ArrowRight, CheckCircle as CheckCircle2, Eye, EyeSlash as EyeOff, Warning as AlertTriangle, ArrowLeft } from '@phosphor-icons/react';
 import { supabase } from '../../src/lib/supabaseClient';
 import { useToast } from '../../src/components/Toast';
 import { checkPasswordStrengthAndBreach } from '../../src/lib/passwordSecurity';

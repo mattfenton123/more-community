@@ -1,10 +1,23 @@
 "use client";
 import { useState, useRef, useEffect } from 'react';
-import { 
-  Share2, Image as ImageIcon, Send, Activity, Users, CheckCircle2, 
-  Clock, Copy, MessageCircle, Calendar, UserCheck, Search, Check, 
-  AlertCircle, ChevronDown, Sparkles 
-} from 'lucide-react';
+import {
+  ShareNetwork as Share2,
+  Image as ImageIcon,
+  PaperPlaneRight as Send,
+  Pulse as Activity,
+  Users,
+  CheckCircle as CheckCircle2,
+  Clock,
+  Copy,
+  ChatCircle as MessageCircle,
+  CalendarBlank as Calendar,
+  UserCheck,
+  MagnifyingGlass as Search,
+  Check,
+  WarningCircle as AlertCircle,
+  CaretDown as ChevronDown,
+  Sparkle as Sparkles,
+} from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
 import { getEventUrl, SITE_ORIGIN } from '../lib/eventLinks';

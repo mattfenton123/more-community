@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Search, X, Image as ImageIcon, Sparkles, Check, Tag, Loader2 } from 'lucide-react';
+import { MagnifyingGlass as Search, X, Image as ImageIcon, Sparkle as Sparkles, Check, Tag, CircleNotch as Loader2 } from '@phosphor-icons/react';
 
 const CURATED_UNSPLASH = [
   // Outdoor & Hiking

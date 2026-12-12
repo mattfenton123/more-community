@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter as useNavigate } from 'next/navigation';
-import { MapPin, Clock, Users, ArrowLeft, Share2, Star, Sparkles, Calendar, Check, X, ShieldCheck, Info, Ticket, ExternalLink, Loader2, Vote, MessageCircle } from 'lucide-react';
+import { MapPin, Clock, Users, ArrowLeft, ShareNetwork as Share2, Star, Sparkle as Sparkles, CalendarBlank as Calendar, Check, X, ShieldCheck, Info, Ticket, ArrowSquareOut as ExternalLink, CircleNotch as Loader2, CheckSquare as Vote, ChatCircle as MessageCircle } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from '../components/Toast';
 import HostExperienceModal from '../components/HostExperienceModal';
@@ -193,7 +193,7 @@ export default function ExperienceMicrosite() {
 
         <div style={{ display: 'flex', gap: '16px', marginBottom: '24px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--amber-400)', fontSize: '0.9rem', fontWeight: 600 }}>
-            <Star size={16} fill="currentColor" /> {experience.rating} {experience.reviewsCount ? `(${experience.reviewsCount} reviews)` : ''}
+            <Star size={16} weight="fill" /> {experience.rating} {experience.reviewsCount ? `(${experience.reviewsCount} reviews)` : ''}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--slate-400)', fontSize: '0.9rem' }}>
             <MapPin size={16} /> {experience.location}

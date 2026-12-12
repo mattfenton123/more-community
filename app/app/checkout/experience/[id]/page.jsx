@@ -1,7 +1,7 @@
 "use client";
 import React from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Calendar, Compass } from 'lucide-react';
+import { ArrowLeft, CalendarBlank as Calendar, Compass } from '@phosphor-icons/react';
 import AppHeader from '../../../../src/components/AppHeader';
 
 export default function ExperienceCheckout() {

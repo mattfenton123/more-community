@@ -1,7 +1,7 @@
 "use client";
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { FlaskConical, Lock, X } from 'lucide-react';
+import { Flask as FlaskConical, LockSimple as Lock, X } from '@phosphor-icons/react';
 
 const IS_STAGING = process.env.NEXT_PUBLIC_APP_ENV === 'staging';
 

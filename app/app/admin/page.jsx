@@ -1,12 +1,54 @@
 "use client";
 import React, { useState, useMemo } from 'react';
-import { 
-  ChevronLeft, Shield, Activity, Users, Map, CheckCircle, XCircle, Search, BadgeCheck, Check, X,
-  TrendingUp, PoundSterling, Calendar, Eye, Ban, Crown, ChevronDown, ChevronUp, 
-  MessageCircle, Bell, Download, Settings, Database, Megaphone, Flag,
-  BarChart3, UserCheck, Zap, Star, Globe, Lock, Mail, Clock, AlertTriangle,
-  ChevronRight, ScanLine, Ticket, Copy, Store, Sparkles, Coffee, Compass, ExternalLink, RefreshCw, Radio, Trash2
-} from 'lucide-react';
+import {
+  CaretLeft as ChevronLeft,
+  Shield,
+  Pulse as Activity,
+  Users,
+  MapTrifold as Map,
+  CheckCircle,
+  XCircle,
+  MagnifyingGlass as Search,
+  SealCheck as BadgeCheck,
+  Check,
+  X,
+  TrendUp as TrendingUp,
+  CurrencyGbp as PoundSterling,
+  CalendarBlank as Calendar,
+  Eye,
+  Prohibit as Ban,
+  CrownSimple as Crown,
+  CaretDown as ChevronDown,
+  CaretUp as ChevronUp,
+  ChatCircle as MessageCircle,
+  Bell,
+  DownloadSimple as Download,
+  GearSix as Settings,
+  Database,
+  Megaphone,
+  Flag,
+  ChartBar as BarChart3,
+  UserCheck,
+  Lightning as Zap,
+  Star,
+  Globe,
+  LockSimple as Lock,
+  EnvelopeSimple as Mail,
+  Clock,
+  Warning as AlertTriangle,
+  CaretRight as ChevronRight,
+  Scan as ScanLine,
+  Ticket,
+  Copy,
+  Storefront as Store,
+  Sparkle as Sparkles,
+  Coffee,
+  Compass,
+  ArrowSquareOut as ExternalLink,
+  ArrowsClockwise as RefreshCw,
+  Broadcast as Radio,
+  Trash as Trash2,
+} from '@phosphor-icons/react';
 import { useAppContext } from '../../src/context/AppContext';
 import { useFeed } from '../../src/context/FeedContext';
 import { useChat } from '../../src/context/ChatContext';
@@ -1629,7 +1671,7 @@ const ADMIN_EMAILS = [
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '3px' }}>
                           <h3 style={{ margin: 0, color: 'var(--white)', fontSize: '0.98rem', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.name}</h3>
                           {c.verified && <BadgeCheck size={16} color="#3b82f6" />}
-                          {c.featured && <Star size={14} color="#f59e0b" fill="#f59e0b" />}
+                          {c.featured && <Star size={14} color="#f59e0b" weight="fill" />}
                         </div>
                         <div style={{ display: 'flex', gap: '8px', fontSize: '0.75rem', color: 'var(--slate-400)', flexWrap: 'wrap', alignItems: 'center' }}>
                           <span>{c.members} members</span>

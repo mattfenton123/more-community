@@ -1,20 +1,20 @@
 "use client";
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Store,
-  Award,
-  CheckCircle2,
-  Calendar,
+  Storefront as Store,
+  Medal as Award,
+  CheckCircle as CheckCircle2,
+  CalendarBlank as Calendar,
   Clock,
   Users,
   Check,
   X,
-  ExternalLink,
+  ArrowSquareOut as ExternalLink,
   ShieldCheck,
-  Loader2,
-  Sparkles,
+  CircleNotch as Loader2,
+  Sparkle as Sparkles,
   CreditCard,
-} from 'lucide-react';
+} from '@phosphor-icons/react';
 import Link from 'next/link';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';

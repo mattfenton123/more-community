@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { MapPin, X, Search, Navigation, Check, Loader2, Sparkles, Crosshair } from 'lucide-react';
+import { MapPin, X, MagnifyingGlass as Search, NavigationArrow as Navigation, Check, CircleNotch as Loader2, Sparkle as Sparkles, Crosshair } from '@phosphor-icons/react';
 import {
   REGIONAL_KNOWN_LOCATIONS,
   DEFAULT_TW_CENTER,

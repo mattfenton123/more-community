@@ -1,9 +1,29 @@
 "use client";
 import dynamic from 'next/dynamic';
 import {
-  BookOpen, Car, Check, ChevronDown, ChevronRight, ChevronUp, Copy, Download, Edit3,
-  Eye, EyeOff, Globe, Info, Link2, Mail, MessageCircle, Plus, RefreshCw, Shield, Sparkles, Trash2, Users
-} from 'lucide-react';
+  BookOpen,
+  Car,
+  Check,
+  CaretDown as ChevronDown,
+  CaretRight as ChevronRight,
+  CaretUp as ChevronUp,
+  Copy,
+  DownloadSimple as Download,
+  PencilSimple as Edit3,
+  Eye,
+  EyeSlash as EyeOff,
+  Globe,
+  Info,
+  LinkSimple as Link2,
+  EnvelopeSimple as Mail,
+  ChatCircle as MessageCircle,
+  Plus,
+  ArrowsClockwise as RefreshCw,
+  Shield,
+  Sparkle as Sparkles,
+  Trash as Trash2,
+  Users,
+} from '@phosphor-icons/react';
 import { PREMADE_GUIDELINE_PACKS, QUICK_INSPIRATION_RULES } from '../../lib/guidelinesPacks';
 import { getCommunitySlug } from '../../lib/communityLinks';
 import ConfirmDialog, { useConfirmDialog } from '../ui/ConfirmDialog';

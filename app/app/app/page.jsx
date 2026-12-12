@@ -5,25 +5,25 @@ import { useAppContext } from '../../src/context/AppContext';
 import { useFeed } from '../../src/context/FeedContext';
 import {
   Heart,
-  MessageCircle,
-  Share2,
-  Calendar,
+  ChatCircle as MessageCircle,
+  ShareNetwork as Share2,
+  CalendarBlank as Calendar,
   MapPin,
   Clock,
   Compass,
   Plus,
   Megaphone,
-  Edit3,
-  ChevronUp,
+  PencilSimple as Edit3,
+  CaretUp as ChevronUp,
   Shield,
   ArrowRight,
-  Sparkles,
+  Sparkle as Sparkles,
   Archive,
   Users,
   Lightbulb,
-  LayoutDashboard,
-  Navigation,
-} from 'lucide-react';
+  SquaresFour as LayoutDashboard,
+  NavigationArrow as Navigation,
+} from '@phosphor-icons/react';
 import { SkeletonList, SkeletonCard } from '../../src/components/SkeletonCard';
 import InlineComments from '../../src/components/InlineComments';
 import AppHeader from '../../src/components/AppHeader';
@@ -692,7 +692,7 @@ export default function HomeFeed() {
                           gap: '6px',
                         }}
                       >
-                        👋 Check In / Hub
+                        <Navigation size={14} /> Check In / Hub
                       </button>
                       {mapsUrl && (
                         <a
@@ -1474,7 +1474,7 @@ export default function HomeFeed() {
                           >
                             <Heart
                               size={16}
-                              fill={post.likes > 0 ? 'var(--brand-accent)' : 'none'}
+                              weight={post.likes > 0 ? 'fill' : 'duotone'}
                               color={post.likes > 0 ? 'var(--brand-accent)' : 'var(--ink-secondary)'}
                             />
                             <span>{post.likes || 0}</span>

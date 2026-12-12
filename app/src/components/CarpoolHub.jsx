@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { Car, MapPin, Clock, Users, Shield, Plus, CheckCircle2, MessageCircle, X, ChevronRight, AlertCircle, Sparkles, Navigation, Fuel, Trash2 } from 'lucide-react';
+import { Car, MapPin, Clock, Users, Shield, Plus, CheckCircle as CheckCircle2, ChatCircle as MessageCircle, X, CaretRight as ChevronRight, WarningCircle as AlertCircle, Sparkle as Sparkles, NavigationArrow as Navigation, GasPump as Fuel, Trash as Trash2 } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
 import InfoExplainer from './InfoExplainer';

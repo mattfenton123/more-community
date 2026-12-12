@@ -1,7 +1,7 @@
 "use client";
 import { useEffect } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, RefreshCw, Compass } from 'lucide-react';
+import { Warning as AlertTriangle, ArrowsClockwise as RefreshCw, Compass } from '@phosphor-icons/react';
 import { reportClientError } from '../src/lib/clientMonitoring';
 
 export default function AppErrorBoundary({ error, reset }) {
