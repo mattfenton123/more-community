@@ -134,7 +134,7 @@ export default function SponsorProfile() {
               gap: '6px',
             }}
           >
-            <Target size={14} /> TOWN SUPPORTER
+            <Target size={14} /> HEADLINE PARTNER
           </div>
         )}
 

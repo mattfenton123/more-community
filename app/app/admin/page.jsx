@@ -1049,9 +1049,9 @@ const ADMIN_EMAILS = [
                   <div style={{ fontSize: '0.7rem', color: 'var(--slate-400)', marginTop: '4px' }}>1 session, 1 sponsor perk</div>
                 </div>
                 <div style={{ background: 'rgba(255,255,255,0.04)', padding: '14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', textTransform: 'uppercase' }}>Leader Pro Tier</div>
-                  <div style={{ fontSize: '1rem', fontWeight: 800, color: '#38bdf8', marginTop: '4px' }}>2% Reduced Ticket Fees</div>
-                  <div style={{ fontSize: '0.7rem', color: '#38bdf8', marginTop: '4px' }}>Venue Safety Packs (RAMS) &amp; Waivers</div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', textTransform: 'uppercase' }}>Club Safety Vault</div>
+                  <div style={{ fontSize: '1rem', fontWeight: 800, color: '#38bdf8', marginTop: '4px' }}>Free Forever</div>
+                  <div style={{ fontSize: '0.7rem', color: '#38bdf8', marginTop: '4px' }}>RAMS PDFs &amp; Independent PLI Tracker</div>
                 </div>
               </div>
             </div>

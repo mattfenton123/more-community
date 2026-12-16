@@ -4227,7 +4227,7 @@ export default function LeaderAICoPilot({
                                     className="btn btn-primary interactive-press"
                                     style={{ padding: '8px 13px', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                                   >
-                                    <Lock size={13} /> Unlock Full Export (Leader Pro)
+                                    <Lock size={13} /> Open Club Safety Vault
                                   </button>
                                 )
                               )}
@@ -4260,7 +4260,7 @@ export default function LeaderAICoPilot({
                                   lineHeight: 1.6,
                                 }}
                               >
-                                {`${String(card.data.content).slice(0, 520)}...\n\n[Upgrade to Leader Pro (£16.50/mo or £165/yr) to export the full document alongside 1-click Venue Safety Packs & 2% reduced ticket fees.]`}
+                                {`${String(card.data.content).slice(0, 520)}...`}
                               </div>
                             )}
                           </div>

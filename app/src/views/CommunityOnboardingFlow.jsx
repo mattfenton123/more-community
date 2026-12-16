@@ -1295,7 +1295,7 @@ export default function CommunityOnboardingFlow({ onComplete }) {
           sessionId={embeddedCheckout.sessionId}
           returnUrl={embeddedCheckout.returnUrl}
           title={embeddedCheckout.title}
-          subtitle="Complete your Leader Pro activation inside More Community"
+          subtitle="Complete checkout inside More Community"
           onClose={() => {
             const targetId = embeddedCheckout.communityId;
             setEmbeddedCheckout(null);
