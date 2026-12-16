@@ -311,8 +311,10 @@ export default function LeaderProposalsInbox({
                         {isSponsor ? <Store size={11} /> : <Award size={11} />}
                         {isSponsor
                           ? prop.tier === 'town_supporter'
-                            ? 'Town Supporter (£49/mo)'
-                            : 'Club Sponsor (£15/mo · £12/mo to club)'
+                            ? 'Town Spotlight (£49/mo)'
+                            : prop.tier === 'club_headline'
+                              ? 'Club Headline Partner (£49/mo · £39.20/mo to club)'
+                              : 'Club Supporter (£15/mo · £12/mo to club)'
                           : 'Guest Workshop (£0 upfront)'}
                       </span>
 
@@ -519,8 +521,10 @@ export default function LeaderProposalsInbox({
                       >
                         {isBusy ? <Loader2 size={14} className="spin" /> : <Check size={15} />}
                         {prop.tier === 'town_supporter'
-                          ? 'Approve Town Supporter'
-                          : 'Approve Sponsor (£12/mo to club)'}
+                          ? 'Approve Town Spotlight'
+                          : prop.tier === 'club_headline'
+                            ? 'Approve Headline Sponsor (£39.20/mo to club)'
+                            : 'Approve Sponsor (£12/mo to club)'}
                       </button>
                     ) : (
                       <button

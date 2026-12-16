@@ -89,13 +89,13 @@ const PLACEMENTS = [
   },
   {
     icon: Mail,
-    title: 'Club Emails',
-    desc: 'Subtle "Supported by your business" footer in group roundups & tickets.',
+    title: 'Opt-In Weekly Roundups',
+    desc: 'Featured in our weekly local roundup sent to opted-in subscribers — never inside ticket receipts.',
   },
   {
     icon: BarChart3,
-    title: 'Monthly Impact Report',
-    desc: 'Automated views, clicks & local member reach emailed each month.',
+    title: 'Monthly Local Summary',
+    desc: 'Clear views, clicks & local member reach emailed each month.',
   },
 ];
 
@@ -165,8 +165,14 @@ export default function SponsorCommunityModal({
     }
   };
 
-  const monthlyTotal = tier === 'town_supporter' ? 49 : clubCount * 15;
-  const clubShareMonthly = tier === 'town_supporter' ? 0 : clubCount * 12;
+  const unitPrice = tier === 'club_headline' ? 49 : tier === 'town_supporter' ? 49 : 15;
+  const monthlyTotal = tier === 'town_supporter' ? 49 : clubCount * unitPrice;
+  const clubShareMonthly =
+    tier === 'town_supporter'
+      ? 0
+      : Math.round(clubCount * unitPrice * 0.8 * 100) / 100;
+  const platformFeeMonthly = Math.round((monthlyTotal - clubShareMonthly) * 100) / 100;
+  const formatPounds = (val) => (Number.isInteger(val) ? `£${val}` : `£${val.toFixed(2)}`);
 
   const handleSubmit = async () => {
     if (!businessName.trim()) {
@@ -226,7 +232,7 @@ export default function SponsorCommunityModal({
 
   const targetSummary =
     tier === 'town_supporter'
-      ? `Town-wide coverage${primaryClub?.name ? ` (incl. ${primaryClub.name})` : ''}`
+      ? `Town-wide placement${primaryClub?.name ? ` (across ${primaryClub.name}'s town)` : ''}`
       : clubCount > 1
         ? `${clubCount} selected local clubs`
         : primaryClub?.name || 'Local club';
@@ -501,10 +507,10 @@ export default function SponsorCommunityModal({
 
               <div>
                 <div style={{ fontSize: '0.78rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--ink-muted)', marginBottom: '10px' }}>
-                  Choose how you want to back local clubs
+                  Choose your lane: Sponsor a Club or Reach the Whole Town
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  {/* Club Partner Tier */}
+                  {/* Lane 1A: Club Supporter */}
                   <button
                     type="button"
                     onClick={() => setTier('club_partner')}
@@ -522,20 +528,81 @@ export default function SponsorCommunityModal({
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                      <div style={{ fontWeight: 800, fontSize: '0.96rem', color: 'var(--ink-primary)' }}>
-                        Local Club Partner {clubCount > 1 ? `(${clubCount} clubs)` : ''}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
+                          Club Supporter {clubCount > 1 ? `(${clubCount} clubs)` : ''}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: '0.64rem',
+                            fontWeight: 800,
+                            textTransform: 'uppercase',
+                            padding: '2px 7px',
+                            borderRadius: '99px',
+                            background: 'rgba(16, 185, 129, 0.14)',
+                            color: '#10b981',
+                          }}
+                        >
+                          80% to Club
+                        </span>
                       </div>
-                      <div style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--brand-accent)' }}>
+                      <div style={{ fontWeight: 800, fontSize: '1.02rem', color: 'var(--brand-accent)', whiteSpace: 'nowrap' }}>
                         £{clubCount * 15}/mo
                       </div>
                     </div>
-                    <p style={{ margin: '5px 0 0', fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                      <strong style={{ color: '#10b981' }}>80% (£{clubCount * 12}/mo) goes straight to the club fund.</strong>{' '}
-                      Your business appears on {clubCount > 1 ? `all ${clubCount} selected clubs'` : `${primaryClub?.name || "the club"}'s`} page, events, emails &amp; sponsor profile.
+                    <p style={{ margin: '5px 0 0', fontSize: '0.79rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                      <strong style={{ color: '#10b981' }}>£{clubCount * 12}/mo goes straight to the club fund</strong> (£{clubCount * 3}/mo platform fee).{' '}
+                      Your logo &amp; member offer on {clubCount > 1 ? `all ${clubCount} selected clubs'` : `${primaryClub?.name || "the club"}'s`} page, events &amp; partner profile.
                     </p>
                   </button>
 
-                  {/* Town Supporter Tier */}
+                  {/* Lane 1B: Club Headline Partner */}
+                  <button
+                    type="button"
+                    onClick={() => setTier('club_headline')}
+                    className="interactive-press"
+                    style={{
+                      textAlign: 'left',
+                      padding: '14px 16px',
+                      borderRadius: '14px',
+                      background: tier === 'club_headline' ? 'var(--brand-accent-soft)' : 'var(--surface-elevated)',
+                      border:
+                        tier === 'club_headline'
+                          ? '2px solid var(--brand-accent)'
+                          : '1px solid var(--hairline-border-strong)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
+                          Club Headline Partner {clubCount > 1 ? `(${clubCount} clubs)` : ''}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: '0.64rem',
+                            fontWeight: 800,
+                            textTransform: 'uppercase',
+                            padding: '2px 7px',
+                            borderRadius: '99px',
+                            background: 'rgba(16, 185, 129, 0.14)',
+                            color: '#10b981',
+                          }}
+                        >
+                          Exclusive · 80% to Club
+                        </span>
+                      </div>
+                      <div style={{ fontWeight: 800, fontSize: '1.02rem', color: 'var(--brand-accent)', whiteSpace: 'nowrap' }}>
+                        £{clubCount * 49}/mo
+                      </div>
+                    </div>
+                    <p style={{ margin: '5px 0 0', fontSize: '0.79rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                      <strong style={{ color: '#10b981' }}>{formatPounds(Math.round(clubCount * 39.2 * 100) / 100)}/mo goes straight to the club fund.</strong>{' '}
+                      1 exclusive headline spot per club — top placement on the club page, every event &amp; Official Post-Meetup Hub badge.
+                    </p>
+                  </button>
+
+                  {/* Lane 2: Town Spotlight (100% More Community) */}
                   <button
                     type="button"
                     onClick={() => setTier('town_supporter')}
@@ -553,13 +620,13 @@ export default function SponsorCommunityModal({
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
-                        <span style={{ fontWeight: 800, fontSize: '0.96rem', color: 'var(--ink-primary)' }}>
-                          Town Supporter
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
+                          Town Spotlight
                         </span>
                         <span
                           style={{
-                            fontSize: '0.66rem',
+                            fontSize: '0.64rem',
                             fontWeight: 800,
                             textTransform: 'uppercase',
                             padding: '2px 7px',
@@ -568,13 +635,14 @@ export default function SponsorCommunityModal({
                             color: '#d97706',
                           }}
                         >
-                          Headline
+                          Founding Rate · std £79
                         </span>
                       </div>
-                      <div style={{ fontWeight: 800, fontSize: '1.05rem', color: '#d97706' }}>£49/mo</div>
+                      <div style={{ fontWeight: 800, fontSize: '1.02rem', color: '#d97706', whiteSpace: 'nowrap' }}>£49/mo</div>
                     </div>
-                    <p style={{ margin: '5px 0 0', fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                      Featured across <strong>Discover, Home Feed, Events &amp; local clubs</strong> in your area. Ideal for cafés, gyms, venues &amp; local brands wanting town-wide visibility.
+                    <p style={{ margin: '5px 0 0', fontSize: '0.79rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                      <strong>Town-wide platform placement (100% funds keeping More Community free).</strong>{' '}
+                      Featured across Discover, Home Feed (<em>Paid Partner · Ad</em>) &amp; opt-in Weekly Local Roundups.
                     </p>
                   </button>
                 </div>
@@ -946,7 +1014,7 @@ export default function SponsorCommunityModal({
                     }}
                   >
                     <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-muted)', marginBottom: '8px' }}>
-                      Shown on {primaryClub?.name || 'Club'}&apos;s page under &ldquo;Community Supporters&rdquo;
+                      Shown on {primaryClub?.name || 'Club'}&apos;s page under &ldquo;Community Supporters · Paid Local Sponsors&rdquo;
                     </div>
                     <div
                       style={{
@@ -973,7 +1041,11 @@ export default function SponsorCommunityModal({
                       />
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{ fontSize: '0.68rem', color: 'var(--brand-accent)', textTransform: 'uppercase', fontWeight: 800, letterSpacing: '0.06em' }}>
-                          {tier === 'town_supporter' ? 'Headline Supporter' : 'Community Supporter'}
+                          {tier === 'town_supporter'
+                            ? 'Town Spotlight'
+                            : tier === 'club_headline'
+                              ? 'Club Headline Partner'
+                              : 'Club Supporter'}
                         </div>
                         <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--ink-primary)', marginTop: '2px' }}>
                           {businessName.trim() || 'Your Business Name'}
@@ -1018,8 +1090,8 @@ export default function SponsorCommunityModal({
                             </div>
                           </div>
                         </div>
-                        <span style={{ fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', padding: '3px 8px', borderRadius: '99px', background: '#B45309', color: '#fff' }}>
-                          Partner
+                        <span style={{ fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', padding: '3px 8px', borderRadius: '99px', background: '#B45309', color: '#fff', whiteSpace: 'nowrap' }}>
+                          Paid Partner · Ad
                         </span>
                       </div>
                       <div style={{ padding: '0 14px 12px', fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
@@ -1042,7 +1114,7 @@ export default function SponsorCommunityModal({
                       }}
                     >
                       <span>
-                        ✉️ Club email footer: <strong style={{ color: 'var(--ink-primary)' }}>Supported by {businessName.trim() || 'Your Business'}</strong>
+                        ✉️ Opt-in weekly roundup footer: <strong style={{ color: 'var(--ink-primary)' }}>Supported by {businessName.trim() || 'Your Business'}</strong>
                       </span>
                       <span style={{ color: 'var(--brand-accent)', fontWeight: 700 }}>Visit →</span>
                     </div>
@@ -1068,18 +1140,32 @@ export default function SponsorCommunityModal({
                   <strong style={{ color: 'var(--ink-primary)' }}>{targetSummary}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ink-secondary)' }}>
-                  <span>Monthly Sponsorship (after approval)</span>
+                  <span>{tier === 'town_supporter' ? 'Monthly Town Placement (after approval)' : 'Monthly Club Sponsorship (after approval)'}</span>
                   <strong style={{ color: 'var(--ink-primary)' }}>£{monthlyTotal}/mo</strong>
                 </div>
-                {clubShareMonthly > 0 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#10b981', fontWeight: 700 }}>
-                    <span>Direct to club fund (80%)</span>
-                    <span>£{clubShareMonthly}/mo</span>
+                {clubShareMonthly > 0 ? (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#10b981', fontWeight: 700 }}>
+                      <span>Direct to club fund (80%)</span>
+                      <span>{formatPounds(clubShareMonthly)}/mo</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ink-muted)', fontSize: '0.77rem' }}>
+                      <span>More Community platform fee (20%)</span>
+                      <span>{formatPounds(platformFeeMonthly)}/mo</span>
+                    </div>
+                  </>
+                ) : (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#d97706', fontWeight: 700 }}>
+                    <span>Funds keeping More Community free (100%)</span>
+                    <span>£{monthlyTotal}/mo</span>
                   </div>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--brand-accent)', fontWeight: 800, paddingTop: '6px', borderTop: '1px solid var(--hairline-border)' }}>
                   <span>Due today</span>
                   <span>£0.00</span>
+                </div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', lineHeight: 1.4, paddingTop: '2px' }}>
+                  Commercial local marketing placement (not a charitable donation). Stripe issues a standard monthly business invoice.
                 </div>
               </div>
             </>

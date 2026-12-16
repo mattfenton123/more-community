@@ -1670,7 +1670,7 @@ export default function HomeFeed() {
                             zIndex: 10,
                           }}
                         >
-                          Partner
+                          Paid Partner · Ad
                         </div>
                         <div style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '12px' }}>
                           <img

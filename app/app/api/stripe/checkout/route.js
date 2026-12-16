@@ -182,14 +182,17 @@ export async function POST(req) {
       }
 
       const isTownTier = propRow.tier === 'town_supporter';
-      verifiedPrice = isTownTier ? 49.00 : 15.00;
+      const isClubHeadlineTier = propRow.tier === 'club_headline';
+      verifiedPrice = isTownTier || isClubHeadlineTier ? 49.00 : 15.00;
       verifiedTitle = isTownTier
-        ? `Town Supporter Sponsorship — ${propRow.title}`
-        : `Local Club Sponsorship — ${propRow.title}`;
+        ? `Town Spotlight Placement — ${propRow.title}`
+        : isClubHeadlineTier
+          ? `Club Headline Sponsorship — ${propRow.title}`
+          : `Local Club Sponsorship — ${propRow.title}`;
       communityId = propRow.community_id || '';
       isSubscription = true;
       recurringInterval = 'month';
-      feePercent = isTownTier ? 0 : 20; // 80% (£12/mo) to the club, 20% (£3/mo) platform fee
+      feePercent = isTownTier ? 0 : 20; // Club tiers: 80% straight to club fund, 20% More platform fee; Town Spotlight: 100% More platform
 
       if (!isTownTier && communityId && communityId !== 'regional') {
         const { data: commData } = await supabase
@@ -376,7 +379,9 @@ export async function POST(req) {
               description: type === 'leader_pro'
                 ? '£5M Organiser Legal Protection, Council Safety Packs, Digital Waivers, Verified Trust Shield & 2% Reduced Ticket Fees'
                 : type === 'sponsor_subscription'
-                  ? 'Monthly local community sponsorship on More Community (cancel anytime)'
+                  ? (feePercent === 0
+                      ? 'Commercial town-wide platform placement on More Community (cancel anytime)'
+                      : 'Commercial local club sponsorship & brand placement — 80% to club, 20% platform service fee (cancel anytime)')
                   : (isSubscription ? 'Monthly community membership' : (ticketQuantity === 2 ? 'Community event ticket (You + 1 Guest)' : 'Community event ticket')),
             },
             unit_amount: unitAmountPence,

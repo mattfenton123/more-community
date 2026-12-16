@@ -3,192 +3,359 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Local Community Sponsorship | More Community</title>
+<title>Local Sponsorship &amp; Town Partnerships | More Community</title>
 <link rel="canonical" href="https://www.morecommunity.app/sponsorship">
-<meta name="description" content="Sponsor active local clubs on More Community. Reach people by town and shared interests, support grassroots groups, and drive repeat local footfall.">
+<meta name="description" content="Back a local club (80% goes straight to the club fund) or reach the whole town with a Town Spotlight or Category-Exclusive Partnership on More Community.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Syne:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css?v=88">
 <link rel="stylesheet" href="pages.css?v=6">
 <link rel="stylesheet" href="brand-system.css?v=4">
 <style>
-:root {
-  --teal-700:#0d6660;--teal-600:#0f766e;--teal-500:#14b8a6;--teal-400:#2dd4bf;--teal-300:#5eead4;
-  --amber-500:#f59e0b;--amber-400:#E5B263;--amber-300:#fcd34d;
-  --slate-950:#020617;--slate-900:#0f172a;--slate-800:#1e293b;--slate-700:#334155;
-  --slate-600:#475569;--slate-500:#64748b;--slate-400:#94a3b8;--slate-300:#cbd5e1;
-  --slate-200:#e2e8f0;--slate-100:#f1f5f9;--white:#ffffff;
-  --font-heading:'Syne',sans-serif;
-  --font-body:'Plus Jakarta Sans',sans-serif;
-  --font-display:'Instrument Serif',serif;
-}
-*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
-html { -webkit-font-smoothing: antialiased; }
-body {
-  font-family: var(--font-body);
-  background: var(--slate-950);
-  color: var(--slate-300);
-  line-height: 1.7;
-  font-weight: 300;
-}
-.page {
-  max-width: 980px;
-  margin: 0 auto;
-  padding: 112px 24px 64px;
-}
-@media print {
-  .navbar, .site-footer, .no-print { display: none !important; }
-  html, body { background: #020617 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; height: auto !important; }
-  .page { max-width: 100%; padding: 0 !important; }
-  
-  h1, h2, h3, h4, h5 {
-    break-after: avoid !important;
-    page-break-after: avoid !important;
+  .sp-wrap {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 7.25rem 24px 4.5rem;
   }
-  p, li, .grid-2, .tier-card, .hero-image {
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
+  .sp-hero {
+    text-align: center;
+    max-width: 760px;
+    margin: 0 auto 2.5rem;
   }
-}
-
-.header {
-  text-align: center;
-  margin-bottom: 40px;
-}
-.header-logo {
-  height: 48px;
-  margin-bottom: 24px;
-}
-h1 {
-  font-family: var(--font-display);
-  font-style: italic;
-  font-size: 2.8rem;
-  line-height: 1.1;
-  color: var(--white);
-  margin-bottom: 16px;
-}
-.grad {
-  background: linear-gradient(135deg, var(--teal-400), var(--amber-400));
-  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-p { margin-bottom: 20px; font-size: 0.95rem; }
-.hero-image {
-  width: 100%;
-  height: 250px;
-  object-fit: cover;
-  border-radius: 16px;
-  margin-bottom: 40px;
-  border: 1px solid rgba(255,255,255,0.06);
-}
-.grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-  margin-bottom: 40px;
-}
-.tier-card {
-  background: rgba(255,255,255,0.03);
-  border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 16px;
-  padding: 32px;
-  display: flex;
-  flex-direction: column;
-}
-.tier-card.headline {
-  border-top: 4px solid var(--amber-400);
-}
-.tier-card.support {
-  border-top: 4px solid var(--teal-400);
-}
-.tier-title {
-  font-family: var(--font-heading);
-  font-size: 1.2rem;
-  font-weight: 700;
-  color: var(--white);
-  margin-bottom: 8px;
-}
-.tier-price {
-  font-family: var(--font-display);
-  font-style: italic;
-  font-size: 2rem;
-  color: var(--amber-300);
-  margin-bottom: 20px;
-}
-.tier-card.support .tier-price {
-  color: var(--teal-300);
-}
-.tier-list {
-  list-style: none;
-  margin-top: auto;
-}
-.tier-list li {
-  position: relative;
-  padding-left: 24px;
-  margin-bottom: 12px;
-  font-size: 0.85rem;
-}
-.tier-list li::before {
-  content: '\2713';
-  position: absolute;
-  left: 0;
-  color: var(--teal-400);
-  font-weight: 700;
-}
-.tier-card.headline .tier-list li::before {
-  color: var(--amber-400);
-}
-.callout {
-  background: rgba(235,87,56,0.05);
-  border-left: 4px solid var(--teal-500);
-  padding: 24px;
-  border-radius: 0 8px 8px 0;
-  margin-bottom: 40px;
-}
-.callout-title {
-  font-family: var(--font-heading);
-  font-size: 1rem;
-  font-weight: 700;
-  color: var(--white);
-  margin-bottom: 8px;
-}
-.footer {
-  text-align: center;
-  padding-top: 40px;
-  border-top: 1px dashed rgba(255,255,255,0.1);
-  font-size: 0.85rem;
-  color: var(--slate-400);
-}
+  .sp-hero h1 {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: clamp(2.15rem, 5vw, 3.3rem);
+    font-weight: 600;
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+    color: #F4F1EA;
+    margin: 0.75rem 0 1rem;
+  }
+  .sp-hero h1 em {
+    font-style: italic;
+    color: #F27257;
+    font-weight: 500;
+  }
+  .sp-hero p {
+    font-size: 1.02rem;
+    line-height: 1.65;
+    color: #C8C4BC;
+    margin: 0 auto 1.6rem;
+    max-width: 620px;
+  }
+  .sp-hero-banner {
+    width: 100%;
+    aspect-ratio: 21 / 8;
+    min-height: 200px;
+    max-height: 310px;
+    object-fit: cover;
+    object-position: center 40%;
+    border-radius: 20px;
+    border: 1px solid rgba(244, 241, 234, 0.12);
+    margin-bottom: 3rem;
+    display: block;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.38);
+  }
+  .sp-section-head {
+    margin-bottom: 1.4rem;
+  }
+  .sp-section-head h2 {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: clamp(1.55rem, 3.2vw, 2.15rem);
+    font-weight: 600;
+    color: #F4F1EA;
+    margin: 0.35rem 0 0.45rem;
+    letter-spacing: -0.02em;
+  }
+  .sp-section-head h2 em {
+    font-style: italic;
+    color: #F27257;
+    font-weight: 500;
+  }
+  .sp-section-head p {
+    color: #C8C4BC;
+    font-size: 0.94rem;
+    line-height: 1.55;
+    margin: 0;
+    max-width: 680px;
+  }
+  .sp-buyer-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 20px;
+    margin-bottom: 3.25rem;
+  }
+  .sp-buyer-card {
+    background: #1B1B1B;
+    border: 1px solid rgba(244, 241, 234, 0.11);
+    border-radius: 18px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .sp-buyer-card.is-spruce {
+    border-top: 3px solid #3A8E76;
+  }
+  .sp-buyer-card.is-accent {
+    border-top: 3px solid #EB5738;
+  }
+  .sp-buyer-tag {
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #52B79A;
+  }
+  .sp-buyer-card.is-accent .sp-buyer-tag {
+    color: #F27257;
+  }
+  .sp-buyer-card h3 {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: 1.32rem;
+    font-weight: 600;
+    color: #F4F1EA;
+    margin: 0;
+  }
+  .sp-buyer-card p {
+    font-size: 0.9rem;
+    color: #C8C4BC;
+    line-height: 1.55;
+    margin: 0;
+  }
+  .sp-lane {
+    margin-bottom: 3rem;
+  }
+  .sp-lane-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    margin-bottom: 18px;
+    background: rgba(58, 142, 118, 0.12);
+    border: 1px solid rgba(82, 183, 154, 0.3);
+  }
+  .sp-lane-bar.is-platform {
+    background: rgba(235, 87, 56, 0.11);
+    border-color: rgba(242, 114, 87, 0.32);
+  }
+  .sp-lane-bar strong {
+    font-size: 0.9rem;
+    color: #F4F1EA;
+  }
+  .sp-lane-pill {
+    font-size: 0.72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(58, 142, 118, 0.24);
+    color: #52B79A;
+  }
+  .sp-lane-bar.is-platform .sp-lane-pill {
+    background: rgba(235, 87, 56, 0.22);
+    color: #F79984;
+  }
+  .sp-tier-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 20px;
+  }
+  .sp-tier-card {
+    background: #1B1B1B;
+    border: 1px solid rgba(244, 241, 234, 0.12);
+    border-radius: 18px;
+    padding: 26px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .sp-tier-card.is-featured {
+    border-color: rgba(229, 178, 99, 0.42);
+    background: linear-gradient(180deg, rgba(229, 178, 99, 0.06) 0%, #1B1B1B 45%);
+  }
+  .sp-tier-card.is-terracotta {
+    border-color: rgba(242, 114, 87, 0.42);
+    background: linear-gradient(180deg, rgba(235, 87, 56, 0.07) 0%, #1B1B1B 45%);
+  }
+  .sp-tier-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .sp-tier-name {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: 1.28rem;
+    font-weight: 600;
+    color: #F4F1EA;
+  }
+  .sp-tier-badge {
+    font-size: 0.68rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(229, 178, 99, 0.18);
+    color: #E5B263;
+  }
+  .sp-tier-badge.is-spruce {
+    background: rgba(58, 142, 118, 0.2);
+    color: #52B79A;
+  }
+  .sp-tier-badge.is-accent {
+    background: rgba(235, 87, 56, 0.2);
+    color: #F79984;
+  }
+  .sp-price-row {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .sp-price {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: 2.1rem;
+    font-weight: 700;
+    color: #F4F1EA;
+    line-height: 1;
+  }
+  .sp-price-unit {
+    font-size: 0.88rem;
+    color: #9E9B95;
+    font-weight: 600;
+  }
+  .sp-price-note {
+    font-size: 0.78rem;
+    color: #E5B263;
+    font-weight: 700;
+  }
+  .sp-tier-desc {
+    font-size: 0.88rem;
+    color: #C8C4BC;
+    line-height: 1.5;
+    margin: 0;
+  }
+  .sp-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+  }
+  .sp-list li {
+    position: relative;
+    padding-left: 22px;
+    font-size: 0.86rem;
+    color: #E2DDD4;
+    line-height: 1.48;
+  }
+  .sp-list li::before {
+    content: "\2713";
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: #52B79A;
+    font-weight: 800;
+  }
+  .sp-tier-card.is-terracotta .sp-list li::before {
+    color: #F27257;
+  }
+  .sp-tier-card.is-featured .sp-list li::before {
+    color: #E5B263;
+  }
+  .sp-tier-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 12px 16px;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 0.9rem;
+    text-decoration: none;
+    margin-top: 6px;
+  }
+  .sp-trust-box {
+    background: #1B1B1B;
+    border: 1px solid rgba(244, 241, 234, 0.12);
+    border-radius: 18px;
+    padding: 24px 26px;
+    margin-bottom: 3rem;
+  }
+  .sp-trust-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 16px;
+    margin-top: 14px;
+  }
+  .sp-trust-item {
+    background: #232220;
+    border: 1px solid rgba(244, 241, 234, 0.08);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .sp-trust-item h4 {
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #F4F1EA;
+    margin: 0 0 5px 0;
+  }
+  .sp-trust-item p {
+    font-size: 0.81rem;
+    color: #C8C4BC;
+    line-height: 1.5;
+    margin: 0;
+  }
+  .sp-final {
+    text-align: center;
+    padding: 2.5rem 24px;
+    border-radius: 22px;
+    background: linear-gradient(135deg, rgba(235, 87, 56, 0.14) 0%, rgba(58, 142, 118, 0.12) 100%);
+    border: 1px solid rgba(244, 241, 234, 0.14);
+  }
+  .sp-final h2 {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: clamp(1.5rem, 3.2vw, 2.1rem);
+    color: #F4F1EA;
+    margin: 0 0 10px 0;
+  }
+  .sp-final p {
+    color: #C8C4BC;
+    font-size: 0.95rem;
+    margin: 0 auto 20px;
+    max-width: 540px;
+  }
+  @media (max-width: 640px) {
+    .sp-wrap { padding: 6rem 16px 3.5rem; }
+    .sp-tier-card { padding: 20px; }
+  }
 </style>
-    <meta property="og:site_name" content="More Community">
-    <meta property="og:type" content="website">
-    <meta property="og:title" content="More Community | Sponsor Local Communities">
-    <meta property="og:description" content="Reach targeted local groups by geography, psychographics and demographics, join community conversations, be seen supporting local life, and drive real footfall.">
-    <meta property="og:url" content="https://www.morecommunity.app/sponsorship">
-    <meta property="og:image" content="https://www.morecommunity.app/images/og-share.png">
-    <meta property="og:image:secure_url" content="https://www.morecommunity.app/images/og-share.png">
-    <meta property="og:image:type" content="image/png">
-    <meta property="og:image:width" content="1200">
-    <meta property="og:image:height" content="630">
-    <meta property="og:image:alt" content="More Community logo">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="More Community | Sponsor Local Communities">
-    <meta name="twitter:description" content="Reach targeted local groups by geography, psychographics and demographics, join community conversations, be seen supporting local life, and drive real footfall.">
-    <meta name="twitter:image" content="https://www.morecommunity.app/images/og-share.png">
-    <meta name="twitter:image:alt" content="More Community logo">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="More">
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-    <link rel="apple-touch-icon-precomposed" sizes="180x180" href="/apple-touch-icon-precomposed.png">
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
-    <link rel="shortcut icon" href="/favicon.ico">
+<meta property="og:site_name" content="More Community">
+<meta property="og:type" content="website">
+<meta property="og:title" content="More Community | Local Club Sponsorship & Town Partnerships">
+<meta property="og:description" content="Back a local club (80% funds the club directly) or reach the whole town with transparent Town Placements on More Community.">
+<meta property="og:url" content="https://www.morecommunity.app/sponsorship">
+<meta property="og:image" content="https://www.morecommunity.app/images/og-share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="More Community | Local Club Sponsorship & Town Partnerships">
+<meta name="twitter:description" content="Back a local club or reach your whole town in person — without noisy ad auctions or margin-killing discounts.">
+<meta name="twitter:image" content="https://www.morecommunity.app/images/og-share.png">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="shortcut icon" href="/favicon.ico">
 </head>
-<body>
+<body class="yentw-theme">
 <div class="menu-overlay" id="menuOverlay"></div>
 <nav id="navbar" class="navbar scrolled">
     <div class="nav-container">
@@ -206,98 +373,190 @@ p { margin-bottom: 20px; font-size: 0.95rem; }
         <button type="button" class="menu-toggle" id="menuToggle" aria-label="Toggle menu"><span></span><span></span><span></span></button>
     </div>
 </nav>
-<div class="page">
-  <div class="header">
-    <h1>Attract real footfall. <span class="grad">Protect your margins.</span></h1>
-    <p style="color: var(--slate-400); max-width: 650px; margin: 0 auto 1.5rem;">Whether you run an independent coffee shop wanting busy Saturday mornings or a regional firm seeking auditable local ESG impact — More Community connects you directly with active real-life clubs, without heavy discounting or wasted ad spend.</p>
-    <div class="no-print" style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
-      <a href="/partner?mode=sponsors" class="btn btn-primary" style="padding: 0.9rem 1.8rem;">Start Sponsoring in 2 Mins &rarr;</a>
-      <a href="mailto:alex@morecommunity.co.uk?subject=More%20Community%20Sponsorship%20Enquiry" class="btn btn-outline" style="padding: 0.9rem 1.6rem;">Speak With Alex Cole</a>
+
+<main class="sp-wrap more-dot-surface">
+  <header class="sp-hero">
+    <p class="eyebrow" style="justify-content: center;">Local Sponsorship &amp; Town Partnerships</p>
+    <h1>Real local footfall.<br><em>Zero ad-auction waste.</em></h1>
+    <p>Stop paying social feeds to interrupt strangers. Back a specific local club so it stays free forever, or put your business across the entire town network &mdash; built for real neighbours who actually show up in person.</p>
+    <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+      <a href="/partner?mode=sponsors" class="btn btn-primary" style="padding: 0.9rem 1.8rem;">Choose Your Placement &rarr;</a>
+      <a href="mailto:alex@morecommunity.co.uk?subject=More%20Community%20Partnership%20Enquiry" class="btn btn-outline" style="padding: 0.9rem 1.6rem;">Speak With Alex Cole</a>
     </div>
-  </div>
+  </header>
 
-  <img src="images/wellness-opt.jpg" alt="Community Wellness" class="hero-image">
+  <img src="images/wellness-opt.jpg" alt="Local community members gathering in person" class="sp-hero-banner">
 
-  <div class="callout">
-    <div class="callout-title">How It Pays For Itself (Without Margin-Killing Discounts)</div>
-    <p style="margin: 0 0 14px; font-size: 0.9rem;">Generic local ads get scrolled past and forgotten — and deep discounts eat your profit. On More Community, you choose how you show up based on your business model:</p>
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 14px;">
-      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 14px 16px;">
-        <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--teal-300); margin-bottom: 4px;">£0 Discount Cost</div>
-        <div style="font-weight: 700; color: var(--white); font-size: 0.92rem; margin-bottom: 4px;">Official Post-Meetup Hub</div>
-        <div style="font-size: 0.82rem; color: var(--slate-400); line-height: 1.5;">Be named on event tickets as the post-walk coffee or lunch stop. <strong>10 walkers stopping after one Saturday walk = £50–£80 at your till</strong> — paying for the whole month in one morning.</div>
+  <!-- Two Distinct Local Buyers -->
+  <section style="margin-bottom: 3rem;">
+    <div class="sp-section-head">
+      <p class="eyebrow">Built For Real Local Returns</p>
+      <h2>Two ways local businesses <em>win here</em></h2>
+      <p>Whether you want 12 Saturday walkers stopping for coffee or visible local goodwill across your whole town, you never need margin-killing discounts to make it work.</p>
+    </div>
+    <div class="sp-buyer-grid">
+      <div class="sp-buyer-card is-spruce">
+        <div class="sp-buyer-tag">Caf&eacute;s &middot; Pubs &middot; Shops &middot; Physios &middot; Studios</div>
+        <h3>Become the club&rsquo;s go-to local spot</h3>
+        <p>Be named the <strong>Official Post-Meetup Hub</strong> (&pound;0 discount cost) or offer a penny-cost welcome perk like free oat milk or a coffee &amp; pastry bundle. Ten walkers stopping after one Sunday morning meetup pays for the entire month at your till.</p>
       </div>
-      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 14px 16px;">
-        <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--amber-300); margin-bottom: 4px;">~10p Treat or Bundle</div>
-        <div style="font-weight: 700; color: var(--white); font-size: 0.92rem; margin-bottom: 4px;">Margin-Safe Member Perks</div>
-        <div style="font-size: 0.82rem; color: var(--slate-400); line-height: 1.5;">Offer a penny-cost VIP treat (<em>free oat milk or upsize</em>) or a basket-builder (<em>coffee &amp; pastry for £6</em>) — lifting spend while turning attendees into weekday regulars.</div>
-      </div>
-      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 14px 16px;">
-        <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #7dd3fc; margin-bottom: 4px;">Larger Firms &amp; ESG</div>
-        <div style="font-weight: 700; color: var(--white); font-size: 0.92rem; margin-bottom: 4px;">Verified Social Value &amp; AI Reach</div>
-        <div style="font-size: 0.82rem; color: var(--slate-400); line-height: 1.5;">Receive automated monthly ROI reports showing real-life meetups funded, member reach, sponsor clicks, and <strong>Personal AI discovery</strong> (ChatGPT, Claude &amp; Gemini).</div>
+      <div class="sp-buyer-card is-accent">
+        <div class="sp-buyer-tag">Estate Agents &middot; Solicitors &middot; Gyms &middot; Employers</div>
+        <h3>Own visible goodwill across the whole town</h3>
+        <p>Stand out across the town directory, Home Feed, and opt-in weekly roundups without fighting rivals in a click auction. Get a clean monthly commercial invoice plus straightforward community impact metrics for local tenders and CSR.</p>
       </div>
     </div>
-    <p style="margin: 0; font-size: 0.84rem; color: var(--teal-300); font-weight: 600;">Plus: 80% of every club sponsorship goes directly into the grassroots club's fund — keeping local clubs free forever.</p>
-  </div>
+  </section>
 
-  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; margin-bottom: 40px;">
-    <!-- Tier 1: Local Club Partner -->
-    <div class="tier-card" style="border-top: 4px solid var(--teal-400);">
-      <div class="tier-title">Local Club Partner</div>
-      <div class="tier-price" style="color: var(--teal-300); font-size: 1.8rem;">£15 <span style="font-size: 1rem; font-style: normal; color: var(--slate-400);">/ month</span></div>
-      <p style="font-size: 0.85rem; color: var(--slate-400); min-height: 50px;">Designed for independent cafes, sports shops, physios, dog groomers &amp; local studios.</p>
-      <ul class="tier-list">
-        <li><strong>No Forced Discounts:</strong> Become the Official Post-Meetup Hub (£0 discount) or offer a penny-cost treat / bundle.</li>
-        <li><strong>Hyper-Local Targeting:</strong> Reach your exact postcode &amp; shared-interest clubs (walks, running, dogs, wellness).</li>
-        <li><strong>Monthly Impact Report:</strong> Automated email showing your community reach, profile views &amp; Personal AI referrals.</li>
-        <li><strong>80% to the Club Fund:</strong> Visible partner badge showing members you actively keep their club free.</li>
-      </ul>
+  <!-- LANE 1: CLUB SPONSORSHIP (80% CLUB / 20% MORE) -->
+  <section class="sp-lane">
+    <div class="sp-section-head">
+      <p class="eyebrow">Option 1 &mdash; Direct Club Sponsorship</p>
+      <h2>Sponsor a specific <em>local club</em></h2>
+      <p>Pick the exact club that matches your customers &mdash; walking groups, runners, parents, creatives, or dog owners. Every club leader approves their own sponsors so every match stays genuine.</p>
     </div>
 
-    <!-- Tier 2: Club Headline Partner -->
-    <div class="tier-card headline" style="background: rgba(245, 158, 11, 0.04); border-color: rgba(245, 158, 11, 0.25);">
-      <div class="tier-title">Club Headline Sponsor</div>
-      <div class="tier-price" style="font-size: 1.8rem;">£49 <span style="font-size: 1rem; font-style: normal; color: var(--slate-400);">/ month</span></div>
-      <p style="font-size: 0.85rem; color: var(--slate-400); min-height: 50px;">Premier dedicated partner for established local businesses, estate agents, solicitors &amp; gyms.</p>
-      <ul class="tier-list">
-        <li><strong>Top-of-Page Partner Badge:</strong> Headline logo placement atop your target club's profile page.</li>
-        <li><strong>Ticket &amp; Reminder Callout:</strong> Featured on every attendee confirmation email, digital ticket &amp; Event Day view.</li>
-        <li><strong>Margin-Safe Footfall or Pure Brand:</strong> Host as the post-meetup stop, run a bundle perk, or sponsor purely for local goodwill.</li>
-        <li><strong>Automated Monthly ROI Report:</strong> Track reach, website clicks, and Personal AI recommendations every month.</li>
-      </ul>
+    <div class="sp-lane-bar">
+      <strong>80% goes straight into the club&rsquo;s fund &middot; 20% More Community platform fee</strong>
+      <span class="sp-lane-pill">Funds Specific Clubs</span>
     </div>
 
-    <!-- Tier 3: Town Network Partner -->
-    <div class="tier-card" style="border-top: 4px solid #38bdf8;">
-      <div class="tier-title">Town Network Partner</div>
-      <div class="tier-price" style="color: #7dd3fc; font-size: 1.8rem;">£2,500 <span style="font-size: 1rem; font-style: normal; color: var(--slate-400);">/ year</span></div>
-      <p style="font-size: 0.85rem; color: var(--slate-400); min-height: 50px;">Town-wide category exclusivity across the entire More Community directory & flagship events.</p>
-      <ul class="tier-list">
-        <li><strong>Town Category Exclusivity:</strong> Only one partner per industry across the entire town directory.</li>
-        <li><strong>Board-Ready ESG &amp; Social Value Proof:</strong> Monthly &amp; quarterly impact metrics (clubs funded, meetups &amp; carpool lifts).</li>
-        <li><strong>Weekly Digest &amp; Personal AI Visibility:</strong> Featured across town emails, app discovery &amp; AI event feeds.</li>
-        <li><strong>Staff Wellbeing Access:</strong> Share local club discovery links with your local &amp; hybrid employees.</li>
-      </ul>
-    </div>
-  </div>
+    <div class="sp-tier-grid">
+      <div class="sp-tier-card">
+        <div class="sp-tier-top">
+          <div class="sp-tier-name">Club Supporter</div>
+          <span class="sp-tier-badge is-spruce">&pound;12/mo to Club</span>
+        </div>
+        <div class="sp-price-row">
+          <span class="sp-price">&pound;15</span>
+          <span class="sp-price-unit">/ month per club</span>
+        </div>
+        <p class="sp-tier-desc">An easy, high-goodwill entry for independent caf&eacute;s, bakeries, dog groomers, bike shops, and local therapists.</p>
+        <ul class="sp-list">
+          <li><strong>80% Directly Funds the Club:</strong> Members visibly see you helping keep their club free (&pound;12/mo to club, &pound;3/mo platform fee).</li>
+          <li><strong>Club Page &amp; Event Presence:</strong> Featured under <em>Paid Local Sponsors</em> on the club&rsquo;s profile and events with your link and optional perk.</li>
+          <li><strong>No Forced Discounts:</strong> List as the Official Post-Meetup Hub (&pound;0 discount), offer a small treat, or show pure brand support.</li>
+          <li><strong>&pound;0 Charged Until Approved:</strong> The club leader reviews first; pay in-app via Stripe and cancel anytime.</li>
+        </ul>
+        <a href="/partner?mode=sponsors" class="btn btn-outline sp-tier-cta">Browse Clubs to Sponsor &rarr;</a>
+      </div>
 
-  <div class="footer">
-    <p style="margin-bottom: 10px; font-weight: 600; font-size: 1.05rem; color: var(--white);">Ready to support your town?</p>
-    <p style="margin-bottom: 18px;">Speak with Alex Cole directly at <a href="mailto:alex@morecommunity.co.uk" style="color: var(--teal-300); text-decoration: underline;">alex@morecommunity.co.uk</a> or apply online in 2 minutes.</p>
-    <div class="no-print" style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
-      <a href="/partner?mode=sponsors" class="btn btn-primary" style="padding: 0.9rem 2rem;">Start Partnership Enquiry &rarr;</a>
-      <a href="/discover" class="btn btn-outline" style="padding: 0.9rem 1.6rem;">Browse Local Communities</a>
+      <div class="sp-tier-card is-featured">
+        <div class="sp-tier-top">
+          <div class="sp-tier-name">Club Headline Partner</div>
+          <span class="sp-tier-badge">1 Spot Per Club &middot; &pound;39.20/mo to Club</span>
+        </div>
+        <div class="sp-price-row">
+          <span class="sp-price">&pound;49</span>
+          <span class="sp-price-unit">/ month per club</span>
+        </div>
+        <p class="sp-tier-desc">Exclusive top billing on a single active club &mdash; ideal for a flagship local venue, gym, clinic, or neighbourhood brand.</p>
+        <ul class="sp-list">
+          <li><strong>Exclusive Headline Placement:</strong> Only one Headline Partner per club, featured prominently at the top of their supporter block.</li>
+          <li><strong>80% Directly Funds the Club:</strong> &pound;39.20/mo goes straight to the club fund (&pound;9.80/mo platform fee).</li>
+          <li><strong>Event Detail &amp; Feed Visibility:</strong> Highlighted on the club&rsquo;s event pages and in member Home Feed supporter slots.</li>
+          <li><strong>Monthly Local Summary:</strong> Clear monthly overview of club activity, profile views, and website clicks.</li>
+        </ul>
+        <a href="/partner?mode=sponsors" class="btn btn-primary sp-tier-cta">Claim a Club Headline Spot &rarr;</a>
+      </div>
     </div>
-  </div>
-</div>
+  </section>
+
+  <!-- LANE 2: TOWN PLACEMENTS / PLATFORM ADVERTISING (100% MORE) -->
+  <section class="sp-lane">
+    <div class="sp-section-head">
+      <p class="eyebrow">Option 2 &mdash; Town-Wide Platform Placements</p>
+      <h2>Reach the <em>whole town</em> network</h2>
+      <p>Want visibility across every club and event in town without applying club by club? Town Placements run across More Community&rsquo;s own platform surfaces &mdash; Discover, Home Feed, and opt-in weekly town roundups.</p>
+    </div>
+
+    <div class="sp-lane-bar is-platform">
+      <strong>100% funds building &amp; keeping More Community free for every local club</strong>
+      <span class="sp-lane-pill">100% Platform Backing</span>
+    </div>
+
+    <div class="sp-tier-grid">
+      <div class="sp-tier-card is-terracotta">
+        <div class="sp-tier-top">
+          <div class="sp-tier-name">Town Spotlight</div>
+          <span class="sp-tier-badge is-accent">Founding Local Rate</span>
+        </div>
+        <div class="sp-price-row">
+          <span class="sp-price">&pound;49</span>
+          <span class="sp-price-unit">/ month</span>
+          <span class="sp-price-note">(Standard rate &pound;79/mo)</span>
+        </div>
+        <p class="sp-tier-desc">Always-on town visibility for local venues, gyms, wellness studios, and services wanting reach across every club in the area.</p>
+        <ul class="sp-list">
+          <li><strong>Town-Wide In-App Reach:</strong> Featured in the town Home Feed (clearly labelled <em>Paid Partner &middot; Ad</em>), Discover directory, and your own partner profile.</li>
+          <li><strong>Opt-In Weekly Town Roundup:</strong> Included in our weekly email digest sent strictly to opted-in local subscribers.</li>
+          <li><strong>Lock In Founding Rate:</strong> Keep &pound;49/mo as the town audience grows &mdash; cancel anytime with no long lock-in.</li>
+          <li><strong>100% Powers the Network:</strong> Directly funds keeping More Community free for grassroots leaders and members.</li>
+        </ul>
+        <a href="/partner?mode=sponsors" class="btn btn-primary sp-tier-cta">Reserve Town Spotlight &rarr;</a>
+      </div>
+
+      <div class="sp-tier-card">
+        <div class="sp-tier-top">
+          <div class="sp-tier-name">Town Network Partner</div>
+          <span class="sp-tier-badge">Category Exclusive</span>
+        </div>
+        <div class="sp-price-row">
+          <span class="sp-price">&pound;2,500</span>
+          <span class="sp-price-unit">/ year</span>
+          <span class="sp-price-note">(or Founding Partner &pound;199/mo)</span>
+        </div>
+        <p class="sp-tier-desc">Flagship category exclusivity for established local firms &mdash; estate agents, solicitors, accountants, clinics, and major employers.</p>
+        <ul class="sp-list">
+          <li><strong>Town Category Exclusivity:</strong> Only one partner in your industry across the entire town directory and opt-in roundups.</li>
+          <li><strong>Quarterly Local Impact Report:</strong> Clean numbers on local clubs supported, meetups run, and real-world community activity for CSR &amp; tenders.</li>
+          <li><strong>Flagship Events &amp; Staff Access:</strong> Featured at town-wide flagship gatherings plus staff onboarding links for local &amp; hybrid teams.</li>
+          <li><strong>Direct Setup With Founders:</strong> Bespoke onboarding and commercial invoicing tailored to your marketing team.</li>
+        </ul>
+        <a href="mailto:alex@morecommunity.co.uk?subject=Town%20Network%20Partner%20Enquiry" class="btn btn-outline sp-tier-cta">Enquire With Alex Cole &rarr;</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- UK Business, Tax & Advertising Transparency -->
+  <section class="sp-trust-box">
+    <div class="sp-section-head" style="margin-bottom: 0;">
+      <p class="eyebrow">Simple, Transparent &amp; Compliant</p>
+      <h2 style="font-size: 1.45rem;">Clear for your accountant, respectful to members</h2>
+    </div>
+    <div class="sp-trust-grid">
+      <div class="sp-trust-item">
+        <h4>Commercial Marketing Invoice</h4>
+        <p>Every plan is a genuine commercial sponsorship or placement with clear deliverables &mdash; billed cleanly via Stripe so your accountant can treat it as standard UK marketing spend (rather than an informal donation).</p>
+      </div>
+      <div class="sp-trust-item">
+        <h4>Honest Labelling (ASA-Friendly)</h4>
+        <p>Members always know who backs their community. Feed cards are transparently labelled <em>Paid Partner &middot; Ad</em> and club pages display <em>Paid Local Sponsors</em> &mdash; keeping trust high.</p>
+      </div>
+      <div class="sp-trust-item">
+        <h4>No Ads in Ticket Receipts (PECR-Safe)</h4>
+        <p>Transactional emails like RSVP tickets and safety alerts stay 100% ad-free. Email mentions only ever appear in explicit opt-in weekly local roundups with one-click unsubscribe.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Final CTA -->
+  <section class="sp-final">
+    <h2>Ready to back real life in your town?</h2>
+    <p>Start online in two minutes with &pound;0 charged today, or drop Alex Cole a quick message to discuss a bespoke Town Partnership.</p>
+    <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+      <a href="/partner?mode=sponsors" class="btn btn-primary" style="padding: 0.9rem 2rem;">Open Local Partner Portal &rarr;</a>
+      <a href="mailto:alex@morecommunity.co.uk?subject=More%20Community%20Sponsorship%20Enquiry" class="btn btn-outline" style="padding: 0.9rem 1.6rem;">Email alex@morecommunity.co.uk</a>
+    </div>
+  </section>
+</main>
 
 <footer class="site-footer">
     <div class="container">
         <div class="footer-top">
             <div class="footer-brand-col">
                 <img src="images/logo.png" alt="More Community" class="footer-logo">
-                <p>The movement for real-life connection. Bringing people, purpose, and place together - because life is meant to be shared.</p>
+                <p>The movement for real-life connection. Bringing people, purpose, and place together &mdash; because life is meant to be shared.</p>
                 <div class="footer-social">
                     <a href="https://www.facebook.com/profile.php?id=61582628436300" target="_blank" rel="noopener noreferrer" aria-label="Facebook">
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.5 2 2 6.5 2 12c0 5 3.7 9.1 8.4 9.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.3c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.3v7C18.3 21.1 22 17 22 12c0-5.5-4.5-10-10-10z"/></svg>
@@ -335,7 +594,7 @@ p { margin-bottom: 20px; font-size: 0.95rem; }
         </div>
     </div>
 </footer>
-    <script src="brand-icons.js?v=2"></script>
-    <script src="script.js?v=27"></script>
+<script src="brand-icons.js?v=2"></script>
+<script src="script.js?v=27"></script>
 </body>
 </html>

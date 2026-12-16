@@ -248,7 +248,7 @@ export default function PartnerHub() {
           }),
         });
         if (res.ok) {
-          toast.success('Sponsorship is LIVE! 🎉', 'Your business now appears on the club page, feed & emails.');
+          toast.success('Sponsorship is LIVE! 🎉', 'Your business now appears on club pages, feed & opt-in roundups.');
         } else {
           toast.success('Payment received!', 'Your sponsorship is activating now.');
         }
@@ -373,7 +373,7 @@ export default function PartnerHub() {
                 Meet your town <em style={{ color: '#F27257', fontStyle: 'italic' }}>in person.</em>
               </h1>
               <p style={{ margin: 0, fontSize: '0.88rem', color: 'rgba(244, 241, 234, 0.85)', lineHeight: 1.5 }}>
-                Real neighbours beat another ad in a feed. Back a club from £15/mo or host a workshop for £0 upfront.
+                Real neighbours beat another ad in a feed. Sponsor a club from £15/mo (80% funds the club), take a £49/mo Town Spotlight, or host a workshop for £0 upfront.
               </p>
             </div>
             <div style={{ display: 'flex', gap: '6px' }}>
@@ -427,7 +427,7 @@ export default function PartnerHub() {
                 <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--amber-400)', whiteSpace: 'nowrap', flexShrink: 0 }}>From £15/mo</span>
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
-                For cafés, pubs, clinics &amp; shops. 80% funds the club — seen on club pages, feeds &amp; emails.
+                For cafés, pubs, clinics &amp; shops. Sponsor a club (80% to club) or reach the whole town with a Town Spotlight.
               </div>
             </button>
 
@@ -502,9 +502,9 @@ export default function PartnerHub() {
             >
               {(isSponsorTab
                 ? [
-                    { n: '1', title: 'Pick a club (£0 today)', desc: 'Offer a post-meetup hub, small perk, or pure brand support.' },
-                    { n: '2', title: 'Leader approves', desc: '100% leader veto keeps every club trusted and authentic.' },
-                    { n: '3', title: 'Pay in-app & go live', desc: 'Seen on club page, feed, emails & monthly ROI report.' },
+                    { n: '1', title: 'Pick a club or town (£0 today)', desc: 'Back a specific club (80% to club) or take a £49/mo Town Spotlight.' },
+                    { n: '2', title: 'Leader or team approves', desc: '100% leader veto keeps every club trusted and authentic.' },
+                    { n: '3', title: 'Pay in-app & go live', desc: 'Seen on club pages, feed, opt-in roundups & monthly summary.' },
                   ]
                 : [
                     { n: '1', title: 'Pitch your session (£0 upfront)', desc: 'Set your ticket price, group size & club fund share.' },
@@ -705,8 +705,10 @@ export default function PartnerHub() {
                                 <MoreIcon name={isSponsorItem ? 'store' : 'workshop'} size={13} tone={isSponsorItem ? 'amber' : 'accent'} />
                                 {isSponsorItem
                                   ? item.tier === 'town_supporter'
-                                    ? 'Town Supporter (£49/mo)'
-                                    : 'Club Partner (£15/mo)'
+                                    ? 'Town Spotlight (£49/mo)'
+                                    : item.tier === 'club_headline'
+                                      ? 'Club Headline Partner (£49/mo · £39.20/mo to club)'
+                                      : 'Club Supporter (£15/mo · £12/mo to club)'
                                   : 'Guest Workshop'}
                               </span>
                               <span

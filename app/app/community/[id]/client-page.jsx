@@ -2626,7 +2626,10 @@ export default function CommunityProfile() {
                     a.target_type === 'region' ||
                     a.target_type === 'global'
                 )
-                .map((a) => sponsors.find((s) => s.id === a.sponsor_id))
+                .map((a) => {
+                  const found = sponsors.find((s) => s.id === a.sponsor_id);
+                  return found ? { ...found, _targetType: a.target_type } : null;
+                })
                 .filter((s) => {
                   if (!s || seenSponsorIds.has(s.id)) return false;
                   seenSponsorIds.add(s.id);
@@ -2636,15 +2639,27 @@ export default function CommunityProfile() {
               if (supporters.length > 0) {
                 return (
                   <div style={{ marginBottom: '32px' }}>
-                    <h3 style={{ fontSize: '1.15rem', fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)', margin: '0 0 12px 0' }}>Community Supporters</h3>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
+                      <h3 style={{ fontSize: '1.15rem', fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)', margin: 0 }}>Community Supporters</h3>
+                      <span style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', padding: '3px 8px', borderRadius: '99px' }}>
+                        Paid Local Sponsors
+                      </span>
+                    </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>
-                      {supporters.map(sponsor => (
+                      {supporters.map(sponsor => {
+                        const roleLabel =
+                          sponsor._targetType === 'region' || sponsor._targetType === 'global'
+                            ? 'Town Spotlight'
+                            : sponsor.tier === 'Headline'
+                              ? 'Club Headline Partner'
+                              : 'Club Supporter';
+                        return (
                         <div key={sponsor.id} onClick={() => navigate.push(`/sponsors/${sponsor.id}`)} className="interactive-press community-supporter-card" style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '14px', display: 'flex', alignItems: 'center', gap: '14px', cursor: 'pointer' }}>
                           <div style={{ width: '54px', height: '54px', borderRadius: '12px', background: '#FFFFFF', overflow: 'hidden', flexShrink: 0, border: '1px solid var(--hairline-border)' }}>
                             <img src={sponsor.logo} alt={sponsor.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                           </div>
                           <div style={{ minWidth: 0, flex: 1 }}>
-                            <div style={{ fontSize: '0.7rem', color: 'var(--brand-accent)', textTransform: 'uppercase', fontWeight: 800, letterSpacing: '0.06em', marginBottom: '2px' }}>{sponsor.tier === 'Headline' ? 'Town Supporter' : 'Community Supporter'}</div>
+                            <div style={{ fontSize: '0.7rem', color: 'var(--brand-accent)', textTransform: 'uppercase', fontWeight: 800, letterSpacing: '0.06em', marginBottom: '2px' }}>{roleLabel}</div>
                             <div className="supporter-name" style={{ fontSize: '1rem', color: 'var(--ink-primary)', fontWeight: 700 }}>{sponsor.name}</div>
                             {sponsor.perk ? (
                               <div style={{ fontSize: '0.78rem', color: '#d97706', fontWeight: 600, marginTop: '3px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -2655,7 +2670,8 @@ export default function CommunityProfile() {
                             ) : null}
                           </div>
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 );
@@ -2700,7 +2716,7 @@ export default function CommunityProfile() {
                       Local business, venue, or instructor?
                     </div>
                     <div style={{ fontSize: '0.82rem', color: 'var(--ink-muted)', lineHeight: 1.45 }}>
-                      Back {community?.name} as a local sponsor (80% funds the club) or pitch a guest workshop.
+                      Back {community?.name} as a local sponsor (80% funds the club), reach the whole town, or pitch a guest workshop.
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>

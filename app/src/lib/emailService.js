@@ -1208,8 +1208,10 @@ export async function sendPartnerProposalLeaderEmail({
 
   const summaryLine = isSponsor
     ? proposal.tier === 'town_supporter'
-      ? `Town Supporter offer (£49/mo)${proposal.perk ? ` · Member Offer: ${escapeHtml(proposal.perk)}` : ''}`
-      : `Local Club Partner offer (£15/mo — <strong style="color:#10b981;">£12/mo direct to your club fund</strong>)${proposal.perk ? `<br/>🎁 Member Offer: ${escapeHtml(proposal.perk)}` : ''}`
+      ? `Town Spotlight placement (£49/mo Founding Rate)${proposal.perk ? ` · Member Offer: ${escapeHtml(proposal.perk)}` : ''}`
+      : proposal.tier === 'club_headline'
+        ? `Club Headline Partner offer (£49/mo — <strong style="color:#10b981;">£39.20/mo direct to your club fund</strong>)${proposal.perk ? `<br/>🎁 Member Offer: ${escapeHtml(proposal.perk)}` : ''}`
+        : `Club Supporter offer (£15/mo — <strong style="color:#10b981;">£12/mo direct to your club fund</strong>)${proposal.perk ? `<br/>🎁 Member Offer: ${escapeHtml(proposal.perk)}` : ''}`
     : `Guest Workshop (£0 upfront) · Ticket: £${Number(proposal.ticketPrice || 0)} · <strong style="color:#10b981;">Club Fund Share: £${Number(proposal.clubCut || 0)}/ticket</strong>`;
 
   const bodyHtml = `
@@ -1279,7 +1281,7 @@ export async function sendSponsorApprovedPaymentEmail({
       </div>
     ` : ''}
     <p style="margin:0 0 18px;color:#a8a29e;font-size:0.88rem;line-height:1.55;">
-      Tap below to complete your <strong style="color:#ffffff;">£${Number(monthlyAmount)}/mo</strong> subscription safely inside More Community via Stripe (cancel anytime). Your business placements on the club page, feed, emails, and partner profile will go live immediately.
+      Tap below to complete your <strong style="color:#ffffff;">£${Number(monthlyAmount)}/mo</strong> subscription safely inside More Community via Stripe (cancel anytime). Your business placements on the club page, feed, opt-in weekly roundups, and partner profile will go live immediately.
     </p>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
       <tr>

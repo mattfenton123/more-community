@@ -317,9 +317,14 @@ export async function POST(req) {
     const rowsToInsert = [];
 
     if (type === 'business_sponsor') {
-      const tier = body?.tier === 'town_supporter' ? 'town_supporter' : 'club_partner';
+      const tier =
+        body?.tier === 'town_supporter'
+          ? 'town_supporter'
+          : body?.tier === 'club_headline'
+            ? 'club_headline'
+            : 'club_partner';
       if (tier === 'town_supporter') {
-        // Town Supporter (£49/mo) — single proposal anchored to primary club (or 'regional') covering selected/town clubs
+        // Town Spotlight (£49/mo Founding Rate — 100% supports the More Community platform)
         const primaryCommId = validComms[0]?.id || 'regional';
         rowsToInsert.push({
           type: 'business_sponsor',
@@ -344,7 +349,11 @@ export async function POST(req) {
           session_details: {},
         });
       } else {
-        // Club Partner (£15/mo per club, £12/mo straight to club fund) — 1 proposal per club so each leader keeps independent veto
+        // Club Supporter (£15/mo, £12/mo to club) or Club Headline Partner (£49/mo, £39.20/mo to club)
+        // 1 proposal per club so each leader keeps independent veto
+        const isHeadline = tier === 'club_headline';
+        const monthlyAmt = isHeadline ? 49 : 15;
+        const clubShare = isHeadline ? 39.2 : 12;
         for (const comm of validComms) {
           rowsToInsert.push({
             type: 'business_sponsor',
@@ -359,9 +368,9 @@ export async function POST(req) {
             category: category || 'Local Business',
             description,
             perk,
-            tier: 'club_partner',
-            monthly_amount: 15,
-            leader_cut: 12,
+            tier,
+            monthly_amount: monthlyAmt,
+            leader_cut: clubShare,
             website: safeWebsite,
             cta_text: ctaText,
             cta_url: safeCtaUrl,

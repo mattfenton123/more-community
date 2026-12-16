@@ -51,7 +51,7 @@ export async function activateSponsorProposal({
     name: proposal.title,
     logo: proposal.banner_url || fallbackLogo,
     url: proposal.cta_url || proposal.website || 'https://www.morecommunity.app/partner',
-    tier: proposal.tier === 'town_supporter' ? 'Headline' : 'Community',
+    tier: proposal.tier === 'town_supporter' || proposal.tier === 'club_headline' ? 'Headline' : 'Community',
     contact_email: proposal.contact_email || null,
     tagline: proposal.tagline || null,
     bio:
