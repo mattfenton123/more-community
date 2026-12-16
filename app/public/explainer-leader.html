@@ -549,20 +549,41 @@
   }
 
   @media (max-width: 680px) {
-    .shell { padding: 14px 14px 12px; }
-    .brand-logo { height: 18px; }
+    .shell { padding: 12px 14px 12px; }
+    .topbar { gap: 8px; }
+    .step-tabs { gap: 4px; max-width: calc(100% - 62px); }
+    .step-tab { padding: 5px 8px; font-size: 10.5px; gap: 5px; }
+    .step-num { width: 16px; height: 16px; font-size: 9.5px; }
+    .brand-logo { height: 16px; }
     .step-tab span.step-text { display: none; }
     .step-tab.active span.step-text { display: inline; }
+    .stage { margin: 10px 0; }
     .slide {
       grid-template-columns: 1fr;
-      align-content: center;
-      gap: 14px;
+      align-content: start;
+      gap: 12px;
+      padding-top: 2px;
     }
-    .slide-title { font-size: 20px; }
-    .slide-desc { font-size: 12.5px; }
-    .club-cover { height: 86px; }
-    .mock-pad { padding: 12px; gap: 8px; }
+    .copy-col { gap: 7px; }
+    .eyebrow { font-size: 10px; }
+    .slide-title { font-size: 19px; line-height: 1.15; }
+    .slide-desc { font-size: 12px; line-height: 1.45; }
+    .checks { gap: 5px; margin-top: 0; }
+    .chip { padding: 4px 8px; font-size: 10.5px; gap: 4px; }
+    .club-cover { height: 82px; }
+    .club-body { padding: 10px 12px 12px; gap: 8px; }
+    .club-name { font-size: 14.5px; }
+    .club-meta { font-size: 11px; gap: 6px; }
+    .mock-btn { padding: 7px 8px; font-size: 11px; }
+    .mock-pad { padding: 11px 12px; gap: 7px; }
     .attendee-row { padding: 6px 9px; }
+    .fund-hero { padding: 10px 12px; }
+    .fund-pct { font-size: 24px; }
+    .fund-sub { font-size: 10.5px; }
+    .stat-box { padding: 8px 10px; }
+    .stat-val { font-size: 13.5px; }
+    .sponsor-row { padding: 7px 10px; font-size: 10.8px; }
+    .footer { padding-top: 8px; }
   }
 
   @media (prefers-reduced-motion: reduce) {

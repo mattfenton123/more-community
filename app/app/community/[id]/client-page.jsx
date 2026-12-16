@@ -3363,7 +3363,7 @@ export default function CommunityProfile() {
                 {community.name}
               </h3>
               <p style={{ margin: '0 0 16px 0', fontSize: '0.84rem', color: 'var(--slate-400)', lineHeight: 1.4 }}>
-                Join {community.members || memberList.length || 1} local members for events, meetups, and group chats.
+                Join {community.members || memberList.length || 1} local {(community.members || memberList.length || 1) === 1 ? 'member' : 'members'} for events, meetups, and group chats.
               </p>
 
               {/* Main Action Button */}
