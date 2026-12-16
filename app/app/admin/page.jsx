@@ -55,6 +55,7 @@ import { useChat } from '../../src/context/ChatContext';
 import { useToast } from '../../src/components/Toast';
 import { useRouter as useNavigate, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
+import InfoExplainer from '../../src/components/InfoExplainer';
 const OperationsMap = dynamic(() => import('../../src/components/admin/OperationsMap'), { ssr: false });
 const LeaderCRM = dynamic(() => import('../../src/components/admin/LeaderCRM'), { ssr: false });
 const Commercials = dynamic(() => import('../../src/components/admin/Commercials'), { ssr: false });
@@ -671,27 +672,27 @@ const ADMIN_EMAILS = [
     {
       heading: 'Operations',
       items: [
-        { key: 'overview', label: 'Overview', icon: BarChart3, subtitle: 'Daily triage, live events today, and platform health' },
-        { key: 'communities', label: 'Communities', icon: Globe, subtitle: 'Directory, verification, featured placement, and payouts' },
-        { key: 'users', label: 'Users', icon: Users, subtitle: 'Member directory, role management, and account moderation' },
-        { key: 'events', label: 'All Events', icon: Calendar, subtitle: 'Scheduled meetups, guest lists, check-ins, and reminders' },
+        { key: 'overview', label: 'Overview', icon: BarChart3, helpKey: 'admin_overview', subtitle: 'Daily snapshot, meetups happening today, and platform health' },
+        { key: 'communities', label: 'Communities', icon: Globe, helpKey: 'admin_communities', subtitle: 'Directory, verified ticks, featured placement, and payouts' },
+        { key: 'users', label: 'Users', icon: Users, helpKey: 'admin_users', subtitle: 'Member directory, leader roles, and account care' },
+        { key: 'events', label: 'All Events', icon: Calendar, helpKey: 'admin_events', subtitle: 'Scheduled meetups, guest lists, check-ins, and reminders' },
       ],
     },
     {
       heading: 'Growth & Revenue',
       items: [
-        { key: 'analytics', label: 'Analytics', icon: TrendingUp, subtitle: 'Live signups, daily activity, and engagement trends' },
-        { key: 'crm', label: 'Leader CRM', icon: UserCheck, subtitle: 'Shared team pipeline for prospective group organisers' },
-        { key: 'revenue', label: 'Revenue & Sponsors', icon: PoundSterling, subtitle: 'Ticket volume, 5%/2% take-rate, sponsors, and payouts' },
-        { key: 'map', label: 'Group Map', icon: Map, subtitle: 'Regional footprint across active groups and hubs' },
+        { key: 'analytics', label: 'Analytics', icon: TrendingUp, helpKey: 'admin_analytics', subtitle: 'Live signups, daily activity, and repeat return trends' },
+        { key: 'crm', label: 'Leader Pipeline', icon: UserCheck, helpKey: 'admin_leader_pipeline', subtitle: 'Shared team list for tracking prospective group organisers' },
+        { key: 'revenue', label: 'Revenue & Sponsors', icon: PoundSterling, helpKey: 'admin_revenue', subtitle: 'Ticket sales, More platform fees, local sponsors, and leader payouts' },
+        { key: 'map', label: 'Group Map', icon: Map, helpKey: 'admin_group_map', subtitle: 'See where active communities are based across the region' },
       ],
     },
     {
       heading: 'Trust & System',
       items: [
-        { key: 'moderation', label: 'Moderation', icon: Shield, badge: moderationCount, subtitle: 'Safety reports, pending chapters, suspended accounts, and proposals' },
-        { key: 'content', label: 'Announcements & Feed', icon: MessageCircle, subtitle: 'Send announcements to everyone or leaders only, plus recent posts' },
-        { key: 'config', label: 'System & Exports', icon: Settings, subtitle: 'Admin team, database counts, AI search index, and CSV exports' },
+        { key: 'moderation', label: 'Moderation', icon: Shield, badge: moderationCount, helpKey: 'admin_moderation', subtitle: 'Safety reports, pending chapters, suspended accounts, and proposals' },
+        { key: 'content', label: 'Announcements & Email', icon: MessageCircle, helpKey: 'admin_announcements', subtitle: 'Sunday "What’s On" email, instant announcements, and recent posts' },
+        { key: 'config', label: 'System & Exports', icon: Settings, helpKey: 'admin_system', subtitle: 'Admin team, live error monitor, smart search, and CSV exports' },
       ],
     },
   ];
@@ -836,8 +837,11 @@ const ADMIN_EMAILS = [
         <div className="desktop-only" style={{ paddingBottom: '20px', marginBottom: '20px', borderBottom: '1px solid var(--hairline-border)' }}>
           <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
             <div>
-              <h1 style={{ fontSize: '1.65rem', fontWeight: 700, color: 'var(--ink-primary)', margin: 0, fontFamily: 'var(--font-heading)', lineHeight: 1.15 }}>
-                {currentTabMeta.label}
+              <h1 style={{ fontSize: '1.65rem', fontWeight: 700, color: 'var(--ink-primary)', margin: 0, fontFamily: 'var(--font-heading)', lineHeight: 1.15, display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <span>{currentTabMeta.label}</span>
+                {currentTabMeta.helpKey && (
+                  <InfoExplainer explainerKey={currentTabMeta.helpKey} size={15} label="What's this?" />
+                )}
               </h1>
               <p style={{ color: 'var(--ink-secondary)', margin: '4px 0 0', fontSize: '0.86rem' }}>
                 {currentTabMeta.subtitle}
@@ -896,6 +900,9 @@ const ADMIN_EMAILS = [
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <h1 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--ink-primary)', margin: 0, fontFamily: 'var(--font-heading)' }}>Platform Admin</h1>
                   <span style={{ fontSize: '0.6rem', fontWeight: 800, padding: '1px 6px', borderRadius: '99px', background: 'rgba(22, 163, 74, 0.14)', color: '#16a34a' }}>LIVE</span>
+                  {currentTabMeta.helpKey && (
+                    <InfoExplainer explainerKey={currentTabMeta.helpKey} size={14} />
+                  )}
                 </div>
               </div>
             </div>
@@ -2582,21 +2589,21 @@ const ADMIN_EMAILS = [
             {/* Database Health Live Counters */}
             <div>
               <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--slate-400)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '10px' }}>
-                Live Database Records
+                Live Platform Totals
               </div>
               <div style={{ background: 'rgba(255,255,255,0.02)', border: '1px solid rgba(255,255,255,0.05)', borderRadius: '14px', overflow: 'hidden' }}>
                 {[
-                  { table: 'users', count: users.length, icon: Users },
-                  { table: 'communities', count: communities.length, icon: Globe },
-                  { table: 'events', count: events.length, icon: Calendar },
-                  { table: 'messages', count: messages.length, icon: MessageCircle },
-                  { table: 'feed_posts', count: feedPosts.length, icon: Activity },
-                  { table: 'notifications', count: notifications.length, icon: Bell },
+                  { label: 'Registered People', count: users.length, icon: Users },
+                  { label: 'Communities', count: communities.length, icon: Globe },
+                  { label: 'Events', count: events.length, icon: Calendar },
+                  { label: 'Chat Messages', count: messages.length, icon: MessageCircle },
+                  { label: 'Community Feed Posts', count: feedPosts.length, icon: Activity },
+                  { label: 'Notifications Sent', count: notifications.length, icon: Bell },
                 ].map((row, i) => (
-                  <div key={row.table} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderBottom: i < 5 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
+                  <div key={row.label} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderBottom: i < 5 ? '1px solid rgba(255,255,255,0.04)' : 'none' }}>
                     <row.icon size={15} color="var(--slate-400)" />
-                    <span style={{ flex: 1, fontSize: '0.84rem', color: 'var(--slate-300)', fontFamily: 'monospace' }}>public.{row.table}</span>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--white)' }}>{row.count} records</span>
+                    <span style={{ flex: 1, fontSize: '0.84rem', color: 'var(--slate-300)', fontWeight: 500 }}>{row.label}</span>
+                    <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--white)' }}>{row.count}</span>
                   </div>
                 ))}
               </div>
@@ -2628,15 +2635,18 @@ const ADMIN_EMAILS = [
               </div>
             </div>
 
-            {/* AI Semantic Search Index Backfill */}
+            {/* Smart Search Index Backfill */}
             <div style={{ padding: '18px', background: 'rgba(255,255,255,0.02)', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.06)' }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
                 <div>
-                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--teal-400)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Sparkles size={13} /> AI Search Index
+                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--teal-400)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <Sparkles size={13} /> Smart Search Index
+                    </span>
+                    <InfoExplainer explainerKey="admin_ai_search" size={14} label="What's this?" />
                   </div>
                   <div style={{ fontSize: '0.82rem', color: 'var(--slate-400)', marginTop: '4px' }}>
-                    Keep smart search up to date across all groups and events. New or edited items are indexed automatically.
+                    Powers plain-English search on Discover (like &ldquo;gentle dog walk with coffee&rdquo;). New groups and events update automatically.
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -2647,7 +2657,7 @@ const ADMIN_EMAILS = [
                     className="btn btn-primary interactive-press"
                     style={{ padding: '9px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                   >
-                    <Sparkles size={14} /> {isBackfillingSearch ? 'Indexing...' : 'Index New Items'}
+                    <Sparkles size={14} /> {isBackfillingSearch ? 'Updating...' : 'Update Missing Items'}
                   </button>
                   <button
                     type="button"
@@ -2656,13 +2666,13 @@ const ADMIN_EMAILS = [
                     className="interactive-press"
                     style={{ padding: '9px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.12)', color: 'var(--white)', cursor: 'pointer' }}
                   >
-                    Rebuild Index
+                    Rebuild All
                   </button>
                 </div>
               </div>
               {backfillResult && (
                 <div style={{ marginTop: '10px', fontSize: '0.78rem', color: '#34d399', fontWeight: 600 }}>
-                  ✓ Embedded {backfillResult.embeddedCommunities || 0} communities and {backfillResult.embeddedEvents || 0} events.
+                  ✓ Updated smart search for {backfillResult.embeddedCommunities || 0} communities and {backfillResult.embeddedEvents || 0} events.
                 </div>
               )}
             </div>
@@ -2670,20 +2680,20 @@ const ADMIN_EMAILS = [
             {/* Platform Infrastructure Details */}
             <div style={{ padding: '18px', background: 'rgba(255,255,255,0.02)', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.04)' }}>
               <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--slate-400)', textTransform: 'uppercase', marginBottom: '12px' }}>
-                Application Runtime & Build
+                Platform Status &amp; Hosting
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', fontSize: '0.82rem' }}>
                 <div>
-                  <span style={{ color: 'var(--slate-500)', display: 'block', fontSize: '0.72rem' }}>Application</span>
-                  <span style={{ color: 'var(--white)', fontWeight: 600 }}>More Community Operating System</span>
+                  <span style={{ color: 'var(--slate-500)', display: 'block', fontSize: '0.72rem' }}>Platform</span>
+                  <span style={{ color: 'var(--white)', fontWeight: 600 }}>More Community Web &amp; Mobile App</span>
                 </div>
                 <div>
-                  <span style={{ color: 'var(--slate-500)', display: 'block', fontSize: '0.72rem' }}>Build Target</span>
-                  <span style={{ color: 'var(--white)', fontWeight: 600 }}>Next.js 15 App Router (Hybrid SSR/PWA)</span>
+                  <span style={{ color: 'var(--slate-500)', display: 'block', fontSize: '0.72rem' }}>Hosting</span>
+                  <span style={{ color: 'var(--white)', fontWeight: 600 }}>Vercel Live CDN (Next.js)</span>
                 </div>
                 <div>
-                  <span style={{ color: 'var(--slate-500)', display: 'block', fontSize: '0.72rem' }}>Database & Auth</span>
-                  <span style={{ color: 'var(--white)', fontWeight: 600 }}>Supabase Postgres + Realtime RLS</span>
+                  <span style={{ color: 'var(--slate-500)', display: 'block', fontSize: '0.72rem' }}>Database &amp; Security</span>
+                  <span style={{ color: 'var(--white)', fontWeight: 600 }}>Supabase (Encrypted + Privacy Locks)</span>
                 </div>
                 <div>
                   <span style={{ color: 'var(--slate-500)', display: 'block', fontSize: '0.72rem' }}>System Health</span>

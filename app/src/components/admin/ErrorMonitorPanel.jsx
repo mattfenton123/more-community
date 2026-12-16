@@ -11,6 +11,7 @@ import {
   CaretUp,
 } from '@phosphor-icons/react';
 import { supabase } from '../../lib/supabaseClient';
+import InfoExplainer from '../InfoExplainer';
 import {
   getErrorLogsAction,
   resolveErrorLogAction,
@@ -89,8 +90,11 @@ export default function ErrorMonitorPanel({ toast }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-        <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <Activity size={14} color="var(--brand-accent)" /> Live Production Health &amp; Error Monitor
+        <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+            <Activity size={14} color="var(--brand-accent)" /> Live Production Health &amp; Error Monitor
+          </span>
+          <InfoExplainer explainerKey="admin_error_monitor" size={14} label="What's this?" />
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
           {openLogs.length > 1 && (
@@ -183,14 +187,14 @@ export default function ErrorMonitorPanel({ toast }) {
             </div>
             <div style={{ fontSize: '0.74rem', color: 'var(--ink-secondary)' }}>
               {health
-                ? `DB ping: ${health.dbLatencyMs}ms · Open errors: ${openLogs.length} · Auto-dedupe & instant alerts active`
-                : 'Probing Supabase connectivity'}
+                ? `Database response: ${health.dbLatencyMs}ms · Open issues: ${openLogs.length} · Instant email alerts active`
+                : 'Checking database connection...'}
             </div>
           </div>
         </div>
-        <code style={{ fontSize: '0.72rem', padding: '4px 8px', borderRadius: '6px', background: 'var(--surface-elevated)', color: 'var(--ink-secondary)', border: '1px solid var(--hairline-border)' }}>
-          GET /api/health
-        </code>
+        <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '4px 10px', borderRadius: '999px', background: 'var(--surface-elevated)', color: 'var(--ink-secondary)', border: '1px solid var(--hairline-border)' }}>
+          Live Status Check
+        </span>
       </div>
 
       {/* Error log list */}

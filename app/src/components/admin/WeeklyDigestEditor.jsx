@@ -14,6 +14,7 @@ import {
   buildWeeklyDigestEmailContent,
 } from '../../lib/weeklyDigestTemplate';
 import { isEventUpcoming } from '../../lib/calendar';
+import InfoExplainer from '../InfoExplainer';
 
 export default function WeeklyDigestEditor({ events = [], communities = [], userName = 'Matt', toast }) {
   const idPrefix = useId();
@@ -151,11 +152,12 @@ export default function WeeklyDigestEditor({ events = [], communities = [], user
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Mail size={18} color="var(--brand-accent)" />
           <div>
-            <h3 style={{ margin: 0, fontWeight: 700, color: 'var(--ink-primary)', fontSize: '1rem' }}>
-              Weekly &ldquo;What&apos;s On&rdquo; Digest Email Studio
+            <h3 style={{ margin: 0, fontWeight: 700, color: 'var(--ink-primary)', fontSize: '1rem', display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span>Weekly &ldquo;What&apos;s On&rdquo; Email Studio</span>
+              <InfoExplainer explainerKey="admin_announcements" size={14} label="What's this?" />
             </h3>
             <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-              Auto-sends every Sunday at 17:00 UTC · Placeholders: <code>{'{name}'}</code>, <code>{'{count}'}</code>, <code>{'{meetup_word}'}</code>
+              Auto-sends every Sunday at 5:00 PM UK time · Personalises each member&apos;s name (<code>{'{name}'}</code>) and nearby event count (<code>{'{count}'}</code>)
             </div>
           </div>
         </div>

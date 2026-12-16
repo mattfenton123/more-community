@@ -4,6 +4,7 @@ import { DownloadSimple as Download, TrendUp as TrendingUp, Handshake, ChartBar 
 import { useToast } from '../Toast';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { parseEventDateTime } from '../../lib/calendar';
+import InfoExplainer from '../InfoExplainer';
 
 export default function Commercials({
   platformStats,
@@ -185,11 +186,12 @@ export default function Commercials({
       {/* Top Header & Controls */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <h2 style={{ fontSize: '1.25rem', color: 'var(--ink-primary)', margin: '0 0 4px 0', fontFamily: 'var(--font-heading)' }}>
-            Commercials &amp; Financial Operations
+          <h2 style={{ fontSize: '1.25rem', color: 'var(--ink-primary)', margin: '0 0 4px 0', fontFamily: 'var(--font-heading)', display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span>Ticket Sales, Sponsors &amp; Leader Payouts</span>
+            <InfoExplainer explainerKey="admin_revenue" size={14} label="What's this?" />
           </h2>
           <p style={{ color: 'var(--ink-secondary)', fontSize: '0.84rem', margin: 0 }}>
-            Live ticket volume, 5% standard / 2% Pro take-rate calculations, brand sponsorships, and leader remittances.
+            Paid ticket totals, More Community’s 5% (2% Pro) fee, local sponsorships, and money paid out to leaders.
           </p>
         </div>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -215,15 +217,15 @@ export default function Commercials({
       {/* Executive Financial Snapshot Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
         <div className="glass-panel" style={{ padding: '16px', borderRadius: '14px', border: '1px solid rgba(235, 87, 56, 0.25)' }}>
-          <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>Gross Ticket Volume</div>
+          <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>Total Ticket Sales</div>
           <div style={{ fontSize: '1.7rem', fontWeight: 800, color: 'var(--brand-accent)', fontFamily: 'var(--font-heading)' }}>£{totalGrossTicketRevenue.toLocaleString()}</div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', marginTop: '4px' }}>Live across paid community events</div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', marginTop: '4px' }}>Across paid community events</div>
         </div>
 
         <div className="glass-panel" style={{ padding: '16px', borderRadius: '14px', border: '1px solid rgba(37, 99, 235, 0.25)' }}>
-          <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>Platform Take (5% / 2% Pro)</div>
+          <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>More Platform Fee (5% / 2% Pro)</div>
           <div style={{ fontSize: '1.7rem', fontWeight: 800, color: '#2563eb', fontFamily: 'var(--font-heading)' }}>£{platformGrossCut.toFixed(2)}</div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', marginTop: '4px' }}>Net platform fee revenue</div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', marginTop: '4px' }}>Platform fee from paid tickets</div>
         </div>
 
         <div className="glass-panel" style={{ padding: '16px', borderRadius: '14px', border: '1px solid rgba(22, 163, 74, 0.25)' }}>
@@ -233,18 +235,18 @@ export default function Commercials({
         </div>
 
         <div className="glass-panel" style={{ padding: '16px', borderRadius: '14px', border: '1px solid rgba(217, 119, 6, 0.25)' }}>
-          <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>Active Sponsorship MRR</div>
+          <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '4px' }}>Monthly Sponsor Income</div>
           <div style={{ fontSize: '1.7rem', fontWeight: 800, color: '#d97706', fontFamily: 'var(--font-heading)' }}>£{totalSponsorMRR}/mo</div>
-          <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', marginTop: '4px' }}>{allSponsorDeals.filter(s => s.status === 'Active').length} active sponsor contracts</div>
+          <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', marginTop: '4px' }}>{allSponsorDeals.filter(s => s.status === 'Active').length} active local sponsors</div>
         </div>
       </div>
 
       {/* Commercial Subtabs */}
       <div style={{ display: 'flex', gap: '8px', borderBottom: '1px solid var(--hairline-border)', paddingBottom: '10px', flexWrap: 'wrap' }}>
         {[
-          { id: 'revenue', label: 'Ticket Revenue', icon: TrendingUp },
-          { id: 'sponsors', label: `Brand Sponsorships (${allSponsorDeals.length})`, icon: Handshake },
-          { id: 'payouts', label: 'Leader Remittances', icon: Building2 },
+          { id: 'revenue', label: 'Ticket Sales', icon: TrendingUp },
+          { id: 'sponsors', label: `Local Sponsors (${allSponsorDeals.length})`, icon: Handshake },
+          { id: 'payouts', label: 'Leader Payouts', icon: Building2 },
         ].map((tab) => {
           const active = activeSubTab === tab.id;
           const Icon = tab.icon;

@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { EnvelopeSimple as Mail, CalendarBlank as Calendar, Plus, MagnifyingGlass as Search, X, Trash as Trash2, UserPlus, CheckCircle as CheckCircle2 } from '@phosphor-icons/react';
 import { supabase } from '../../lib/supabaseClient';
 import { getLeaderCrmAction, saveLeaderCrmAction } from '../../lib/actions';
+import InfoExplainer from '../InfoExplainer';
 
 const STATUS_COLORS = {
   'Prospect': { bg: 'var(--surface-elevated)', color: 'var(--ink-secondary)' },
@@ -148,7 +149,8 @@ export default function LeaderCRM({ toast }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <h2 style={{ fontSize: '1.25rem', color: 'var(--ink-primary)', margin: '0 0 4px 0', fontFamily: 'var(--font-heading)' }}>Leader Prospecting CRM</h2>
+            <h2 style={{ fontSize: '1.25rem', color: 'var(--ink-primary)', margin: '0 0 4px 0', fontFamily: 'var(--font-heading)' }}>Leader Pipeline</h2>
+            <InfoExplainer explainerKey="admin_leader_pipeline" size={14} label="What's this?" />
             {isSynced && (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 8px', borderRadius: '999px', background: 'rgba(22, 163, 74, 0.12)', color: '#16a34a', fontSize: '0.68rem', fontWeight: 700, marginBottom: '4px' }}>
                 <CheckCircle2 size={11} /> Shared Team Sync

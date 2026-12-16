@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useId } from 'react';
 import { Sparkle as Sparkles, Eye, CursorClick as MousePointerClick, PaperPlaneRight as Send, Robot as Bot, CheckCircle as CheckCircle2, ArrowsClockwise as RefreshCw, Copy, Check } from '@phosphor-icons/react';
 import { supabase } from '../../lib/supabaseClient';
 import { buildSponsorImpactEmail } from '../../lib/sponsorReportTemplate';
+import InfoExplainer from '../InfoExplainer';
 
 export default function AiSponsorImpactPanel({
   sponsors = [],
@@ -149,7 +150,7 @@ export default function AiSponsorImpactPanel({
   const handleCopyMcp = () => {
     navigator.clipboard?.writeText('https://www.morecommunity.app/api/mcp');
     setCopiedMcp(true);
-    toast?.success?.('Copied MCP Endpoint!', 'Paste into Claude Connectors or any MCP-compatible AI client.');
+    toast?.success?.('Copied AI Connector Link!', 'Paste into Claude or ChatGPT connectors to let AI look up live local events.');
     setTimeout(() => setCopiedMcp(false), 2500);
   };
 
@@ -194,22 +195,24 @@ export default function AiSponsorImpactPanel({
             <Bot size={18} />
           </div>
           <div>
-            <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
-              Personal AI Discovery &amp; Sponsor ROI Studio (Last 30 Days)
+            <h3 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800, color: 'var(--ink-primary)', display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span>AI Discovery &amp; Sponsor Impact Reports (Last 30 Days)</span>
+              <InfoExplainer explainerKey="admin_ai_connector" size={14} label="What's this?" />
             </h3>
-            <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
-              Live MCP referrals, sponsor engagement, and monthly automated ROI emails (1st of every month at 09:00 UTC)
+            <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
+              Tracks when AI assistants recommend local meetups, sponsor profile clicks, and monthly sponsor thank-you emails (1st of each month, 9:00 AM UK)
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
           <button
             type="button"
             onClick={handleCopyMcp}
+            title="Copy the public AI Connector link (MCP) so AI assistants like Claude can recommend live More Community events"
             className="btn btn-outline interactive-press"
             style={{ padding: '7px 12px', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
           >
-            {copiedMcp ? <><Check size={13} /> Copied /api/mcp</> : <><Copy size={13} /> Copy MCP URL</>}
+            {copiedMcp ? <><Check size={13} /> Copied AI Connector Link</> : <><Copy size={13} /> Copy AI Connector Link</>}
           </button>
           <button
             type="button"
@@ -226,10 +229,10 @@ export default function AiSponsorImpactPanel({
       {/* Live KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '12px' }}>
         {[
-          { label: 'AI Discovery Queries', value: totalAiRecs, sub: `${ai.searches || 0} searches · ${ai.eventDetails || 0} details`, icon: Sparkles, color: '#14b8a6' },
-          { label: '1-Tap AI Links Prepared', value: ai.rsvpsPrepared || 0, sub: `${ai.rsvpsConfirmed || 0} confirmed RSVPs`, icon: CheckCircle2, color: '#22c55e' },
-          { label: 'Sponsor Profile Views', value: spStats.totalViews || 0, sub: 'Live 30d badge & profile views', icon: Eye, color: '#f59e0b' },
-          { label: 'Sponsor Website Clicks', value: spStats.totalClicks || 0, sub: 'Outbound clicks & perks', icon: MousePointerClick, color: '#eb5738' },
+          { label: 'AI Event Recommendations', value: totalAiRecs, sub: `${ai.searches || 0} searches · ${ai.eventDetails || 0} event lookups`, icon: Sparkles, color: '#14b8a6' },
+          { label: 'AI Booking Links Created', value: ai.rsvpsPrepared || 0, sub: `${ai.rsvpsConfirmed || 0} confirmed bookings`, icon: CheckCircle2, color: '#22c55e' },
+          { label: 'Sponsor Profile Views', value: spStats.totalViews || 0, sub: 'Live 30-day badge & profile views', icon: Eye, color: '#f59e0b' },
+          { label: 'Sponsor Website Clicks', value: spStats.totalClicks || 0, sub: 'Outbound clicks & member perks', icon: MousePointerClick, color: '#eb5738' },
         ].map((kpi) => (
           <div key={kpi.label} style={{ padding: '14px', borderRadius: '14px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase' }}>
@@ -258,7 +261,7 @@ export default function AiSponsorImpactPanel({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: '18px', alignItems: 'start', borderTop: '1px solid var(--hairline-border)', paddingTop: '16px' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '11px' }}>
           <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
-            Monthly Sponsor ROI Report Preview &amp; Send
+            Monthly Sponsor Impact Email — Preview &amp; Send
           </div>
 
           <div>

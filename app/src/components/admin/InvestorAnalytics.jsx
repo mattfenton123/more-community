@@ -1,5 +1,6 @@
 "use client";
 import React, { useState, useMemo } from 'react';
+import InfoExplainer from '../InfoExplainer';
 import {
   TrendUp as TrendingUp,
   Users,
@@ -413,10 +414,11 @@ Key Metrics:
       <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', flexWrap: 'wrap' }}>
               <h2 style={{ fontSize: '1.3rem', color: 'var(--white)', margin: 0, fontFamily: 'var(--font-heading)', fontWeight: 700 }}>
                 Platform Analytics
               </h2>
+              <InfoExplainer explainerKey="admin_analytics" size={14} label="What's this?" />
               <span style={{ 
                 fontSize: '0.65rem', 
                 fontWeight: 700, 
@@ -518,7 +520,7 @@ Key Metrics:
         {/* Card 2: Daily Signups Run-Rate */}
         <div className="glass-panel interactive-hover" style={{ padding: '16px', border: '1px solid rgba(6,182,212,0.2)', background: 'linear-gradient(135deg, rgba(6,182,212,0.08) 0%, transparent 100%)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-            <span style={{ fontSize: '0.7rem', color: 'var(--slate-400)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Daily Signups Run-Rate</span>
+            <span style={{ fontSize: '0.7rem', color: 'var(--slate-400)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Avg Daily Signups</span>
             <TrendingUp size={16} color="#3A8E76" />
           </div>
           <div style={{ fontSize: '1.9rem', fontWeight: 700, fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)' }}>
@@ -533,7 +535,7 @@ Key Metrics:
         {/* Card 3: DAU (Active Logins) */}
         <div className="glass-panel interactive-hover" style={{ padding: '16px', border: '1px solid rgba(34,197,94,0.2)', background: 'linear-gradient(135deg, rgba(34,197,94,0.08) 0%, transparent 100%)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-            <span style={{ fontSize: '0.7rem', color: 'var(--slate-400)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Daily Active Users (DAU)</span>
+            <span style={{ fontSize: '0.7rem', color: 'var(--slate-400)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Daily Active People (DAU)</span>
             <Zap size={16} color="#22c55e" />
           </div>
           <div style={{ fontSize: '1.9rem', fontWeight: 700, fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)' }}>
@@ -548,21 +550,21 @@ Key Metrics:
         {/* Card 4: DAU / MAU Stickiness Ratio */}
         <div className="glass-panel interactive-hover" style={{ padding: '16px', border: '1px solid rgba(245,158,11,0.2)', background: 'linear-gradient(135deg, rgba(245,158,11,0.08) 0%, transparent 100%)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-            <span style={{ fontSize: '0.7rem', color: 'var(--slate-400)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>DAU / MAU Stickiness</span>
+            <span style={{ fontSize: '0.7rem', color: 'var(--slate-400)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Repeat Return Rate</span>
             <Activity size={16} color="#f59e0b" />
           </div>
           <div style={{ fontSize: '1.9rem', fontWeight: 700, fontFamily: 'var(--font-heading)', color: '#f59e0b' }}>
             {analyticsData.stickinessRatio}%
           </div>
           <div style={{ fontSize: '0.7rem', color: '#22c55e', fontWeight: 600, marginTop: '4px' }}>
-            ● Top Quartile Tier (&gt;20%)
+            ● Healthy habit (&gt;20% return daily)
           </div>
         </div>
 
         {/* Card 5: Monthly Active Users */}
         <div className="glass-panel interactive-hover" style={{ padding: '16px', border: '1px solid rgba(59,130,246,0.2)', background: 'linear-gradient(135deg, rgba(59,130,246,0.08) 0%, transparent 100%)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-            <span style={{ fontSize: '0.7rem', color: 'var(--slate-400)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Monthly Active (MAU)</span>
+            <span style={{ fontSize: '0.7rem', color: 'var(--slate-400)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Monthly Active People (MAU)</span>
             <UserCheck size={16} color="#3b82f6" />
           </div>
           <div style={{ fontSize: '1.9rem', fontWeight: 700, fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)' }}>
@@ -598,7 +600,7 @@ Key Metrics:
             <h3 style={{ fontSize: '1.05rem', color: 'var(--white)', margin: '0 0 2px 0', fontFamily: 'var(--font-heading)', fontWeight: 700 }}>
               {chartView === 'acquisition' && 'Daily Signups & Cumulative Community Growth'}
               {chartView === 'active' && 'Daily Active Users (DAU) & Login Frequency'}
-              {chartView === 'breakdown' && 'Community Activity Velocity Breakdown'}
+              {chartView === 'breakdown' && 'Daily Activity Breakdown'}
             </h3>
             <p style={{ fontSize: '0.75rem', color: 'var(--slate-500)', margin: 0 }}>
               {chartView === 'acquisition' && 'Day-by-day new account creation and compounding member base.'}

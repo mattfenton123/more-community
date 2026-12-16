@@ -385,6 +385,162 @@ export const EXPLAINER_CONTENT = {
       'Tap any group to preview upcoming events before you join.'
     ],
     tip: 'Joining a community is always free, and you can leave or mute notifications anytime.'
+  },
+
+  // ── Admin Console Guides (plain-English explanations for every /admin tab) ──
+  admin_overview: {
+    badge: 'Admin Guide · Overview',
+    title: 'Your Daily Snapshot',
+    summary: 'A quick morning check-in showing what is happening across More Community today.',
+    steps: [
+      'See live totals for registered people, active groups, and meetups happening today.',
+      'Spot anything urgent right away—such as pending group approvals or open safety reports.',
+      'Use the View switcher (Leader / Member / Sponsor / Host) to preview how the app looks from someone else’s shoes.'
+    ],
+    tip: 'Previewing another role never changes live user data—click "Exit Preview" anytime to return to Admin.'
+  },
+  admin_communities: {
+    badge: 'Admin Guide · Communities',
+    title: 'Manage Local Groups',
+    summary: 'Review every community on the platform, verify trusted organisers, and choose who is featured.',
+    steps: [
+      'Toggle Verified to display the blue trust tick on established local groups.',
+      'Toggle Featured to highlight a group near the top of Discover.',
+      'Open any group to inspect its leader, member count, or open its public page.'
+    ],
+    tip: 'New grassroots clubs can launch free straight away; verifying them gives first-timers extra confidence.'
+  },
+  admin_users: {
+    badge: 'Admin Guide · Users',
+    title: 'Member Directory & Account Care',
+    summary: 'Look up any registered person, check which groups they belong to, or step in if an account needs help.',
+    steps: [
+      'Search by name or email to find a member or community leader quickly.',
+      'View their role, joined groups, and recent attendance.',
+      'Suspend or reinstate an account if there is ever a genuine trust & safety concern.'
+    ],
+    tip: 'Suspending an account blocks login and hides their posts without deleting audit records.'
+  },
+  admin_events: {
+    badge: 'Admin Guide · All Events',
+    title: 'Every Meetup Across the Platform',
+    summary: 'View upcoming and past events across all communities, check attendance lists, or send reminders.',
+    steps: [
+      'Expand any event to see who has booked, who has checked in, and whether it is free or ticketed.',
+      'Use "Send Reminder" to nudge attendees before an event starts.',
+      'Cancel or reinstate an event if a leader asks the team for help.'
+    ],
+    tip: 'Leaders normally manage their own events from their Leader Hub—this tab is your central oversight view.'
+  },
+  admin_analytics: {
+    badge: 'Admin Guide · Analytics',
+    title: 'Understanding Growth & Activity Numbers',
+    summary: 'Shows how many people are joining and returning to the app—no data-science degree needed.',
+    steps: [
+      'Daily Active People (DAU): How many unique people used the app on an average day.',
+      'Monthly Active People (MAU): How many unique people used the app in the past 30 days.',
+      'Repeat Return Rate (Stickiness): The percentage of monthly users who come back on a typical day—above 20% means people are forming a real habit.'
+    ],
+    tip: 'Use "Copy Summary" or "Export CSV" whenever you want clean numbers for an investor or council update.'
+  },
+  admin_leader_pipeline: {
+    badge: 'Admin Guide · Leader Pipeline',
+    title: 'Track Future Group Organisers',
+    summary: 'A simple shared list for the team to keep track of local club leaders you are inviting onto More Community.',
+    steps: [
+      'Add any walk leader, run club captain, or workshop organiser you speak with.',
+      'Move them from Prospect → Pitched → In Talks → Onboarding → Active as conversations progress.',
+      'Changes sync automatically across the whole admin team.'
+    ],
+    tip: 'Add a quick note after every coffee chat so anyone on the team knows the next step.'
+  },
+  admin_revenue: {
+    badge: 'Admin Guide · Revenue & Sponsors',
+    title: 'Tickets, Local Sponsors & Leader Payouts',
+    summary: 'Tracks paid event tickets, local business sponsorships, and how much money goes to community leaders.',
+    steps: [
+      'Total Ticket Sales: Full value of paid event tickets booked across the platform.',
+      'More Platform Fee: 5% on standard paid tickets (2% on Leader Pro). Leaders keep the other 95%–98% (minus Stripe card fees).',
+      'Local Sponsorships: Monthly support from local businesses—80% goes straight to the community fund and 20% supports More Community.'
+    ],
+    tip: 'Free events always cost £0 in fees for both leaders and members.'
+  },
+  admin_ai_connector: {
+    badge: 'What Is the AI Connector Link?',
+    title: 'Letting AI Assistants Recommend Local Meetups',
+    summary: 'This link (known technically as an "MCP URL") lets AI apps like Claude or ChatGPT safely read More Community’s public list of upcoming local events.',
+    steps: [
+      'When someone asks an AI assistant "What walks or socials are on near Tunbridge Wells this weekend?", the AI can check More Community live and recommend real local groups.',
+      'You do NOT need to touch this day-to-day—it works automatically in the background once connected.',
+      'The numbers below track how many times AI assistants searched More Community and how many people clicked through to book, plus let you send monthly thank-you impact emails to local sponsors.'
+    ],
+    tip: 'Only click "Copy AI Connector Link" if you want to plug More Community into Claude or another AI assistant to test how it answers.'
+  },
+  admin_group_map: {
+    badge: 'Admin Guide · Group Map',
+    title: 'Where Active Communities Are Based',
+    summary: 'Visual map showing every local group’s home area across Kent, Sussex, and beyond.',
+    steps: [
+      'Green pins show active groups with recent meetups; amber or red pins help spot quieter areas.',
+      'Switch between Road, Satellite, and Terrain map styles using the buttons at the top right.',
+      'Click any pin to see the group’s name, town, and member count.'
+    ],
+    tip: 'Great for spotting nearby towns where More Community doesn’t have a walking or social group yet.'
+  },
+  admin_moderation: {
+    badge: 'Admin Guide · Moderation',
+    title: 'Trust, Safety & Approvals Queue',
+    summary: 'One calm inbox for anything that needs a human decision from the More Community team.',
+    steps: [
+      'Safety Reports: Flags submitted by members about a person or group—inspect, suspend if needed, or mark resolved.',
+      'Pending Chapters: New sister-chapter requests waiting for approval.',
+      'Suspended Accounts & Proposals: Review paused accounts or member event suggestions.'
+    ],
+    tip: 'When this screen says "All Clear — Zero Open Flags", nothing requires your attention.'
+  },
+  admin_announcements: {
+    badge: 'Admin Guide · Announcements & Email',
+    title: 'Weekly "What’s On" Email & Platform Updates',
+    summary: 'Two ways to reach people: the automatic Sunday email digest and one-off app announcements.',
+    steps: [
+      'Weekly "What’s On" Email: Automatically emails members every Sunday at 5:00 PM UK time with upcoming events near them—edit the intro copy and send yourself a test preview anytime.',
+      'Send Platform Announcement: Sends an immediate in-app notification either to Everyone or to Leaders Only (with a 2-step confirmation so nothing sends by mistake).',
+      'Recent Feed Activity: Quick glance at the latest posts across community feeds.'
+    ],
+    tip: 'Always click "Send Test to Me" before saving major edits to the Sunday email.'
+  },
+  admin_system: {
+    badge: 'Admin Guide · System & Exports',
+    title: 'App Health, Backups & Search Tools',
+    summary: 'Behind-the-scenes controls for checking app health, exporting spreadsheets, and keeping smart search fresh.',
+    steps: [
+      'Live Health & Error Monitor: Shows whether the database is online and lists any unexpected app errors.',
+      'Audit & Financial Exports: Download clean CSV spreadsheets of users, communities, events, or revenue anytime.',
+      'Smart Search Index: Keeps plain-English search working smoothly—new items update automatically.'
+    ],
+    tip: 'Everything here is read-only or safe to refresh—you can’t accidentally delete community data from this page.'
+  },
+  admin_ai_search: {
+    badge: 'What Is Smart Search Indexing?',
+    title: 'How Plain-English Search Works',
+    summary: 'Powers the Discover search bar so people can type natural phrases like "gentle dog walk with coffee" and find matching groups even if those exact words aren’t in the title.',
+    steps: [
+      'New and edited groups and events are added to Smart Search automatically.',
+      'Click "Update Missing Items" only if you imported data directly into the database.',
+      'Click "Rebuild All" only if search results ever seem stale—it takes a few seconds and never affects live users.'
+    ],
+    tip: 'In normal day-to-day running, you rarely need to click either button.'
+  },
+  admin_error_monitor: {
+    badge: 'Live Health & Error Monitor',
+    title: 'How Error Alerts & "Resolve" Work',
+    summary: 'Watches the live app 24/7 for unexpected glitches so you hear about them before users have to report them.',
+    steps: [
+      'When a brand-new error happens on live, it logs here once (repeats increment a ×N counter) and emails you automatically.',
+      'Clicking "Resolve" simply marks the alert as handled and clears it from the Open list—it does not edit code on its own.',
+      'Once a code fix is deployed, resolve the old alerts so any fresh problem stands out immediately.'
+    ],
+    tip: 'Your daily 8:00 AM Auto-Triage automation checks this list automatically and prepares tested fixes on dev if anything new appears.'
   }
 };
 

@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
+import InfoExplainer from '../InfoExplainer';
 import {
   MapPin,
   Pulse as Activity,
@@ -210,11 +211,12 @@ export default function OperationsMap({ platformStats }) {
       {/* Header with Cluster & Map Layer Controls */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <h2 style={{ fontSize: '1.25rem', color: 'var(--white)', margin: '0 0 4px 0', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <MapPin size={20} color="#F27257" /> Geographic Operations Map
+          <h2 style={{ fontSize: '1.25rem', color: 'var(--white)', margin: '0 0 4px 0', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <MapPin size={20} color="#F27257" /> Community Coverage Map
+            <InfoExplainer explainerKey="admin_group_map" size={14} label="What's this?" />
           </h2>
           <p style={{ color: 'var(--slate-400)', fontSize: '0.85rem', margin: 0 }}>
-            Live geospatial tracking with {communities.length} community markers across South East England.
+            See where all {communities.length} active local groups are based across Kent, Sussex, and the South East.
           </p>
         </div>
 

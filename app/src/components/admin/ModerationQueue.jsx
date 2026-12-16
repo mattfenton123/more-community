@@ -4,6 +4,7 @@ import { Shield, CheckCircle as CheckCircle2, Prohibit as Ban, Globe, CalendarBl
 import { useToast } from '../Toast';
 import { isCommunityPendingChapter } from '../../lib/communityVisibility';
 import { resolveUserAvatar } from '../../lib/avatar';
+import InfoExplainer from '../InfoExplainer';
 
 export default function ModerationQueue({
   users = [],
@@ -118,8 +119,9 @@ export default function ModerationQueue({
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px' }}>
         <div>
-          <h2 style={{ fontSize: '1.25rem', color: 'var(--ink-primary)', margin: '0 0 4px 0', fontFamily: 'var(--font-heading)' }}>
-            Trust &amp; Safety Queue
+          <h2 style={{ fontSize: '1.25rem', color: 'var(--ink-primary)', margin: '0 0 4px 0', fontFamily: 'var(--font-heading)', display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span>Trust &amp; Safety Queue</span>
+            <InfoExplainer explainerKey="admin_moderation" size={14} label="What's this?" />
           </h2>
           <p style={{ color: 'var(--ink-secondary)', fontSize: '0.84rem', margin: 0 }}>
             Live pending chapter approvals, suspended accounts, and member event proposals across the platform.
