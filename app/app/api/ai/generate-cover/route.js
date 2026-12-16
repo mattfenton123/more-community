@@ -292,8 +292,14 @@ function extractBase64ImageFromInteraction(data) {
 }
 
 async function generateWithGeminiInteractions(apiKey, prompt, referenceImages = []) {
-  const models = ['gemini-nano-banana-2.1', 'gemini-3.1-flash-lite-image', 'gemini-3-pro-image'];
+  const models = [
+    'gemini-nano-banana-2.1',
+    'gemini-3.1-flash-image',
+    'gemini-3.1-flash-lite-image',
+    'gemini-3-pro-image',
+  ];
   let lastError = null;
+  let sawQuotaLimit = false;
 
   const validImages = (referenceImages || []).filter((img) => img && img.data && img.mime_type);
   const inputPayload =
@@ -342,6 +348,9 @@ async function generateWithGeminiInteractions(apiKey, prompt, referenceImages = 
 
       if (!res.ok) {
         lastError = json?.error?.message || `Gemini API returned ${res.status}`;
+        if (res.status === 429 || /rate limit|quota|resource_exhausted/i.test(lastError)) {
+          sawQuotaLimit = true;
+        }
         console.warn(`AI cover generation failed on ${model}:`, lastError);
         continue;
       }
@@ -361,7 +370,9 @@ async function generateWithGeminiInteractions(apiKey, prompt, referenceImages = 
     }
   }
 
-  throw new Error(lastError || 'Could not generate cover image right now.');
+  const err = new Error(lastError || 'Could not generate cover image right now.');
+  if (sawQuotaLimit) err.isQuotaLimit = true;
+  throw err;
 }
 
 export async function POST(request) {
@@ -519,6 +530,19 @@ export async function POST(request) {
     });
   } catch (err) {
     console.error('AI generate-cover error:', err);
+    const isQuota = Boolean(
+      err?.isQuotaLimit || /rate limit|quota|resource_exhausted/i.test(String(err?.message || ''))
+    );
+    if (isQuota) {
+      return NextResponse.json(
+        {
+          error:
+            'AI cover generation has temporarily reached its daily quota. Please upload a cover photo directly or try again shortly.',
+          code: 'AI_QUOTA_LIMIT',
+        },
+        { status: 429 }
+      );
+    }
     await logServerError({
       source: 'ai_route',
       severity: 'error',

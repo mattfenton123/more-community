@@ -1,6 +1,7 @@
 import js from '@eslint/js';
 import globals from 'globals';
 import { defineConfig, globalIgnores } from 'eslint/config';
+import moreSafetyPlugin from './eslint-rules/more-safety-rules.js';
 
 export default defineConfig([
   globalIgnores([
@@ -20,6 +21,9 @@ export default defineConfig([
       'tests/**/*.{js,jsx}',
     ],
     extends: [js.configs.recommended],
+    plugins: {
+      more: moreSafetyPlugin,
+    },
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',
@@ -32,6 +36,9 @@ export default defineConfig([
       'no-useless-escape': 'warn',
       'no-useless-assignment': 'warn',
       'no-extra-boolean-cast': 'warn',
+      'no-misleading-character-class': 'warn',
+      'more/rules-of-hooks': 'error',
+      'more/use-toast-destructure': 'error',
     },
   },
 ]);

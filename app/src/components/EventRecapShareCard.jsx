@@ -7,7 +7,7 @@ import { formatShareLocation } from '../lib/location';
 import { getEventUrl, SITE_ORIGIN } from '../lib/eventLinks';
 
 export default function EventRecapShareCard({ event, community, attendeeCount = 0, allEvents }) {
-  const toast = useToast();
+  const { toast } = useToast();
   const [copied, setCopied] = useState(false);
 
   const eventTitle = event?.title || 'Community Meetup';

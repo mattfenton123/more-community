@@ -734,7 +734,7 @@ export default function EventsHub() {
             style={{
               width: '100%',
               aspectRatio: '16 / 9',
-              background: `var(--surface-elevated) url(${eventImage}) center/cover no-repeat`,
+              background: `var(--surface-elevated) url(${eventImage}) center 35%/cover no-repeat`,
               position: 'relative',
               filter: isArchived ? 'saturate(0.75)' : 'none',
             }}

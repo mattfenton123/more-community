@@ -375,7 +375,7 @@ async function extractEventsWithGemini({ text = '', imageBase64 = '', imageMimeT
       .slice(0, 10);
   } catch (err) {
     if (err?.name === 'AbortError') {
-      throw new Error('AI extraction timed out. Please try a shorter text snippet or smaller flyer image.');
+      throw new Error('AI extraction timed out. Please try a shorter text snippet or smaller flyer image.', { cause: err });
     }
     throw err;
   } finally {

@@ -18,6 +18,7 @@ import {
   CircleHalf as Contrast,
   Storefront as Store,
   EnvelopeSimple as Mail,
+  FirstAidKit as HeartPulse,
 } from '@phosphor-icons/react';
 import AppHeader from '../../src/components/AppHeader';
 import { useRouter as useNavigate } from 'next/navigation';
@@ -27,7 +28,11 @@ import { useToast } from '../../src/components/Toast';
 import PushNotificationManager from '../../src/components/PushNotificationManager';
 import { resolveUserAvatar } from '../../src/lib/avatar';
 import { supabase } from '../../src/lib/supabaseClient';
-import { getEmailPreferencesAction, updateEmailPreferencesAction } from '../../src/lib/actions';
+import {
+  getEmailPreferencesAction,
+  updateEmailPreferencesAction,
+  getMyEmergencyContactAction,
+} from '../../src/lib/actions';
 
 const INTEREST_OPTIONS = [
   '🏃 Fitness',
@@ -71,6 +76,29 @@ export default function SettingsScreen() {
   const [showInterestsEditor, setShowInterestsEditor] = useState(false);
   const [selectedInterests, setSelectedInterests] = useState(() => user?.interests || []);
   const [isSavingInterests, setIsSavingInterests] = useState(false);
+  const [showIceEditor, setShowIceEditor] = useState(false);
+  const [iceName, setIceName] = useState(() => user?.emergencyContactName || '');
+  const [icePhone, setIcePhone] = useState(() => user?.emergencyContactPhone || '');
+  const [isSavingIce, setIsSavingIce] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token || cancelled) return;
+        const ec = await getMyEmergencyContactAction(session.access_token);
+        if (!cancelled && ec) {
+          setIceName(ec.contactName || '');
+          setIcePhone(ec.contactPhone || '');
+        }
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
   const [weeklyDigestOptIn, setWeeklyDigestOptIn] = useState(true);
   const [savingDigestPref, setSavingDigestPref] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -510,6 +538,113 @@ export default function SettingsScreen() {
                   >
                     {isSavingInterests ? 'Saving...' : 'Save Interests'}
                   </button>
+                </div>
+              )}
+              <MenuItem
+                icon={<HeartPulse size={18} />}
+                label="Emergency Contact (ICE)"
+                subtext={
+                  iceName && icePhone
+                    ? `${iceName} · ${icePhone} (private — shared only with event hosts when required)`
+                    : 'Optional — pre-fills safety contact for walks, runs & outdoor events'
+                }
+                color="#EB5738"
+                onClick={() => setShowIceEditor((prev) => !prev)}
+              />
+              {showIceEditor && (
+                <div
+                  style={{
+                    padding: '16px',
+                    background: 'var(--surface-card)',
+                    border: '1px solid var(--hairline-border-strong)',
+                    borderRadius: '14px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={{ fontSize: '0.84rem', color: 'var(--ink-primary)', fontWeight: 700 }}>
+                    In Case of Emergency (ICE)
+                  </div>
+                  <p style={{ margin: 0, fontSize: '0.76rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                    Saved privately to your profile so you don&apos;t have to re-type it when joining outdoor events that require an emergency contact. Only visible to the event leader if you sign up.
+                  </p>
+                  <input
+                    type="text"
+                    placeholder="Emergency contact full name (e.g. Sarah Cole)"
+                    value={iceName}
+                    onChange={(e) => setIceName(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--hairline-border-strong)',
+                      background: 'var(--surface-elevated)',
+                      color: 'var(--ink-primary)',
+                      fontSize: '0.88rem',
+                    }}
+                  />
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    placeholder="Emergency contact phone number"
+                    value={icePhone}
+                    onChange={(e) => setIcePhone(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid var(--hairline-border-strong)',
+                      background: 'var(--surface-elevated)',
+                      color: 'var(--ink-primary)',
+                      fontSize: '0.88rem',
+                    }}
+                  />
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      type="button"
+                      disabled={isSavingIce}
+                      onClick={async () => {
+                        const cleanN = iceName.trim();
+                        const cleanP = icePhone.trim();
+                        if ((cleanN && !cleanP) || (!cleanN && cleanP)) {
+                          toast.error('Both fields needed', 'Enter both a contact name and phone number, or leave both blank to clear.');
+                          return;
+                        }
+                        if (cleanP && cleanP.replace(/[^0-9+]/g, '').length < 6) {
+                          toast.error('Invalid phone', 'Please enter a valid emergency contact phone number.');
+                          return;
+                        }
+                        setIsSavingIce(true);
+                        try {
+                          await updateUser(user.id, {
+                            emergency_contact_name: cleanN || null,
+                            emergency_contact_phone: cleanP || null,
+                          });
+                          toast.success(
+                            cleanN ? 'Emergency contact saved' : 'Emergency contact cleared',
+                            cleanN ? 'We’ll pre-fill this on events that request an emergency contact.' : 'Removed from your profile.'
+                          );
+                          setShowIceEditor(false);
+                        } catch (e) {
+                          toast.error('Could not save', e?.message || 'Please try again.');
+                        } finally {
+                          setIsSavingIce(false);
+                        }
+                      }}
+                      className="btn btn-primary interactive-press"
+                      style={{
+                        flex: 1,
+                        padding: '10px',
+                        borderRadius: '10px',
+                        fontSize: '0.86rem',
+                        fontWeight: 700,
+                        color: '#FFFFFF',
+                      }}
+                    >
+                      {isSavingIce ? 'Saving...' : 'Save Emergency Contact'}
+                    </button>
+                  </div>
                 </div>
               )}
               <MenuItem

@@ -100,6 +100,8 @@ export async function POST(request) {
       waiverAccepted = false,
       waiverRecordedBy = 'self_qr',
       aiReferralSource = null,
+      emergencyContactName = '',
+      emergencyContactPhone = '',
     } = body || {};
 
     if (!eventId || !name || !email) {
@@ -142,6 +144,20 @@ export async function POST(request) {
         { error: 'Leader authentication is required to record walk-ins or check attendees in.' },
         { status: 403 }
       );
+    }
+
+    const cleanEcName = String(emergencyContactName || '').trim().slice(0, 120);
+    const cleanEcPhone = String(emergencyContactPhone || '').trim().slice(0, 40);
+    const requiresEmergencyContact = Boolean(
+      event.require_emergency_contact || (event.description && event.description.includes('[Emergency Contact Required]'))
+    );
+    if (requiresEmergencyContact && !isLeaderCaller) {
+      if (!cleanEcName || cleanEcPhone.replace(/[^0-9+]/g, '').length < 6) {
+        return NextResponse.json(
+          { error: 'Please provide an emergency contact name and valid phone number for this event.' },
+          { status: 400 }
+        );
+      }
     }
 
     // Enforce event/community eligibility for public self-service guest RSVPs
@@ -303,6 +319,24 @@ export async function POST(request) {
       }
       if (rsvpErr) {
         console.error('[GuestRSVP] Error creating RSVP record:', rsvpErr.message);
+      }
+    }
+
+    // 3b. Save emergency contact privately in RLS-protected table if provided
+    if (cleanEcName && cleanEcPhone) {
+      try {
+        await db.from('event_rsvp_emergency_contacts').upsert(
+          {
+            event_id: eventId,
+            user_id: guestId,
+            contact_name: cleanEcName,
+            contact_phone: cleanEcPhone,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'event_id,user_id' }
+        );
+      } catch (ecErr) {
+        console.warn('[GuestRSVP] Could not save emergency contact:', ecErr?.message || ecErr);
       }
     }
 

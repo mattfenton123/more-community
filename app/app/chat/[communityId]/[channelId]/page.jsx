@@ -164,7 +164,6 @@ export default function Chat() {
     if (communityId && channelId) {
       loadChannelMessages?.(communityId, channelId);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [communityId, channelId]);
 
   useEffect(() => {

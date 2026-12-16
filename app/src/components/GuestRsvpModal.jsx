@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { Check, CalendarBlank as Calendar, MapPin, Users, ShareNetwork as Share2, Ticket, ArrowRight, ChatCircle as MessageCircle, ShieldCheck, Money as Banknote, Sparkle as Sparkles } from '@phosphor-icons/react';
+import { Check, CalendarBlank as Calendar, MapPin, Users, ShareNetwork as Share2, Ticket, ArrowRight, ChatCircle as MessageCircle, ShieldCheck, Money as Banknote, Sparkle as Sparkles, FirstAidKit as HeartPulse } from '@phosphor-icons/react';
 import { getGoogleCalendarUrl, generateIcsDataUri } from '../lib/calendarInvite';
 import { useAppContext } from '../context/AppContext';
 import { getEventUrl, SITE_ORIGIN } from '../lib/eventLinks';
@@ -31,6 +31,8 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
   const [guestName, setGuestName] = useState(aiPrefill?.plusOneName || '');
   const [guestEmail, setGuestEmail] = useState('');
   const [answer, setAnswer] = useState('');
+  const [emergencyContactName, setEmergencyContactName] = useState('');
+  const [emergencyContactPhone, setEmergencyContactPhone] = useState('');
   const [waiverAccepted, setWaiverAccepted] = useState(false);
   const [walkInPayMethod, setWalkInPayMethod] = useState('cash_pending');
   const [isLoading, setIsLoading] = useState(false);
@@ -51,14 +53,26 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
   if (!isOpen || !event) return null;
 
   const rsvpQuestion = event.rsvpQuestion || (event.description?.match(/\[RSVP Question: ([^\]]+)\]/)?.[1] || '');
+  const requiresEmergencyContact = Boolean(
+    event.requireEmergencyContact ||
+      event.require_emergency_contact ||
+      (event.description && event.description.includes('[Emergency Contact Required]'))
+  );
   const ticketPrice = Number(event.ticketPrice || event.ticket_price || 0);
-  const isDirty = !confirmedData && Boolean(name.trim() || email.trim() || guestName.trim() || answer.trim());
+  const isDirty = !confirmedData && Boolean(name.trim() || email.trim() || guestName.trim() || answer.trim() || emergencyContactName.trim() || emergencyContactPhone.trim());
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!name.trim() || !email.trim()) {
       setError('Please provide your name and email address.');
       return;
+    }
+    if (requiresEmergencyContact) {
+      const digits = emergencyContactPhone.replace(/[^0-9+]/g, '');
+      if (!emergencyContactName.trim() || digits.length < 6) {
+        setError('Please enter an emergency contact name and valid phone number for this event.');
+        return;
+      }
     }
     if (walkInMode && !waiverAccepted) {
       setError('Please confirm the safety & participation waiver to check in.');
@@ -79,6 +93,8 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
           guestName: hasPlusOne ? guestName.trim() : null,
           guestEmail: hasPlusOne ? guestEmail.trim() : null,
           answer: answer.trim() || null,
+          emergencyContactName: emergencyContactName.trim() || null,
+          emergencyContactPhone: emergencyContactPhone.trim() || null,
           isWalkIn: walkInMode,
           checkInNow: walkInMode,
           paymentMethod: walkInMode ? (ticketPrice > 0 ? walkInPayMethod : 'free') : 'free',
@@ -487,6 +503,51 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
               We&apos;ll email your pass &amp; meeting point instantly.
             </span>
           </div>
+
+          {/* Emergency Contact (ICE) — shown when enabled by event leader */}
+          {requiresEmergencyContact && (
+            <div
+              style={{
+                background: 'rgba(235, 87, 56, 0.08)',
+                border: '1px solid rgba(235, 87, 56, 0.3)',
+                borderRadius: '12px',
+                padding: '12px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 800, color: 'var(--brand-accent)' }}>
+                <HeartPulse size={15} /> Emergency Contact (Required by Host)
+              </div>
+              <p style={{ margin: 0, fontSize: '0.73rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+                Shared privately with the event leader only in case something goes wrong.
+              </p>
+              <input
+                id="guest-rsvp-ice-name"
+                name="emergencyContactName"
+                type="text"
+                autoComplete="off"
+                required
+                placeholder="Emergency contact full name *"
+                value={emergencyContactName}
+                onChange={(e) => setEmergencyContactName(e.target.value)}
+                style={{ ...inputStyle, background: 'var(--surface-card)', fontSize: '0.86rem' }}
+              />
+              <input
+                id="guest-rsvp-ice-phone"
+                name="emergencyContactPhone"
+                type="tel"
+                inputMode="tel"
+                autoComplete="off"
+                required
+                placeholder="Emergency contact phone number *"
+                value={emergencyContactPhone}
+                onChange={(e) => setEmergencyContactPhone(e.target.value)}
+                style={{ ...inputStyle, background: 'var(--surface-card)', fontSize: '0.86rem' }}
+              />
+            </div>
+          )}
 
           {/* +1 Guest Pass */}
           <div

@@ -33,6 +33,7 @@ import {
   CircleNotch as Loader2,
   Lightbulb,
   Crop,
+  FirstAidKit as HeartPulse,
 } from '@phosphor-icons/react';
 import RecurringSchedulePicker from './RecurringSchedulePicker';
 import { cleanLocationName } from '../lib/location';
@@ -179,6 +180,7 @@ export default function EventStudioModal({
     // Auto-open More Options when editing if the event already has advanced options configured
     const hasAdvanced = Boolean(
       eventForm?.requireApproval ||
+        eventForm?.requireEmergencyContact ||
         eventForm?.rsvpQuestion?.trim() ||
         eventForm?.whatsappGroup?.trim()
     );
@@ -326,13 +328,14 @@ export default function EventStudioModal({
 
   const activeMoreOptionsSummary = useMemo(() => {
     const parts = [];
+    if (eventForm?.requireEmergencyContact) parts.push('Emergency contact');
     if (eventForm?.requireApproval) parts.push('Host approval');
     if (eventForm?.rsvpQuestion?.trim()) parts.push('RSVP question');
     if ((eventForm?.collabCommunityIds?.length || 0) > 0) {
       parts.push(`${eventForm.collabCommunityIds.length} co-host${eventForm.collabCommunityIds.length === 1 ? '' : 's'}`);
     }
     if (eventForm?.autoReminders !== false) parts.push('24h reminder');
-    return parts.length > 0 ? parts.join(' • ') : 'Reminders, approval & venue perks';
+    return parts.length > 0 ? parts.join(' • ') : 'Emergency contact, approval & reminders';
   }, [eventForm]);
 
   if (!mounted || !isOpen) return null;
@@ -544,6 +547,20 @@ export default function EventStudioModal({
                   }}
                 >
                   🛡️ Approval
+                </span>
+              )}
+              {eventForm?.requireEmergencyContact && (
+                <span
+                  style={{
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    padding: '3px 8px',
+                    borderRadius: '99px',
+                    background: 'rgba(235, 87, 56, 0.14)',
+                    color: '#EB5738',
+                  }}
+                >
+                  🚨 ICE Required
                 </span>
               )}
             </div>
@@ -2138,6 +2155,41 @@ export default function EventStudioModal({
                     gap: '14px',
                   }}
                 >
+                  {/* Emergency Contact (ICE) Toggle — Optional per event */}
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '12px',
+                      padding: '12px 13px',
+                      borderRadius: '12px',
+                      background: 'var(--surface-card)',
+                      border: eventForm?.requireEmergencyContact
+                        ? '1px solid rgba(235, 87, 56, 0.45)'
+                        : '1px solid var(--hairline-border)',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <HeartPulse size={18} color={eventForm?.requireEmergencyContact ? '#EB5738' : 'var(--ink-muted)'} />
+                      <div>
+                        <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                          Require Emergency Contact (ICE)
+                        </div>
+                        <div style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
+                          Ask attendees for an emergency name &amp; phone on sign-up — ideal for walks, runs &amp; outdoor events (visible only to leaders)
+                        </div>
+                      </div>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(eventForm?.requireEmergencyContact)}
+                      onChange={(e) => setEventForm((prev) => ({ ...prev, requireEmergencyContact: e.target.checked }))}
+                      style={{ width: '18px', height: '18px', accentColor: '#EB5738', flexShrink: 0 }}
+                    />
+                  </label>
+
                   {/* Host Approval */}
                   <label
                     style={{
@@ -2575,6 +2627,7 @@ export default function EventStudioModal({
           fileName={cropDraft.fileName}
           aspectRatio={16 / 9}
           title="Crop & Position Event Cover"
+          subtitle="Keep faces or key details inside the dashed safe zone so it fits cleanly on both Mobile & Desktop"
           subtitle="Drag to reposition your photo inside the 16:9 event card frame"
           onCancel={() => {
             if (cropDraft.revokeOnClose) URL.revokeObjectURL(cropDraft.src);

@@ -978,8 +978,9 @@ export default function HomeFeed() {
                       >
                         <div
                           style={{
-                            height: '92px',
-                            background: `var(--surface-elevated) url(${community.image || community.cover_image || ''}) center/cover no-repeat`,
+                            width: '100%',
+                            aspectRatio: '16 / 9',
+                            background: `var(--surface-elevated) url(${community.image || community.cover_image || ''}) center 35%/cover no-repeat`,
                             position: 'relative',
                           }}
                         >
@@ -1874,8 +1875,10 @@ export default function HomeFeed() {
                           {event.image && (
                             <div
                               style={{
-                                height: '180px',
-                                background: `var(--surface-elevated) url(${event.image}) center/cover no-repeat`,
+                                width: '100%',
+                                aspectRatio: '16 / 9',
+                                maxHeight: '340px',
+                                background: `var(--surface-elevated) url(${event.image}) center 35%/cover no-repeat`,
                                 position: 'relative',
                               }}
                             >
@@ -2196,8 +2199,9 @@ export default function HomeFeed() {
                     >
                       <div
                         style={{
-                          height: '82px',
-                          background: `var(--surface-elevated) url(${c.image || c.cover_image || ''}) center/cover no-repeat`,
+                          width: '100%',
+                          aspectRatio: '16 / 9',
+                          background: `var(--surface-elevated) url(${c.image || c.cover_image || ''}) center 35%/cover no-repeat`,
                         }}
                       />
                       <div style={{ padding: '10px' }}>

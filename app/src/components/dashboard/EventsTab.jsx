@@ -35,6 +35,10 @@ import { getEventPath } from '../../lib/eventLinks';
 import { cleanLocationName } from '../../lib/location';
 import { isAffiliateExperience } from '../../lib/experiencePricing';
 import { resolveUserAvatar } from '../../lib/avatar';
+import {
+  resolveAttendeeFullName,
+  annotateAttendeeDisambiguation,
+} from '../../lib/attendeeDisplay';
 import { parseDateParts, formatDisplayDate } from './DashboardShared';
 
 const LeaderEventsCalendar = dynamic(() => import('../LeaderEventsCalendar'), { ssr: false });
@@ -764,27 +768,51 @@ export default function EventsTab({
                                 </button>
                               </div>
                             )}
-                            {isExpanded && attendees.length > 0 && (
-                              <div style={{ borderTop: '1px solid var(--hairline-border)', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--ink-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>Attendees ({attendees.length})</div>
-                                {attendees.map((rsvp, idx) => {
-                                  const attendee = users.find(u => u.id === rsvp.userId);
-                                  if (!attendee) return null;
-                                  return (
-                                    <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '6px 0' }}>
-                                      <img src={attendee.avatar} alt={attendee.name} style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover' }} />
+                            {isExpanded && attendees.length > 0 && (() => {
+                              const annotatedAttendees = annotateAttendeeDisambiguation(
+                                attendees.map((rsvp) => {
+                                  const u = users.find((x) => x.id === rsvp.userId) || null;
+                                  const fullName = resolveAttendeeFullName(u, rsvp);
+                                  return {
+                                    ...rsvp,
+                                    userObj: u,
+                                    name: fullName,
+                                    avatar: resolveUserAvatar(u || { name: fullName }, fullName),
+                                  };
+                                })
+                              );
+                              return (
+                              <div style={{ borderTop: '1px solid var(--hairline-border)', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', marginBottom: '2px' }}>Attendees ({annotatedAttendees.length})</div>
+                                {annotatedAttendees.map((att, idx) => (
+                                    <div key={att.userId || idx} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '6px 0' }}>
+                                      <img src={att.avatar} alt={att.name} style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} />
                                       <div style={{ flex: 1, minWidth: 0 }}>
-                                        <div style={{ fontSize: '0.85rem', color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                          <span>{attendee.name}</span>
-                                          {rsvp.guestName && (
+                                        <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--ink-primary)', lineHeight: 1.25, whiteSpace: 'normal', overflowWrap: 'anywhere', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+                                          <span>
+                                            {att.surname && (att.hasDuplicateInitials || att.hasDuplicateFirstName) ? (
+                                              <>
+                                                {att.firstName}{' '}
+                                                <span style={{ color: 'var(--brand-accent)' }}>{att.surname}</span>
+                                              </>
+                                            ) : (
+                                              att.name
+                                            )}
+                                          </span>
+                                          {att.guestName && (
                                             <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(56,189,248,0.2)', color: 'var(--teal-300)', fontWeight: 600 }}>
-                                              +1 {rsvp.guestName}
+                                              +1 {att.guestName}
                                             </span>
                                           )}
                                         </div>
-                                        {rsvp.answer && (
-                                          <div style={{ fontSize: '0.72rem', color: '#fbbf24', marginTop: '1px' }}>
-                                            &ldquo;{rsvp.answer}&rdquo;
+                                        {(att.disambiguationNote || att.hasDuplicateInitials) && (
+                                          <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', marginTop: '1px' }}>
+                                            {att.disambiguationNote || `Shared initials (${att.initials})`}
+                                          </div>
+                                        )}
+                                        {att.answer && (
+                                          <div style={{ fontSize: '0.72rem', color: '#fbbf24', marginTop: '2px' }}>
+                                            &ldquo;{att.answer}&rdquo;
                                           </div>
                                         )}
                                       </div>
@@ -793,8 +821,8 @@ export default function EventsTab({
                                         onClick={async (e) => {
                                           e.stopPropagation();
                                           try {
-                                            await checkInMember(event.id, rsvp.userId);
-                                            toast.success(rsvp.checkedIn ? 'Status updated' : 'Checked in!', `${attendee.name} marked ${rsvp.checkedIn ? 'pending' : 'present'}.`);
+                                            await checkInMember(event.id, att.userId);
+                                            toast.success(att.checkedIn ? 'Status updated' : 'Checked in!', `${att.name} marked ${att.checkedIn ? 'pending' : 'present'}.`);
                                           } catch (err) {
                                             toast.error('Check-in error', err.message);
                                           }
@@ -802,25 +830,27 @@ export default function EventsTab({
                                         className="interactive-press"
                                         style={{
                                           cursor: 'pointer',
-                                          fontSize: '0.72rem',
-                                          padding: '3px 10px',
+                                          fontSize: '0.74rem',
+                                          padding: '6px 11px',
                                           borderRadius: '99px',
                                           fontWeight: 700,
+                                          flexShrink: 0,
+                                          whiteSpace: 'nowrap',
                                           border: 'none',
-                                          ...(rsvp.checkedIn
+                                          ...(att.checkedIn
                                             ? { background: 'rgba(34,197,94,0.2)', color: '#22c55e', border: '1px solid rgba(34,197,94,0.4)' }
                                             : { background: 'rgba(235, 87, 56,0.15)', color: 'var(--teal-300)', border: '1px solid rgba(235, 87, 56,0.3)' }
                                           )
                                         }}
                                         title="Click to toggle attendee check-in status"
                                       >
-                                        {rsvp.checkedIn ? '✓ Checked In' : 'Tap to Check In'}
+                                        {att.checkedIn ? '✓ Present' : 'Check In'}
                                       </button>
                                     </div>
-                                  );
-                                })}
+                                ))}
                               </div>
-                            )}
+                              );
+                            })()}
                             {isExpanded && attendees.length === 0 && (
                               <div style={{ borderTop: '1px solid var(--hairline-border)', padding: '16px 14px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '0.8rem' }}>No attendees yet</div>
                             )}

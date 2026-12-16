@@ -142,7 +142,7 @@ export default function OverviewTab({
                         minHeight: '200px',
                         maxHeight: '520px',
                         objectFit: 'cover',
-                        objectPosition: 'center',
+                        objectPosition: 'center 35%',
                       }} 
                     />
                   ) : (

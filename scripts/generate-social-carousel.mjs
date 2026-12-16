@@ -25,7 +25,7 @@ const SLIDES = [
     badge: 'LOCAL LEADERS',
     photo: dataUri('leaders-opt.jpg'),
     photoPos: 'center 25%',
-    headline: '2026 is the year you stop running your club <mark>at 11pm.</mark>',
+    headline: '2027 is the year you stop running your club <mark>at 11pm.</mark>',
     subtext: '',
     footerRight: 'Swipe &rarr;',
   },

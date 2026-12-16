@@ -1708,7 +1708,7 @@ export default function Discover() {
                       <img
                         src={event.image || community?.image || FALLBACK_IMAGES.event}
                         alt={event.title}
-                        style={{ width: '96px', minHeight: '100px', objectFit: 'cover', flexShrink: 0 }}
+                        style={{ width: '104px', minHeight: '96px', objectFit: 'cover', objectPosition: 'center 35%', flexShrink: 0 }}
                       />
                       <div style={{ padding: '12px 4px 12px 0', flex: 1, minWidth: 0 }}>
                         <div
@@ -1819,8 +1819,9 @@ export default function Discover() {
                         >
                           <div
                             style={{
-                              height: '150px',
-                              background: `var(--surface-elevated) url(${globalSponsor.heroImage}) center/cover no-repeat`,
+                              width: '100%',
+                              aspectRatio: '16 / 9',
+                              background: `var(--surface-elevated) url(${globalSponsor.heroImage}) center 35%/cover no-repeat`,
                               position: 'relative',
                             }}
                           >
@@ -1956,9 +1957,10 @@ export default function Discover() {
                         {/* Cover Photo */}
                         <div
                           style={{
-                            height: '154px',
+                            width: '100%',
+                            aspectRatio: '16 / 9',
                             background: community.image || community.cover_image
-                              ? `var(--surface-elevated) url(${community.image || community.cover_image}) center/cover no-repeat`
+                              ? `var(--surface-elevated) url(${community.image || community.cover_image}) center 35%/cover no-repeat`
                               : 'linear-gradient(135deg, var(--brand-accent), var(--surface-elevated))',
                             position: 'relative',
                           }}

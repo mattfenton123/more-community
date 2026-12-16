@@ -697,9 +697,18 @@ export async function createEventAction(eventData, token) {
     ticket_price: eventData.ticketPrice != null ? Math.max(0, Number(eventData.ticketPrice)) : (eventData.ticket_price != null ? Math.max(0, Number(eventData.ticket_price)) : 0),
     cohost_community_ids: approvedCohosts,
     pending_cohost_community_ids: pendingCohosts,
+    require_emergency_contact: Boolean(eventData.requireEmergencyContact ?? eventData.require_emergency_contact),
   };
 
-  const { data, error } = await db.from('events').insert(payload).select().single();
+  let { data, error } = await db.from('events').insert(payload).select().single();
+
+  if (error && (error.message?.includes('require_emergency_contact') || error.code === '42703' || error.code === 'PGRST204')) {
+    const fallbackPayload = { ...payload };
+    delete fallbackPayload.require_emergency_contact;
+    const retry = await db.from('events').insert(fallbackPayload).select().single();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) {
     console.error('Event creation failed:', error);
@@ -915,10 +924,18 @@ export async function createEventsBatchAction(eventsData, token) {
       ticket_price: eventData.ticketPrice != null ? Math.max(0, Number(eventData.ticketPrice)) : (eventData.ticket_price != null ? Math.max(0, Number(eventData.ticket_price)) : 0),
       cohost_community_ids: approvedCohosts,
       pending_cohost_community_ids: pendingCohosts,
+      require_emergency_contact: Boolean(eventData.requireEmergencyContact ?? eventData.require_emergency_contact),
     });
   }
 
-  const { data, error } = await db.from('events').insert(payloads).select();
+  let { data, error } = await db.from('events').insert(payloads).select();
+
+  if (error && (error.message?.includes('require_emergency_contact') || error.code === '42703' || error.code === 'PGRST204')) {
+    const fallbackPayloads = payloads.map(({ require_emergency_contact, ...rest }) => rest);
+    const retry = await db.from('events').insert(fallbackPayloads).select();
+    data = retry.data;
+    error = retry.error;
+  }
 
   if (error) {
     console.error('Batch event creation failed:', error);
@@ -1183,7 +1200,7 @@ export async function rsvpToEventAction(userId, eventId, status, ticketType, ref
   const [{ data: ev }, { data: prevRsvp }] = await Promise.all([
     supabaseAdmin
       .from('events')
-      .select('id, title, community_id, status, ticket_price, max_capacity, description, cohost_community_ids')
+      .select('id, title, community_id, status, ticket_price, max_capacity, description, cohost_community_ids, require_emergency_contact')
       .eq('id', eventId)
       .maybeSingle(),
     supabaseAdmin
@@ -1255,6 +1272,80 @@ export async function rsvpToEventAction(userId, eventId, status, ticketType, ref
     const requiresApproval = Boolean(ev.description && ev.description.includes('[Host Approval Required]'));
     if (requiresApproval && effectiveStatus === 'going' && !wasGoing && !callerIsManager) {
       effectiveStatus = 'pending_approval';
+    }
+
+    const requiresEmergencyContact = Boolean(
+      ev.require_emergency_contact || (ev.description && ev.description.includes('[Emergency Contact Required]'))
+    );
+    const cleanEcName = String(metadata?.emergencyContactName || '').trim().slice(0, 120);
+    const cleanEcPhone = String(metadata?.emergencyContactPhone || '').trim().slice(0, 40);
+
+    if (requiresEmergencyContact && effectiveStatus !== 'declined') {
+      if (cleanEcName && cleanEcPhone) {
+        if (cleanEcPhone.replace(/[^0-9+]/g, '').length < 6) {
+          throw new Error("Please enter a valid emergency contact phone number.");
+        }
+      } else {
+        const [{ data: existingEventEc }, { data: userProfileEc }] = await Promise.all([
+          supabaseAdmin
+            .from('event_rsvp_emergency_contacts')
+            .select('contact_name, contact_phone')
+            .match({ event_id: eventId, user_id: userId })
+            .maybeSingle(),
+          supabaseAdmin
+            .from('users')
+            .select('emergency_contact_name, emergency_contact_phone')
+            .eq('id', userId)
+            .maybeSingle(),
+        ]);
+        const fallbackName = existingEventEc?.contact_name || userProfileEc?.emergency_contact_name || '';
+        const fallbackPhone = existingEventEc?.contact_phone || userProfileEc?.emergency_contact_phone || '';
+        if (!fallbackName || !fallbackPhone) {
+          throw new Error("Please add an emergency contact name and phone number to RSVP for this event.");
+        }
+        if (!existingEventEc) {
+          try {
+            await supabaseAdmin.from('event_rsvp_emergency_contacts').upsert(
+              {
+                event_id: eventId,
+                user_id: userId,
+                contact_name: String(fallbackName).trim().slice(0, 120),
+                contact_phone: String(fallbackPhone).trim().slice(0, 40),
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: 'event_id,user_id' }
+            );
+          } catch (ecFallbackErr) {
+            console.warn('Emergency contact fallback save warning:', ecFallbackErr?.message || ecFallbackErr);
+          }
+        }
+      }
+    }
+
+    if (cleanEcName && cleanEcPhone) {
+      try {
+        await supabaseAdmin.from('event_rsvp_emergency_contacts').upsert(
+          {
+            event_id: eventId,
+            user_id: userId,
+            contact_name: cleanEcName,
+            contact_phone: cleanEcPhone,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'event_id,user_id' }
+        );
+        if (metadata?.saveEmergencyToProfile !== false) {
+          await supabaseAdmin
+            .from('users')
+            .update({
+              emergency_contact_name: cleanEcName,
+              emergency_contact_phone: cleanEcPhone,
+            })
+            .eq('id', userId);
+        }
+      } catch (ecErr) {
+        console.warn('Emergency contact persistence warning:', ecErr?.message || ecErr);
+      }
     }
 
     if (ev.max_capacity && Number(ev.max_capacity) > 0 && effectiveStatus === 'going' && !wasGoing) {
@@ -1701,6 +1792,8 @@ export async function updateEventAction(eventId, updates, token) {
   if (updates.max_capacity !== undefined) dbUpdates.max_capacity = updates.max_capacity;
   if (updates.ticketPrice !== undefined) dbUpdates.ticket_price = Number(updates.ticketPrice);
   if (updates.ticket_price !== undefined) dbUpdates.ticket_price = Number(updates.ticket_price);
+  if (updates.requireEmergencyContact !== undefined) dbUpdates.require_emergency_contact = Boolean(updates.requireEmergencyContact);
+  if (updates.require_emergency_contact !== undefined) dbUpdates.require_emergency_contact = Boolean(updates.require_emergency_contact);
 
   let newlyInvitedCohosts = [];
   if (updates.collabCommunityIds !== undefined || updates.cohost_community_ids !== undefined) {
@@ -2308,6 +2401,8 @@ const USER_SELF_EDITABLE_FIELDS = new Set([
   'privacy_visibility',
   'privacy_dms',
   'privacy_activity',
+  'emergency_contact_name',
+  'emergency_contact_phone',
 ]);
 
 const VALID_PRIVACY_VISIBILITY = new Set(['public', 'members_only', 'private']);
@@ -4310,7 +4405,7 @@ export async function getErrorLogsAction(token) {
   await verifyAdmin(token);
   const { data, error } = await supabaseAdmin
     .from('app_error_logs')
-    .select('id, created_at, source, severity, route, message, stack, user_id, resolved, resolved_at, resolved_by')
+    .select('id, created_at, source, severity, route, message, stack, user_id, meta, resolved, resolved_at, resolved_by')
     .order('created_at', { ascending: false })
     .limit(100);
   if (error) throw new Error(error.message);
@@ -4327,6 +4422,20 @@ export async function resolveErrorLogAction(errorId, token) {
       resolved_by: admin.email || admin.id,
     })
     .eq('id', errorId);
+  if (error) throw new Error(error.message);
+  return await getErrorLogsAction(token);
+}
+
+export async function resolveAllErrorLogsAction(token) {
+  const admin = await verifyAdmin(token);
+  const { error } = await supabaseAdmin
+    .from('app_error_logs')
+    .update({
+      resolved: true,
+      resolved_at: new Date().toISOString(),
+      resolved_by: admin.email || admin.id,
+    })
+    .eq('resolved', false);
   if (error) throw new Error(error.message);
   return await getErrorLogsAction(token);
 }
@@ -4814,4 +4923,95 @@ export async function exportMyDataAction(token) {
     blockedUsers: blocksRes.data || [],
   };
 }
+
+export async function getMyEmergencyContactAction(token) {
+  const caller = await verifyUser(token);
+  const { data, error } = await supabaseAdmin
+    .from('users')
+    .select('emergency_contact_name, emergency_contact_phone')
+    .eq('id', caller.id)
+    .maybeSingle();
+  if (error) {
+    if (error.code === '42703' || error.message?.includes('emergency_contact')) {
+      return { contactName: '', contactPhone: '' };
+    }
+    throw new Error(error.message);
+  }
+  return {
+    contactName: data?.emergency_contact_name || '',
+    contactPhone: data?.emergency_contact_phone || '',
+  };
+}
+
+export async function saveEventEmergencyContactAction(eventId, contactName, contactPhone, saveToProfile = true, token) {
+  const caller = await verifyUser(token);
+  const cleanName = String(contactName || '').trim().slice(0, 120);
+  const cleanPhone = String(contactPhone || '').trim().slice(0, 40);
+  if (!eventId || !cleanName || cleanPhone.replace(/[^0-9+]/g, '').length < 6) {
+    throw new Error('Please provide a valid emergency contact name and phone number.');
+  }
+  const { error } = await supabaseAdmin
+    .from('event_rsvp_emergency_contacts')
+    .upsert(
+      {
+        event_id: eventId,
+        user_id: caller.id,
+        contact_name: cleanName,
+        contact_phone: cleanPhone,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'event_id,user_id' }
+    );
+  if (error) {
+    console.error('[saveEventEmergencyContactAction] Upsert failed:', error.message);
+    throw new Error('Could not save emergency contact. Please try again.');
+  }
+  if (saveToProfile) {
+    await supabaseAdmin
+      .from('users')
+      .update({
+        emergency_contact_name: cleanName,
+        emergency_contact_phone: cleanPhone,
+      })
+      .eq('id', caller.id);
+  }
+  return { contactName: cleanName, contactPhone: cleanPhone };
+}
+
+export async function getEventEmergencyContactsAction(eventId, token) {
+  if (!eventId) return { contacts: {} };
+  const { data: ev, error: evErr } = await supabaseAdmin
+    .from('events')
+    .select('id, community_id, cohost_community_ids')
+    .eq('id', eventId)
+    .maybeSingle();
+  if (evErr || !ev) return { contacts: {} };
+
+  await verifyEventManager(token, ev, { allowCoHost: true });
+
+  const { data, error } = await supabaseAdmin
+    .from('event_rsvp_emergency_contacts')
+    .select('user_id, contact_name, contact_phone, updated_at')
+    .eq('event_id', eventId);
+
+  if (error) {
+    if (error.code === '42P01' || error.message?.includes('event_rsvp_emergency_contacts')) {
+      return { contacts: {} };
+    }
+    throw new Error(error.message);
+  }
+
+  const contacts = {};
+  (data || []).forEach((row) => {
+    if (row?.user_id && row.contact_name && row.contact_phone) {
+      contacts[row.user_id] = {
+        contactName: row.contact_name,
+        contactPhone: row.contact_phone,
+        updatedAt: row.updated_at || null,
+      };
+    }
+  });
+  return { contacts };
+}
+
 

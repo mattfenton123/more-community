@@ -3,7 +3,7 @@ import { supabase } from '../../../src/lib/supabaseClient';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { CaretLeft as ChevronLeft, ShareNetwork as Share2, Car, MapPin, CalendarBlank as Calendar, Clock, Users, CheckCircle as CheckCircle2, Info, List, Pulse as Activity, Check, MapTrifold as Map, Ticket, CurrencyDollar as DollarSign, Copy, ArrowSquareOut as ExternalLink, NavigationArrow as Navigation, VideoCamera as Video, Warning as AlertTriangle, Image as ImageIcon, Scan as ScanLine, Archive, Repeat, ChatCircle as MessageCircle, Money as Banknote, CreditCard, LockSimple as Lock, CaretRight as ChevronRight, X, UserCheck, Shield, CaretDown as ChevronDown, Camera, Question as HelpCircle, ChatText as MessageSquare, Compass, TreeEvergreen as Trees, WifiSlash as WifiOff, Broadcast as Radio, Sparkle as Sparkles, QrCode, Bell, Play } from '@phosphor-icons/react';
+import { CaretLeft as ChevronLeft, ShareNetwork as Share2, Car, MapPin, CalendarBlank as Calendar, Clock, Users, CheckCircle as CheckCircle2, Info, List, Pulse as Activity, Check, MapTrifold as Map, Ticket, CurrencyDollar as DollarSign, Copy, ArrowSquareOut as ExternalLink, NavigationArrow as Navigation, VideoCamera as Video, Warning as AlertTriangle, Image as ImageIcon, Scan as ScanLine, Archive, Repeat, ChatCircle as MessageCircle, Money as Banknote, CreditCard, LockSimple as Lock, CaretRight as ChevronRight, X, UserCheck, Shield, CaretDown as ChevronDown, Camera, Question as HelpCircle, ChatText as MessageSquare, Compass, TreeEvergreen as Trees, WifiSlash as WifiOff, Broadcast as Radio, Sparkle as Sparkles, QrCode, Bell, Play, FirstAidKit as HeartPulse } from '@phosphor-icons/react';
 import { useAppContext } from '../../../src/context/AppContext';
 import { useToast } from '../../../src/components/Toast';
 import { isEventPast, isEventUpcoming, isEventToday, parseEventDateTime, getEventCommGuards, downloadIcs, getGoogleCalendarEventUrl, getWhatsAppShareUrl, getCalendarFeedUrls, getUserCalendarFeedUrls } from '../../../src/lib/calendar';
@@ -366,6 +366,10 @@ export default function EventClient({ id }) {
   const [showCancelPaidConfirm, setShowCancelPaidConfirm] = useState(false);
   const [rsvpHasGuest, setRsvpHasGuest] = useState(false);
   const [rsvpAnswer, setRsvpAnswer] = useState('');
+  const [rsvpEmergencyName, setRsvpEmergencyName] = useState('');
+  const [rsvpEmergencyPhone, setRsvpEmergencyPhone] = useState('');
+  const [rsvpSaveEmergencyToProfile, setRsvpSaveEmergencyToProfile] = useState(true);
+  const [rsvpEmergencyError, setRsvpEmergencyError] = useState('');
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [uploadProgressText, setUploadProgressText] = useState('');
   const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
@@ -380,6 +384,36 @@ export default function EventClient({ id }) {
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
+
+  useEffect(() => {
+    if (!showRsvpPromptModal || !user?.id) return;
+    setRsvpEmergencyError('');
+    if (user.emergencyContactName && !rsvpEmergencyName) {
+      setRsvpEmergencyName(user.emergencyContactName);
+    }
+    if (user.emergencyContactPhone && !rsvpEmergencyPhone) {
+      setRsvpEmergencyPhone(user.emergencyContactPhone);
+    }
+    if (user.emergencyContactName && user.emergencyContactPhone) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const [{ getMyEmergencyContactAction }, { data: sessionData }] = await Promise.all([
+          import('../../../src/lib/actions'),
+          supabase.auth.getSession(),
+        ]);
+        const token = sessionData?.session?.access_token;
+        if (!token || cancelled) return;
+        const ec = await getMyEmergencyContactAction(token);
+        if (cancelled) return;
+        if (ec?.contactName) setRsvpEmergencyName((prev) => prev || ec.contactName);
+        if (ec?.contactPhone) setRsvpEmergencyPhone((prev) => prev || ec.contactPhone);
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showRsvpPromptModal, user?.id, user?.emergencyContactName, user?.emergencyContactPhone]);
 
   // Verify signed 1-tap AI RSVP handoff token (?ai_rsvp=...) safely server-side
   useEffect(() => {
@@ -434,7 +468,7 @@ export default function EventClient({ id }) {
     let ratioMismatch = false;
     if (frameEl && frameEl.clientWidth > 0 && frameEl.clientHeight > 0) {
       const frameRatio = frameEl.clientWidth / frameEl.clientHeight;
-      ratioMismatch = Math.abs(imgRatio - frameRatio) / frameRatio > 0.14;
+      ratioMismatch = Math.abs(imgRatio - frameRatio) / frameRatio > 0.38;
     }
     setHeroImgNeedsContain(isPortrait || isSmall || ratioMismatch);
   };
@@ -885,6 +919,11 @@ export default function EventClient({ id }) {
     event?.require_approval || 
     (event?.description && event?.description.includes('[Host Approval Required]'))
   );
+  const requiresEmergencyContact = Boolean(
+    event?.requireEmergencyContact ||
+    event?.require_emergency_contact ||
+    (event?.description && event?.description.includes('[Emergency Contact Required]'))
+  );
   const expMeta = parseExperienceMeta(event?.description);
   const isAffiliateGroupTrip = expMeta?.bookingModel === 'affiliate_host_pass';
   const tripProvider = expMeta?.provider || 'Viator';
@@ -901,6 +940,7 @@ export default function EventClient({ id }) {
   const cleanDescription = stripExperienceMeta(
     (event?.description || '')
       .replace(/\[Host Approval Required\]/g, '')
+      .replace(/\[Emergency Contact Required\]/g, '')
       .replace(/\s*\[Venue Perk:\s*[^\]]+\]/gi, '')
   );
   const canSeeSecretLocation = !requiresHostApproval || isGoing || isLeader;
@@ -1009,13 +1049,20 @@ export default function EventClient({ id }) {
     setCheckoutState('processing');
     try {
       const referredBy = searchParams?.get('ref') || null;
-      await rsvpToEvent(event.id, 'going', 'cash_on_arrival', referredBy);
+      await rsvpToEvent(event.id, 'going', 'cash_on_arrival', referredBy, {
+        guestName: rsvpHasGuest ? rsvpGuestName.trim() : null,
+        guestEmail: rsvpHasGuest ? rsvpGuestEmail.trim() : null,
+        answer: rsvpAnswer.trim() || null,
+        emergencyContactName: rsvpEmergencyName.trim() || null,
+        emergencyContactPhone: rsvpEmergencyPhone.trim() || null,
+        saveEmergencyToProfile: rsvpSaveEmergencyToProfile,
+      });
       setShowPaymentChoiceModal(false);
       setShowRsvpSuccessModal(true);
       toast.success('Spot Reserved!', `Please bring £${event.ticketPrice.toFixed(2)} cash on arrival.`);
     } catch (err) {
       console.error('Cash RSVP error:', err);
-      toast.error('Reservation Error', 'Unable to reserve spot. Please try again.');
+      toast.error('Reservation Error', err?.message || 'Unable to reserve spot. Please try again.');
     } finally {
       setCheckoutState('idle');
     }
@@ -1025,6 +1072,23 @@ export default function EventClient({ id }) {
     if (!user?.id) {
       router.push(`/login?redirect=/events/${id}`);
       return;
+    }
+    const isCancellingOrLeaving = Boolean(isGoing || isWaitlisted || isPendingApproval);
+    if (requiresEmergencyContact && !isCancellingOrLeaving) {
+      const ecName = String(rsvpOptions.emergencyContactName ?? rsvpEmergencyName ?? '').trim();
+      const ecPhone = String(rsvpOptions.emergencyContactPhone ?? rsvpEmergencyPhone ?? '').trim();
+      if (!ecName || ecPhone.replace(/[^0-9+]/g, '').length < 6) {
+        setRsvpEmergencyError('Please enter an emergency contact name and valid phone number before confirming.');
+        setShowRsvpPromptModal(true);
+        return;
+      }
+      setRsvpEmergencyError('');
+      rsvpOptions = {
+        ...rsvpOptions,
+        emergencyContactName: ecName,
+        emergencyContactPhone: ecPhone,
+        saveEmergencyToProfile: rsvpOptions.saveEmergencyToProfile ?? rsvpSaveEmergencyToProfile,
+      };
     }
     if (shouldAutoJoinPrimaryOnRsvp({ user, event, isGoing, isPendingApproval })) {
       await joinCommunity(event.communityId);
@@ -1041,6 +1105,7 @@ export default function EventClient({ id }) {
     }
     if (isSoldOut && !isGoing) {
       await rsvpToEvent(event.id, 'waitlist', 'free', null, rsvpOptions);
+      setShowRsvpPromptModal(false);
       toast.success('Joined Waitlist!', `You are #${waitlist.length + 1} in line. If a spot opens up, we will notify you.`);
       return;
     }
@@ -1051,6 +1116,26 @@ export default function EventClient({ id }) {
       return;
     }
     if (event.ticketPrice > 0 && !isGoing) {
+      if (requiresEmergencyContact && rsvpOptions.emergencyContactName && rsvpOptions.emergencyContactPhone) {
+        try {
+          const [{ saveEventEmergencyContactAction }, { data: sessionData }] = await Promise.all([
+            import('../../../src/lib/actions'),
+            supabase.auth.getSession(),
+          ]);
+          if (sessionData?.session?.access_token) {
+            await saveEventEmergencyContactAction(
+              event.id,
+              rsvpOptions.emergencyContactName,
+              rsvpOptions.emergencyContactPhone,
+              rsvpOptions.saveEmergencyToProfile !== false,
+              sessionData.session.access_token
+            );
+          }
+        } catch (ecErr) {
+          toast.error('Emergency Contact Error', ecErr?.message || 'Could not save emergency contact.');
+          return;
+        }
+      }
       if (event.allowCash || event.allow_cash) {
         setShowRsvpPromptModal(false);
         setShowPaymentChoiceModal(true);
@@ -2061,6 +2146,7 @@ export default function EventClient({ id }) {
                     width: '100%',
                     height: '100%',
                     objectFit: 'cover',
+                    objectPosition: 'center 35%',
                     display: 'block',
                   }
             }
@@ -4494,6 +4580,65 @@ export default function EventClient({ id }) {
               );
             })()}
 
+            {/* Emergency Contact (ICE) — shown when enabled by event leader */}
+            {requiresEmergencyContact && (
+              <div style={{ marginBottom: '18px', background: 'rgba(235, 87, 56, 0.08)', border: '1px solid rgba(235, 87, 56, 0.32)', borderRadius: '14px', padding: '14px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 800, color: 'var(--brand-accent)', textTransform: 'uppercase', letterSpacing: '0.03em', marginBottom: '4px' }}>
+                  <HeartPulse size={15} /> Emergency Contact (Required)
+                </div>
+                <p style={{ margin: '0 0 10px', fontSize: '0.75rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+                  In case anything goes wrong on the day. Kept strictly private and visible only to the event leader.
+                </p>
+                {rsvpEmergencyError && (
+                  <div role="alert" style={{ marginBottom: '8px', padding: '8px 10px', borderRadius: '8px', background: 'rgba(239, 68, 68, 0.14)', border: '1px solid rgba(239, 68, 68, 0.35)', color: '#ef4444', fontSize: '0.76rem', fontWeight: 600 }}>
+                    {rsvpEmergencyError}
+                  </div>
+                )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    placeholder="Emergency contact full name *"
+                    value={rsvpEmergencyName}
+                    onChange={(e) => {
+                      setRsvpEmergencyName(e.target.value);
+                      if (rsvpEmergencyError) setRsvpEmergencyError('');
+                    }}
+                    style={{
+                      width: '100%', padding: '10px 14px', borderRadius: '10px',
+                      background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
+                      color: 'var(--ink-primary)', fontSize: '0.88rem', outline: 'none'
+                    }}
+                  />
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="off"
+                    placeholder="Emergency contact phone number *"
+                    value={rsvpEmergencyPhone}
+                    onChange={(e) => {
+                      setRsvpEmergencyPhone(e.target.value);
+                      if (rsvpEmergencyError) setRsvpEmergencyError('');
+                    }}
+                    style={{
+                      width: '100%', padding: '10px 14px', borderRadius: '10px',
+                      background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
+                      color: 'var(--ink-primary)', fontSize: '0.88rem', outline: 'none'
+                    }}
+                  />
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', fontSize: '0.75rem', color: 'var(--ink-secondary)', cursor: 'pointer', marginTop: '2px' }}>
+                    <input
+                      type="checkbox"
+                      checked={rsvpSaveEmergencyToProfile}
+                      onChange={(e) => setRsvpSaveEmergencyToProfile(e.target.checked)}
+                      style={{ width: '15px', height: '15px', accentColor: 'var(--brand-accent)' }}
+                    />
+                    <span>Save to my profile to pre-fill future events</span>
+                  </label>
+                </div>
+              </div>
+            )}
+
             {/* Host Micro-Question */}
             {event.rsvpQuestion && (
               <div style={{ marginBottom: '18px', background: 'rgba(235, 87, 56,0.08)', border: '1px solid rgba(235, 87, 56,0.25)', borderRadius: '14px', padding: '14px' }}>
@@ -4570,7 +4715,10 @@ export default function EventClient({ id }) {
               onClick={() => handleRSVP({
                 guestName: rsvpHasGuest ? rsvpGuestName.trim() : null,
                 guestEmail: rsvpHasGuest ? rsvpGuestEmail.trim() : null,
-                answer: rsvpAnswer.trim()
+                answer: rsvpAnswer.trim(),
+                emergencyContactName: rsvpEmergencyName.trim() || null,
+                emergencyContactPhone: rsvpEmergencyPhone.trim() || null,
+                saveEmergencyToProfile: rsvpSaveEmergencyToProfile,
               })}
               className="interactive-press"
               style={{

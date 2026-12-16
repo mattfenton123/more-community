@@ -66,6 +66,7 @@ const CalmLeaderHome = dynamic(() => import('../../src/components/dashboard/Calm
 function stripInternalEventTags(rawDesc) {
   return String(rawDesc || '')
     .replace(/\s*\[Host Approval Required\]/g, '')
+    .replace(/\s*\[Emergency Contact Required\]/g, '')
     .replace(/\s*\[RSVP Question: [^\]]+\]/g, '')
     .replace(/\s*\[WhatsApp: [^\]]+\]/g, '')
     .replace(/\s*\[Venue Perk: [^\]]+\]/g, '')
@@ -245,6 +246,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
     autoReminders: true, 
     autoFeedback: true,
     requireApproval: false,
+    requireEmergencyContact: false,
     rsvpQuestion: '',
     whatsappGroup: '',
     image: '',
@@ -1329,6 +1331,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
           allowGuests: eventForm.allowGuests !== false,
           allowCarpool: eventForm.allowCarpool !== false,
           requireApproval: Boolean(eventForm.requireApproval),
+          requireEmergencyContact: Boolean(eventForm.requireEmergencyContact),
           rsvpQuestion: eventForm.rsvpQuestion?.trim() || '',
             whatsappGroup: eventForm.whatsappGroup?.trim() || '',
           image: finalImage
@@ -1350,6 +1353,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
           allowGuests: eventForm.allowGuests !== false,
           allowCarpool: eventForm.allowCarpool !== false,
           requireApproval: Boolean(eventForm.requireApproval),
+          requireEmergencyContact: Boolean(eventForm.requireEmergencyContact),
           rsvpQuestion: eventForm.rsvpQuestion?.trim() || '',
             whatsappGroup: eventForm.whatsappGroup?.trim() || '',
           image: finalImage
@@ -1417,6 +1421,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
       autoReminders: event.autoReminders ?? true,
       autoFeedback: event.autoFeedback ?? true,
       requireApproval: Boolean(event.requireApproval || event.require_approval || (event.description && event.description.includes('[Host Approval Required]'))),
+      requireEmergencyContact: Boolean(event.requireEmergencyContact || event.require_emergency_contact || (event.description && event.description.includes('[Emergency Contact Required]'))),
       rsvpQuestion: event.rsvpQuestion || (event.description?.match(/\[RSVP Question: ([^\]]+)\]/)?.[1] || ''),
       whatsappGroup: event.whatsappGroup || (event.description?.match(/\[WhatsApp: ([^\]]+)\]/)?.[1] || '') || '',
       venuePerk: event.venuePerk || (event.description?.match(/\[Venue Perk:\s*([^\]]+)\]/i)?.[1] || ''),
@@ -1477,6 +1482,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
       autoReminders: event.autoReminders ?? true,
       autoFeedback: event.autoFeedback ?? true,
       requireApproval: Boolean(event.requireApproval || event.require_approval || (event.description && event.description.includes('[Host Approval Required]'))),
+      requireEmergencyContact: Boolean(event.requireEmergencyContact || event.require_emergency_contact || (event.description && event.description.includes('[Emergency Contact Required]'))),
       rsvpQuestion: event.rsvpQuestion || (event.description?.match(/\[RSVP Question: ([^\]]+)\]/)?.[1] || ''),
       whatsappGroup: event.whatsappGroup || (event.description?.match(/\[WhatsApp: ([^\]]+)\]/)?.[1] || '') || '',
       venuePerk: event.venuePerk || (event.description?.match(/\[Venue Perk:\s*([^\]]+)\]/i)?.[1] || ''),
@@ -1561,6 +1567,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
         allowGuests: eventForm.allowGuests !== false,
         allowCarpool: eventForm.allowCarpool !== false,
         requireApproval: Boolean(eventForm.requireApproval),
+        requireEmergencyContact: Boolean(eventForm.requireEmergencyContact),
         rsvpQuestion: eventForm.rsvpQuestion?.trim() || '',
         collabCommunityIds: eventForm.collabCommunityIds || [],
         whatsappGroup: eventForm.whatsappGroup?.trim() || '',
@@ -3914,9 +3921,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
           isOpen={true}
           imageSrc={coverCropDraft.src}
           fileName={coverCropDraft.fileName}
-          aspectRatio={2 / 1}
+          aspectRatio={16 / 9}
           title="Crop & Position Community Cover"
-          subtitle="Drag to reposition your photo inside the wide club cover banner"
+          subtitle="Keep faces or key details inside the dashed safe zone so your cover fits cleanly on both Mobile & Desktop"
           onCancel={() => {
             if (coverCropDraft.revokeOnClose && coverCropDraft.src) URL.revokeObjectURL(coverCropDraft.src);
             setCoverCropDraft(null);

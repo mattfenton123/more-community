@@ -803,6 +803,7 @@ export function AppProvider({ children }) {
         profitShareEnabled: e.profit_share_enabled || false,
         profitShareAmount: e.profit_share_amount || 0,
         requireApproval: Boolean(e.require_approval || (e.description && e.description.includes('[Host Approval Required]'))),
+        requireEmergencyContact: Boolean(e.require_emergency_contact || (e.description && e.description.includes('[Emergency Contact Required]'))),
         rsvpQuestion: e.rsvp_question || (e.description?.match(/\[RSVP Question: ([^\]]+)\]/)?.[1] || ''),
           whatsappGroup: e.whatsapp_group || (e.description?.match(/\[WhatsApp: ([^\]]+)\]/)?.[1] || ''),
         allowCarpool: e.allow_carpool !== undefined ? Boolean(e.allow_carpool) : (e.description && e.description.includes('[Carpool: disabled]') ? false : true),
@@ -932,7 +933,13 @@ export function AppProvider({ children }) {
         const processedUsers = usersRes.data.map(rawU => {
           const u = unpackUserWithProfileMeta(rawU);
           const withPriv = privMe && u.id === privMe.id
-            ? { ...u, dob: privMe.dob, calendar_token: privMe.calendar_token }
+            ? {
+                ...u,
+                dob: privMe.dob,
+                calendar_token: privMe.calendar_token,
+                emergencyContactName: privMe.emergency_contact_name ?? u.emergencyContactName ?? '',
+                emergencyContactPhone: privMe.emergency_contact_phone ?? u.emergencyContactPhone ?? '',
+              }
             : u;
           if (withPriv.id === ALEX_ID) {
             const alexName = (withPriv.name === 'alex@morecommunity.app' || !withPriv.name) ? 'Alex' : withPriv.name;
@@ -1024,8 +1031,9 @@ export function AppProvider({ children }) {
             .eq('user_id', authUser.id),
           supabase.rpc('get_my_private_user_fields'),
           supabase.rpc('get_my_led_community_secrets'),
+          supabase.rpc('get_my_emergency_contact'),
         ])
-          .then(([notifRes, readRes, privUserRes, ledSecretsRes]) => {
+          .then(([notifRes, readRes, privUserRes, ledSecretsRes, ecRes]) => {
             if (!isMounted) return;
             if (!notifRes.error && notifRes.data) {
               setNotifications(notifRes.data);
@@ -1034,11 +1042,27 @@ export function AppProvider({ children }) {
               setChatReadReceipts(readRes.data);
             }
             const privRow = Array.isArray(privUserRes?.data) ? privUserRes.data[0] : privUserRes?.data;
-            if (!privUserRes?.error && privRow?.id) {
-              privateUserFieldsRef.current = privRow;
+            const ecRow = Array.isArray(ecRes?.data) ? ecRes.data[0] : ecRes?.data;
+            if ((!privUserRes?.error && privRow?.id) || (!ecRes?.error && ecRow?.id)) {
+              const targetId = privRow?.id || ecRow?.id;
+              const mergedPriv = {
+                ...(privateUserFieldsRef.current || {}),
+                ...(privRow || {}),
+                ...(ecRow ? {
+                  emergency_contact_name: ecRow.emergency_contact_name || '',
+                  emergency_contact_phone: ecRow.emergency_contact_phone || '',
+                } : {}),
+              };
+              privateUserFieldsRef.current = mergedPriv;
               setUsers(prev => prev.map(u => (
-                u.id === privRow.id
-                  ? { ...u, dob: privRow.dob, calendar_token: privRow.calendar_token }
+                u.id === targetId
+                  ? {
+                      ...u,
+                      dob: mergedPriv.dob ?? u.dob,
+                      calendar_token: mergedPriv.calendar_token ?? u.calendar_token,
+                      emergencyContactName: mergedPriv.emergency_contact_name ?? u.emergencyContactName ?? '',
+                      emergencyContactPhone: mergedPriv.emergency_contact_phone ?? u.emergencyContactPhone ?? '',
+                    }
                   : u
               )));
             }
@@ -2241,6 +2265,9 @@ export function AppProvider({ children }) {
       if (eventData.requireApproval && !desc.includes('[Host Approval Required]')) {
         desc = (desc ? desc + '\n\n' : '') + '[Host Approval Required]';
       }
+      if (eventData.requireEmergencyContact && !desc.includes('[Emergency Contact Required]')) {
+        desc = (desc ? desc + '\n\n' : '') + '[Emergency Contact Required]';
+      }
       if (eventData.rsvpQuestion?.trim() && !desc.includes('[RSVP Question:')) {
         desc = (desc ? desc + '\n\n' : '') + `[RSVP Question: ${eventData.rsvpQuestion.trim()}]`;
       }
@@ -2259,6 +2286,7 @@ export function AppProvider({ children }) {
         title: eventData.title,
         description: desc,
         requireApproval: Boolean(eventData.requireApproval),
+        requireEmergencyContact: Boolean(eventData.requireEmergencyContact),
         date: eventData.date,
         time: eventData.time,
         ticketPrice: eventData.ticketPrice || eventData.ticket_price || 0,
@@ -2290,6 +2318,7 @@ export function AppProvider({ children }) {
           maxCapacity: e.max_capacity || null,
           ticketPrice: e.ticket_price || 0,
           requireApproval: Boolean(e.require_approval || (e.description && e.description.includes('[Host Approval Required]')) || newEvent.requireApproval),
+          requireEmergencyContact: Boolean(e.require_emergency_contact || (e.description && e.description.includes('[Emergency Contact Required]')) || newEvent.requireEmergencyContact),
           rsvpQuestion: eventData.rsvpQuestion?.trim() || '',
           whatsappGroup: eventData.whatsappGroup?.trim() || '',
           allowCarpool: eventData.allowCarpool !== false,
@@ -2380,11 +2409,17 @@ export function AppProvider({ children }) {
         token = sessionData?.session?.access_token;
       }
 
-      const formattedEvents = eventsList.map(item => ({
+      const formattedEvents = eventsList.map(item => {
+        let itemDesc = item.description || '';
+        if (item.requireEmergencyContact && !itemDesc.includes('[Emergency Contact Required]')) {
+          itemDesc = (itemDesc ? itemDesc + '\n\n' : '') + '[Emergency Contact Required]';
+        }
+        return {
         communityId: communityId,
         collabCommunityIds: item.collabCommunityIds || [],
         title: item.title,
-        description: item.description || '',
+        description: itemDesc,
+        requireEmergencyContact: Boolean(item.requireEmergencyContact),
         date: item.date,
         time: item.time,
         ticketPrice: item.ticketPrice || item.ticket_price || 0,
@@ -2393,7 +2428,8 @@ export function AppProvider({ children }) {
         attendees: 0,
         status: 'published',
         maxCapacity: item.maxCapacity || null,
-      }));
+      };
+      });
 
       const data = await createEventsBatchAction(formattedEvents, token);
 
@@ -2415,6 +2451,7 @@ export function AppProvider({ children }) {
             maxCapacity: e.max_capacity || null,
             ticketPrice: e.ticket_price || 0,
             requireApproval: Boolean(e.require_approval || (e.description && e.description.includes('[Host Approval Required]')) || item.requireApproval),
+            requireEmergencyContact: Boolean(e.require_emergency_contact || (e.description && e.description.includes('[Emergency Contact Required]')) || item.requireEmergencyContact),
             rsvpQuestion: item.rsvpQuestion?.trim() || '',
             whatsappGroup: item.whatsappGroup?.trim() || '',
             allowCarpool: item.allowCarpool !== false,
@@ -2516,6 +2553,18 @@ export function AppProvider({ children }) {
       }
       finalUpdates.description = desc;
       finalUpdates.requireApproval = updates.requireApproval;
+    }
+    if (updates.requireEmergencyContact !== undefined) {
+      const existing = events.find(e => e.id === eventId);
+      let desc = finalUpdates.description !== undefined ? finalUpdates.description : (updates.description !== undefined ? updates.description : (existing?.description || ''));
+      if (updates.requireEmergencyContact && !desc.includes('[Emergency Contact Required]')) {
+        desc = (desc ? desc + '\n\n' : '') + '[Emergency Contact Required]';
+      } else if (!updates.requireEmergencyContact && desc.includes('[Emergency Contact Required]')) {
+        desc = desc.replace(/\[Emergency Contact Required\]/g, '').trim();
+      }
+      finalUpdates.description = desc;
+      finalUpdates.requireEmergencyContact = Boolean(updates.requireEmergencyContact);
+      finalUpdates.require_emergency_contact = Boolean(updates.requireEmergencyContact);
     }
     if (updates.whatsappGroup !== undefined) {
       const existing = events.find(e => e.id === eventId);
@@ -2975,6 +3024,29 @@ export function AppProvider({ children }) {
       } catch (e) {}
     }
 
+    // Keep private emergency contact ref & camelCase UI fields in sync
+    if (cleanUpdates.emergency_contact_name !== undefined) {
+      cleanUpdates.emergencyContactName = cleanUpdates.emergency_contact_name || '';
+    }
+    if (cleanUpdates.emergency_contact_phone !== undefined) {
+      cleanUpdates.emergencyContactPhone = cleanUpdates.emergency_contact_phone || '';
+    }
+    if (
+      authUser?.id === userId &&
+      (cleanUpdates.emergency_contact_name !== undefined || cleanUpdates.emergency_contact_phone !== undefined)
+    ) {
+      privateUserFieldsRef.current = {
+        ...(privateUserFieldsRef.current || {}),
+        id: userId,
+        ...(cleanUpdates.emergency_contact_name !== undefined
+          ? { emergency_contact_name: cleanUpdates.emergency_contact_name || '' }
+          : {}),
+        ...(cleanUpdates.emergency_contact_phone !== undefined
+          ? { emergency_contact_phone: cleanUpdates.emergency_contact_phone || '' }
+          : {}),
+      };
+    }
+
     // Optimistic UI update with live resolved initials fallback
     setUsers(prev => {
       const exists = prev.find(u => u.id === userId);
@@ -2990,7 +3062,18 @@ export function AppProvider({ children }) {
     });
     
     // Strip frontend-only mock fields and pack extended profile metadata into interests array for Supabase
-    const { affinityProfile, banner, headline, location, vibes, instagram, website, ...dbUpdates } = cleanUpdates;
+    const {
+      affinityProfile,
+      banner,
+      headline,
+      location,
+      vibes,
+      instagram,
+      website,
+      emergencyContactName,
+      emergencyContactPhone,
+      ...dbUpdates
+    } = cleanUpdates;
     const touchesExtendedMeta =
       cleanUpdates.interests !== undefined ||
       cleanUpdates.banner !== undefined ||

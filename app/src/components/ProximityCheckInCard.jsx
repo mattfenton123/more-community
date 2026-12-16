@@ -59,10 +59,103 @@ export default function ProximityCheckInCard({
   const expectedCode = useMemo(() => getEventCheckInCode(event), [event]);
   const venuePerk = useMemo(() => extractVenuePerk(event?.description), [event?.description]);
 
+  const isLateCodeOnly = !inWindow && Boolean(allowLateGraceCode);
+  const ticketPrice = Number(event?.ticketPrice ?? event?.ticket_price ?? 0);
+  const isPaidOnline = Boolean(
+    userRsvp &&
+      (userRsvp.paymentStatus === 'paid' ||
+        userRsvp.payment_status === 'paid' ||
+        userRsvp.ticketType === 'paid' ||
+        userRsvp.ticket_type === 'paid')
+  );
+  const isEligibleForProximityCheckIn = Boolean(
+    event?.id &&
+      user?.id &&
+      (inWindow || allowLateGraceCode) &&
+      !isCheckedIn &&
+      !(ticketPrice > 0 && !isPaidOnline)
+  );
+
+  const handleGpsCheckIn = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setStatus('gps_error');
+      setStatusMsg('Location is not available in this browser — enter the host’s 4-digit check-in code instead.');
+      setShowCodeInput(true);
+      return;
+    }
+
+    const targets = [
+      arrivalBeacon?.coords ? { ...arrivalBeacon.coords, label: "the host's live pin" } : null,
+      eventCoords ? { ...eventCoords, label: 'the meeting point' } : null,
+    ].filter(Boolean);
+
+    if (targets.length === 0) {
+      setStatus('gps_error');
+      setStatusMsg('No GPS pin set for this venue — enter the host’s 4-digit check-in code below.');
+      setShowCodeInput(true);
+      return;
+    }
+
+    setStatus('locating');
+    setStatusMsg('');
+
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const { latitude, longitude } = pos.coords;
+        let closestDist = Infinity;
+        let closestLabel = 'the venue';
+
+        for (const t of targets) {
+          const d = haversineDistanceMeters(latitude, longitude, t.lat, t.lng);
+          if (d < closestDist) {
+            closestDist = d;
+            closestLabel = t.label;
+          }
+        }
+
+        if (closestDist <= PROXIMITY_RADIUS_METERS) {
+          setVerifiedNote(`Verified On-Site (${closestDist}m from ${closestLabel})`);
+          setStatus('idle');
+          if (onVerifiedCheckIn) {
+            await onVerifiedCheckIn(`Verified On-Site (${closestDist}m away)`);
+          }
+        } else {
+          const distText =
+            closestDist >= 1000 ? `${(closestDist / 1000).toFixed(1)} km` : `${closestDist}m`;
+          setStatus('too_far');
+          setStatusMsg(
+            `You appear to be ${distText} from ${closestLabel}. GPS check-in unlocks within ${PROXIMITY_RADIUS_METERS}m — or enter the host's 4-digit code if GPS is drifting indoors.`
+          );
+          setShowCodeInput(true);
+        }
+      },
+      () => {
+        setStatus('gps_error');
+        setStatusMsg('Could not access GPS location — enter the host’s 4-digit table/trail code below.');
+        setShowCodeInput(true);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+    );
+  };
+
+  // Auto-run 1-tap GPS check-in when triggered from the parent "I am Here!" button
+  // Declared unconditionally above early returns to keep hook count stable across renders.
+  useEffect(() => {
+    if (!autoTriggerSignal || autoTriggerSignal === lastTriggerRef.current) return;
+    if (!isEligibleForProximityCheckIn) return;
+    lastTriggerRef.current = autoTriggerSignal;
+    if (isCheckedIn || isLateCodeOnly) return;
+    if (isLowSignal) {
+      setShowCodeInput(true);
+      setStatus('gps_error');
+      setStatusMsg('Low signal detected — enter the host’s 4-digit check-in code below.');
+      return;
+    }
+    handleGpsCheckIn();
+  }, [autoTriggerSignal, isEligibleForProximityCheckIn, isCheckedIn, isLateCodeOnly, isLowSignal]);
+
   if (!event?.id || !user?.id) return null;
   if (!inWindow && !allowLateGraceCode && !isCheckedIn) return null;
-
-  const isLateCodeOnly = !inWindow && Boolean(allowLateGraceCode);
 
   // Already checked in — crystal clear green state so members know they don't need to re-scan QR
   if (isCheckedIn) {
@@ -134,15 +227,6 @@ export default function ProximityCheckInCard({
     );
   }
 
-  const ticketPrice = Number(event?.ticketPrice ?? event?.ticket_price ?? 0);
-  const isPaidOnline = Boolean(
-    userRsvp &&
-      (userRsvp.paymentStatus === 'paid' ||
-        userRsvp.payment_status === 'paid' ||
-        userRsvp.ticketType === 'paid' ||
-        userRsvp.ticket_type === 'paid')
-  );
-
   if (ticketPrice > 0 && !isPaidOnline) {
     return (
       <div
@@ -196,82 +280,6 @@ export default function ProximityCheckInCard({
       </div>
     );
   }
-
-  const handleGpsCheckIn = () => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setStatus('gps_error');
-      setStatusMsg('Location is not available in this browser — enter the host’s 4-digit check-in code instead.');
-      setShowCodeInput(true);
-      return;
-    }
-
-    const targets = [
-      arrivalBeacon?.coords ? { ...arrivalBeacon.coords, label: "the host's live pin" } : null,
-      eventCoords ? { ...eventCoords, label: 'the meeting point' } : null,
-    ].filter(Boolean);
-
-    if (targets.length === 0) {
-      setStatus('gps_error');
-      setStatusMsg('No GPS pin set for this venue — enter the host’s 4-digit check-in code below.');
-      setShowCodeInput(true);
-      return;
-    }
-
-    setStatus('locating');
-    setStatusMsg('');
-
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude, longitude } = pos.coords;
-        let closestDist = Infinity;
-        let closestLabel = 'the venue';
-
-        for (const t of targets) {
-          const d = haversineDistanceMeters(latitude, longitude, t.lat, t.lng);
-          if (d < closestDist) {
-            closestDist = d;
-            closestLabel = t.label;
-          }
-        }
-
-        if (closestDist <= PROXIMITY_RADIUS_METERS) {
-          setVerifiedNote(`Verified On-Site (${closestDist}m from ${closestLabel})`);
-          setStatus('idle');
-          if (onVerifiedCheckIn) {
-            await onVerifiedCheckIn(`Verified On-Site (${closestDist}m away)`);
-          }
-        } else {
-          const distText =
-            closestDist >= 1000 ? `${(closestDist / 1000).toFixed(1)} km` : `${closestDist}m`;
-          setStatus('too_far');
-          setStatusMsg(
-            `You appear to be ${distText} from ${closestLabel}. GPS check-in unlocks within ${PROXIMITY_RADIUS_METERS}m — or enter the host's 4-digit code if GPS is drifting indoors.`
-          );
-          setShowCodeInput(true);
-        }
-      },
-      () => {
-        setStatus('gps_error');
-        setStatusMsg('Could not access GPS location — enter the host’s 4-digit table/trail code below.');
-        setShowCodeInput(true);
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
-    );
-  };
-
-  // Auto-run 1-tap GPS check-in when triggered from the parent "I am Here!" button
-  useEffect(() => {
-    if (!autoTriggerSignal || autoTriggerSignal === lastTriggerRef.current) return;
-    lastTriggerRef.current = autoTriggerSignal;
-    if (isCheckedIn || isLateCodeOnly) return;
-    if (isLowSignal) {
-      setShowCodeInput(true);
-      setStatus('gps_error');
-      setStatusMsg('Low signal detected — enter the host’s 4-digit check-in code below.');
-      return;
-    }
-    handleGpsCheckIn();
-  }, [autoTriggerSignal]);
 
   const handleCodeSubmit = async (e) => {
     e.preventDefault();

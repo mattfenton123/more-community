@@ -20,6 +20,8 @@ import {
   PaperPlaneRight as Send,
   Copy,
   CurrencyGbp as PoundSterling,
+  Phone,
+  FirstAidKit as HeartPulse,
 } from '@phosphor-icons/react';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
@@ -29,8 +31,13 @@ import LivePlanChangeModal from './LivePlanChangeModal';
 import {
   pingPendingAttendeesAction,
   wrapUpEventPhotosAction,
+  getEventEmergencyContactsAction,
 } from '../lib/actions';
 import { resolveUserAvatar } from '../lib/avatar';
+import {
+  resolveAttendeeFullName,
+  annotateAttendeeDisambiguation,
+} from '../lib/attendeeDisplay';
 import { cleanLocationName } from '../lib/location';
 import { getEventPath, SITE_ORIGIN } from '../lib/eventLinks';
 import { isEventToday, isEventUpcoming, isEventPast, parseEventDateTime, getEventCommGuards } from '../lib/calendar';
@@ -115,6 +122,7 @@ export default function EventDayCommandCenter({
   const [attachBeaconGps, setAttachBeaconGps] = useState(true);
   const [isSendingBeacon, setIsSendingBeacon] = useState(false);
   const [showPlanChangeModal, setShowPlanChangeModal] = useState(false);
+  const [emergencyContactsMap, setEmergencyContactsMap] = useState({});
 
   // Keep selectedEventId synced when switching communities
   useEffect(() => {
@@ -149,6 +157,28 @@ export default function EventDayCommandCenter({
     }
   }, [selectedEvent?.id]);
 
+  // Load leader-only emergency contacts privately for the selected event
+  useEffect(() => {
+    if (!selectedEvent?.id) {
+      setEmergencyContactsMap({});
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.access_token || cancelled) return;
+        const res = await getEventEmergencyContactsAction(selectedEvent.id, session.access_token);
+        if (!cancelled && res?.contacts) {
+          setEmergencyContactsMap(res.contacts);
+        }
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedEvent?.id]);
+
   // Generate fullscreen Check-In QR when opened
   useEffect(() => {
     if (!showFullscreenQR || !selectedEvent?.id) return;
@@ -180,12 +210,12 @@ export default function EventDayCommandCenter({
     );
     const commMembers = communityMemberships?.[selectedEvent.communityId] || [];
 
-    return rsvps
+    const enriched = rsvps
       .map((r) => {
         const uid = r.userId || r.user_id;
         const memberObj = (users || []).find((u) => u.id === uid);
-        const name = memberObj?.name || r.userName || r.guestName || 'Member';
-        const avatar = resolveUserAvatar(memberObj, name);
+        const name = resolveAttendeeFullName(memberObj, r);
+        const avatar = resolveUserAvatar(memberObj || { name }, name);
         const checkedIn = isCheckedInRsvp(r);
         const peer = livePeers?.[uid] || null;
         const isFirstTimer = isCommunityFirstTimer(
@@ -205,6 +235,7 @@ export default function EventDayCommandCenter({
         return {
           ...r,
           userId: uid,
+          userObj: memberObj || null,
           name,
           avatar,
           checkedIn,
@@ -227,6 +258,7 @@ export default function EventDayCommandCenter({
         if (a.isFirstTimer !== b.isFirstTimer) return a.isFirstTimer ? -1 : 1;
         return a.name.localeCompare(b.name);
       });
+    return annotateAttendeeDisambiguation(enriched);
   }, [selectedEvent, eventRsvps, users, events, communityMemberships, livePeers]);
 
   const totalCount = attendees.length;
@@ -321,7 +353,7 @@ export default function EventDayCommandCenter({
     try {
       await checkInMember(selectedEvent.id, att.userId, nextState);
       toast.success(
-        nextState ? `Checked in ${att.name.split(' ')[0]} ✓` : `Unchecked ${att.name.split(' ')[0]}`,
+        nextState ? `Checked in ${att.name} ✓` : `Unchecked ${att.name}`,
         nextState ? 'Marked as Present on the live register.' : 'Moved back to Pending.'
       );
     } catch (err) {
@@ -1055,7 +1087,7 @@ export default function EventDayCommandCenter({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
               <div style={{ fontSize: '0.84rem', color: 'var(--ink-primary)', lineHeight: 1.45 }}>
                 <strong>🌱 {firstTimers.length} first-timer{firstTimers.length === 1 ? '' : 's'} coming:</strong>{' '}
-                {firstTimers.slice(0, 4).map((f) => f.name.split(' ')[0]).join(', ')}
+                {firstTimers.slice(0, 4).map((f) => (f.hasDuplicateFirstName || f.hasDuplicateInitials ? f.name : (f.firstName || f.name))).join(', ')}
                 {firstTimers.length > 4 ? ` +${firstTimers.length - 4} more` : ''} — say hi first!
               </div>
               <button
@@ -1227,16 +1259,21 @@ export default function EventDayCommandCenter({
             {filteredAttendees.map((att) => {
               const isHelper = helperIds.includes(att.userId);
               const peer = att.peer;
+              const price = Number(selectedEvent?.ticketPrice ?? selectedEvent?.ticket_price ?? 0);
+              const isPaid =
+                att.paymentStatus === 'paid' ||
+                att.payment_status === 'paid' ||
+                att.ticketType === 'paid' ||
+                att.ticket_type === 'paid';
               return (
                 <div
                   key={att.userId}
                   style={{
                     display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '10px',
-                    padding: '11px 12px',
-                    borderRadius: '13px',
+                    flexDirection: 'column',
+                    gap: '8px',
+                    padding: '12px 13px',
+                    borderRadius: '14px',
                     background: att.checkedIn
                       ? isLight
                         ? '#f0fdf4'
@@ -1253,158 +1290,79 @@ export default function EventDayCommandCenter({
                         : '1px solid var(--hairline-border)',
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
-                    <img
-                      src={att.avatar}
-                      alt={att.name}
-                      style={{
-                        width: '38px',
-                        height: '38px',
-                        borderRadius: '50%',
-                        objectFit: 'cover',
-                        flexShrink: 0,
-                        border: peer && !att.checkedIn ? '2px solid #10b981' : '1px solid var(--hairline-border)',
-                      }}
-                    />
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                        <span
+                  {/* Top Row: Full Unobstructed Name + Check-In Button */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
+                      <img
+                        src={att.avatar}
+                        alt={att.name}
+                        style={{
+                          width: '40px',
+                          height: '40px',
+                          borderRadius: '50%',
+                          objectFit: 'cover',
+                          flexShrink: 0,
+                          border: peer && !att.checkedIn ? '2px solid #10b981' : '1px solid var(--hairline-border)',
+                        }}
+                      />
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div
                           style={{
-                            fontSize: '0.9rem',
-                            fontWeight: 700,
+                            fontSize: '0.95rem',
+                            fontWeight: 800,
                             color: 'var(--ink-primary)',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                            whiteSpace: 'nowrap',
+                            lineHeight: 1.25,
+                            whiteSpace: 'normal',
+                            overflowWrap: 'anywhere',
                           }}
                         >
-                          {att.name}
-                        </span>
-                        {att.isFirstTimer && (
-                          <span
-                            style={{
-                              fontSize: '0.64rem',
-                              padding: '1px 6px',
-                              borderRadius: '999px',
-                              background: 'rgba(217, 119, 6, 0.16)',
-                              color: '#D97706',
-                              fontWeight: 800,
-                            }}
-                          >
-                            🌱 First-Timer
-                          </span>
-                        )}
-                        {isHelper && (
-                          <span
-                            style={{
-                              fontSize: '0.64rem',
-                              padding: '1px 6px',
-                              borderRadius: '999px',
-                              background: 'rgba(139, 92, 246, 0.16)',
-                              color: '#8b5cf6',
-                              fontWeight: 800,
-                            }}
-                          >
-                            🤝 Helper
-                          </span>
-                        )}
-                        {(() => {
-                          const price = Number(selectedEvent?.ticketPrice ?? selectedEvent?.ticket_price ?? 0);
-                          if (price <= 0) return null;
-                          const isPaid =
-                            att.paymentStatus === 'paid' ||
-                            att.payment_status === 'paid' ||
-                            att.ticketType === 'paid' ||
-                            att.ticket_type === 'paid';
-                          return isPaid ? (
-                            <span
-                              style={{
-                                fontSize: '0.64rem',
-                                padding: '1px 6px',
-                                borderRadius: '999px',
-                                background: 'rgba(16, 185, 129, 0.16)',
-                                color: '#10b981',
-                                fontWeight: 800,
-                              }}
-                            >
-                              ✓ Paid
+                          {att.surname && (att.hasDuplicateInitials || att.hasDuplicateFirstName) ? (
+                            <>
+                              <span>{att.firstName} </span>
+                              <span
+                                style={{
+                                  color: 'var(--brand-accent)',
+                                  textDecoration: 'underline',
+                                  textDecorationColor: 'rgba(235, 87, 56, 0.35)',
+                                  textUnderlineOffset: '2px',
+                                }}
+                              >
+                                {att.surname}
+                              </span>
+                            </>
+                          ) : (
+                            att.name
+                          )}
+                        </div>
+                        <div style={{ marginTop: '2px', fontSize: '0.73rem', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          {att.checkedIn ? (
+                            <span style={{ color: '#10b981', fontWeight: 700 }}>✓ Checked in</span>
+                          ) : peer ? (
+                            <span style={{ color: '#10b981', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                              <Navigation size={11} />
+                              {peer.etaMins === 0
+                                ? 'Here at the pin!'
+                                : `${peer.etaMins >= 60 ? `~${Math.floor(peer.etaMins / 60)}h ${peer.etaMins % 60}m` : `~${peer.etaMins} min`}${peer.distanceMeters ? ` (${formatPeerDistance(peer.distanceMeters)})` : ''}`}
                             </span>
                           ) : (
-                            <span
-                              style={{
-                                fontSize: '0.64rem',
-                                padding: '1px 6px',
-                                borderRadius: '999px',
-                                background: 'rgba(245, 158, 11, 0.16)',
-                                color: '#f59e0b',
-                                fontWeight: 800,
-                              }}
-                            >
-                              Cash £{price}
+                            <span style={{ color: 'var(--ink-muted)' }}>Pending arrival</span>
+                          )}
+                          {(att.disambiguationNote || att.hasDuplicateInitials) && (
+                            <span style={{ color: 'var(--ink-muted)', fontWeight: 600 }}>
+                              · {att.disambiguationNote || `Shared initials (${att.initials})`}
                             </span>
-                          );
-                        })()}
-                        {att.guestName && (
-                          <span
-                            style={{
-                              fontSize: '0.66rem',
-                              padding: '1px 6px',
-                              borderRadius: '6px',
-                              background: 'rgba(56, 189, 248, 0.18)',
-                              color: '#0284c7',
-                              fontWeight: 700,
-                            }}
-                          >
-                            +1 {att.guestName}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Live Distance / ETA or Status Subtitle */}
-                      <div style={{ marginTop: '3px', fontSize: '0.74rem', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                        {att.checkedIn ? (
-                          <span style={{ color: '#10b981', fontWeight: 700 }}>✓ Checked in</span>
-                        ) : peer ? (
-                          <span style={{ color: '#10b981', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                            <Navigation size={11} />
-                            {peer.etaMins === 0
-                              ? 'Here at the pin!'
-                              : `${peer.etaMins >= 60 ? `~${Math.floor(peer.etaMins / 60)}h ${peer.etaMins % 60}m` : `~${peer.etaMins} min`}${peer.distanceMeters ? ` (${formatPeerDistance(peer.distanceMeters)})` : ''}`}
-                          </span>
-                        ) : (
-                          <span style={{ color: 'var(--ink-muted)' }}>Pending arrival</span>
-                        )}
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  {/* Helper Tag + 1-Tap Check-In Button */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                    <button
-                      type="button"
-                      onClick={() => toggleHelper(att.userId, att.name)}
-                      title={isHelper ? 'Remove Helper tag' : 'Tag as today’s Helper'}
-                      className="interactive-press"
-                      style={{
-                        padding: '6px 8px',
-                        borderRadius: '8px',
-                        border: isHelper
-                          ? '1px solid rgba(139, 92, 246, 0.45)'
-                          : '1px solid var(--hairline-border-strong)',
-                        background: isHelper ? 'rgba(139, 92, 246, 0.14)' : 'transparent',
-                        fontSize: '0.76rem',
-                        cursor: 'pointer',
-                        lineHeight: 1,
-                      }}
-                    >
-                      🤝
-                    </button>
                     <button
                       type="button"
                       onClick={() => handleToggleCheckIn(att)}
                       className="interactive-press"
                       style={{
-                        padding: '7px 12px',
+                        padding: '8px 13px',
+                        minHeight: '38px',
                         borderRadius: '999px',
                         border: att.checkedIn ? 'none' : '1px solid rgba(235, 87, 56, 0.4)',
                         background: att.checkedIn ? '#10b981' : 'rgba(235, 87, 56, 0.14)',
@@ -1415,6 +1373,8 @@ export default function EventDayCommandCenter({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '5px',
+                        flexShrink: 0,
+                        whiteSpace: 'nowrap',
                       }}
                     >
                       {att.checkedIn ? (
@@ -1426,6 +1386,87 @@ export default function EventDayCommandCenter({
                           <UserCheck size={14} /> Check In
                         </>
                       )}
+                    </button>
+                  </div>
+
+                  {/* Secondary Badges & Helper Row */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', flexWrap: 'wrap', paddingLeft: '50px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                      {att.isFirstTimer && (
+                        <span style={{ fontSize: '0.66rem', padding: '2px 7px', borderRadius: '999px', background: 'rgba(217, 119, 6, 0.16)', color: '#D97706', fontWeight: 800 }}>
+                          🌱 First-Timer
+                        </span>
+                      )}
+                      {isHelper && (
+                        <span style={{ fontSize: '0.66rem', padding: '2px 7px', borderRadius: '999px', background: 'rgba(139, 92, 246, 0.16)', color: '#8b5cf6', fontWeight: 800 }}>
+                          🤝 Helper
+                        </span>
+                      )}
+                      {price > 0 && (
+                        isPaid ? (
+                          <span style={{ fontSize: '0.66rem', padding: '2px 7px', borderRadius: '999px', background: 'rgba(16, 185, 129, 0.16)', color: '#10b981', fontWeight: 800 }}>
+                            ✓ Paid
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: '0.66rem', padding: '2px 7px', borderRadius: '999px', background: 'rgba(245, 158, 11, 0.16)', color: '#f59e0b', fontWeight: 800 }}>
+                            Cash £{price}
+                          </span>
+                        )
+                      )}
+                      {att.guestName && (
+                        <span style={{ fontSize: '0.66rem', padding: '2px 7px', borderRadius: '6px', background: 'rgba(56, 189, 248, 0.18)', color: '#0284c7', fontWeight: 700 }}>
+                          +1 {att.guestName}
+                        </span>
+                      )}
+                      {emergencyContactsMap?.[att.userId] ? (
+                        <a
+                          href={`tel:${String(emergencyContactsMap[att.userId].contactPhone).replace(/[^0-9+]/g, '')}`}
+                          onClick={(e) => e.stopPropagation()}
+                          title={`Emergency contact for ${att.name} — tap to call`}
+                          style={{
+                            fontSize: '0.66rem',
+                            padding: '2px 8px',
+                            borderRadius: '999px',
+                            background: 'rgba(220, 38, 38, 0.12)',
+                            border: '1px solid rgba(220, 38, 38, 0.34)',
+                            color: isLight ? '#b91c1c' : '#fca5a5',
+                            fontWeight: 800,
+                            textDecoration: 'none',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                        >
+                          <Phone size={11} weight="bold" /> ICE: {emergencyContactsMap[att.userId].contactName} ({emergencyContactsMap[att.userId].contactPhone})
+                        </a>
+                      ) : Boolean(selectedEvent?.requireEmergencyContact || selectedEvent?.require_emergency_contact || selectedEvent?.description?.includes('[Emergency Contact Required]')) ? (
+                        <span style={{ fontSize: '0.65rem', padding: '2px 7px', borderRadius: '999px', background: 'rgba(245, 158, 11, 0.14)', color: '#d97706', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                          <HeartPulse size={11} /> No ICE on file
+                        </span>
+                      ) : null}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleHelper(att.userId, att.name)}
+                      title={isHelper ? 'Remove Helper tag' : 'Tag as today’s Helper'}
+                      className="interactive-press"
+                      style={{
+                        padding: '3px 8px',
+                        borderRadius: '8px',
+                        border: isHelper
+                          ? '1px solid rgba(139, 92, 246, 0.45)'
+                          : '1px solid var(--hairline-border)',
+                        background: isHelper ? 'rgba(139, 92, 246, 0.14)' : 'transparent',
+                        color: isHelper ? '#8b5cf6' : 'var(--ink-muted)',
+                        fontSize: '0.68rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      🤝 {isHelper ? 'Helper' : 'Tag Helper'}
                     </button>
                   </div>
                 </div>

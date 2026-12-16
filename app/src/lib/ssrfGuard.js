@@ -153,7 +153,7 @@ export async function safeFetchPublicText(
       return { text, contentType: res.headers.get('content-type') || '', finalUrl: currentUrl };
     } catch (err) {
       if (err?.name === 'AbortError') {
-        throw new Error('Timed out waiting for that website (6.5s). Try pasting the text or uploading a flyer screenshot instead.');
+        throw new Error('Timed out waiting for that website (6.5s). Try pasting the text or uploading a flyer screenshot instead.', { cause: err });
       }
       throw err;
     } finally {

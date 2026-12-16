@@ -22,6 +22,8 @@ import {
   Bell,
   Camera,
   Wrench,
+  FirstAidKit as HeartPulse,
+  Phone,
 } from '@phosphor-icons/react';
 import BaseModal from './ui/BaseModal';
 import { useAppContext } from '../context/AppContext';
@@ -29,9 +31,14 @@ import { supabase } from '../lib/supabaseClient';
 import {
   pingPendingAttendeesAction,
   wrapUpEventPhotosAction,
+  getEventEmergencyContactsAction,
 } from '../lib/actions';
 import { useToast } from './Toast';
 import { resolveUserAvatar } from '../lib/avatar';
+import {
+  resolveAttendeeFullName,
+  annotateAttendeeDisambiguation,
+} from '../lib/attendeeDisplay';
 import { getEventPath, SITE_ORIGIN } from '../lib/eventLinks';
 import { getEventCommGuards } from '../lib/calendar';
 import {
@@ -70,9 +77,12 @@ export default function RollCallModal({ event, onClose }) {
   const [walkInQrUrl, setWalkInQrUrl] = useState('');
   const [guestWalkInName, setGuestWalkInName] = useState('');
   const [guestWalkInEmail, setGuestWalkInEmail] = useState('');
+  const [guestWalkInIceName, setGuestWalkInIceName] = useState('');
+  const [guestWalkInIcePhone, setGuestWalkInIcePhone] = useState('');
   const [guestPaymentMethod, setGuestPaymentMethod] = useState('cash_paid');
   const [guestWaiverConfirmed, setGuestWaiverConfirmed] = useState(true);
   const [isSubmittingWalkInGuest, setIsSubmittingWalkInGuest] = useState(false);
+  const [emergencyContactsMap, setEmergencyContactsMap] = useState({});
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== 'undefined' ? !navigator.onLine : false
   );
@@ -92,6 +102,25 @@ export default function RollCallModal({ event, onClose }) {
     } catch {
       setHelperIds([]);
     }
+  }, [event?.id]);
+
+  // Fetch leader-only emergency contacts (ICE) privately for this event
+  const loadEmergencyContacts = async (targetEventId) => {
+    if (!targetEventId) return;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) return;
+      const res = await getEventEmergencyContactsAction(targetEventId, session.access_token);
+      if (res?.contacts) setEmergencyContactsMap(res.contacts);
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (!event?.id) {
+      setEmergencyContactsMap({});
+      return;
+    }
+    loadEmergencyContacts(event.id);
   }, [event?.id]);
 
   const toggleEventHelper = (memberId, memberName) => {
@@ -215,11 +244,12 @@ export default function RollCallModal({ event, onClose }) {
     [rawAttendees]
   );
 
-  // Enrich pre-registered attendees with user object + First-Timer detection
+  // Enrich pre-registered attendees with user object + First-Timer & duplicate-initials detection
   const attendees = useMemo(() => {
-    return rawAttendees
+    const enriched = rawAttendees
       .map((rsvp) => {
         const u = (users || []).find((x) => x.id === rsvp.userId);
+        const fullName = resolveAttendeeFullName(u, rsvp);
         const isFirstTimer = Boolean(
           event?.communityId &&
             rsvp.userId &&
@@ -231,8 +261,9 @@ export default function RollCallModal({ event, onClose }) {
         );
         return {
           ...rsvp,
-          name: u?.name || rsvp.guestName || 'Community Member',
-          avatar: resolveUserAvatar(u || { name: rsvp.guestName || 'Community Member' }),
+          userObj: u || null,
+          name: fullName,
+          avatar: resolveUserAvatar(u || { name: fullName }, fullName),
           isFirstTimer,
           isBuddy,
         };
@@ -243,6 +274,7 @@ export default function RollCallModal({ event, onClose }) {
         }
         return a.checkedIn ? 1 : -1;
       });
+    return annotateAttendeeDisambiguation(enriched);
   }, [rawAttendees, users, event?.communityId, event?.id, events, eventRsvps]);
 
   const firstTimersList = useMemo(
@@ -726,10 +758,10 @@ export default function RollCallModal({ event, onClose }) {
                   type="button"
                   onClick={() => setActiveMode(pill.id)}
                   style={{
-                    padding: '8px 6px',
+                    padding: '8px 4px',
                     borderRadius: '9px',
                     border: 'none',
-                    fontSize: '0.76rem',
+                    fontSize: '0.71rem',
                     fontWeight: 800,
                     cursor: 'pointer',
                     background: isActive ? 'var(--surface-card)' : 'transparent',
@@ -738,8 +770,10 @@ export default function RollCallModal({ event, onClose }) {
                     display: 'inline-flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    gap: '5px',
+                    gap: '4px',
                     whiteSpace: 'nowrap',
+                    minWidth: 0,
+                    overflow: 'hidden',
                   }}
                 >
                   <Icon size={13} color={isActive ? 'var(--brand-accent)' : 'currentColor'} />
@@ -1024,7 +1058,7 @@ export default function RollCallModal({ event, onClose }) {
                       🌱 {firstTimerCount} First-Timer{firstTimerCount === 1 ? '' : 's'} Coming Today
                     </div>
                     <div style={{ fontSize: '0.73rem', color: isLight ? '#78350F' : 'var(--slate-300)', marginTop: '2px', lineHeight: 1.35 }}>
-                      Give {firstTimersList.slice(0, 3).map((f) => f.name.split(' ')[0]).join(', ')}
+                      Give {firstTimersList.slice(0, 3).map((f) => (f.hasDuplicateFirstName || f.hasDuplicateInitials ? f.name : (f.firstName || f.name))).join(', ')}
                       {firstTimerCount > 3 ? ` +${firstTimerCount - 3} more` : ''} a warm welcome!
                       {buddyCount > 0 ? ` (${buddyCount} welcoming ${buddyCount === 1 ? 'buddy' : 'buddies'} attending)` : ''}
                     </div>
@@ -1089,102 +1123,237 @@ export default function RollCallModal({ event, onClose }) {
                   </button>
                 </div>
               ) : (
-                filteredAttendees.map((att) => (
+                filteredAttendees.map((att) => {
+                  const price = Number(event?.ticketPrice ?? event?.ticket_price ?? 0);
+                  const isPaid =
+                    att.paymentStatus === 'paid' ||
+                    att.payment_status === 'paid' ||
+                    att.ticketType === 'paid' ||
+                    att.ticket_type === 'paid';
+                  const needsCashCollect = price > 0 && !isPaid && !att.checkedIn;
+                  const isHelper = helperIds.includes(att.userId);
+                  const iceContact = emergencyContactsMap?.[att.userId] || null;
+                  const eventRequiresIce = Boolean(
+                    event?.requireEmergencyContact ||
+                      event?.require_emergency_contact ||
+                      (event?.description && event.description.includes('[Emergency Contact Required]'))
+                  );
+                  const showMetaRow =
+                    att.isFirstTimer ||
+                    isHelper ||
+                    (!att.isFirstTimer && att.isBuddy) ||
+                    price > 0 ||
+                    Boolean(att.guestName) ||
+                    att.isGuestAccount ||
+                    Boolean(iceContact) ||
+                    eventRequiresIce;
+
+                  return (
                   <div
                     key={att.userId}
                     style={{
                       display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '12px',
+                      flexDirection: 'column',
+                      gap: '8px',
                       padding: '12px 14px',
-                      borderRadius: '12px',
+                      borderRadius: '14px',
                       background: isLight
                         ? att.checkedIn
                           ? '#f0fdf4'
                           : '#ffffff'
                         : att.checkedIn
                           ? 'rgba(16,185,129,0.08)'
-                          : 'rgba(255,255,255,0.02)',
+                          : 'rgba(255,255,255,0.025)',
                       border: isLight
                         ? att.checkedIn
                           ? '1px solid #bbf7d0'
                           : '1px solid #e2e8f0'
                         : att.checkedIn
-                          ? '1px solid rgba(16,185,129,0.3)'
-                          : '1px solid rgba(255,255,255,0.05)',
+                          ? '1px solid rgba(16,185,129,0.34)'
+                          : '1px solid rgba(255,255,255,0.07)',
                       transition: 'all 0.15s ease',
                     }}
                   >
+                    {/* Row 1: Unobstructed Full Name + Check-In Action (never squished on mobile) */}
                     <div
                       style={{
                         display: 'flex',
                         alignItems: 'center',
+                        justifyContent: 'space-between',
                         gap: '10px',
-                        minWidth: 0,
-                        flex: 1,
                       }}
                     >
-                      <img
-                        src={att.avatar}
-                        alt={att.name}
+                      <div
                         style={{
-                          width: '38px',
-                          height: '38px',
-                          borderRadius: '50%',
-                          objectFit: 'cover',
-                          flexShrink: 0,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '10px',
+                          minWidth: 0,
+                          flex: 1,
                         }}
-                      />
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div
+                      >
+                        <img
+                          src={att.avatar}
+                          alt={att.name}
                           style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
+                            width: '40px',
+                            height: '40px',
+                            borderRadius: '50%',
+                            objectFit: 'cover',
+                            flexShrink: 0,
+                            border: att.checkedIn
+                              ? '2px solid #10b981'
+                              : '1px solid var(--hairline-border-strong)',
                           }}
-                        >
-                          <span
+                        />
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div
                             style={{
-                              fontSize: '0.92rem',
-                              fontWeight: 700,
+                              fontSize: '0.96rem',
+                              fontWeight: 800,
                               color: 'var(--ink-primary)',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
+                              lineHeight: 1.25,
+                              whiteSpace: 'normal',
+                              overflowWrap: 'anywhere',
                             }}
                           >
-                            {att.name}
-                          </span>
+                            {att.surname && (att.hasDuplicateInitials || att.hasDuplicateFirstName) ? (
+                              <>
+                                <span>{att.firstName} </span>
+                                <span
+                                  style={{
+                                    color: 'var(--brand-accent)',
+                                    textDecoration: 'underline',
+                                    textDecorationColor: 'rgba(235, 87, 56, 0.35)',
+                                    textUnderlineOffset: '2px',
+                                  }}
+                                >
+                                  {att.surname}
+                                </span>
+                              </>
+                            ) : (
+                              att.name
+                            )}
+                          </div>
+                          {(att.disambiguationNote || att.hasDuplicateInitials) && (
+                            <div
+                              style={{
+                                fontSize: '0.72rem',
+                                fontWeight: 600,
+                                color: 'var(--ink-muted)',
+                                marginTop: '2px',
+                                lineHeight: 1.3,
+                              }}
+                            >
+                              {att.disambiguationNote ||
+                                (att.hasDuplicateInitials
+                                  ? `Shared initials (${att.initials}) — check full name`
+                                  : '')}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          needsCashCollect
+                            ? handleCollectCashAndCheckIn(att, price)
+                            : handleToggleCheckIn(att.userId, att.checkedIn, att.name)
+                        }
+                        className="interactive-press"
+                        style={{
+                          padding: needsCashCollect ? '8px 11px' : '9px 14px',
+                          minHeight: '38px',
+                          borderRadius: '999px',
+                          fontWeight: 800,
+                          fontSize: '0.78rem',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          flexShrink: 0,
+                          whiteSpace: 'nowrap',
+                          border: 'none',
+                          ...(att.checkedIn
+                            ? {
+                              background: '#10b981',
+                              color: '#ffffff',
+                              boxShadow: '0 2px 8px rgba(16,185,129,0.3)',
+                            }
+                            : needsCashCollect
+                            ? {
+                              background: 'rgba(245, 158, 11, 0.18)',
+                              color: '#f59e0b',
+                              border: '1px solid rgba(245, 158, 11, 0.45)',
+                            }
+                            : {
+                              background: isLight
+                                ? '#FBF3EF'
+                                : 'rgba(235, 87, 56,0.16)',
+                              color: isLight ? '#C85A32' : '#F27257',
+                              border: isLight
+                                ? '1px solid rgba(200, 90, 50, 0.35)'
+                                : '1px solid rgba(235, 87, 56,0.42)',
+                            }),
+                        }}
+                      >
+                        {att.checkedIn ? (
+                          <>
+                            <Check size={15} strokeWidth={3} /> Present
+                          </>
+                        ) : needsCashCollect ? (
+                          <>
+                            <Banknote size={14} /> £{price} Cash
+                          </>
+                        ) : (
+                          <>
+                            <UserCheck size={15} /> Check In
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Row 2: Wrapped Status Badges, Host Note & Helper Toggle */}
+                    {(showMetaRow || att.answer) && (
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                          flexWrap: 'wrap',
+                          paddingLeft: '50px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
                           {att.isFirstTimer && (
                             <span
                               title="First-time attendee in this community — give them a warm welcome!"
                               style={{
-                                fontSize: '0.66rem',
-                                padding: '1px 7px',
+                                fontSize: '0.68rem',
+                                padding: '2px 8px',
                                 borderRadius: '999px',
                                 background: 'rgba(217, 119, 6, 0.16)',
                                 border: '1px solid rgba(217, 119, 6, 0.34)',
                                 color: '#D97706',
                                 fontWeight: 800,
-                                flexShrink: 0,
                               }}
                             >
                               🌱 First-Timer
                             </span>
                           )}
-                          {helperIds.includes(att.userId) && (
+                          {isHelper && (
                             <span
                               title="Tagged as today's Helper (Door Greeter, Table Host, Back Marker, etc.)"
                               style={{
-                                fontSize: '0.64rem',
-                                padding: '1px 7px',
+                                fontSize: '0.68rem',
+                                padding: '2px 8px',
                                 borderRadius: '999px',
                                 background: 'rgba(139, 92, 246, 0.16)',
                                 border: '1px solid rgba(139, 92, 246, 0.35)',
                                 color: '#8b5cf6',
                                 fontWeight: 800,
-                                flexShrink: 0,
                               }}
                             >
                               🤝 Helper
@@ -1194,38 +1363,29 @@ export default function RollCallModal({ event, onClose }) {
                             <span
                               title="Happy to buddy up with first-timers"
                               style={{
-                                fontSize: '0.64rem',
-                                padding: '1px 7px',
+                                fontSize: '0.68rem',
+                                padding: '2px 8px',
                                 borderRadius: '999px',
                                 background: 'rgba(37, 99, 235, 0.14)',
                                 border: '1px solid rgba(37, 99, 235, 0.3)',
                                 color: '#3b82f6',
                                 fontWeight: 800,
-                                flexShrink: 0,
                               }}
                             >
                               👋 Buddy
                             </span>
                           )}
-                          {(() => {
-                            const price = Number(event?.ticketPrice ?? event?.ticket_price ?? 0);
-                            if (price <= 0) return null;
-                            const isPaid =
-                              att.paymentStatus === 'paid' ||
-                              att.payment_status === 'paid' ||
-                              att.ticketType === 'paid' ||
-                              att.ticket_type === 'paid';
-                            return isPaid ? (
+                          {price > 0 && (
+                            isPaid ? (
                               <span
                                 style={{
-                                  fontSize: '0.66rem',
-                                  padding: '1px 7px',
+                                  fontSize: '0.68rem',
+                                  padding: '2px 8px',
                                   borderRadius: '999px',
                                   background: 'rgba(16, 185, 129, 0.16)',
                                   border: '1px solid rgba(16, 185, 129, 0.34)',
                                   color: '#10b981',
                                   fontWeight: 800,
-                                  flexShrink: 0,
                                 }}
                               >
                                 ✓ Paid
@@ -1233,27 +1393,26 @@ export default function RollCallModal({ event, onClose }) {
                             ) : (
                               <span
                                 style={{
-                                  fontSize: '0.66rem',
-                                  padding: '1px 7px',
+                                  fontSize: '0.68rem',
+                                  padding: '2px 8px',
                                   borderRadius: '999px',
                                   background: 'rgba(245, 158, 11, 0.16)',
                                   border: '1px solid rgba(245, 158, 11, 0.34)',
                                   color: '#f59e0b',
                                   fontWeight: 800,
-                                  flexShrink: 0,
                                 }}
                               >
                                 Cash £{price}
                               </span>
-                            );
-                          })()}
+                            )
+                          )}
                           {att.guestName && (
                             <span
                               style={{
                                 fontSize: '0.68rem',
-                                padding: '1px 6px',
-                                borderRadius: '4px',
-                                background: 'rgba(56,189,248,0.2)',
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                background: 'rgba(56,189,248,0.18)',
                                 color: '#0284c7',
                                 fontWeight: 700,
                               }}
@@ -1261,124 +1420,128 @@ export default function RollCallModal({ event, onClose }) {
                               +1 {att.guestName}
                             </span>
                           )}
+                          {att.isGuestAccount && !att.disambiguationNote && (
+                            <span
+                              style={{
+                                fontSize: '0.66rem',
+                                padding: '2px 7px',
+                                borderRadius: '999px',
+                                background: 'var(--surface-elevated)',
+                                border: '1px solid var(--hairline-border)',
+                                color: 'var(--ink-muted)',
+                                fontWeight: 700,
+                              }}
+                            >
+                              Guest RSVP
+                            </span>
+                          )}
+                          {iceContact ? (
+                            <a
+                              href={`tel:${String(iceContact.contactPhone).replace(/[^0-9+]/g, '')}`}
+                              onClick={(e) => e.stopPropagation()}
+                              title={`Emergency contact for ${att.name} — tap to call`}
+                              style={{
+                                fontSize: '0.68rem',
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                background: 'rgba(220, 38, 38, 0.12)',
+                                border: '1px solid rgba(220, 38, 38, 0.34)',
+                                color: isLight ? '#b91c1c' : '#fca5a5',
+                                fontWeight: 800,
+                                textDecoration: 'none',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                              }}
+                            >
+                              <Phone size={11} weight="bold" /> ICE: {iceContact.contactName} ({iceContact.contactPhone})
+                            </a>
+                          ) : eventRequiresIce ? (
+                            <span
+                              style={{
+                                fontSize: '0.66rem',
+                                padding: '2px 7px',
+                                borderRadius: '999px',
+                                background: 'rgba(245, 158, 11, 0.14)',
+                                border: '1px solid rgba(245, 158, 11, 0.34)',
+                                color: '#d97706',
+                                fontWeight: 700,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '3px',
+                              }}
+                            >
+                              <HeartPulse size={11} /> No ICE on file
+                            </span>
+                          ) : null}
+                          {att.answer && (
+                            <span
+                              style={{
+                                fontSize: '0.74rem',
+                                color: isLight ? '#b45309' : '#fbbf24',
+                                fontStyle: 'italic',
+                                lineHeight: 1.35,
+                              }}
+                            >
+                              &ldquo;{att.answer}&rdquo;
+                            </span>
+                          )}
                         </div>
-                        {att.answer && (
-                          <div
-                            style={{
-                              fontSize: '0.74rem',
-                              color: isLight ? '#b45309' : '#fbbf24',
-                              marginTop: '2px',
-                              fontStyle: 'italic',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            &ldquo;{att.answer}&rdquo;
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                      <button
-                        type="button"
-                        onClick={() => toggleEventHelper(att.userId, att.name)}
-                        title={helperIds.includes(att.userId) ? 'Remove Helper tag' : 'Tag as today’s Helper (greeter, host, back marker)'}
-                        className="interactive-press"
-                        style={{
-                          padding: '6px 8px',
-                          borderRadius: '8px',
-                          border: helperIds.includes(att.userId)
-                            ? '1px solid rgba(139, 92, 246, 0.45)'
-                            : isLight
-                              ? '1px solid #e2e8f0'
-                              : '1px solid rgba(255,255,255,0.1)',
-                          background: helperIds.includes(att.userId)
-                            ? 'rgba(139, 92, 246, 0.14)'
-                            : 'transparent',
-                          color: helperIds.includes(att.userId)
-                            ? '#8b5cf6'
-                            : isLight
-                              ? '#64748b'
-                              : 'var(--slate-400)',
-                          fontSize: '0.75rem',
-                          cursor: 'pointer',
-                          lineHeight: 1,
-                        }}
-                      >
-                        🤝
-                      </button>
-                    {(() => {
-                      const price = Number(event?.ticketPrice ?? event?.ticket_price ?? 0);
-                      const isPaid =
-                        att.paymentStatus === 'paid' ||
-                        att.payment_status === 'paid' ||
-                        att.ticketType === 'paid' ||
-                        att.ticket_type === 'paid';
-                      const needsCashCollect = price > 0 && !isPaid && !att.checkedIn;
-                      return (
                         <button
                           type="button"
-                          onClick={() =>
-                            needsCashCollect
-                              ? handleCollectCashAndCheckIn(att, price)
-                              : handleToggleCheckIn(att.userId, att.checkedIn, att.name)
-                          }
+                          onClick={() => toggleEventHelper(att.userId, att.name)}
+                          title={isHelper ? 'Remove Helper tag' : 'Tag as today’s Helper (greeter, host, back marker)'}
                           className="interactive-press"
                           style={{
-                            padding: '8px 14px',
-                            borderRadius: '999px',
-                            fontWeight: 800,
-                            fontSize: '0.78rem',
+                            padding: '4px 8px',
+                            borderRadius: '8px',
+                            border: isHelper
+                              ? '1px solid rgba(139, 92, 246, 0.45)'
+                              : '1px solid var(--hairline-border-strong)',
+                            background: isHelper ? 'rgba(139, 92, 246, 0.14)' : 'transparent',
+                            color: isHelper ? '#8b5cf6' : 'var(--ink-muted)',
+                            fontSize: '0.7rem',
+                            fontWeight: 700,
                             cursor: 'pointer',
                             display: 'inline-flex',
                             alignItems: 'center',
-                            gap: '6px',
+                            gap: '4px',
                             flexShrink: 0,
-                            border: 'none',
-                            ...(att.checkedIn
-                              ? {
-                                background: '#10b981',
-                                color: '#ffffff',
-                                boxShadow: '0 2px 8px rgba(16,185,129,0.3)',
-                              }
-                              : needsCashCollect
-                              ? {
-                                background: 'rgba(245, 158, 11, 0.18)',
-                                color: '#f59e0b',
-                                border: '1px solid rgba(245, 158, 11, 0.45)',
-                              }
-                              : {
-                                background: isLight
-                                  ? '#FBF3EF'
-                                  : 'rgba(235, 87, 56,0.15)',
-                                color: isLight ? '#D94628' : 'var(--teal-300)',
-                                border: isLight
-                                  ? '1px solid #99f6e4'
-                                  : '1px solid rgba(235, 87, 56,0.4)',
-                              }),
                           }}
                         >
-                          {att.checkedIn ? (
-                            <>
-                              <Check size={16} strokeWidth={3} /> Present
-                            </>
-                          ) : needsCashCollect ? (
-                            <>
-                              <Banknote size={15} /> Collect £{price} &amp; Check In
-                            </>
-                          ) : (
-                            <>
-                              <UserCheck size={15} /> Check In
-                            </>
-                          )}
+                          🤝 {isHelper ? 'Helper' : 'Tag Helper'}
                         </button>
-                      );
-                    })()}
-                    </div>
+                      </div>
+                    )}
+                    {/* Subtle Helper Toggle when no badges row was rendered */}
+                    {!(showMetaRow || att.answer) && (
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '-2px' }}>
+                        <button
+                          type="button"
+                          onClick={() => toggleEventHelper(att.userId, att.name)}
+                          title="Tag as today’s Helper (greeter, host, back marker)"
+                          className="interactive-press"
+                          style={{
+                            padding: '3px 8px',
+                            borderRadius: '8px',
+                            border: '1px solid var(--hairline-border)',
+                            background: 'transparent',
+                            color: 'var(--ink-muted)',
+                            fontSize: '0.68rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                        >
+                          🤝 Tag Helper
+                        </button>
+                      </div>
+                    )}
                   </div>
-                ))
+                  );
+                })
               )}
 
               {/* If searching on Registered tab and there are matching Walk-In members, show them right below! */}
@@ -1617,6 +1780,8 @@ export default function RollCallModal({ event, onClose }) {
                           eventId: event.id,
                           name: cleanN,
                           email: cleanE,
+                          emergencyContactName: guestWalkInIceName.trim() || null,
+                          emergencyContactPhone: guestWalkInIcePhone.trim() || null,
                           isWalkIn: true,
                           checkInNow: true,
                           paymentMethod: resolvedPayment,
@@ -1630,12 +1795,15 @@ export default function RollCallModal({ event, onClose }) {
                         throw new Error(data.error || 'Could not check in walk-in guest.');
                       }
                       if (typeof refreshData === 'function') await refreshData();
+                      loadEmergencyContacts(event.id);
                       toast.success(
                         'Walk-In Checked In! ✓',
                         `${cleanN} added (${data.paymentSummary || 'Free'}) & sent a club invite email.`
                       );
                       setGuestWalkInName('');
                       setGuestWalkInEmail('');
+                      setGuestWalkInIceName('');
+                      setGuestWalkInIcePhone('');
                       setActiveMode('registered');
                     } catch (err) {
                       toast.error('Walk-In Error', err?.message || 'Could not register guest.');
@@ -1677,6 +1845,42 @@ export default function RollCallModal({ event, onClose }) {
                       }}
                     />
                   </div>
+
+                  {Boolean(event?.requireEmergencyContact || event?.require_emergency_contact || event?.description?.includes('[Emergency Contact Required]')) && (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '8px' }}>
+                      <input
+                        type="text"
+                        placeholder="Emergency contact name (ICE)"
+                        value={guestWalkInIceName}
+                        onChange={(e) => setGuestWalkInIceName(e.target.value)}
+                        style={{
+                          padding: '8px 11px',
+                          borderRadius: '9px',
+                          border: '1px solid rgba(235, 87, 56, 0.3)',
+                          background: 'var(--surface-card)',
+                          color: 'var(--ink-primary)',
+                          fontSize: '0.82rem',
+                          outline: 'none',
+                        }}
+                      />
+                      <input
+                        type="tel"
+                        inputMode="tel"
+                        placeholder="Emergency contact phone (ICE)"
+                        value={guestWalkInIcePhone}
+                        onChange={(e) => setGuestWalkInIcePhone(e.target.value)}
+                        style={{
+                          padding: '8px 11px',
+                          borderRadius: '9px',
+                          border: '1px solid rgba(235, 87, 56, 0.3)',
+                          background: 'var(--surface-card)',
+                          color: 'var(--ink-primary)',
+                          fontSize: '0.82rem',
+                          outline: 'none',
+                        }}
+                      />
+                    </div>
+                  )}
 
                   {Number(event?.ticketPrice || event?.ticket_price || 0) > 0 && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>

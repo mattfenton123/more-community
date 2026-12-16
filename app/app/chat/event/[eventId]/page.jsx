@@ -108,7 +108,6 @@ export default function EventChatPage() {
     if (lastMarkedKeyRef.current === key) return;
     lastMarkedKeyRef.current = key;
     markChatRead('event_qna', event.id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, event?.id, comments.length]);
 
   useEffect(() => {

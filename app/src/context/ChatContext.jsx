@@ -221,7 +221,6 @@ export function ChatProvider({ children }) {
       supabase.removeChannel(subDMReactions);
       supabase.removeChannel(subReads);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authUserId, isAdminFlag, joinedKey]);
 
   const sendMessage = async (communityId, channel, text, image = '', parentId = null) => {

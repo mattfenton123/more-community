@@ -2,7 +2,7 @@
 import { supabase } from '../lib/supabaseClient';
 import React, { useState, useRef, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { ArrowRight, Camera, Check, Link as LinkIcon, CalendarBlank as Calendar, Image as ImageIcon, ChatCircle as MessageCircle, CaretLeft as ChevronLeft, Plus, X, MagnifyingGlass as Search, CheckCircle as CheckCircle2 } from '@phosphor-icons/react';
+import { ArrowRight, Camera, Check, Link as LinkIcon, CalendarBlank as Calendar, Image as ImageIcon, ChatCircle as MessageCircle, CaretLeft as ChevronLeft, Plus, X, MagnifyingGlass as Search, CheckCircle as CheckCircle2, Crop } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from '../components/Toast';
 import { COMMUNITY_TAG_CATEGORIES, ALL_COMMUNITY_TAGS } from '../lib/constants';
@@ -15,6 +15,7 @@ import { cleanLocationName, parseLocationCoords, DEFAULT_TW_CENTER, geocodeLocat
 const CommunityRegionPicker = dynamic(() => import('../components/CommunityRegionPicker'), { ssr: false });
 const LocationPicker = dynamic(() => import('../components/LocationPicker'), { ssr: false });
 const StripeEmbeddedCheckoutModal = dynamic(() => import('../components/StripeEmbeddedCheckoutModal'), { ssr: false });
+const ImageCropModal = dynamic(() => import('../components/ImageCropModal'), { ssr: false });
 
 const SEGMENT_ICONS = {
   'Sports & Fitness': '⚽',
@@ -505,7 +506,7 @@ function StepTags({ tags, toggleTag, addCustomTag, removeTag }) {
   );
 }
 
-function StepCoverPhoto({ coverImagePreview, handleImageSelect, fileInputRef, parentCommunity }) {
+function StepCoverPhoto({ coverImagePreview, handleImageSelect, onOpenCropCurrent, fileInputRef, parentCommunity }) {
   return (
     <div className="step-wrapper">
       <div className="step-header">
@@ -513,7 +514,7 @@ function StepCoverPhoto({ coverImagePreview, handleImageSelect, fileInputRef, pa
         <p className="step-subtitle">
           {parentCommunity
             ? `We've pre-loaded ${parentCommunity.name}'s cover photo so your chapter matches the brand—keep it as-is or upload a photo from your local area.`
-            : 'Upload a photo to give your group an inviting visual identity.'}
+            : 'Upload a photo and frame it for both Mobile & Desktop cards.'}
         </p>
       </div>
 
@@ -522,11 +523,11 @@ function StepCoverPhoto({ coverImagePreview, handleImageSelect, fileInputRef, pa
         className={`image-upload-area ${coverImagePreview ? 'image-upload-filled' : 'image-upload-empty'}`}
         style={{
           width: '100%',
-          height: '210px',
+          aspectRatio: '16 / 9',
           borderRadius: '16px',
           backgroundImage: coverImagePreview ? `url(${coverImagePreview})` : undefined,
           backgroundSize: 'cover',
-          backgroundPosition: 'center',
+          backgroundPosition: 'center 35%',
           position: 'relative',
           cursor: 'pointer',
           marginBottom: '16px'
@@ -551,14 +552,26 @@ function StepCoverPhoto({ coverImagePreview, handleImageSelect, fileInputRef, pa
       </div>
       <input type="file" ref={fileInputRef} onChange={handleImageSelect} accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp" style={{ display: 'none' }} />
 
-      <button
-        type="button"
-        onClick={() => fileInputRef.current?.click()}
-        className="btn btn-outline interactive-press"
-        style={{ width: '100%', padding: '12px', borderRadius: '12px', fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-      >
-        <Camera size={16} /> {coverImagePreview ? 'Change Photo' : 'Select Photo'}
-      </button>
+      <div style={{ display: 'flex', gap: '8px' }}>
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          className="btn btn-outline interactive-press"
+          style={{ flex: 1, padding: '12px', borderRadius: '12px', fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+        >
+          <Camera size={16} /> {coverImagePreview ? 'Change Photo' : 'Select Photo'}
+        </button>
+        {coverImagePreview && typeof onOpenCropCurrent === 'function' && (
+          <button
+            type="button"
+            onClick={onOpenCropCurrent}
+            className="btn btn-outline interactive-press"
+            style={{ padding: '12px 14px', borderRadius: '12px', fontSize: '0.88rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+          >
+            <Crop size={16} /> Reposition
+          </button>
+        )}
+      </div>
 
       <div className="onboarding-tip-box" style={{ marginTop: '20px', padding: '14px', borderRadius: '12px', display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
         <span style={{ fontSize: '1.1rem' }}>💡</span>
@@ -930,6 +943,7 @@ export default function CommunityOnboardingFlow({ onComplete }) {
   const [tags, setTags] = useState([]);
   const [coverImagePreview, setCoverImagePreview] = useState(null);
   const [coverImageFile, setCoverImageFile] = useState(null);
+  const [coverCropDraft, setCoverCropDraft] = useState(null);
   
   // Step 3: First Event
   const [eventTitle, setEventTitle] = useState('');
@@ -1034,10 +1048,13 @@ export default function CommunityOnboardingFlow({ onComplete }) {
       }
     }
 
-    setCoverImageFile(processedFile);
-    const reader = new FileReader();
-    reader.onloadend = () => setCoverImagePreview(reader.result);
-    reader.readAsDataURL(processedFile);
+    const objectUrl = URL.createObjectURL(processedFile);
+    setCoverCropDraft({
+      src: objectUrl,
+      fileName: processedFile.name || 'community-cover.jpg',
+      revokeOnClose: true,
+    });
+    if (e.target) e.target.value = '';
   };
 
   const handleFinish = async () => {
@@ -1265,7 +1282,21 @@ export default function CommunityOnboardingFlow({ onComplete }) {
       setAllowCarpool={setAllowCarpool}
     />,
     <StepTags key="tags" tags={tags} toggleTag={toggleTag} addCustomTag={addCustomTag} removeTag={removeTag} />,
-    <StepCoverPhoto key="cover" coverImagePreview={coverImagePreview} handleImageSelect={handleImageSelect} fileInputRef={fileInputRef} parentCommunity={parentCommunity} />,
+    <StepCoverPhoto
+      key="cover"
+      coverImagePreview={coverImagePreview}
+      handleImageSelect={handleImageSelect}
+      onOpenCropCurrent={() => {
+        if (!coverImagePreview) return;
+        setCoverCropDraft({
+          src: coverImagePreview,
+          fileName: coverImageFile?.name || 'community-cover.jpg',
+          revokeOnClose: false,
+        });
+      }}
+      fileInputRef={fileInputRef}
+      parentCommunity={parentCommunity}
+    />,
     <StepEvent key="event" eventTitle={eventTitle} setEventTitle={setEventTitle} eventDate={eventDate} setEventDate={setEventDate} eventTime={eventTime} setEventTime={setEventTime} eventLocation={eventLocation} setEventLocation={setEventLocation} />,
     <StepVerification key="verify" instagram={instagram} setInstagram={setInstagram} whatsapp={whatsapp} setWhatsapp={setWhatsapp} />,
     <StepPlan key="plan" selectedTier={selectedTier} setSelectedTier={setSelectedTier} billingInterval={billingInterval} setBillingInterval={setBillingInterval} />
@@ -1330,6 +1361,26 @@ export default function CommunityOnboardingFlow({ onComplete }) {
           )}
         </div>
       </div>
+      {coverCropDraft && (
+        <ImageCropModal
+          isOpen={true}
+          imageSrc={coverCropDraft.src}
+          fileName={coverCropDraft.fileName}
+          aspectRatio={16 / 9}
+          title="Crop & Position Community Cover"
+          subtitle="Keep faces or key details inside the dashed safe zone so your cover fits cleanly on both Mobile & Desktop"
+          onCancel={() => {
+            if (coverCropDraft.revokeOnClose && coverCropDraft.src) URL.revokeObjectURL(coverCropDraft.src);
+            setCoverCropDraft(null);
+          }}
+          onConfirm={(croppedFile, previewDataUrl) => {
+            if (coverCropDraft.revokeOnClose && coverCropDraft.src) URL.revokeObjectURL(coverCropDraft.src);
+            setCoverCropDraft(null);
+            setCoverImageFile(croppedFile);
+            setCoverImagePreview(previewDataUrl);
+          }}
+        />
+      )}
       {embeddedCheckout && (
         <StripeEmbeddedCheckoutModal
           isOpen={true}
