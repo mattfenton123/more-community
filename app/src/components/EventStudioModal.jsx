@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import BaseModal from './ui/BaseModal';
+import InfoExplainer from './InfoExplainer';
 import dynamic from 'next/dynamic';
 import {
   X,
@@ -1559,8 +1560,9 @@ export default function EventStudioModal({
                 ) : (
                   <div style={{ textAlign: 'center', color: 'var(--ink-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px' }}>
                     <ImageIcon size={24} style={{ opacity: 0.8 }} />
-                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                      Add Event Cover Photo (Optional)
+                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <span>Add Event Cover Photo (Optional)</span>
+                      <InfoExplainer explainerKey="leader_ai_cover" size={13} style={{ minWidth: '24px', minHeight: '24px' }} />
                     </div>
                     <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
                       Tap to upload a photo, or design a flyer-style cover with AI
@@ -2174,8 +2176,9 @@ export default function EventStudioModal({
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                       <HeartPulse size={18} color={eventForm?.requireEmergencyContact ? '#EB5738' : 'var(--ink-muted)'} />
                       <div>
-                        <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                          Require Emergency Contact (ICE)
+                        <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-primary)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          <span>Require Emergency Contact (ICE)</span>
+                          <InfoExplainer explainerKey="leader_event_options" size={13} style={{ minWidth: '24px', minHeight: '24px' }} />
                         </div>
                         <div style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
                           Ask attendees for an emergency name &amp; phone on sign-up — ideal for walks, runs &amp; outdoor events (visible only to leaders)

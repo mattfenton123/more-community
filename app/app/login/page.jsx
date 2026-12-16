@@ -1,5 +1,5 @@
 "use client";
-import { useState, Suspense } from 'react';
+import { useState, useEffect, Suspense } from 'react';
 import { EnvelopeSimple as Mail, ArrowRight, Users, CalendarBlank as Calendar, ChatCircle as MessageCircle, Key as KeyRound, CheckCircle as CheckCircle2, WarningCircle as AlertCircle, Eye, EyeSlash as EyeOff } from '@phosphor-icons/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -32,8 +32,16 @@ function LoginScreenContent() {
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const initialAuthError = searchParams?.get('auth_error');
+  const allowSwitchAccount = searchParams?.get('switch') === '1';
   const [error, setError] = useState(() => (initialAuthError ? { title: 'Sign In Failed', message: initialAuthError } : null));
-  const { signInWithEmail, signUpWithEmail, signInWithGoogle, resetPassword, resendConfirmationEmail } = useAuth();
+  const { authUser, isLoading: authLoading, signOut, signInWithEmail, signUpWithEmail, signInWithGoogle, resetPassword, resendConfirmationEmail } = useAuth();
+
+  // If the visitor is already signed in, send them straight into the app instead of showing a blank login form
+  useEffect(() => {
+    if (!authLoading && authUser && !allowSwitchAccount) {
+      router.replace(redirectTarget);
+    }
+  }, [authLoading, authUser, allowSwitchAccount, redirectTarget, router]);
 
   const handleGoogleSignIn = async () => {
     if (isGoogleLoading || isLoading) return;
@@ -182,6 +190,72 @@ function LoginScreenContent() {
   };
 
 
+
+  if (!authLoading && authUser && !allowSwitchAccount) {
+    return (
+      <div
+        style={{
+          minHeight: '100dvh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '24px',
+          background: 'var(--surface-canvas)',
+        }}
+      >
+        <div
+          style={{
+            width: '100%',
+            maxWidth: '400px',
+            padding: '28px 24px',
+            borderRadius: '20px',
+            background: 'var(--surface-card)',
+            border: '1px solid var(--hairline-border-strong)',
+            textAlign: 'center',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+          }}
+        >
+          <div style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#10b981' }}>
+            Already Signed In
+          </div>
+          <h1 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.45rem', color: 'var(--ink-primary)' }}>
+            Opening More Community…
+          </h1>
+          <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+            You’re signed in as <strong>{authUser.email || 'your account'}</strong>. Taking you straight into the app now.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.replace(redirectTarget)}
+            className="btn btn-primary interactive-press"
+            style={{ width: '100%', minHeight: '46px', borderRadius: '12px', fontWeight: 800 }}
+          >
+            Open App Now →
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              await signOut?.();
+              router.replace('/login?switch=1');
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'var(--ink-muted)',
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              padding: '6px',
+            }}
+          >
+            Sign out &amp; use a different account
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div style={{

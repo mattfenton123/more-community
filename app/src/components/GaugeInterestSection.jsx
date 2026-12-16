@@ -8,6 +8,7 @@ import { useToast } from './Toast';
 import { resolveUserAvatar } from '../lib/avatar';
 import { SITE_ORIGIN } from '../lib/eventLinks';
 import PitchIdeaModal, { CATEGORY_COVER_DEFAULTS, INSPIRATION_CATEGORIES } from './PitchIdeaModal';
+import InfoExplainer from './InfoExplainer';
 import MoreIcon, { MoreBadgeIcon } from './ui/MoreIcon';
 
 export default function GaugeInterestSection({ selectedTown = 'All', compact = false }) {
@@ -197,9 +198,14 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
               color: 'var(--ink-primary)',
               lineHeight: 1.2,
               letterSpacing: '-0.02em',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              flexWrap: 'wrap',
             }}
           >
-            Local Ideas Gathering Momentum
+            <span>Local Ideas Gathering Momentum</span>
+            <InfoExplainer explainerKey="member_ideas" size={15} />
           </h2>
           <p style={{ margin: '5px 0 0', fontSize: '0.86rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
             Got a meetup idea? See who&rsquo;s in before you plan a thing &mdash; tap <strong>&ldquo;I&rsquo;m In!&rdquo;</strong> to unlock Meetup #1.

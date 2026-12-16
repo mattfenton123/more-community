@@ -204,7 +204,7 @@ export async function POST(req) {
     const town = String(body.town || 'Tunbridge Wells').trim().slice(0, 60) || 'Tunbridge Wells';
     const typicalDay = String(body.typicalDay || '').trim().slice(0, 60);
     const coverImage = String(body.coverImage || '').trim().slice(0, 400);
-    const minPeople = Math.min(30, Math.max(4, parseInt(body.minPeople, 10) || 8));
+    const minPeople = Math.min(100, Math.max(3, parseInt(body.minPeople, 10) || 8));
     const hostPreference = body.hostPreference === 'seeking_host' ? 'seeking_host' : 'will_host';
     const rawVibeTags = Array.isArray(body.vibeTags)
       ? body.vibeTags

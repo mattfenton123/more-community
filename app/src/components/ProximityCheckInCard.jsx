@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from '@phosphor-icons/react';
 import { parseLocationCoords, findKnownLocation } from '../lib/location';
+import InfoExplainer from './InfoExplainer';
 import {
   haversineDistanceMeters,
   getEventCheckInCode,
@@ -329,8 +330,9 @@ export default function ProximityCheckInCard({
             <Navigation size={18} />
           </div>
           <div>
-            <div style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--brand-accent)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <div style={{ fontSize: '0.7rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--brand-accent)', display: 'flex', alignItems: 'center', gap: '6px' }}>
               <ShieldCheck size={12} /> {isLateCodeOnly ? 'Late Check-In' : 'Meetup Day Check-In'}
+              <InfoExplainer explainerKey="member_gps_checkin" size={13} style={{ minWidth: '24px', minHeight: '24px' }} />
             </div>
             <div style={{ fontSize: '0.94rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
               {isLateCodeOnly ? 'Forgot to check in? Enter the 4-digit code' : 'Arrived? Let the host know you’re here'}

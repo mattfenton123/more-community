@@ -3,6 +3,7 @@ import { supabase } from '../../src/lib/supabaseClient';
 import { useState, useRef, useMemo, useEffect } from 'react';
 import { WarningCircle as AlertCircle, Money as Banknote, Copy, Crop, Printer, ArrowSquareOut as ExternalLink, Question as HelpCircle, Users, CalendarBlank as Calendar, Camera, ChatCircle as MessageCircle, ChatText as MessageSquare, TrendUp as TrendingUp, MagnifyingGlass as Search, Plus, MapPin, Image as ImageIcon, CreditCard, CaretRight as ChevronRight, CaretLeft as ChevronLeft, DownloadSimple as Download, Pulse as Activity, Globe, Heart, CrownSimple as Crown, Info, X, MapTrifold as Map, Lightning as Zap, EnvelopeSimple as Mail, Trash as Trash2, UserCheck, Prohibit as Ban, CaretDown as ChevronDown, CaretUp as ChevronUp, GearSix as Settings, Megaphone, QrCode, ChartBar as BarChart3, Ticket, Scan as ScanLine, UserPlus, CurrencyDollar as DollarSign, CurrencyGbp as PoundSterling, DotsThreeVertical as MoreVertical, Clock, PencilSimple as Edit3, Check, CheckCircle as CheckCircle2, Eye, EyeSlash as EyeOff, Shield, Star, Sparkle as Sparkles, BookOpen, ListChecks, Bell, Archive, Microphone as Mic, MicrophoneSlash as MicOff, MagicWand as Wand2, Lightbulb, Car, ShareNetwork as Share2, Broadcast as Radio, Sun, Moon } from '@phosphor-icons/react';
 import AppHeader from '../../src/components/AppHeader';
+import InfoExplainer from '../../src/components/InfoExplainer';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { isEventUpcoming, isEventPast, isEventToday, parseEventDateTime, getWhatsAppShareUrl } from '../../src/lib/calendar';
 import { getEventPath, SITE_ORIGIN } from '../../src/lib/eventLinks';
@@ -2234,6 +2235,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                       All Tools
                     </button>
                   </div>
+                  <InfoExplainer explainerKey="leader_calm_vs_pro" size={14} />
                 </div>
 
                 {showCalmMode ? (

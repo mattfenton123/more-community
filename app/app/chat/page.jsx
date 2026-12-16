@@ -18,6 +18,7 @@ import {
   Check,
 } from '@phosphor-icons/react';
 import AppHeader from '../../src/components/AppHeader';
+import InfoExplainer from '../../src/components/InfoExplainer';
 import { FALLBACK_IMAGES } from '../../src/lib/constants';
 import { useToast } from '../../src/components/Toast';
 import { resolveUserAvatar, getDefaultAvatar } from '../../src/lib/avatar';
@@ -891,7 +892,8 @@ export default function ChatIndex() {
                 )}
               </div>
 
-              <div className="segmented-control">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div className="segmented-control" style={{ flex: 1 }}>
                 {INBOX_TABS.map((tab) => {
                   const unreadCount = tabUnreadCounts[tab.id] || 0;
                   const isActive = inboxTab === tab.id;
@@ -932,6 +934,8 @@ export default function ChatIndex() {
                     </button>
                   );
                 })}
+              </div>
+              <InfoExplainer explainerKey="member_chat_types" size={14} />
               </div>
             </div>
 

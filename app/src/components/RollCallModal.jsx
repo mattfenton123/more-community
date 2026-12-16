@@ -26,6 +26,7 @@ import {
   Phone,
 } from '@phosphor-icons/react';
 import BaseModal from './ui/BaseModal';
+import InfoExplainer from './InfoExplainer';
 import { useAppContext } from '../context/AppContext';
 import { supabase } from '../lib/supabaseClient';
 import {
@@ -569,6 +570,7 @@ export default function RollCallModal({ event, onClose }) {
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+            <InfoExplainer explainerKey="leader_registration" size={15} />
             <button
               type="button"
               onClick={() => setShowScanner(true)}

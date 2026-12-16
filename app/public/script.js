@@ -754,3 +754,48 @@ if (heroContent && heroMesh) {
             // Silently preserve static fallback cards on network error
         });
 })();
+
+// --- Smart Signed-In Nav Hydrator ---
+// If the visitor already has an active Supabase session in localStorage,
+// turn static "Sign In" links into "Open App →" pointing straight to /app.
+(function () {
+    try {
+        var hasActiveSession = false;
+        for (var i = 0; i < window.localStorage.length; i++) {
+            var key = window.localStorage.key(i);
+            if (!key || !/^sb-[a-z0-9-]+-auth-token$/i.test(key)) continue;
+            var raw = window.localStorage.getItem(key);
+            if (!raw) continue;
+            var parsed = JSON.parse(raw);
+            var sessionObj = parsed && parsed.currentSession ? parsed.currentSession : parsed;
+            var hasToken = Boolean(sessionObj && sessionObj.access_token && sessionObj.user && sessionObj.user.id);
+            var expiresAt = Number(sessionObj && sessionObj.expires_at ? sessionObj.expires_at : 0);
+            var hasRefresh = Boolean(sessionObj && sessionObj.refresh_token);
+            var notExpired = !expiresAt || expiresAt * 1000 > Date.now() - 60000;
+            if (hasToken && (notExpired || hasRefresh)) {
+                hasActiveSession = true;
+                break;
+            }
+        }
+        if (!hasActiveSession) return;
+
+        var links = document.querySelectorAll('a[href="/login"], a[href="/login/"]');
+        links.forEach(function (link) {
+            var text = (link.textContent || '').trim().toLowerCase();
+            if (text === 'sign in' || text === 'log in' || text === 'login') {
+                link.href = '/app';
+                link.textContent = '';
+                var dot = document.createElement('span');
+                dot.setAttribute('aria-hidden', 'true');
+                dot.style.cssText = 'display:inline-block;width:7px;height:7px;border-radius:50%;background:#10b981;margin-right:7px;vertical-align:middle;';
+                link.appendChild(dot);
+                link.appendChild(document.createTextNode('Open App →'));
+                link.style.color = '#F4F1EA';
+                link.style.fontWeight = '700';
+                link.setAttribute('title', 'You are already signed in — open the app');
+            }
+        });
+    } catch (_e) {
+        // Ignore storage access errors in private browsing
+    }
+})();

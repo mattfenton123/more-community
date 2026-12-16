@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import { CaretLeft as ChevronLeft, ShareNetwork as Share2, Car, MapPin, CalendarBlank as Calendar, Clock, Users, CheckCircle as CheckCircle2, Info, List, Pulse as Activity, Check, MapTrifold as Map, Ticket, CurrencyDollar as DollarSign, Copy, ArrowSquareOut as ExternalLink, NavigationArrow as Navigation, VideoCamera as Video, Warning as AlertTriangle, Image as ImageIcon, Scan as ScanLine, Archive, Repeat, ChatCircle as MessageCircle, Money as Banknote, CreditCard, LockSimple as Lock, CaretRight as ChevronRight, X, UserCheck, Shield, CaretDown as ChevronDown, Camera, Question as HelpCircle, ChatText as MessageSquare, Compass, TreeEvergreen as Trees, WifiSlash as WifiOff, Broadcast as Radio, Sparkle as Sparkles, QrCode, Bell, Play, FirstAidKit as HeartPulse } from '@phosphor-icons/react';
 import { useAppContext } from '../../../src/context/AppContext';
 import { useToast } from '../../../src/components/Toast';
+import InfoExplainer from '../../../src/components/InfoExplainer';
 import { isEventPast, isEventUpcoming, isEventToday, parseEventDateTime, getEventCommGuards, downloadIcs, getGoogleCalendarEventUrl, getWhatsAppShareUrl, getCalendarFeedUrls, getUserCalendarFeedUrls } from '../../../src/lib/calendar';
 import { formatEventDate } from '../../../src/lib/recurrence';
 import {
@@ -4585,6 +4586,7 @@ export default function EventClient({ id }) {
               <div style={{ marginBottom: '18px', background: 'rgba(235, 87, 56, 0.08)', border: '1px solid rgba(235, 87, 56, 0.32)', borderRadius: '14px', padding: '14px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 800, color: 'var(--brand-accent)', textTransform: 'uppercase', letterSpacing: '0.03em', marginBottom: '4px' }}>
                   <HeartPulse size={15} /> Emergency Contact (Required)
+                  <InfoExplainer explainerKey="member_emergency_contact" size={13} style={{ minWidth: '24px', minHeight: '24px' }} />
                 </div>
                 <p style={{ margin: '0 0 10px', fontSize: '0.75rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
                   In case anything goes wrong on the day. Kept strictly private and visible only to the event leader.

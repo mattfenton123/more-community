@@ -29,6 +29,7 @@ import MoreIcon from '../../src/components/ui/MoreIcon';
 import TownAlertCard from '../../src/components/TownAlertCard';
 import SwipeDiscovery from '../../src/components/SwipeDiscovery';
 import GaugeInterestSection from '../../src/components/GaugeInterestSection';
+import InfoExplainer from '../../src/components/InfoExplainer';
 import { isEventUpcoming, parseEventDateTime } from '../../src/lib/calendar';
 import {
   getCommunityLocation,
@@ -984,6 +985,7 @@ export default function Discover() {
               <MapIcon size={15} /> Map
             </button>
           </div>
+          <InfoExplainer explainerKey="member_discover" size={14} />
 
           {/* Sort Select */}
           {viewMode === 'list' && (

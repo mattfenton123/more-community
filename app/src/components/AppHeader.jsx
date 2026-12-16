@@ -1,13 +1,14 @@
 "use client";
 import { useRouter as useNavigate, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { CaretLeft as ChevronLeft, Sun, Moon, Monitor, X, DotsThreeVertical as MoreVertical, Plus } from '@phosphor-icons/react';
+import { CaretLeft as ChevronLeft, Sun, Moon, Monitor, X, DotsThreeVertical as MoreVertical, Plus, Question } from '@phosphor-icons/react';
 import MoreIcon from './ui/MoreIcon';
 import { useChat } from '../context/ChatContext';
 import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import NotificationsFeed from './NotificationsFeed';
 import ConnectQRModal from './ConnectQRModal';
+import { PageHelpDrawer } from './InfoExplainer';
 import { useAppContext } from '../context/AppContext';
 import { resolveUserAvatar } from '../lib/avatar';
 import { getProfilePath } from '../lib/profileLinks';
@@ -16,6 +17,7 @@ import { countUnreadChatThreads } from '../lib/chatUnread';
 export default function AppHeader({ title, subtitle, rightElement, showBack = false, onBack, avatar, onAvatarClick }) {
   const [showNotificationsModal, setShowNotificationsModal] = useState(false);
   const [showConnectQR, setShowConnectQR] = useState(false);
+  const [showPageHelp, setShowPageHelp] = useState(false);
   const [showMobileOverflowMenu, setShowMobileOverflowMenu] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
@@ -114,6 +116,33 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
           {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
         </button>
       )}
+      <button
+        type="button"
+        className="interactive-press"
+        onClick={() => setShowPageHelp(true)}
+        style={{
+          background: 'rgba(235, 87, 56, 0.12)',
+          border: '1px solid rgba(235, 87, 56, 0.34)',
+          cursor: 'pointer',
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '4px',
+          color: 'var(--brand-accent)',
+          minWidth: '34px',
+          minHeight: '34px',
+          padding: isDesktop ? '0 10px' : '0 6px',
+          borderRadius: '999px',
+          fontSize: '0.76rem',
+          fontWeight: 700,
+          flexShrink: 0,
+        }}
+        title="How this page works & accessibility comfort"
+        aria-label="Help: how this page works and accessibility settings"
+      >
+        <Question size={17} weight="bold" aria-hidden="true" />
+        {isDesktop && <span>Help</span>}
+      </button>
       <button
         type="button"
         className="interactive-press"
@@ -449,6 +478,13 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
       {isMounted && showConnectQR && createPortal(
         <ConnectQRModal isOpen={showConnectQR} onClose={() => setShowConnectQR(false)} />,
         document.body
+      )}
+      {isMounted && showPageHelp && (
+        <PageHelpDrawer
+          isOpen={showPageHelp}
+          onClose={() => setShowPageHelp(false)}
+          pathname={currentPath}
+        />
       )}
     </div>
   );

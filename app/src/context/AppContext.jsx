@@ -107,9 +107,12 @@ export function AppProvider({ children }) {
   // Accessibility & Theme State
   const [theme, setThemeState] = useState('dark'); // 'light', 'dark', 'system'
   const [highContrast, setHighContrastState] = useState(false);
-  const [largeText, setLargeTextState] = useState(false);
+  const [textScale, setTextScaleState] = useState('standard'); // 'standard' | 'large' | 'xlarge'
   const [reduceMotion, setReduceMotionState] = useState(false);
+  const [extraHints, setExtraHintsState] = useState(false);
   const [prefsHydrated, setPrefsHydrated] = useState(false);
+
+  const largeText = textScale !== 'standard';
 
   const setTheme = useCallback((next) => {
     setPrefsHydrated(true);
@@ -129,12 +132,30 @@ export function AppProvider({ children }) {
     });
   }, []);
 
+  const setTextScale = useCallback((next) => {
+    setPrefsHydrated(true);
+    setTextScaleState(prev => {
+      const value = typeof next === 'function' ? next(prev) : next;
+      const safe = value === 'xlarge' || value === 'large' ? value : 'standard';
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('more_text_scale', safe);
+        localStorage.setItem('more_large_text', String(safe !== 'standard'));
+      }
+      return safe;
+    });
+  }, []);
+
   const setLargeText = useCallback((next) => {
     setPrefsHydrated(true);
-    setLargeTextState(prev => {
-      const value = typeof next === 'function' ? next(prev) : next;
-      if (typeof window !== 'undefined') localStorage.setItem('more_large_text', String(value));
-      return value;
+    setTextScaleState(prev => {
+      const currentlyLarge = prev !== 'standard';
+      const wantLarge = typeof next === 'function' ? next(currentlyLarge) : Boolean(next);
+      const safe = wantLarge ? (prev === 'xlarge' ? 'xlarge' : 'large') : 'standard';
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('more_text_scale', safe);
+        localStorage.setItem('more_large_text', String(wantLarge));
+      }
+      return safe;
     });
   }, []);
 
@@ -143,6 +164,15 @@ export function AppProvider({ children }) {
     setReduceMotionState(prev => {
       const value = typeof next === 'function' ? next(prev) : next;
       if (typeof window !== 'undefined') localStorage.setItem('more_reduce_motion', String(value));
+      return value;
+    });
+  }, []);
+
+  const setExtraHints = useCallback((next) => {
+    setPrefsHydrated(true);
+    setExtraHintsState(prev => {
+      const value = typeof next === 'function' ? next(prev) : next;
+      if (typeof window !== 'undefined') localStorage.setItem('more_extra_hints', String(value));
       return value;
     });
   }, []);
@@ -502,13 +532,22 @@ export function AppProvider({ children }) {
     if (typeof window === 'undefined') return;
     const savedTheme = localStorage.getItem('more_theme') || 'dark';
     const savedHighContrast = localStorage.getItem('more_high_contrast') === 'true';
+    const savedScaleRaw = localStorage.getItem('more_text_scale');
     const savedLargeText = localStorage.getItem('more_large_text') === 'true';
+    const savedTextScale =
+      savedScaleRaw === 'xlarge' || savedScaleRaw === 'large' || savedScaleRaw === 'standard'
+        ? savedScaleRaw
+        : savedLargeText
+          ? 'large'
+          : 'standard';
     const savedReduceMotion = localStorage.getItem('more_reduce_motion') === 'true';
+    const savedExtraHints = localStorage.getItem('more_extra_hints') === 'true';
 
     setThemeState(savedTheme);
     setHighContrastState(savedHighContrast);
-    setLargeTextState(savedLargeText);
+    setTextScaleState(savedTextScale);
     setReduceMotionState(savedReduceMotion);
+    setExtraHintsState(savedExtraHints);
     setPrefsHydrated(true);
   }, []);
 
@@ -555,23 +594,33 @@ export function AppProvider({ children }) {
     if (highContrast) root.setAttribute('data-high-contrast', 'true');
     else root.removeAttribute('data-high-contrast');
 
-    if (largeText) root.setAttribute('data-large-text', 'true');
-    else root.removeAttribute('data-large-text');
+    if (textScale !== 'standard') {
+      root.setAttribute('data-text-scale', textScale);
+      root.setAttribute('data-large-text', 'true');
+    } else {
+      root.removeAttribute('data-text-scale');
+      root.removeAttribute('data-large-text');
+    }
 
     if (reduceMotion) root.setAttribute('data-reduce-motion', 'true');
     else root.removeAttribute('data-reduce-motion');
 
+    if (extraHints) root.setAttribute('data-extra-hints', 'true');
+    else root.removeAttribute('data-extra-hints');
+
     localStorage.setItem('more_theme', theme);
     localStorage.setItem('more_high_contrast', String(highContrast));
-    localStorage.setItem('more_large_text', String(largeText));
+    localStorage.setItem('more_text_scale', textScale);
+    localStorage.setItem('more_large_text', String(textScale !== 'standard'));
     localStorage.setItem('more_reduce_motion', String(reduceMotion));
+    localStorage.setItem('more_extra_hints', String(extraHints));
 
     return () => {
       if (theme === 'system' && mq.removeEventListener) {
         mq.removeEventListener('change', applyTheme);
       }
     };
-  }, [theme, highContrast, largeText, reduceMotion, prefsHydrated]);
+  }, [theme, highContrast, textScale, reduceMotion, extraHints, prefsHydrated]);
 
   const [blockedUserIds, setBlockedUserIds] = useState([]);
   const [blockedByUserIds, setBlockedByUserIds] = useState([]);
@@ -3565,7 +3614,9 @@ export function AppProvider({ children }) {
       theme, setTheme,
       highContrast, setHighContrast,
       largeText, setLargeText,
+      textScale, setTextScale,
       reduceMotion, setReduceMotion,
+      extraHints, setExtraHints,
       getAffinityScore: (community) => {
         if (!user?.affinityProfile && !user?.interests) return 0;
 

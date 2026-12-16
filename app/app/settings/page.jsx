@@ -19,8 +19,10 @@ import {
   Storefront as Store,
   EnvelopeSimple as Mail,
   FirstAidKit as HeartPulse,
+  ChatCenteredText,
 } from '@phosphor-icons/react';
 import AppHeader from '../../src/components/AppHeader';
+import InfoExplainer from '../../src/components/InfoExplainer';
 import { useRouter as useNavigate } from 'next/navigation';
 import { useAuth } from '../../src/context/AuthContext';
 import { useAppContext } from '../../src/context/AppContext';
@@ -68,8 +70,12 @@ export default function SettingsScreen() {
     setHighContrast,
     largeText,
     setLargeText,
+    textScale,
+    setTextScale,
     reduceMotion,
     setReduceMotion,
+    extraHints,
+    setExtraHints,
   } = useAppContext();
   const { toast } = useToast();
 
@@ -563,8 +569,9 @@ export default function SettingsScreen() {
                     gap: '10px',
                   }}
                 >
-                  <div style={{ fontSize: '0.84rem', color: 'var(--ink-primary)', fontWeight: 700 }}>
-                    In Case of Emergency (ICE)
+                  <div style={{ fontSize: '0.84rem', color: 'var(--ink-primary)', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <span>In Case of Emergency (ICE)</span>
+                    <InfoExplainer explainerKey="member_emergency_contact" size={14} />
                   </div>
                   <p style={{ margin: 0, fontSize: '0.76rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
                     Saved privately to your profile so you don&apos;t have to re-type it when joining outdoor events that require an emergency contact. Only visible to the event leader if you sign up.
@@ -783,20 +790,101 @@ export default function SettingsScreen() {
               }
             />
 
-            <MenuItem
-              icon={<Type size={18} />}
-              label="Large Text"
-              subtext="Increase reading size across the app"
-              color="#2563EB"
-              onClick={() => setLargeText((prev) => !prev)}
-              rightElement={
-                <ToggleSwitch
-                  checked={Boolean(largeText)}
-                  onChange={() => setLargeText((prev) => !prev)}
-                  label="Toggle large text"
-                />
-              }
-            />
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                flexWrap: 'wrap',
+                padding: '13px 14px',
+                borderRadius: '14px',
+                background: 'var(--surface-card)',
+                border: '1px solid var(--hairline-border)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                <div
+                  style={{
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '10px',
+                    background: 'rgba(37, 99, 235, 0.14)',
+                    color: '#2563EB',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Type size={18} />
+                </div>
+                <div>
+                  <div style={{ color: 'var(--ink-primary)', fontWeight: 700, fontSize: '0.92rem' }}>
+                    Text Size
+                  </div>
+                  <div style={{ color: 'var(--ink-muted)', fontSize: '0.76rem' }}>
+                    Choose comfortable reading size across the app
+                  </div>
+                </div>
+              </div>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  gap: '4px',
+                  padding: '3px',
+                  borderRadius: '10px',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--hairline-border)',
+                }}
+              >
+                {[
+                  { id: 'standard', label: 'Standard' },
+                  { id: 'large', label: 'Large' },
+                  { id: 'xlarge', label: 'XL' },
+                ].map((opt) => {
+                  const active = (textScale || (largeText ? 'large' : 'standard')) === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => (setTextScale ? setTextScale(opt.id) : setLargeText(opt.id !== 'standard'))}
+                      style={{
+                        minHeight: '34px',
+                        padding: '0 11px',
+                        borderRadius: '8px',
+                        border: 'none',
+                        background: active ? 'var(--brand-accent)' : 'transparent',
+                        color: active ? '#FFFFFF' : 'var(--ink-secondary)',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {typeof setExtraHints === 'function' && (
+              <MenuItem
+                icon={<ChatCenteredText size={18} />}
+                label="Extra Help Labels (? What's this?)"
+                subtext="Show clearer text labels next to every ? help button across the app"
+                color="#EB5738"
+                onClick={() => setExtraHints((prev) => !prev)}
+                rightElement={
+                  <ToggleSwitch
+                    checked={Boolean(extraHints)}
+                    onChange={() => setExtraHints((prev) => !prev)}
+                    label="Toggle extra help labels"
+                  />
+                }
+              />
+            )}
 
             {typeof setReduceMotion === 'function' && (
               <MenuItem

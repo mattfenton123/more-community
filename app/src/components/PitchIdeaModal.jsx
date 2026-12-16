@@ -1,8 +1,9 @@
 "use client";
 import React, { useState, useEffect, useId } from 'react';
-import { X, Sparkle as Sparkles, MapPin, CalendarBlank as Calendar, Users, Check, Flame } from '@phosphor-icons/react';
+import { X, Sparkle as Sparkles, MapPin, CalendarBlank as Calendar, Users, Check, Flame, Minus, Plus } from '@phosphor-icons/react';
 import { supabase } from '../lib/supabaseClient';
 import BaseModal from './ui/BaseModal';
+import InfoExplainer from './InfoExplainer';
 
 export const CATEGORY_COVER_DEFAULTS = {
   'Coffee, Supper & Pub Socials': 'https://images.unsplash.com/photo-1511632765486-a01980e01a18?auto=format&fit=crop&w=900&q=80',
@@ -90,7 +91,8 @@ const VIBE_OPTIONS = [
   'Outdoors',
 ];
 
-const TARGET_PRESETS = [5, 6, 8, 10, 12, 15];
+const MIN_TARGET_PEOPLE = 3;
+const MAX_TARGET_PEOPLE = 100;
 
 export default function PitchIdeaModal({
   isOpen,
@@ -107,6 +109,7 @@ export default function PitchIdeaModal({
   const catInputId = useId();
   const townInputId = useId();
   const dayInputId = useId();
+  const minPeopleInputId = useId();
 
   const [title, setTitle] = useState('');
   const [tagline, setTagline] = useState('');
@@ -162,6 +165,7 @@ export default function PitchIdeaModal({
         return;
       }
 
+      const safeMinPeople = Math.min(MAX_TARGET_PEOPLE, Math.max(MIN_TARGET_PEOPLE, parseInt(minPeople, 10) || 8));
       const res = await fetch('/api/pitches', {
         method: 'POST',
         headers: {
@@ -175,7 +179,7 @@ export default function PitchIdeaModal({
           category,
           town: town.trim() || 'Tunbridge Wells',
           typicalDay: typicalDay.trim(),
-          minPeople,
+          minPeople: safeMinPeople,
           hostPreference,
           vibeTags,
           coverImage: CATEGORY_COVER_DEFAULTS[category] || CATEGORY_COVER_DEFAULTS['Coffee, Supper & Pub Socials'],
@@ -190,8 +194,8 @@ export default function PitchIdeaModal({
       toast?.success(
         'Your idea is live! 🔥',
         hostPreference === 'seeking_host'
-          ? `Once ${minPeople} people tap "I’m In!", we’ll alert everyone and invite a local host to step up.`
-          : `Once ${minPeople} people tap "I’m In!", we’ll alert everyone so you can lock in Meetup #1.`
+          ? `Once ${safeMinPeople} people tap "I’m In!", we’ll alert everyone and invite a local host to step up.`
+          : `Once ${safeMinPeople} people tap "I’m In!", we’ll alert everyone so you can lock in Meetup #1.`
       );
       setTitle('');
       setTagline('');
@@ -206,7 +210,8 @@ export default function PitchIdeaModal({
   };
 
   const previewCover = CATEGORY_COVER_DEFAULTS[category] || CATEGORY_COVER_DEFAULTS.Social;
-  const previewPercent = Math.min(100, Math.round((1 / minPeople) * 100));
+  const displayMinPeople = Math.min(MAX_TARGET_PEOPLE, Math.max(MIN_TARGET_PEOPLE, parseInt(minPeople, 10) || 8));
+  const previewPercent = Math.min(100, Math.round((1 / displayMinPeople) * 100));
 
   return (
     <BaseModal
@@ -236,8 +241,9 @@ export default function PitchIdeaModal({
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 10px', borderRadius: '999px', background: 'rgba(235, 87, 56, 0.14)', color: '#EB5738', fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.07em', textTransform: 'uppercase', marginBottom: '6px' }}>
               <Sparkles size={12} /> Test a Local Idea
             </div>
-            <h1 id={titleHeadingId} style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--ink-primary)', lineHeight: 1.2 }}>
-              Suggest a Local Meetup Idea
+            <h1 id={titleHeadingId} style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.35rem', fontWeight: 800, color: 'var(--ink-primary)', lineHeight: 1.2, display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span>Suggest a Local Meetup Idea</span>
+              <InfoExplainer explainerKey="member_ideas" size={15} />
             </h1>
             <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
               See who else nearby would love to join before you plan a thing. Once enough people tap <strong>&ldquo;I&rsquo;m In!&rdquo;</strong>, we’ll let everyone know.
@@ -294,8 +300,8 @@ export default function PitchIdeaModal({
           <div style={{ padding: '11px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
             <div style={{ flex: 1 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', fontWeight: 800, marginBottom: '5px' }}>
-                <span style={{ color: '#EB5738' }}>1 of {minPeople} people in</span>
-                <span style={{ color: 'var(--ink-muted)' }}>{minPeople - 1} more to unlock</span>
+                <span style={{ color: '#EB5738' }}>1 of {displayMinPeople} people in</span>
+                <span style={{ color: 'var(--ink-muted)' }}>{displayMinPeople - 1} more to unlock</span>
               </div>
               <div style={{ height: '7px', borderRadius: '99px', background: 'rgba(148,163,184,0.2)', overflow: 'hidden' }}>
                 <div style={{ height: '100%', width: `${Math.max(12, previewPercent)}%`, background: 'linear-gradient(90deg, #EB5738, #f59e0b)', borderRadius: '99px', transition: 'width 0.3s ease' }} />
@@ -510,39 +516,110 @@ export default function PitchIdeaModal({
             </div>
           </fieldset>
 
-          {/* Minimum people target selector */}
-          <fieldset style={{ border: 'none', padding: 0, margin: 0 }}>
-            <legend style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: '8px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+          {/* Minimum people target stepper (3–100) */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <label
+              htmlFor={minPeopleInputId}
+              style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-secondary)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+            >
               <Users size={13} color="#EB5738" /> How many people to get meetup #1 going?
-            </legend>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {TARGET_PRESETS.map((n) => {
-                const active = minPeople === n;
-                return (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => setMinPeople(n)}
-                    aria-pressed={active}
-                    className="interactive-press"
-                    style={{
-                      minHeight: '42px',
-                      padding: '0 14px',
-                      borderRadius: '11px',
-                      border: active ? '1.5px solid #EB5738' : '1px solid var(--hairline-border-strong)',
-                      background: active ? 'rgba(235, 87, 56, 0.15)' : 'var(--surface-elevated)',
-                      color: active ? '#EB5738' : 'var(--ink-primary)',
-                      fontWeight: 800,
-                      fontSize: '0.85rem',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {n} people
-                  </button>
-                );
-              })}
+            </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  borderRadius: '12px',
+                  border: '1px solid var(--hairline-border-strong)',
+                  background: 'var(--surface-elevated)',
+                  overflow: 'hidden',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setMinPeople((prev) => Math.max(MIN_TARGET_PEOPLE, (Number(prev) || 8) - 1))}
+                  disabled={minPeople <= MIN_TARGET_PEOPLE}
+                  aria-label="Decrease target number of people"
+                  className="interactive-press"
+                  style={{
+                    width: '44px',
+                    height: '44px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    border: 'none',
+                    borderRight: '1px solid var(--hairline-border)',
+                    background: 'transparent',
+                    color: minPeople <= MIN_TARGET_PEOPLE ? 'var(--ink-muted)' : 'var(--ink-primary)',
+                    cursor: minPeople <= MIN_TARGET_PEOPLE ? 'not-allowed' : 'pointer',
+                    opacity: minPeople <= MIN_TARGET_PEOPLE ? 0.45 : 1,
+                  }}
+                >
+                  <Minus size={16} weight="bold" />
+                </button>
+                <input
+                  id={minPeopleInputId}
+                  type="number"
+                  inputMode="numeric"
+                  min={MIN_TARGET_PEOPLE}
+                  max={MAX_TARGET_PEOPLE}
+                  value={minPeople}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw === '') {
+                      setMinPeople('');
+                      return;
+                    }
+                    const parsed = parseInt(raw, 10);
+                    if (!Number.isNaN(parsed)) {
+                      setMinPeople(Math.min(MAX_TARGET_PEOPLE, Math.max(1, parsed)));
+                    }
+                  }}
+                  onBlur={() => {
+                    const clamped = Math.min(MAX_TARGET_PEOPLE, Math.max(MIN_TARGET_PEOPLE, parseInt(minPeople, 10) || 8));
+                    setMinPeople(clamped);
+                  }}
+                  aria-label="Target number of people"
+                  style={{
+                    width: '72px',
+                    height: '44px',
+                    border: 'none',
+                    background: 'transparent',
+                    textAlign: 'center',
+                    fontSize: '1rem',
+                    fontWeight: 800,
+                    color: 'var(--ink-primary)',
+                    outline: 'none',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setMinPeople((prev) => Math.min(MAX_TARGET_PEOPLE, (Number(prev) || 8) + 1))}
+                  disabled={minPeople >= MAX_TARGET_PEOPLE}
+                  aria-label="Increase target number of people"
+                  className="interactive-press"
+                  style={{
+                    width: '44px',
+                    height: '44px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    border: 'none',
+                    borderLeft: '1px solid var(--hairline-border)',
+                    background: 'transparent',
+                    color: minPeople >= MAX_TARGET_PEOPLE ? 'var(--ink-muted)' : 'var(--ink-primary)',
+                    cursor: minPeople >= MAX_TARGET_PEOPLE ? 'not-allowed' : 'pointer',
+                    opacity: minPeople >= MAX_TARGET_PEOPLE ? 0.45 : 1,
+                  }}
+                >
+                  <Plus size={16} weight="bold" />
+                </button>
+              </div>
+              <span style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', fontWeight: 600 }}>
+                people ({MIN_TARGET_PEOPLE}–{MAX_TARGET_PEOPLE})
+              </span>
             </div>
-          </fieldset>
+          </div>
 
           {/* Vibe tags */}
           <div>
