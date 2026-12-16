@@ -202,7 +202,7 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
             Local Ideas Gathering Momentum
           </h2>
           <p style={{ margin: '5px 0 0', fontSize: '0.86rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-            Anyone can suggest a local group idea — whether you’d like to host Meetup #1 or just want to see if neighbours would join. Tap <strong>&ldquo;I&rsquo;m In!&rdquo;</strong> to back ideas you’d love to see happen.
+            Got a meetup idea? See who&rsquo;s in before you plan a thing &mdash; tap <strong>&ldquo;I&rsquo;m In!&rdquo;</strong> to unlock Meetup #1.
           </p>
         </div>
 

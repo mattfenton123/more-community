@@ -232,7 +232,7 @@ function LoginScreenContent() {
             fontFamily: 'var(--font-heading)',
             fontSize: '2.4rem',
             fontWeight: 700,
-            margin: '0 0 12px 0',
+            margin: '0 0 8px 0',
             background: 'linear-gradient(135deg, var(--white) 0%, var(--slate-300) 100%)',
             WebkitBackgroundClip: 'text',
             WebkitTextFillColor: 'transparent',
@@ -240,6 +240,9 @@ function LoginScreenContent() {
           }}>
             Find your people in {LAUNCH_CITY}
           </h1>
+          <p style={{ margin: '0 0 12px 0', fontSize: '0.92rem', color: 'var(--ink-secondary)', fontWeight: 500 }}>
+            Scrolling isn&apos;t working. Meet locally instead.
+          </p>
           
           {/* Value proposition labels */}
           <div style={{ display: 'flex', justifyContent: 'center', gap: '16px', flexWrap: 'wrap', marginTop: '16px', marginBottom: '8px' }}>

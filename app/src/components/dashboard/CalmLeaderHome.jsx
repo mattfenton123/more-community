@@ -133,7 +133,7 @@ export default function CalmLeaderHome({
             gap: '6px',
           }}
         >
-          Show All Pro Tools <ArrowRight size={14} />
+          All Club Tools <ArrowRight size={14} />
         </button>
       </div>
 
@@ -369,7 +369,7 @@ export default function CalmLeaderHome({
             gap: '6px',
           }}
         >
-          <Sparkles size={13} color="#EB5738" /> Need Stripe finance, custom emails, sponsors, or safety packs? Switch to Full Pro Tools →
+          <Sparkles size={13} color="#EB5738" /> Need club funding, custom emails, sponsors, or safety sheets? Open All Tools →
         </button>
       </div>
     </div>

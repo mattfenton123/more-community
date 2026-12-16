@@ -367,13 +367,13 @@ export default function PartnerHub() {
           >
             <div style={{ maxWidth: '520px' }}>
               <div style={{ fontSize: '0.73rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.09em', color: '#E5B263' }}>
-                More Community Ecosystem
+                Local Partners
               </div>
-              <h1 style={{ fontSize: 'clamp(1.45rem, 3.5vw, 1.8rem)', fontWeight: 700, margin: '4px 0 6px', fontFamily: 'var(--font-heading)', lineHeight: 1.18, color: '#F4F1EA' }}>
-                Work With Local Communities
+              <h1 style={{ fontSize: 'clamp(1.45rem, 3.5vw, 1.85rem)', fontWeight: 700, margin: '4px 0 6px', fontFamily: 'var(--font-heading)', lineHeight: 1.18, color: '#F4F1EA' }}>
+                Meet your town <em style={{ color: '#F27257', fontStyle: 'italic' }}>in person.</em>
               </h1>
               <p style={{ margin: 0, fontSize: '0.88rem', color: 'rgba(244, 241, 234, 0.85)', lineHeight: 1.5 }}>
-                Back real clubs in your town or host guest workshops — choose the door that matches what you do.
+                Real neighbours beat another ad in a feed. Back a club from £15/mo or host a workshop for £0 upfront.
               </p>
             </div>
             <div style={{ display: 'flex', gap: '6px' }}>
@@ -427,7 +427,7 @@ export default function PartnerHub() {
                 <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--amber-400)', whiteSpace: 'nowrap', flexShrink: 0 }}>From £15/mo</span>
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
-                For cafés, pubs, clinics &amp; local shops. 80% funds the club — seen on club pages, feeds, emails &amp; ROI reports.
+                For cafés, pubs, clinics &amp; shops. 80% funds the club — seen on club pages, feeds &amp; emails.
               </div>
             </button>
 
@@ -451,7 +451,7 @@ export default function PartnerHub() {
                 <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--brand-secondary)', whiteSpace: 'nowrap', flexShrink: 0 }}>£0 Upfront</span>
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
-                For instructors, coaches &amp; guides. Earn per ticket booked in-app while sharing a small cut with the club fund.
+                For coaches, instructors &amp; guides. Earn per ticket booked while supporting the club fund.
               </div>
             </button>
 
@@ -486,7 +486,7 @@ export default function PartnerHub() {
                 </span>
               </div>
               <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
-                Track leader approvals, activate approved sponsorships in-app via Stripe &amp; open live pages.
+                Track leader approvals, activate live sponsorships in-app, and view your club placements.
               </div>
             </button>
           </div>

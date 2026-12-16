@@ -1889,7 +1889,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               { id: 'events', icon: Calendar, label: 'Events', badge: pendingProposedEvents.length + pendingCoHostSignoffs.length + (stats.pendingJoinRequestsCount || 0) },
               { id: 'people', icon: Users, label: 'People', badge: pendingJoinRequests.length },
               { id: 'social hub', icon: Megaphone, label: 'Announcements' },
-              { id: 'monetisation', icon: PoundSterling, label: 'Finance' },
+              { id: 'monetisation', icon: PoundSterling, label: 'Club Fund' },
               { id: 'settings', icon: Settings, label: 'Settings', badge: pendingChapterApplications.length }
             ].map(tab => (
               <button 
@@ -2104,7 +2104,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 { id: 'events', icon: Calendar, label: 'Events', badge: pendingProposedEvents.length + pendingCoHostSignoffs.length + (stats.pendingJoinRequestsCount || 0) },
                 { id: 'people', icon: Users, label: 'People', badge: pendingJoinRequests.length },
                 { id: 'social hub', icon: Megaphone, label: 'Announcements' },
-                { id: 'monetisation', icon: PoundSterling, label: 'Finance' },
+                { id: 'monetisation', icon: PoundSterling, label: 'Club Fund' },
                 { id: 'settings', icon: Settings, label: 'Settings', badge: pendingChapterApplications.length }
               ].map(tab => {
                 const isActive = activeTab === tab.id;
@@ -2224,7 +2224,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                         color: !showCalmMode ? '#FFFFFF' : 'var(--ink-secondary)',
                       }}
                     >
-                      Full Pro Tools
+                      All Tools
                     </button>
                   </div>
                 </div>
