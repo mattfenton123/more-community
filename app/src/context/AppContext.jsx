@@ -1661,19 +1661,22 @@ export function AppProvider({ children }) {
 
   const createFeedPost = async (communityId, text, media = null, isAnnouncement = false, isPinned = false) => {
     try {
-      const { error } = await supabase.from('feed_posts').insert([{
-        community_id: communityId,
-        author_id: user.id,
-        text: text,
-        media: media,
-        likes: 0,
-        comments: 0,
-        is_announcement: isAnnouncement,
-        is_pinned: isPinned
-      }]);
-      if (error) throw error;
+      const { data: { session } } = await supabase.auth.getSession();
+      const { createFeedPostAction } = await import('../lib/actions');
+      const res = await createFeedPostAction(
+        communityId,
+        session?.user?.id || user?.id,
+        text,
+        media,
+        isAnnouncement,
+        isPinned,
+        session?.access_token
+      );
+      if (res?.error) throw new Error(res.error);
+      return res?.data;
     } catch (err) {
       console.error(err);
+      throw err;
     }
   };
 
@@ -1681,16 +1684,21 @@ export function AppProvider({ children }) {
     const post = feedPosts.find(p => p.id === postId);
     if (!post) return;
     
-    const isLiked = post.liked;
-    const increment = isLiked ? -1 : 1;
+    const isLiked = Boolean(post.liked);
+    const nextLiked = !isLiked;
+    const increment = nextLiked ? 1 : -1;
     
     // Optimistic update
-    setFeedPosts(prev => prev.map(p => p.id === postId ? { ...p, likes: Math.max(0, (p.likes || 0) + increment), liked: !isLiked } : p));
+    setFeedPosts(prev => prev.map(p => p.id === postId ? { ...p, likes: Math.max(0, (p.likes || 0) + increment), liked: nextLiked } : p));
     
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const { toggleFeedPostLikeAction } = await import('../lib/actions');
-      await toggleFeedPostLikeAction(postId, session?.user?.id, session?.access_token);
+      const res = await toggleFeedPostLikeAction(postId, session?.user?.id, nextLiked, session?.access_token);
+      if (res?.error) throw new Error(res.error);
+      if (typeof res?.likes === 'number') {
+        setFeedPosts(prev => prev.map(p => p.id === postId ? { ...p, likes: res.likes, liked: Boolean(res.liked) } : p));
+      }
     } catch (err) {
       console.error(err);
       // Revert on failure

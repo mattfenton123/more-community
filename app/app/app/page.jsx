@@ -23,15 +23,27 @@ import {
   Lightbulb,
   SquaresFour as LayoutDashboard,
   NavigationArrow as Navigation,
+  Image as ImageIcon,
+  Trash as Trash2,
+  Flag,
+  Camera,
+  X,
+  Check,
+  ChartBar,
 } from '@phosphor-icons/react';
+import ReactMarkdown from 'react-markdown';
 import { SkeletonList, SkeletonCard } from '../../src/components/SkeletonCard';
 import InlineComments from '../../src/components/InlineComments';
 import AppHeader from '../../src/components/AppHeader';
 import PullToRefresh from '../../src/components/PullToRefresh';
 import CreateIdeaModal from '../../src/components/CreateIdeaModal';
+import InfoExplainer from '../../src/components/InfoExplainer';
+import ConfirmDialog, { useConfirmDialog } from '../../src/components/ui/ConfirmDialog';
 import GettingStarted from '../../src/views/GettingStarted';
 import { useToast } from '../../src/components/Toast';
-import { isEventUpcoming, isEventToday, parseEventDateTime } from '../../src/lib/calendar';
+import { supabase } from '../../src/lib/supabaseClient';
+import { reportMemberAction } from '../../src/lib/actions';
+import { isEventUpcoming, isEventPast, isEventToday, parseEventDateTime } from '../../src/lib/calendar';
 import { cleanLocationName, getCommunityLocation, parseLocationCoords } from '../../src/lib/location';
 import { isCommunityPubliclyListed } from '../../src/lib/communityVisibility';
 import { isEventEligibleForUser } from '../../src/lib/audienceFilter';
@@ -71,6 +83,22 @@ function formatReadableEventDate(dateStr, timeStr) {
   return dateStr || 'TBC';
 }
 
+function isVideoMediaUrl(url) {
+  return /\.(mp4|mov|webm|m4v|ogg)(\?|#|$)/i.test(String(url || ''));
+}
+
+function formatPostTime(rawDate) {
+  if (!rawDate) return 'Recently';
+  const dt = new Date(rawDate);
+  if (isNaN(dt.getTime())) return 'Recently';
+  const diffMin = Math.floor((Date.now() - dt.getTime()) / 60000);
+  if (diffMin < 1) return 'Just now';
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHrs = Math.floor(diffMin / 60);
+  if (diffHrs < 24) return `${diffHrs}h ago`;
+  return dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
 export default function HomeFeed() {
   const {
     user,
@@ -84,14 +112,27 @@ export default function HomeFeed() {
     sponsorshipAssignments,
     communityMemberships,
     isUserBlocked,
+    polls,
+    pollVotes,
+    votePoll,
+    uploadImage,
   } = useAppContext();
-  const { feedPosts, likeFeedPost } = useFeed();
+  const { feedPosts, createFeedPost, likeFeedPost, deleteFeedPost } = useFeed();
   const router = useRouter();
   const { toast } = useToast();
+  const { confirm, confirmDialogProps } = useConfirmDialog();
 
   const [expandedComments, setExpandedComments] = useState({});
   const [activeFeedTab, setActiveFeedTab] = useState('Feed');
   const feedTabHydratedRef = useRef(false);
+  const [composerExpanded, setComposerExpanded] = useState(false);
+  const [composerCommunityId, setComposerCommunityId] = useState('');
+  const [composerText, setComposerText] = useState('');
+  const [composerMediaFiles, setComposerMediaFiles] = useState([]);
+  const [composerAnnouncement, setComposerAnnouncement] = useState(false);
+  const [composerPinned, setComposerPinned] = useState(false);
+  const [isPublishingComposer, setIsPublishingComposer] = useState(false);
+  const [lightboxMediaUrl, setLightboxMediaUrl] = useState(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -185,6 +226,113 @@ export default function HomeFeed() {
     () => (communities || []).filter((c) => user?.joinedCommunities?.includes(c.id)),
     [communities, user?.joinedCommunities]
   );
+
+  useEffect(() => {
+    if (!composerCommunityId && joinedCommunities.length > 0) {
+      const preferred =
+        joinedCommunities.find((c) => user?.ledCommunities?.includes(c.id)) || joinedCommunities[0];
+      if (preferred?.id) setComposerCommunityId(preferred.id);
+    }
+  }, [composerCommunityId, joinedCommunities, user?.ledCommunities]);
+
+  const activeComposerCommunityId = composerCommunityId || joinedCommunities[0]?.id || '';
+  const canAnnounceInSelectedClub = Boolean(
+    isAdmin ||
+      (activeComposerCommunityId &&
+        (user?.ledCommunities?.includes(activeComposerCommunityId) ||
+          (communityMemberships?.[activeComposerCommunityId] || []).some(
+            (m) =>
+              (m.userId === user?.id || m.user_id === user?.id) &&
+              (m.role === 'Leader' || m.role === 'Co-Leader')
+          )))
+  );
+
+  const handlePublishHomePost = async () => {
+    if (!user?.id) {
+      router.push('/login?redirect=/app');
+      return;
+    }
+    if (!activeComposerCommunityId) {
+      toast.error('Choose a club', 'Join a community before posting an update.');
+      return;
+    }
+    if (!composerText.trim() && composerMediaFiles.length === 0) return;
+
+    setIsPublishingComposer(true);
+    try {
+      let mediaPayload = null;
+      if (composerMediaFiles.length > 0 && typeof uploadImage === 'function') {
+        const uploaded = [];
+        for (const file of composerMediaFiles.slice(0, 6)) {
+          const url = await uploadImage(file, 'feed');
+          if (url) uploaded.push(url);
+        }
+        if (uploaded.length === 1) mediaPayload = uploaded[0];
+        else if (uploaded.length > 1) mediaPayload = JSON.stringify(uploaded);
+      }
+      await createFeedPost(
+        activeComposerCommunityId,
+        composerText.trim(),
+        mediaPayload,
+        canAnnounceInSelectedClub && composerAnnouncement,
+        canAnnounceInSelectedClub && composerAnnouncement && composerPinned
+      );
+      setComposerText('');
+      setComposerMediaFiles([]);
+      setComposerAnnouncement(false);
+      setComposerPinned(false);
+      setComposerExpanded(false);
+      toast.success('Posted to your club!', 'Members can now see your update in the feed.');
+    } catch (err) {
+      toast.error('Could not publish post', err?.message || 'Please try again.');
+    } finally {
+      setIsPublishingComposer(false);
+    }
+  };
+
+  const handleDeleteHomePost = async (post) => {
+    const ok = await confirm({
+      title: 'Delete this post?',
+      description: 'This removes the post and its comments permanently.',
+      confirmLabel: 'Delete post',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await deleteFeedPost(post.id);
+      toast.success('Post deleted', 'Removed from the community feed.');
+    } catch (err) {
+      toast.error('Could not delete post', err?.message || 'Please try again.');
+    }
+  };
+
+  const handleReportHomePost = async (post) => {
+    if (!user?.id) {
+      router.push('/login?redirect=/app');
+      return;
+    }
+    const ok = await confirm({
+      title: 'Report this post?',
+      description: 'Our moderation team will review this post confidentially.',
+      confirmLabel: 'Submit report',
+      tone: 'warning',
+    });
+    if (!ok) return;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error('Please sign in again.');
+      const snippet = String(post.text || '').trim().slice(0, 140);
+      await reportMemberAction(
+        post.authorId,
+        post.communityId || 'feed',
+        `Reported feed post ${post.id}: "${snippet || '(media post)'}"`,
+        session.access_token
+      );
+      toast.success('Report submitted', 'Thank you for helping keep More Community welcoming.');
+    } catch (err) {
+      toast.error('Could not submit report', err?.message || 'Please try again.');
+    }
+  };
 
   const platformCommunities = useMemo(() => {
     return (communities || []).filter(
@@ -284,86 +432,152 @@ export default function HomeFeed() {
   }, [feedPosts, user?.joinedCommunities, user?.isAdmin, isUserBlocked]);
 
   const feedItems = useMemo(() => {
-    let items = [];
-    if (feedPosts && user?.joinedCommunities) {
+    const items = [];
+    const nowMs = Date.now();
+    const joinedSet = new Set(user?.joinedCommunities || []);
+
+    // 1. Feed Posts & Club Ideas
+    if (feedPosts && joinedSet.size > 0) {
       feedPosts.forEach((post) => {
         if (!user?.isAdmin && isUserBlocked?.(post.authorId || post.author_id)) return;
-        if (user?.joinedCommunities?.includes(post.communityId)) {
-          let isIdea = false;
-          let ideaData = null;
-          if (post.media) {
-            try {
-              const parsed = JSON.parse(post.media);
-              if (parsed.type === 'idea') {
-                isIdea = true;
-                ideaData = parsed;
-              }
-            } catch {
-              // Not JSON metadata
-            }
-          }
+        if (!joinedSet.has(post.communityId)) return;
 
-          if (isIdea) {
-            if (activeFeedTab === 'Feed' || activeFeedTab === 'Ideas') {
-              items.push({
-                type: 'idea',
-                id: `idea-${post.id}`,
-                data: post,
-                ideaData,
-                timestamp: new Date(post.timestamp || post.createdAt).getTime(),
-              });
+        let isIdea = false;
+        let ideaData = null;
+        if (post.media) {
+          try {
+            const parsed = JSON.parse(post.media);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && parsed.type === 'idea') {
+              isIdea = true;
+              ideaData = parsed;
             }
-          } else if (activeFeedTab === 'Feed') {
+          } catch {
+            // Not JSON metadata
+          }
+        }
+
+        const rawTs = new Date(post.createdAt || post.timestamp || Date.now()).getTime();
+        const safeTs = isNaN(rawTs) ? nowMs : rawTs;
+        const isPinnedAnnouncement = Boolean(post.is_pinned || post.isPinned);
+
+        if (isIdea) {
+          if (activeFeedTab === 'Feed' || activeFeedTab === 'Ideas') {
             items.push({
-              type: 'post',
-              id: `post-${post.id}`,
+              type: 'idea',
+              id: `idea-${post.id}`,
               data: post,
-              timestamp: new Date(post.timestamp || post.createdAt).getTime(),
+              ideaData,
+              pinnedBoost: false,
+              timestamp: safeTs,
             });
           }
+        } else if (activeFeedTab === 'Feed') {
+          items.push({
+            type: 'post',
+            id: `post-${post.id}`,
+            data: post,
+            pinnedBoost: isPinnedAnnouncement,
+            timestamp: safeTs,
+          });
         }
       });
     }
 
-    if (events && user?.joinedCommunities) {
-      events.forEach((event) => {
-        const isMemberOfPrimary = user?.joinedCommunities?.includes(event.communityId);
-        const isMemberOfCollab = event.collabCommunityIds?.some((id) =>
-          user?.joinedCommunities?.includes(id)
-        );
+    // 2. Active Community Polls (surfaced automatically in Feed)
+    if (activeFeedTab === 'Feed' && Array.isArray(polls) && joinedSet.size > 0) {
+      polls.forEach((poll) => {
+        if (!joinedSet.has(poll.community_id)) return;
+        if (poll.expires_at && new Date(poll.expires_at).getTime() < nowMs) return;
+        const pollTs = new Date(poll.created_at || Date.now()).getTime();
+        items.push({
+          type: 'poll',
+          id: `poll-${poll.id}`,
+          data: poll,
+          pinnedBoost: false,
+          timestamp: isNaN(pollTs) ? nowMs : pollTs,
+        });
+      });
+    }
 
-        if (isMemberOfPrimary || isMemberOfCollab) {
-          const isUpcoming = isEventUpcoming(event);
-          if (activeFeedTab === 'Events') {
-            if (isUpcoming) {
-              items.push({
-                type: 'event',
-                id: `event-${event.id}`,
-                data: event,
-                timestamp:
-                  parseEventDateTime(event.date, event.time)?.getTime() ||
-                  new Date(event.createdAt || event.date).getTime(),
-              });
-            }
-          } else if (activeFeedTab === 'Feed') {
+    // 3. Events & Recent Meetup Photo Drops
+    if (events && joinedSet.size > 0) {
+      const upcomingForFeed = [];
+      const tenDaysMs = 10 * 24 * 60 * 60 * 1000;
+      const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+
+      events.forEach((event) => {
+        if (event.status === 'cancelled' || event.status === 'proposed') return;
+        const isMemberOfPrimary = joinedSet.has(event.communityId);
+        const isMemberOfCollab = event.collabCommunityIds?.some((id) => joinedSet.has(id));
+        if (!isMemberOfPrimary && !isMemberOfCollab) return;
+
+        const isUpcoming = isEventUpcoming(event);
+        const eventStartMs = parseEventDateTime(event.date, event.time)?.getTime();
+
+        if (activeFeedTab === 'Events') {
+          if (isUpcoming) {
             items.push({
               type: 'event',
               id: `event-${event.id}`,
               data: event,
-              timestamp: new Date(event.createdAt || event.date).getTime(),
+              timestamp: eventStartMs || new Date(event.createdAt || event.date).getTime() || nowMs,
+            });
+          }
+        } else if (activeFeedTab === 'Feed') {
+          if (isUpcoming) {
+            upcomingForFeed.push({ event, eventStartMs });
+          } else if (
+            isEventPast(event) &&
+            Array.isArray(event.galleryImages) &&
+            event.galleryImages.length > 0 &&
+            eventStartMs &&
+            nowMs - eventStartMs <= tenDaysMs
+          ) {
+            // Surface recent post-meetup photo drops cleanly instead of stale archived events
+            items.push({
+              type: 'photo_drop',
+              id: `photos-${event.id}`,
+              data: event,
+              pinnedBoost: false,
+              timestamp: eventStartMs + 3600 * 1000,
             });
           }
         }
       });
+
+      if (activeFeedTab === 'Feed') {
+        // Surface up to 6 soonest upcoming meetups in Feed (prioritising events happening within 7 days)
+        upcomingForFeed
+          .sort((a, b) => (a.eventStartMs || Number.MAX_SAFE_INTEGER) - (b.eventStartMs || Number.MAX_SAFE_INTEGER))
+          .slice(0, 6)
+          .forEach(({ event, eventStartMs }) => {
+            const createdTs = new Date(event.createdAt || 0).getTime() || 0;
+            const happensWithinWeek = eventStartMs && eventStartMs - nowMs <= sevenDaysMs;
+            // Give meetups happening within 7 days a natural relevance timestamp so they stay near the top
+            const sortTs = happensWithinWeek
+              ? Math.max(createdTs, nowMs - Math.max(0, eventStartMs - nowMs) * 0.25)
+              : Math.max(createdTs, nowMs - sevenDaysMs - (eventStartMs ? Math.max(0, eventStartMs - nowMs) * 0.1 : 0));
+            items.push({
+              type: 'event',
+              id: `event-${event.id}`,
+              data: event,
+              pinnedBoost: false,
+              timestamp: sortTs,
+            });
+          });
+      }
     }
 
-    // In the Events tab, sort upcoming events soonest-first; in Feed/Ideas, newest-first.
-    let sortedItems =
+    // In the Events tab, sort upcoming events soonest-first; in Feed/Ideas, pinned first then newest/most relevant first.
+    const sortedItems =
       activeFeedTab === 'Events'
         ? items.sort((a, b) => a.timestamp - b.timestamp)
-        : items.sort((a, b) => b.timestamp - a.timestamp);
+        : items.sort((a, b) => {
+            if (a.pinnedBoost && !b.pinnedBoost) return -1;
+            if (!a.pinnedBoost && b.pinnedBoost) return 1;
+            return b.timestamp - a.timestamp;
+          });
 
-    const joinedSet = new Set(user?.joinedCommunities || []);
     const feedSponsorAssignment =
       sponsorshipAssignments?.find((a) => a.target_type === 'global' || a.target_type === 'region') ||
       sponsorshipAssignments?.find((a) => a.target_type === 'community' && joinedSet.has(a.target_id));
@@ -385,7 +599,7 @@ export default function HomeFeed() {
           media: globalSponsor.videoUrl || null,
         },
         sponsor: globalSponsor,
-        timestamp: Date.now(),
+        timestamp: nowMs,
       };
 
       if (sortedItems.length > 0) {
@@ -396,7 +610,7 @@ export default function HomeFeed() {
     }
 
     return sortedItems;
-  }, [feedPosts, events, user?.joinedCommunities, activeFeedTab, sponsors, sponsorshipAssignments]);
+  }, [feedPosts, events, polls, user?.joinedCommunities, user?.isAdmin, isUserBlocked, activeFeedTab, sponsors, sponsorshipAssignments]);
 
   // Show Getting Started screen for users with no communities
   if (!isLoading && user?.onboarded && joinedCommunities.length === 0) {
@@ -1048,14 +1262,17 @@ export default function HomeFeed() {
 
             {/* Segmented Feed Control */}
             <div style={{ borderTop: '1px solid var(--hairline-border)', paddingTop: '16px' }}>
-              <div className="segmented-control">
+              <div className="segmented-control" role="tablist" aria-label="Home feed views">
                 {[
                   { id: 'Feed', label: 'Feed' },
                   { id: 'Events', label: upcomingCommunityEventsCount > 0 ? `Events (${upcomingCommunityEventsCount})` : 'Events' },
-                  { id: 'Ideas', label: 'Ideas' },
+                  { id: 'Ideas', label: 'Club Ideas' },
                 ].map((tab) => (
                   <button
                     key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeFeedTab === tab.id}
                     onClick={() => setActiveFeedTab(tab.id)}
                     className={activeFeedTab === tab.id ? 'active' : ''}
                   >
@@ -1065,7 +1282,297 @@ export default function HomeFeed() {
               </div>
             </div>
 
-            {/* Ideas Pitch & Suggestion Banner */}
+            {/* Lightweight Share-an-Update Composer on Home Feed */}
+            {activeFeedTab === 'Feed' && user?.id && joinedCommunities.length > 0 && (
+              <div
+                style={{
+                  background: 'var(--surface-card)',
+                  border: composerExpanded
+                    ? '1px solid rgba(235, 87, 56, 0.35)'
+                    : '1px solid var(--hairline-border)',
+                  borderRadius: '16px',
+                  padding: '13px 15px',
+                  transition: 'border-color 0.2s ease',
+                }}
+              >
+                {!composerExpanded ? (
+                  <button
+                    type="button"
+                    onClick={() => setComposerExpanded(true)}
+                    style={{
+                      width: '100%',
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '11px',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <img
+                      src={resolveUserAvatar(user)}
+                      alt={user?.name || 'You'}
+                      style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                    />
+                    <span
+                      style={{
+                        flex: 1,
+                        padding: '9px 14px',
+                        borderRadius: '999px',
+                        background: 'var(--surface-elevated)',
+                        border: '1px solid var(--hairline-border)',
+                        color: 'var(--ink-muted)',
+                        fontSize: '0.86rem',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      Share a photo, update, or question with a club…
+                    </span>
+                    <span
+                      style={{
+                        padding: '7px 12px',
+                        borderRadius: '999px',
+                        background: 'var(--brand-accent-soft)',
+                        color: 'var(--brand-accent)',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                        flexShrink: 0,
+                      }}
+                    >
+                      Post
+                    </span>
+                  </button>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <img
+                          src={resolveUserAvatar(user)}
+                          alt={user?.name || 'You'}
+                          style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }}
+                        />
+                        <label style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                          Post to:
+                        </label>
+                        <select
+                          aria-label="Choose community to post to"
+                          value={activeComposerCommunityId}
+                          onChange={(e) => {
+                            setComposerCommunityId(e.target.value);
+                            setComposerAnnouncement(false);
+                            setComposerPinned(false);
+                          }}
+                          style={{
+                            background: 'var(--surface-elevated)',
+                            color: 'var(--ink-primary)',
+                            border: '1px solid var(--hairline-border-strong)',
+                            borderRadius: '999px',
+                            padding: '5px 12px',
+                            fontSize: '0.8rem',
+                            fontWeight: 700,
+                            maxWidth: '220px',
+                          }}
+                        >
+                          {joinedCommunities.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setComposerExpanded(false);
+                          setComposerText('');
+                          setComposerMediaFiles([]);
+                          setComposerAnnouncement(false);
+                          setComposerPinned(false);
+                        }}
+                        aria-label="Close post composer"
+                        style={{ background: 'none', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer', padding: '4px' }}
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+
+                    <textarea
+                      autoFocus
+                      placeholder="Share a meetup photo, local tip, or question with your club..."
+                      value={composerText}
+                      onChange={(e) => setComposerText(e.target.value)}
+                      rows={3}
+                      style={{
+                        width: '100%',
+                        background: 'var(--surface-elevated)',
+                        border: '1px solid var(--hairline-border)',
+                        borderRadius: '12px',
+                        padding: '10px 12px',
+                        color: 'var(--ink-primary)',
+                        fontFamily: 'inherit',
+                        fontSize: '0.9rem',
+                        lineHeight: 1.5,
+                        resize: 'vertical',
+                        boxSizing: 'border-box',
+                      }}
+                    />
+
+                    {composerMediaFiles.length > 0 && (
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        {composerMediaFiles.map((file, idx) => (
+                          <div key={`${file.name}-${idx}`} style={{ position: 'relative' }}>
+                            {file.type.startsWith('video/') ? (
+                              <video
+                                src={URL.createObjectURL(file)}
+                                muted
+                                playsInline
+                                style={{ width: '68px', height: '68px', borderRadius: '10px', objectFit: 'cover', background: '#000' }}
+                              />
+                            ) : (
+                              <img
+                                src={URL.createObjectURL(file)}
+                                alt={`Attachment ${idx + 1}`}
+                                style={{ width: '68px', height: '68px', borderRadius: '10px', objectFit: 'cover' }}
+                              />
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setComposerMediaFiles((prev) => prev.filter((_, i) => i !== idx))}
+                              aria-label="Remove attachment"
+                              style={{
+                                position: 'absolute',
+                                top: '-6px',
+                                right: '-6px',
+                                width: '20px',
+                                height: '20px',
+                                borderRadius: '50%',
+                                background: 'var(--surface-card)',
+                                border: '1px solid var(--hairline-border-strong)',
+                                color: 'var(--ink-primary)',
+                                cursor: 'pointer',
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                              }}
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <label
+                          className="interactive-press"
+                          style={{
+                            cursor: 'pointer',
+                            padding: '6px 11px',
+                            borderRadius: '999px',
+                            background: 'var(--surface-elevated)',
+                            border: '1px solid var(--hairline-border)',
+                            color: 'var(--ink-secondary)',
+                            fontSize: '0.78rem',
+                            fontWeight: 600,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                          }}
+                        >
+                          <input
+                            type="file"
+                            accept="image/*,video/*"
+                            multiple
+                            style={{ display: 'none' }}
+                            onChange={(e) => {
+                              const picked = Array.from(e.target.files || []);
+                              if (picked.length > 0) {
+                                setComposerMediaFiles((prev) => [...prev, ...picked].slice(0, 6));
+                              }
+                              e.target.value = '';
+                            }}
+                          />
+                          <ImageIcon size={14} /> {composerMediaFiles.length > 0 ? `Media (${composerMediaFiles.length})` : 'Photo / Video'}
+                        </label>
+
+                        {canAnnounceInSelectedClub && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => setComposerAnnouncement((v) => !v)}
+                              className="interactive-press"
+                              style={{
+                                padding: '6px 11px',
+                                borderRadius: '999px',
+                                background: composerAnnouncement ? 'rgba(245, 158, 11, 0.14)' : 'var(--surface-elevated)',
+                                border: composerAnnouncement ? '1px solid rgba(245, 158, 11, 0.4)' : '1px solid var(--hairline-border)',
+                                color: composerAnnouncement ? '#d97706' : 'var(--ink-secondary)',
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '5px',
+                              }}
+                            >
+                              <Megaphone size={13} /> Announcement
+                            </button>
+                            {composerAnnouncement && (
+                              <button
+                                type="button"
+                                onClick={() => setComposerPinned((v) => !v)}
+                                className="interactive-press"
+                                style={{
+                                  padding: '6px 11px',
+                                  borderRadius: '999px',
+                                  background: composerPinned ? 'var(--brand-accent-soft)' : 'var(--surface-elevated)',
+                                  border: composerPinned ? '1px solid rgba(235, 87, 56, 0.35)' : '1px solid var(--hairline-border)',
+                                  color: composerPinned ? 'var(--brand-accent)' : 'var(--ink-secondary)',
+                                  fontSize: '0.78rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                }}
+                              >
+                                <MapPin size={13} style={{ transform: 'rotate(45deg)' }} /> Pin to top
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={isPublishingComposer || (!composerText.trim() && composerMediaFiles.length === 0)}
+                        onClick={handlePublishHomePost}
+                        className="btn btn-primary interactive-press"
+                        style={{
+                          padding: '8px 18px',
+                          borderRadius: '999px',
+                          fontSize: '0.82rem',
+                          fontWeight: 700,
+                          color: '#FFFFFF',
+                          opacity: isPublishingComposer || (!composerText.trim() && composerMediaFiles.length === 0) ? 0.55 : 1,
+                        }}
+                      >
+                        {isPublishingComposer ? 'Posting…' : 'Post'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Club Ideas Pitch & Suggestion Banner */}
             {activeFeedTab === 'Ideas' && (
               <div
                 style={{
@@ -1081,7 +1588,7 @@ export default function HomeFeed() {
                 }}
               >
                 <div style={{ minWidth: '210px', flex: 1 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', flexWrap: 'wrap' }}>
                     <Lightbulb size={18} color="var(--brand-accent)" />
                     <span
                       style={{
@@ -1091,8 +1598,9 @@ export default function HomeFeed() {
                         fontSize: '1rem',
                       }}
                     >
-                      Member Ideas
+                      Club Meetup Ideas
                     </span>
+                    <InfoExplainer explainerKey="member_ideas" size={14} />
                   </div>
                   <p
                     style={{
@@ -1102,8 +1610,8 @@ export default function HomeFeed() {
                       lineHeight: 1.45,
                     }}
                   >
-                    Suggest a walk, workshop, or gathering. Members back their favourites, and leaders
-                    turn popular ideas into real meetups.
+                    Suggest a walk, workshop, or social for a club you&apos;re already in. Members upvote
+                    favourites, and leaders turn popular ideas into real meetups.
                   </p>
                 </div>
                 <button
@@ -1250,6 +1758,170 @@ export default function HomeFeed() {
                     );
                   }
 
+                  /* ---- ACTIVE COMMUNITY POLL ---- */
+                  if (item.type === 'poll') {
+                    const poll = item.data;
+                    const comm = communities?.find((c) => c.id === poll.community_id);
+                    const commSlug = comm ? getCommunitySlug(comm, communities) : poll.community_id;
+                    const votes = pollVotes?.[poll.id] || [];
+                    const totalVotes = votes.length;
+                    const myVote = user?.id ? votes.find((v) => v.user_id === user.id) : null;
+                    const opts = Array.isArray(poll.options) ? poll.options : [];
+
+                    return (
+                      <article
+                        key={item.id}
+                        style={{
+                          background: 'var(--surface-card)',
+                          border: '1.5px solid rgba(58, 142, 118, 0.36)',
+                          borderRadius: '16px',
+                          padding: '16px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => comm?.id && router.push(`/community/${commSlug}?tab=feed`)}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              padding: 0,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              textTransform: 'uppercase',
+                              letterSpacing: '0.06em',
+                              color: 'var(--brand-secondary)',
+                            }}
+                          >
+                            <ChartBar size={14} /> Club Poll · {comm?.name || 'Community'}
+                          </button>
+                          <span style={{ fontSize: '0.74rem', fontWeight: 600, color: 'var(--ink-muted)' }}>
+                            {totalVotes} {totalVotes === 1 ? 'vote' : 'votes'}
+                          </span>
+                        </div>
+
+                        <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '1.05rem', color: 'var(--ink-primary)', marginBottom: '12px', lineHeight: 1.35 }}>
+                          {poll.question}
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          {opts.map((opt, idx) => {
+                            const optVotes = votes.filter((v) => Number(v.option_index) === idx).length;
+                            const pct = totalVotes > 0 ? Math.round((optVotes / totalVotes) * 100) : 0;
+                            const isMyPick = myVote && Number(myVote.option_index) === idx;
+                            return (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={async () => {
+                                  if (!user?.id) {
+                                    router.push('/login?redirect=/app');
+                                    return;
+                                  }
+                                  try {
+                                    await votePoll?.(poll.id, idx);
+                                    toast.success('Vote recorded!', `You voted for "${opt}".`);
+                                  } catch (err) {
+                                    toast.error('Vote failed', err?.message || 'Please try again.');
+                                  }
+                                }}
+                                className="interactive-press"
+                                style={{
+                                  position: 'relative',
+                                  overflow: 'hidden',
+                                  width: '100%',
+                                  textAlign: 'left',
+                                  padding: '10px 14px',
+                                  borderRadius: '11px',
+                                  border: isMyPick ? '1.5px solid var(--brand-secondary)' : '1px solid var(--hairline-border-strong)',
+                                  background: 'var(--surface-elevated)',
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: '10px',
+                                }}
+                              >
+                                <div
+                                  style={{
+                                    position: 'absolute',
+                                    inset: 0,
+                                    width: `${pct}%`,
+                                    background: isMyPick ? 'rgba(58, 142, 118, 0.22)' : 'rgba(58, 142, 118, 0.08)',
+                                    transition: 'width 0.3s ease',
+                                    pointerEvents: 'none',
+                                  }}
+                                />
+                                <span style={{ position: 'relative', zIndex: 1, fontSize: '0.88rem', fontWeight: isMyPick ? 700 : 600, color: 'var(--ink-primary)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                                  {isMyPick && <Check size={14} color="var(--brand-secondary)" weight="bold" />}
+                                  {opt}
+                                </span>
+                                {totalVotes > 0 && (
+                                  <span style={{ position: 'relative', zIndex: 1, fontSize: '0.78rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>
+                                    {pct}%
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </article>
+                    );
+                  }
+
+                  /* ---- RECENT MEETUP PHOTO DROP ---- */
+                  if (item.type === 'photo_drop') {
+                    const ev = item.data;
+                    const comm = communities?.find((c) => c.id === ev.communityId);
+                    const photos = Array.isArray(ev.galleryImages) ? ev.galleryImages : [];
+                    return (
+                      <article
+                        key={item.id}
+                        onClick={() => router.push(`${getEventPath(ev, events)}#event-memories-gallery`)}
+                        className="interactive-press"
+                        style={{
+                          background: 'var(--surface-card)',
+                          border: '1px solid var(--hairline-border)',
+                          borderRadius: '16px',
+                          padding: '15px 16px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '10px', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--brand-accent)' }}>
+                            <Camera size={14} /> {photos.length} New {photos.length === 1 ? 'Photo' : 'Photos'} · {comm?.name || 'Community'}
+                          </div>
+                          <span style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                            {formatReadableEventDate(ev.date, ev.time)}
+                          </span>
+                        </div>
+                        <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 700, fontSize: '1.02rem', color: 'var(--ink-primary)', marginBottom: '10px' }}>
+                          Moments from {ev.title}
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(photos.length, 4)}, minmax(0, 1fr))`, gap: '6px', borderRadius: '12px', overflow: 'hidden' }}>
+                          {photos.slice(0, 4).map((mUrl, mIdx) => (
+                            <div key={mIdx} style={{ position: 'relative', aspectRatio: '1 / 1', background: 'var(--surface-elevated)', overflow: 'hidden', borderRadius: '8px' }}>
+                              {isVideoMediaUrl(mUrl) ? (
+                                <video src={mUrl} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                              ) : (
+                                <img src={mUrl} alt={`${ev.title} photo ${mIdx + 1}`} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+                              )}
+                              {mIdx === 3 && photos.length > 4 && (
+                                <div style={{ position: 'absolute', inset: 0, background: 'rgba(18,18,18,0.62)', color: '#FFFFFF', fontWeight: 800, fontSize: '0.96rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                  +{photos.length - 4}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </article>
+                    );
+                  }
+
                   /* ---- REGULAR FEED POST ---- */
                   if (item.type === 'post') {
                     const post = item.data;
@@ -1257,17 +1929,74 @@ export default function HomeFeed() {
                     const community = communities?.find((c) => c.id === post.communityId);
                     const commSlug = community ? getCommunitySlug(community, communities) : post.communityId;
                     const isCommentsOpen = Boolean(expandedComments[post.id]);
+                    const isAnnouncementPost = Boolean(post.is_announcement || post.isAnnouncement);
+                    const isPinnedPost = Boolean(post.is_pinned || post.isPinned);
+                    const canDeletePost = Boolean(
+                      user?.id &&
+                        (post.authorId === user.id ||
+                          isAdmin ||
+                          user.ledCommunities?.includes(post.communityId) ||
+                          community?.leader_id === user.id)
+                    );
+
+                    const renderPostMediaTile = (url, altText, styleObj) =>
+                      isVideoMediaUrl(url) ? (
+                        <video
+                          src={url}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          style={{ ...styleObj, background: '#000000' }}
+                        />
+                      ) : (
+                        <img
+                          src={url}
+                          alt={altText}
+                          loading="lazy"
+                          onClick={() => setLightboxMediaUrl(url)}
+                          style={{ ...styleObj, cursor: 'zoom-in' }}
+                        />
+                      );
 
                     return (
                       <article
                         key={item.id}
                         style={{
                           background: 'var(--surface-card)',
-                          border: '1px solid var(--hairline-border)',
+                          border: isAnnouncementPost
+                            ? '1.5px solid rgba(217, 119, 6, 0.42)'
+                            : '1px solid var(--hairline-border)',
                           borderRadius: '16px',
                           overflow: 'hidden',
                         }}
                       >
+                        {isAnnouncementPost && (
+                          <div
+                            style={{
+                              background: 'rgba(217, 119, 6, 0.12)',
+                              color: '#d97706',
+                              padding: '7px 16px',
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              letterSpacing: '0.06em',
+                              textTransform: 'uppercase',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              borderBottom: '1px solid rgba(217, 119, 6, 0.2)',
+                            }}
+                          >
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                              <Megaphone size={13} /> Leader Announcement
+                            </span>
+                            {isPinnedPost && (
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.68rem' }}>
+                                <MapPin size={12} style={{ transform: 'rotate(45deg)' }} /> Pinned
+                              </span>
+                            )}
+                          </div>
+                        )}
+
                         <div style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '12px' }}>
                           <img
                             src={community?.image || community?.cover_image}
@@ -1282,9 +2011,9 @@ export default function HomeFeed() {
                               border: '1px solid var(--hairline-border)',
                               flexShrink: 0,
                             }}
-                            onClick={() => router.push(`/community/${commSlug}`)}
+                            onClick={() => router.push(`/community/${commSlug}?tab=feed`)}
                           />
-                          <div style={{ minWidth: 0 }}>
+                          <div style={{ minWidth: 0, flex: 1 }}>
                             <div
                               style={{
                                 fontFamily: 'var(--font-heading)',
@@ -1294,33 +2023,68 @@ export default function HomeFeed() {
                                 cursor: 'pointer',
                                 lineHeight: 1.25,
                               }}
-                              onClick={() => router.push(`/community/${commSlug}`)}
+                              onClick={() => router.push(`/community/${commSlug}?tab=feed`)}
                             >
                               {community?.name}
                             </div>
                             <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', marginTop: '2px' }}>
-                              {author?.name || 'Community Leader'} •{' '}
-                              {post.timestamp && !isNaN(new Date(post.timestamp).getTime())
-                                ? new Date(post.timestamp).toLocaleDateString('en-GB', {
-                                    day: 'numeric',
-                                    month: 'short',
-                                  })
-                                : 'Recently'}
+                              {author?.name || 'Community Leader'} • {formatPostTime(post.createdAt || post.timestamp)}
                             </div>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                            {canDeletePost && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteHomePost(post)}
+                                aria-label="Delete post"
+                                title="Delete post"
+                                className="interactive-press"
+                                style={{ background: 'none', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer', padding: '6px' }}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            )}
+                            {user?.id && post.authorId !== user.id && (
+                              <button
+                                type="button"
+                                onClick={() => handleReportHomePost(post)}
+                                aria-label="Report post"
+                                title="Report post"
+                                className="interactive-press"
+                                style={{ background: 'none', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer', padding: '6px' }}
+                              >
+                                <Flag size={15} />
+                              </button>
+                            )}
                           </div>
                         </div>
 
-                        <div
-                          style={{
-                            padding: '0 16px 16px',
-                            color: 'var(--ink-secondary)',
-                            fontSize: '0.96rem',
-                            lineHeight: 1.6,
-                            whiteSpace: 'pre-line',
-                          }}
-                        >
-                          {post.text}
-                        </div>
+                        {post.text && (
+                          <div
+                            style={{
+                              padding: '0 16px 16px',
+                              color: 'var(--ink-secondary)',
+                              fontSize: '0.96rem',
+                              lineHeight: 1.6,
+                            }}
+                          >
+                            <ReactMarkdown
+                              components={{
+                                a: ({ ...props }) => (
+                                  <a
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{ color: 'var(--brand-accent)', textDecoration: 'underline' }}
+                                    {...props}
+                                  />
+                                ),
+                                p: ({ ...props }) => <p style={{ margin: '0 0 8px 0' }} {...props} />,
+                              }}
+                            >
+                              {post.text}
+                            </ReactMarkdown>
+                          </div>
+                        )}
 
                         {(() => {
                           if (!post.media) return null;
@@ -1345,12 +2109,7 @@ export default function HomeFeed() {
                                 }}
                               >
                                 <div style={{ height: '300px' }}>
-                                  <img
-                                    src={mediaArr[0]}
-                                    alt="Post media 1"
-                                    loading="lazy"
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                  />
+                                  {renderPostMediaTile(mediaArr[0], 'Post media 1', { width: '100%', height: '100%', objectFit: 'cover', display: 'block' })}
                                 </div>
                                 <div
                                   style={{
@@ -1361,31 +2120,11 @@ export default function HomeFeed() {
                                     height: '300px',
                                   }}
                                 >
-                                  <img
-                                    src={mediaArr[1]}
-                                    alt="Post media 2"
-                                    loading="lazy"
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                  />
-                                  <img
-                                    src={mediaArr[2]}
-                                    alt="Post media 3"
-                                    loading="lazy"
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                  />
-                                  <img
-                                    src={mediaArr[3]}
-                                    alt="Post media 4"
-                                    loading="lazy"
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                  />
+                                  {renderPostMediaTile(mediaArr[1], 'Post media 2', { width: '100%', height: '100%', objectFit: 'cover', display: 'block' })}
+                                  {renderPostMediaTile(mediaArr[2], 'Post media 3', { width: '100%', height: '100%', objectFit: 'cover', display: 'block' })}
+                                  {renderPostMediaTile(mediaArr[3], 'Post media 4', { width: '100%', height: '100%', objectFit: 'cover', display: 'block' })}
                                   {mediaArr[4] ? (
-                                    <img
-                                      src={mediaArr[4]}
-                                      alt="Post media 5"
-                                      loading="lazy"
-                                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                    />
+                                    renderPostMediaTile(mediaArr[4], 'Post media 5', { width: '100%', height: '100%', objectFit: 'cover', display: 'block' })
                                   ) : (
                                     <div style={{ width: '100%', height: '100%', background: 'var(--surface-elevated)' }} />
                                   )}
@@ -1400,49 +2139,36 @@ export default function HomeFeed() {
                                 style={{
                                   width: '100%',
                                   display: 'grid',
-                                  gridTemplateColumns: '2fr 1fr',
+                                  gridTemplateColumns: mediaArr.length === 2 ? '1fr 1fr' : '2fr 1fr',
                                   gap: '2px',
                                   background: 'var(--surface-canvas)',
                                 }}
                               >
-                                <div style={{ height: '300px' }}>
-                                  <img
-                                    src={mediaArr[0]}
-                                    alt="Post media 1"
-                                    loading="lazy"
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                  />
+                                <div style={{ height: '280px' }}>
+                                  {renderPostMediaTile(mediaArr[0], 'Post media 1', { width: '100%', height: '100%', objectFit: 'cover', display: 'block' })}
                                 </div>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', height: '300px' }}>
-                                  <img
-                                    src={mediaArr[1]}
-                                    alt="Post media 2"
-                                    loading="lazy"
-                                    style={{ width: '100%', height: '50%', objectFit: 'cover', display: 'block' }}
-                                  />
-                                  {mediaArr[2] ? (
-                                    <img
-                                      src={mediaArr[2]}
-                                      alt="Post media 3"
-                                      loading="lazy"
-                                      style={{ width: '100%', height: '50%', objectFit: 'cover', display: 'block' }}
-                                    />
-                                  ) : (
-                                    <div style={{ width: '100%', height: '50%', background: 'var(--surface-elevated)' }} />
-                                  )}
-                                </div>
+                                {mediaArr.length === 2 ? (
+                                  <div style={{ height: '280px' }}>
+                                    {renderPostMediaTile(mediaArr[1], 'Post media 2', { width: '100%', height: '100%', objectFit: 'cover', display: 'block' })}
+                                  </div>
+                                ) : (
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', height: '280px' }}>
+                                    {renderPostMediaTile(mediaArr[1], 'Post media 2', { width: '100%', height: '50%', objectFit: 'cover', display: 'block' })}
+                                    {renderPostMediaTile(mediaArr[2], 'Post media 3', { width: '100%', height: '50%', objectFit: 'cover', display: 'block' })}
+                                  </div>
+                                )}
                               </div>
                             );
                           }
 
                           return (
                             <div style={{ width: '100%', background: 'var(--surface-elevated)' }}>
-                              <img
-                                src={mediaArr[0]}
-                                alt="Post media"
-                                loading="lazy"
-                                style={{ width: '100%', maxHeight: '420px', objectFit: 'cover', display: 'block' }}
-                              />
+                              {renderPostMediaTile(mediaArr[0], 'Post media', {
+                                width: '100%',
+                                maxHeight: '420px',
+                                objectFit: isVideoMediaUrl(mediaArr[0]) ? 'contain' : 'cover',
+                                display: 'block',
+                              })}
                             </div>
                           );
                         })()}
@@ -1457,17 +2183,19 @@ export default function HomeFeed() {
                           }}
                         >
                           <button
+                            type="button"
                             onClick={() => likeFeedPost(post.id)}
+                            aria-pressed={Boolean(post.liked)}
                             className="interactive-press"
                             style={{
-                              background: 'var(--surface-elevated)',
-                              border: '1px solid var(--hairline-border)',
+                              background: post.liked ? 'var(--brand-accent-soft)' : 'var(--surface-elevated)',
+                              border: post.liked ? '1px solid rgba(235, 87, 56, 0.35)' : '1px solid var(--hairline-border)',
                               padding: '7px 14px',
                               borderRadius: '99px',
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '7px',
-                              color: post.likes > 0 ? 'var(--teal-300)' : 'var(--ink-primary)',
+                              color: post.liked ? 'var(--brand-accent)' : 'var(--ink-primary)',
                               cursor: 'pointer',
                               fontSize: '0.85rem',
                               fontWeight: 600,
@@ -1475,13 +2203,14 @@ export default function HomeFeed() {
                           >
                             <Heart
                               size={16}
-                              weight={post.likes > 0 ? 'fill' : 'duotone'}
-                              color={post.likes > 0 ? 'var(--brand-accent)' : 'var(--ink-secondary)'}
+                              weight={post.liked ? 'fill' : 'duotone'}
+                              color={post.liked ? 'var(--brand-accent)' : 'var(--ink-secondary)'}
                             />
                             <span>{post.likes || 0}</span>
                           </button>
 
                           <button
+                            type="button"
                             onClick={() =>
                               setExpandedComments((prev) => ({
                                 ...prev,
@@ -1515,13 +2244,14 @@ export default function HomeFeed() {
                           </button>
 
                           <button
+                            type="button"
                             onClick={() =>
                               handleShare({
                                 title: community?.name || 'More Community Post',
                                 text: post.text,
                                 url:
                                   typeof window !== 'undefined'
-                                    ? `${window.location.origin}/app`
+                                    ? `${window.location.origin}/community/${commSlug}?tab=feed`
                                     : '',
                               })
                             }
@@ -1778,7 +2508,9 @@ export default function HomeFeed() {
                                   text: idea.text,
                                   url:
                                     typeof window !== 'undefined'
-                                      ? `${window.location.origin}/app`
+                                      ? (community
+                                          ? `${window.location.origin}/community/${getCommunitySlug(community, communities)}?tab=feed`
+                                          : `${window.location.origin}/app?tab=Ideas`)
                                       : '',
                                 })
                               }
@@ -2771,6 +3503,54 @@ export default function HomeFeed() {
         </div>
 
         <CreateIdeaModal isOpen={showIdeaModal} onClose={() => setShowIdeaModal(false)} />
+        <ConfirmDialog {...confirmDialogProps} />
+        {lightboxMediaUrl && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Full size photo"
+            onClick={() => setLightboxMediaUrl(null)}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              zIndex: 1100,
+              background: 'rgba(12, 12, 12, 0.9)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '20px',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setLightboxMediaUrl(null)}
+              aria-label="Close photo"
+              style={{
+                position: 'fixed',
+                top: '18px',
+                right: '18px',
+                width: '40px',
+                height: '40px',
+                borderRadius: '50%',
+                background: 'rgba(255,255,255,0.14)',
+                border: '1px solid rgba(255,255,255,0.28)',
+                color: '#FFFFFF',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <X size={20} />
+            </button>
+            <img
+              src={lightboxMediaUrl}
+              alt="Full size post photo"
+              onClick={(e) => e.stopPropagation()}
+              style={{ maxWidth: '100%', maxHeight: '88dvh', borderRadius: '12px', objectFit: 'contain' }}
+            />
+          </div>
+        )}
       </PullToRefresh>
     </div>
   );

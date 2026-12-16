@@ -3340,8 +3340,14 @@ export async function createFeedPostAction(communityId, authorId, content, media
     }
 
     const { data, error } = await supabaseAdmin.from('feed_posts').insert([{
-      community_id: communityId, author_id: authorId, text: content, media: mediaUrl, likes: 0,
-      is_announcement: safeAnnouncement, is_pinned: safePinned
+      community_id: communityId,
+      author_id: caller.id,
+      text: content || '',
+      media: mediaUrl || null,
+      likes: 0,
+      comments: 0,
+      is_announcement: safeAnnouncement,
+      is_pinned: safePinned,
     }]).select().single();
     if (error) return { error: error.message };
     return { data };
@@ -3350,17 +3356,61 @@ export async function createFeedPostAction(communityId, authorId, content, media
   }
 }
 
-export async function toggleFeedPostLikeAction(postId, userId, increment, token) {
+export async function toggleFeedPostLikeAction(postId, userId, desiredLikeOrIncrement, token) {
   try {
-    await verifyUser(token, userId);
-    const delta = Number(increment) >= 0 ? 1 : -1;
-    const { data: post } = await supabaseAdmin.from('feed_posts').select('likes').eq('id', postId).single();
-    if (post) {
-      const newLikes = Math.max(0, (post.likes || 0) + delta);
-      await supabaseAdmin.from('feed_posts').update({ likes: newLikes }).eq('id', postId);
-      return { liked: delta, likes: newLikes };
+    const caller = await verifyUser(token, userId);
+    const { data: post } = await supabaseAdmin
+      .from('feed_posts')
+      .select('id, likes, community_id')
+      .eq('id', postId)
+      .maybeSingle();
+
+    if (!post) {
+      return { error: 'Post not found' };
     }
-    return { error: 'Post not found' };
+
+    const { data: existingLike } = await supabaseAdmin
+      .from('feed_post_likes')
+      .select('post_id')
+      .eq('post_id', postId)
+      .eq('user_id', caller.id)
+      .maybeSingle();
+
+    const alreadyLiked = Boolean(existingLike);
+    let shouldLike;
+    if (typeof desiredLikeOrIncrement === 'boolean') {
+      shouldLike = desiredLikeOrIncrement;
+    } else if (typeof desiredLikeOrIncrement === 'number' && !Number.isNaN(desiredLikeOrIncrement)) {
+      shouldLike = desiredLikeOrIncrement > 0;
+    } else {
+      shouldLike = !alreadyLiked;
+    }
+
+    if (shouldLike && !alreadyLiked) {
+      const { error: insErr } = await supabaseAdmin
+        .from('feed_post_likes')
+        .upsert([{ post_id: postId, user_id: caller.id }], { onConflict: 'post_id,user_id', ignoreDuplicates: true });
+      if (insErr) return { error: insErr.message };
+    } else if (!shouldLike && alreadyLiked) {
+      const { error: delErr } = await supabaseAdmin
+        .from('feed_post_likes')
+        .delete()
+        .eq('post_id', postId)
+        .eq('user_id', caller.id);
+      if (delErr) return { error: delErr.message };
+    }
+
+    const { count } = await supabaseAdmin
+      .from('feed_post_likes')
+      .select('post_id', { count: 'exact', head: true })
+      .eq('post_id', postId);
+
+    const newLikes = typeof count === 'number'
+      ? count
+      : Math.max(0, (post.likes || 0) + (shouldLike ? 1 : -1));
+
+    await supabaseAdmin.from('feed_posts').update({ likes: newLikes }).eq('id', postId);
+    return { liked: shouldLike, likes: newLikes };
   } catch (err) {
     return { error: err.message };
   }
@@ -3565,9 +3615,24 @@ export async function reportMemberAction(reportedUserId, communityId, reason, to
 }
 
 export async function getUserLikesAction(postIds, userId, token) {
-  // Mock this since we don't have a feed_post_likes table
-  // Users will rely on localStorage for their own 'liked' state across refreshes
-  return [];
+  try {
+    if (!token) return [];
+    const caller = await verifyUser(token, userId);
+    let query = supabaseAdmin
+      .from('feed_post_likes')
+      .select('post_id')
+      .eq('user_id', caller.id);
+
+    if (Array.isArray(postIds) && postIds.length > 0) {
+      query = query.in('post_id', postIds);
+    }
+
+    const { data, error } = await query;
+    if (error || !Array.isArray(data)) return [];
+    return data.map((row) => row.post_id);
+  } catch {
+    return [];
+  }
 }
 
 export async function getCommentsAction(postId, communityIdOrToken, maybeToken) {

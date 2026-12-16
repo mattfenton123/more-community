@@ -1483,10 +1483,12 @@ export default function CommunityProfile() {
               </div>
             )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {communityFeed.length > 0 ? communityFeed.sort((a,b) => {
-                if (a.is_pinned && !b.is_pinned) return -1;
-                if (!a.is_pinned && b.is_pinned) return 1;
-                return 0;
+              {communityFeed.length > 0 ? [...communityFeed].sort((a, b) => {
+                const aPinned = Boolean(a.is_pinned || a.isPinned);
+                const bPinned = Boolean(b.is_pinned || b.isPinned);
+                if (aPinned && !bPinned) return -1;
+                if (!aPinned && bPinned) return 1;
+                return new Date(b.createdAt || b.created_at || b.timestamp || 0).getTime() - new Date(a.createdAt || a.created_at || a.timestamp || 0).getTime();
               }).map(post => {
                 const author = users.find(u => u.id === post.authorId) || leaderUser;
                 const isCampaign = post.text?.includes('🚀 **CAMPAIGN:**');
@@ -1532,12 +1534,68 @@ export default function CommunityProfile() {
                       </div>
                       <div style={{ display: 'flex', gap: '8px' }}>
                         {(isLeader || post.authorId === user?.id) && (
-                          <button onClick={() => deleteFeedPost(post.id)} className="interactive-press" style={{ background: 'none', border: 'none', color: 'var(--rose-400)', cursor: 'pointer', padding: '4px' }}>
+                          <button
+                            type="button"
+                            aria-label="Delete post"
+                            onClick={async () => {
+                              const ok = await confirm({
+                                title: 'Delete this post?',
+                                description: 'This permanently removes the post and its comments.',
+                                confirmLabel: 'Delete post',
+                                tone: 'danger',
+                              });
+                              if (!ok) return;
+                              try {
+                                await deleteFeedPost(post.id);
+                                toast.success('Post removed', 'Deleted from the community feed.');
+                              } catch (err) {
+                                toast.error('Could not delete post', err?.message || 'Please try again.');
+                              }
+                            }}
+                            className="interactive-press"
+                            style={{ background: 'none', border: 'none', color: 'var(--rose-400)', cursor: 'pointer', padding: '4px' }}
+                          >
                             <Trash2 size={16} />
                           </button>
                         )}
                         {post.authorId !== user?.id && (
-                          <button onClick={() => toast.success('Report submitted', 'Thank you for keeping the community safe.')} className="interactive-press" style={{ background: 'none', border: 'none', color: 'var(--slate-400)', cursor: 'pointer', padding: '4px' }}>
+                          <button
+                            type="button"
+                            aria-label="Report post"
+                            onClick={async () => {
+                              if (!user?.id) {
+                                toast.info('Sign in required', 'Please sign in to report a post.');
+                                navigate.push(`/login?redirect=/community/${communityId}?tab=feed`);
+                                return;
+                              }
+                              const ok = await confirm({
+                                title: 'Report this post?',
+                                description: 'Our moderation team will review this post confidentially.',
+                                confirmLabel: 'Submit report',
+                                tone: 'warning',
+                              });
+                              if (!ok) return;
+                              try {
+                                const [{ reportMemberAction }, { data: sessionData }] = await Promise.all([
+                                  import('../../../src/lib/actions'),
+                                  supabase.auth.getSession(),
+                                ]);
+                                if (!sessionData?.session?.access_token) throw new Error('Please sign in again.');
+                                const snippet = String(post.text || '').trim().slice(0, 140);
+                                await reportMemberAction(
+                                  post.authorId,
+                                  communityId,
+                                  `Reported community post ${post.id}: "${snippet || '(media post)'}"`,
+                                  sessionData.session.access_token
+                                );
+                                toast.success('Report submitted', 'Thank you for keeping the community safe.');
+                              } catch (err) {
+                                toast.error('Could not submit report', err?.message || 'Please try again.');
+                              }
+                            }}
+                            className="interactive-press"
+                            style={{ background: 'none', border: 'none', color: 'var(--slate-400)', cursor: 'pointer', padding: '4px' }}
+                          >
                             <Flag size={16} />
                           </button>
                         )}
@@ -1710,6 +1768,29 @@ export default function CommunityProfile() {
                       })()}
                       <button onClick={() => setExpandedComments(prev => ({...prev, [post.id]: !prev[post.id]}))} className="interactive-press" style={{ background: 'none', border: 'none', display: 'flex', alignItems: 'center', gap: '6px', color: expandedComments[post.id] ? 'var(--teal-400)' : 'var(--slate-400)', cursor: 'pointer', fontSize: '0.85rem' }}>
                         <MessageCircle size={16} /> {post.comments || 0}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Share post"
+                        onClick={async () => {
+                          const shareUrl = typeof window !== 'undefined'
+                            ? `${window.location.origin}/community/${getCommunitySlug(community, communities)}?tab=feed`
+                            : '';
+                          try {
+                            if (typeof navigator !== 'undefined' && navigator.share) {
+                              await navigator.share({ title: community.name, text: post.text?.slice(0, 120), url: shareUrl });
+                              return;
+                            }
+                            if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                              await navigator.clipboard.writeText(shareUrl);
+                              toast.success('Link copied!', 'Copied community update link.');
+                            }
+                          } catch {}
+                        }}
+                        className="interactive-press"
+                        style={{ background: 'none', border: 'none', display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--slate-400)', cursor: 'pointer', fontSize: '0.85rem', marginLeft: 'auto' }}
+                      >
+                        <Share2 size={15} />
                       </button>
                     </div>
                     {expandedComments[post.id] && (
