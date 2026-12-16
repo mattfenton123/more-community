@@ -204,7 +204,7 @@ export const EXPLAINER_CONTENT = {
     steps: [
       'Connect your UK bank once via Stripe to receive automated Faster Payments payouts.',
       'Local business sponsorships send 80% straight to your community fund (and you approve every sponsor first).',
-      'Platform fee is 5% on paid tickets (reduced to 2% on Leader Pro), plus standard Stripe card fees.'
+      'Platform fee is a flat 5% on paid tickets (£0 booking fee added for members), plus standard Stripe card fees.'
     ],
     tip: 'Free community events always cost £0 to host and £0 for members to book.'
   },
@@ -231,15 +231,15 @@ export const EXPLAINER_CONTENT = {
     tip: 'Shared leadership prevents organiser burnout and keeps your calendar active even when you take a break.'
   },
   leader_pro: {
-    badge: 'Leader Pro (£16.50/mo or £165/yr)',
-    title: 'Venue Safety Packs, Trust Shield & Lower Fees',
-    summary: 'Optional upgrade for organisers running regular events, venue hires, or paid tickets.',
+    badge: 'Club Safety & Insurance Vault (Free)',
+    title: 'Free Safety Packs & Independent PLI Tracking',
+    summary: 'Every club on More Community gets free venue safety templates and a vault to record independent UK Public Liability Insurance.',
     steps: [
-      'Includes a Verified Organiser Trust Shield on your community page plus priority access to our upcoming group insurance scheme.',
-      'Generate 1-click PDF Venue Safety Packs (risk assessments & emergency info) for councils and venues.',
-      'Cuts your platform ticket fee from 5% down to 2% and boosts local discovery.'
+      'Generate free 1-click Event Risk Assessment (RAMS) PDFs and safety summaries for councils, parks, and halls.',
+      'Record your independent UK Public Liability insurer, policy number, and expiry date to display an Insured Host badge.',
+      'Need cover? Compare independent FCA-regulated UK insurers directly—More Community does not advise on or sell insurance.'
     ],
-    tip: 'You never need Leader Pro to start or run a free community—upgrade only if you want venue safety packs or lower ticket fees.'
+    tip: 'One £15/mo local Club Supporter sends £144/yr (80%) to your club fund—often enough to pay for an annual grassroots PLI policy.'
   },
   leader_crm_card: {
     badge: 'Member Care',
@@ -460,7 +460,7 @@ export const EXPLAINER_CONTENT = {
     summary: 'Tracks paid event tickets, local business sponsorships, and how much money goes to community leaders.',
     steps: [
       'Total Ticket Sales: Full value of paid event tickets booked across the platform.',
-      'More Platform Fee: 5% on standard paid tickets (2% on Leader Pro). Leaders keep the other 95%–98% (minus Stripe card fees).',
+      'More Platform Fee: Flat 5% on paid tickets (£0 added for buyers). Leaders keep 95% (minus standard Stripe card fees).',
       'Local Sponsorships: Monthly support from local businesses—80% goes straight to the community fund and 20% supports More Community.'
     ],
     tip: 'Free events always cost £0 in fees for both leaders and members.'

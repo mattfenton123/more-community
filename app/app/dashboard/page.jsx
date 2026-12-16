@@ -9,6 +9,7 @@ import { isEventUpcoming, isEventPast, isEventToday, parseEventDateTime, getWhat
 import { getEventPath, SITE_ORIGIN } from '../../src/lib/eventLinks';
 import { findCommunityByParam, getCommunityPath, getCommunitySlug } from '../../src/lib/communityLinks';
 import { isCommunityPendingChapter, isCommunityDeclinedChapter } from '../../src/lib/communityVisibility';
+import { hasValidRecordedInsurance } from '../../src/lib/insurance';
 import { useAppContext } from '../../src/context/AppContext';
 import { useChat } from '../../src/context/ChatContext';
 import { useToast } from '../../src/components/Toast';
@@ -148,7 +149,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
     const comm = searchParams?.get('community');
     if (comm) setActiveCommunityId(comm);
     if (searchParams?.get('shield') === 'success') {
-      toast.success('Leader Pro Active! 🛡️', 'Your Venue Compliance RAMS, Attendee Waivers and 2% Reduced Platform Fee are active.');
+      toast.success('Club Safety Vault Ready! 🛡️', 'Record your independent PLI details or download free RAMS safety packs anytime.');
     }
     if (searchParams?.get('create_event') === 'true') {
       const preTitle = searchParams.get('title') || '';
@@ -226,10 +227,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
     }
   }, [community?.id, publishedEvents, searchParams]);
 
-  const isShieldActive = Boolean(
-    community?.is_insured || 
-    community?.insurance_tier === 'pro'
-  );
+  const isShieldActive = hasValidRecordedInsurance(community);
 
   const emptyEventForm = { 
     title: '', 
@@ -3191,8 +3189,8 @@ export default function LeaderDashboard({ initialCommunityId }) {
                       Ticket revenue and membership fees for each town are processed through Stripe Faster Payments:
                       <ul style={{ margin: '6px 0 0 16px', padding: 0 }}>
                         <li><strong>90% to Local Chapter Leader:</strong> Direct into their registered UK bank account within 24-48 hours.</li>
-                        <li><strong>5% Founding Network Royalty:</strong> Allocated to the founding parent group for brand guidance, route templates, and collective insurance.</li>
-                        <li><strong>5% Platform Fee (or 2% with Leader Pro):</strong> Covers card processing fees, VAT invoices, and attendee check-in systems.</li>
+                        <li><strong>5% Founding Network Royalty:</strong> Allocated to the founding parent group for brand guidance, route templates, and onboarding support.</li>
+                        <li><strong>5% Platform Fee:</strong> Covers platform infrastructure, receipts, and attendee check-in systems (£0 added for attendees; standard Stripe card fees apply).</li>
                       </ul>
                     </div>
                   </div>
@@ -4104,7 +4102,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               )
             ).length
           )}
-          isPro={Boolean(community?.is_insured || community?.insurance_tier === 'pro')}
+          isPro={true}
           onJumpToUpgrade={() => {
             setShowAICoPilot(false);
             setShowShieldModal(true);

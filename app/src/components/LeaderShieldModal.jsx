@@ -1,196 +1,134 @@
 "use client";
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
-  Shield,
+  ShieldCheck,
   Check,
-  CrownSimple as Crown,
-  LockSimple as Lock,
-  Star,
   DownloadSimple as Download,
   FileText,
   X,
-  ArrowRight,
-  Sparkle as Sparkles,
+  ArrowSquareOut as ExternalLink,
   WarningCircle as AlertCircle,
-  Buildings as Building2,
-  Question as HelpCircle,
-  Medal as Award,
-  CheckCircle as CheckCircle2,
-  FileText as FileCheck,
-  Bank as Landmark,
+  CalendarBlank as Calendar,
+  Trash,
+  Info,
+  Sparkle as Sparkles,
 } from '@phosphor-icons/react';
-import { supabase } from '../lib/supabaseClient';
+import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
-import { LEADER_PRO_CONFIG, generatePliCertificatePdf, generateRamsPdf } from '../lib/insurance';
-import StripeEmbeddedCheckoutModal from './StripeEmbeddedCheckoutModal';
+import {
+  UK_INSURANCE_DIRECTORY,
+  FCA_DISCLAIMER,
+  hasValidRecordedInsurance,
+  isInsuranceExpiringSoon,
+  generateSafetyDeclarationPdf,
+  generateRamsPdf,
+} from '../lib/insurance';
 import BaseModal from './ui/BaseModal';
 
-// Premium Heraldic Shield SVG Component
-const ShieldEmblem = ({ isInsured = false, size = 64 }) => (
-  <div style={{
-    position: 'relative',
-    width: size,
-    height: size,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0
-  }}>
-    {/* Outer Glow Aura */}
-    <div style={{
-      position: 'absolute',
-      inset: -6,
-      borderRadius: '50%',
-      background: isInsured 
-        ? 'radial-gradient(circle, rgba(242, 114, 87,0.35) 0%, rgba(14,165,233,0.15) 50%, transparent 75%)' 
-        : 'radial-gradient(circle, rgba(245,158,11,0.35) 0%, rgba(217,119,6,0.15) 50%, transparent 75%)',
-      filter: 'blur(8px)',
-      zIndex: 0
-    }} />
+function formatDateInput(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().split('T')[0];
+}
 
-    {/* SVG Crest */}
-    <svg 
-      width={size} 
-      height={size} 
-      viewBox="0 0 100 115" 
-      fill="none" 
-      xmlns="http://www.w3.org/2000/svg"
-      style={{ position: 'relative', zIndex: 1, filter: 'drop-shadow(0 4px 12px rgba(0,0,0,0.5))' }}
-    >
-      <defs>
-        {/* Shield Body Gradient */}
-        <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor={isInsured ? "#EB5738" : "#f59e0b"} />
-          <stop offset="40%" stopColor={isInsured ? "#B83D22" : "#b45309"} />
-          <stop offset="100%" stopColor={isInsured ? "#042f2e" : "#451a03"} />
-        </linearGradient>
-
-        {/* Shield Rim Gradient */}
-        <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#ffffff" stopOpacity="0.8" />
-          <stop offset="50%" stopColor={isInsured ? "#F27257" : "#fbbf24"} />
-          <stop offset="100%" stopColor={isInsured ? "#D94628" : "#d97706"} />
-        </linearGradient>
-
-        {/* Inner Plate Gradient */}
-        <linearGradient id="innerPlate" x1="50%" y1="0%" x2="50%" y2="100%">
-          <stop offset="0%" stopColor={isInsured ? "#1B1B1B" : "#1e1b18"} />
-          <stop offset="100%" stopColor="#090d16" />
-        </linearGradient>
-      </defs>
-
-      {/* Outer Shield Shell */}
-      <path 
-        d="M50 4 L90 20 C90 62 68 95 50 110 C32 95 10 62 10 20 Z" 
-        fill="url(#shieldGrad)" 
-        stroke="url(#rimGrad)" 
-        strokeWidth="3.5"
-      />
-
-      {/* Inner Recessed Plate */}
-      <path 
-        d="M50 13 L82 26 C82 60 64 88 50 99 C36 88 18 60 18 26 Z" 
-        fill="url(#innerPlate)" 
-        stroke="rgba(255,255,255,0.15)" 
-        strokeWidth="1.5"
-      />
-
-      {/* Decorative Heraldic Cross / Radiance */}
-      <path d="M50 20 L50 92" stroke={isInsured ? "rgba(242, 114, 87,0.25)" : "rgba(245,158,11,0.25)"} strokeWidth="1" strokeDasharray="2 3" />
-      <path d="M22 52 L78 52" stroke={isInsured ? "rgba(242, 114, 87,0.25)" : "rgba(245,158,11,0.25)"} strokeWidth="1" strokeDasharray="2 3" />
-
-      {/* Central Star Crest */}
-      <path 
-        d="M50 30 L53 38 L62 38 L55 43 L58 51 L50 46 L42 51 L45 43 L38 38 L47 38 Z" 
-        fill={isInsured ? "#F27257" : "#fbbf24"}
-      />
-
-      {/* Protective Checkmark Emblem */}
-      <path 
-        d="M38 65 L46 73 L63 56" 
-        stroke="#ffffff" 
-        strokeWidth="5" 
-        strokeLinecap="round" 
-        strokeLinejoin="round" 
-      />
-    </svg>
-  </div>
-);
+function formatReadableDate(isoStr) {
+  if (!isoStr) return '—';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+}
 
 export default function LeaderShieldModal({ isOpen, onClose, community, leaderUser, onUpgradeSuccess }) {
+  const { updateCommunity } = useAppContext();
   const { toast } = useToast();
-  const [billingInterval, setBillingInterval] = useState('annual');
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [embeddedCheckout, setEmbeddedCheckout] = useState(null);
+
+  const isValidInsured = hasValidRecordedInsurance(community);
+  const expiringSoon = isInsuranceExpiringSoon(community, 30);
+
+  const [insurerName, setInsurerName] = useState('');
+  const [policyNumber, setPolicyNumber] = useState('');
+  const [expiryDate, setExpiryDate] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [editingPolicy, setEditingPolicy] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || !community) return;
+    const valid = hasValidRecordedInsurance(community);
+    setInsurerName(valid ? community.insurance_tier || '' : '');
+    setPolicyNumber(valid ? community.insurance_policy_number || '' : '');
+    setExpiryDate(valid ? formatDateInput(community.insurance_expires_at) : '');
+    setEditingPolicy(!valid);
+  }, [isOpen, community]);
 
   if (!isOpen || !community) return null;
 
-  const isInsured = community.is_insured || community.has_active_shield;
-  const policyNumber = community.insurance_policy_number || `MC-PRO-2026-${community.id.slice(0, 6).toUpperCase()}`;
-  const price = billingInterval === 'annual' ? LEADER_PRO_CONFIG.annualPrice : LEADER_PRO_CONFIG.monthlyPrice;
+  const handleSavePolicy = async (e) => {
+    e.preventDefault();
+    const cleanInsurer = insurerName.trim();
+    const cleanPolicy = policyNumber.trim();
+    if (!cleanInsurer || !cleanPolicy || !expiryDate) {
+      toast.error('Missing Details', 'Please enter your UK insurer name, policy number, and expiry date.');
+      return;
+    }
+    const expDateObj = new Date(`${expiryDate}T23:59:59Z`);
+    if (Number.isNaN(expDateObj.getTime()) || expDateObj.getTime() <= Date.now()) {
+      toast.error('Invalid Expiry Date', 'Please enter a future expiry date from your active insurance schedule.');
+      return;
+    }
 
-  const handleUpgrade = async () => {
-    setIsProcessing(true);
+    setSaving(true);
     try {
-      let authHeader = {};
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.access_token) authHeader = { 'Authorization': `Bearer ${session.access_token}` };
-      } catch (e) {}
-
-      const res = await fetch('/api/stripe/checkout', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...authHeader
-        },
-        body: JSON.stringify({
-          type: 'leader_pro',
-          communityId: community.id,
-          userId: leaderUser?.id || 'leader',
-          interval: billingInterval,
-          price: price,
-          title: `MORE Leader Pro (${billingInterval === 'annual' ? 'Annual' : 'Monthly'})`
-        })
+      await updateCommunity(community.id, {
+        is_insured: true,
+        insurance_tier: cleanInsurer,
+        insurance_policy_number: cleanPolicy,
+        insurance_expires_at: expDateObj.toISOString(),
       });
-      const data = await res.json();
-
-      if (res.ok && data?.embedded && data?.clientSecret && !data?.simulated) {
-        setEmbeddedCheckout({
-          clientSecret: data.clientSecret,
-          stripeAccount: data.stripeAccount || null,
-          sessionId: data.sessionId || null,
-          returnUrl: data.returnUrl || null,
-          title: `MORE Leader Pro (${billingInterval === 'annual' ? 'Annual' : 'Monthly'})`,
-        });
-        return;
-      }
-
-      if (res.ok && data?.url && !data?.simulated) {
-        window.location.href = data.url;
-        return;
-      }
-
-      toast.error('Checkout Error', data?.error || 'Could not initiate checkout session.');
+      setEditingPolicy(false);
+      onUpgradeSuccess?.();
+      toast.success('Insurance Recorded', 'Your independent Public Liability cover is saved in your Club Safety Vault.');
     } catch (err) {
-      console.error('Upgrade error:', err);
-      toast.error('Upgrade Failed', err.message || 'Could not complete upgrade.');
+      console.error('Save policy error:', err);
+      toast.error('Could Not Save', err?.message || 'Please try again.');
     } finally {
-      setIsProcessing(false);
+      setSaving(false);
     }
   };
 
-  const handleDownloadCertificate = () => {
+  const handleClearPolicy = async () => {
+    setSaving(true);
     try {
-      generatePliCertificatePdf({
+      await updateCommunity(community.id, {
+        is_insured: false,
+        insurance_tier: null,
+        insurance_policy_number: null,
+        insurance_expires_at: null,
+      });
+      setInsurerName('');
+      setPolicyNumber('');
+      setExpiryDate('');
+      setEditingPolicy(true);
+      onUpgradeSuccess?.();
+      toast.info('Insurance Cleared', 'Third-party insurance record removed from this club.');
+    } catch (err) {
+      console.error('Clear policy error:', err);
+      toast.error('Could Not Clear', err?.message || 'Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDownloadSafetySummary = () => {
+    try {
+      generateSafetyDeclarationPdf({
         community,
         leaderName: leaderUser?.name || 'Community Leader',
-        policyNumber
       });
-      toast.success('Certificate Downloaded', 'Official Organiser Legal Cover Certificate saved.');
+      toast.success('Safety Summary Saved', 'Venue Safety & Risk Management Summary PDF downloaded.');
     } catch (err) {
-      console.error('Cert download error:', err);
-      toast.error('Download Failed', 'Could not generate certificate.');
+      console.error('Safety summary download error:', err);
+      toast.error('Download Failed', 'Could not generate safety summary PDF.');
     }
   };
 
@@ -201,16 +139,15 @@ export default function LeaderShieldModal({ isOpen, onClose, community, leaderUs
         event: {
           title: `${community.name} Meetup`,
           date: new Date().toISOString().split('T')[0],
-          time: '18:30',
-          location: community.location_name || 'Tunbridge Wells'
+          time: '10:00',
+          location: community.location_name || 'Local Meeting Point',
         },
         leaderName: leaderUser?.name || 'Community Leader',
-        policyNumber
       });
-      toast.success('Safety Pack Downloaded', 'Official Council Safety Assessment PDF saved.');
+      toast.success('RAMS Template Saved', 'Free Event Risk Assessment PDF downloaded.');
     } catch (err) {
       console.error('RAMS download error:', err);
-      toast.error('Download Failed', 'Could not generate Council Safety Pack.');
+      toast.error('Download Failed', 'Could not generate RAMS template.');
     }
   };
 
@@ -220,10 +157,10 @@ export default function LeaderShieldModal({ isOpen, onClose, community, leaderUs
       onClose={onClose}
       size="lg"
       variant="custom"
-      closedby={isProcessing || Boolean(embeddedCheckout) ? 'none' : 'any'}
-      preventClose={isProcessing}
-      ariaLabel="MORE Leader Pro"
-      dialogStyle={{ width: 'min(600px, calc(100vw - 24px))' }}
+      closedby={saving ? 'none' : 'any'}
+      preventClose={saving}
+      ariaLabel="Club Safety & Insurance Vault"
+      dialogStyle={{ width: 'min(620px, calc(100vw - 24px))' }}
     >
       <div
         className="more-modal-card"
@@ -232,330 +169,382 @@ export default function LeaderShieldModal({ isOpen, onClose, community, leaderUs
           maxHeight: '92dvh',
           overflowY: 'auto',
           overscrollBehavior: 'contain',
-          border: '1.5px solid rgba(242, 114, 87, 0.35)',
-          padding: '24px 24px max(24px, env(safe-area-inset-bottom)) 24px',
+          border: '1px solid var(--hairline-border-strong)',
+          padding: '22px 22px max(22px, env(safe-area-inset-bottom)) 22px',
           position: 'relative',
         }}
       >
-        {/* Close Button (44x44 accessible target) */}
+        {/* Close Button */}
         <button
           type="button"
           onClick={onClose}
-          disabled={isProcessing}
-          aria-label="Close Leader Pro modal"
+          disabled={saving}
+          aria-label="Close Club Safety & Insurance Vault"
           className="more-modal-close"
-          style={{
-            position: 'absolute',
-            top: '16px',
-            right: '16px',
-            zIndex: 10,
-          }}
+          style={{ position: 'absolute', top: '16px', right: '16px', zIndex: 10 }}
         >
           <X size={20} />
         </button>
 
-        {/* Top Header with Heraldic Shield Emblem */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '18px', marginBottom: '22px' }}>
-          <ShieldEmblem isInsured={isInsured} size={64} />
-
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '14px', marginBottom: '18px', paddingRight: '36px' }}>
+          <div
+            style={{
+              width: '48px',
+              height: '48px',
+              borderRadius: '14px',
+              background: isValidInsured ? 'rgba(16, 185, 129, 0.14)' : 'rgba(245, 158, 11, 0.14)',
+              border: isValidInsured ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(245, 158, 11, 0.35)',
+              color: isValidInsured ? '#10b981' : '#d97706',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            <ShieldCheck size={24} weight="duotone" />
+          </div>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <h2 style={{ margin: 0, fontSize: '1.45rem', color: 'var(--ink-primary)', fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
-                MORE Leader Pro
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <h2 style={{ margin: 0, fontSize: '1.3rem', color: 'var(--ink-primary)', fontWeight: 800, fontFamily: 'var(--font-heading)' }}>
+                Club Safety &amp; Insurance Vault
               </h2>
-              <span style={{
-                background: isInsured ? 'rgba(21,128,61,0.16)' : 'rgba(217,119,6,0.16)',
-                color: isInsured ? '#15803D' : '#D97706',
-                border: isInsured ? '1px solid rgba(21,128,61,0.35)' : '1px solid rgba(217,119,6,0.35)',
-                padding: '2px 9px',
-                borderRadius: '99px',
-                fontSize: '0.7rem',
-                fontWeight: 800,
-                letterSpacing: '0.04em'
-              }}>
-                {isInsured ? 'PRO ACTIVE' : 'PRO TIER'}
+              <span
+                style={{
+                  background: isValidInsured ? 'rgba(16, 185, 129, 0.15)' : 'var(--surface-elevated)',
+                  color: isValidInsured ? '#10b981' : 'var(--ink-secondary)',
+                  border: isValidInsured ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid var(--hairline-border)',
+                  padding: '2px 9px',
+                  borderRadius: '99px',
+                  fontSize: '0.68rem',
+                  fontWeight: 800,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.04em',
+                }}
+              >
+                {isValidInsured ? (expiringSoon ? 'Renew Soon' : 'PLI Recorded') : 'Free Forever'}
               </span>
             </div>
-            <p style={{ margin: '3px 0 0 0', fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
-              {isInsured 
-                ? '2% Reduced Ticket Fees, Venue Safety Packs (RAMS) & Digital Attendee Waivers' 
-                : '2% Reduced Platform Ticket Fees, 1-Click Council & Venue Safety Packs (RAMS), Digital Attendee Waivers & Early Access to Group PLI Cover.'}
+            <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+              Record your independent UK Public Liability policy, track renewal dates, and download free venue Risk Assessments (RAMS).
             </p>
           </div>
         </div>
 
-        {/* Active Policy Status View */}
-        {isInsured ? (
-          <div>
-            {/* Digital Insurance Wallet Card */}
-            <div style={{
-              background: 'linear-gradient(135deg, rgba(37, 37, 37, 0.95) 0%, rgba(27, 27, 27, 0.98) 50%, rgba(235, 87, 56, 0.18) 100%)',
-              border: '1.5px solid rgba(242, 114, 87, 0.4)',
-              borderRadius: '20px',
-              padding: '22px',
-              marginBottom: '20px',
-              position: 'relative',
-              overflow: 'hidden',
-              boxShadow: '0 12px 30px rgba(0,0,0,0.5)'
-            }}>
-              {/* Metallic Chip & Header */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-                <div>
-                  <span style={{ fontSize: '0.68rem', color: 'var(--teal-300)', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                    UK Statutory Group Protection
-                  </span>
-                  <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--white)', marginTop: '2px' }}>
-                    {community.name}
-                  </div>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--slate-400)' }}>
-                    Policy Holder: {leaderUser?.name || 'Community Leader'}
-                  </div>
-                </div>
-
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{
-                    width: '38px',
-                    height: '28px',
-                    borderRadius: '6px',
-                    background: 'linear-gradient(135deg, #fbbf24 0%, #b45309 100%)',
-                    border: '1px solid rgba(255,255,255,0.4)',
-                    boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
-                    marginBottom: '4px',
-                    marginLeft: 'auto'
-                  }} />
-                  <span style={{ fontSize: '0.68rem', color: '#4ade80', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '3px' }}>
-                    <Check size={12} strokeWidth={3} /> Council Verified
-                  </span>
-                </div>
+        {/* Section 1: Independent PLI Record */}
+        <div
+          style={{
+            background: 'var(--surface-elevated)',
+            border: '1px solid var(--hairline-border)',
+            borderRadius: '16px',
+            padding: '16px',
+            marginBottom: '16px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
+            <div style={{ fontSize: '0.76rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--ink-muted)' }}>
+              1. Your Independent Public Liability Cover
+            </div>
+            {isValidInsured && !editingPolicy && (
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button
+                  type="button"
+                  onClick={() => setEditingPolicy(true)}
+                  className="btn btn-outline interactive-press"
+                  style={{ padding: '4px 10px', fontSize: '0.74rem', borderRadius: '8px' }}
+                >
+                  Update Policy
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleClearPolicy}
+                  className="btn btn-outline interactive-press"
+                  style={{ padding: '4px 9px', fontSize: '0.74rem', borderRadius: '8px', color: 'var(--red-400)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                >
+                  <Trash size={12} /> Remove
+                </button>
               </div>
-
-              {/* Policy Grid */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '0.82rem', padding: '14px', background: 'rgba(0,0,0,0.35)', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                <div>
-                  <span style={{ color: 'var(--slate-400)', fontSize: '0.7rem', display: 'block' }}>Policy Number</span>
-                  <strong style={{ color: 'var(--white)', fontFamily: 'monospace', letterSpacing: '0.04em' }}>{policyNumber}</strong>
-                </div>
-                <div>
-                  <span style={{ color: 'var(--slate-400)', fontSize: '0.7rem', display: 'block' }}>Safety &amp; Compliance</span>
-                  <strong style={{ color: '#F27257' }}>RAMS Templates &amp; Digital Waivers</strong>
-                </div>
-                <div>
-                  <span style={{ color: 'var(--slate-400)', fontSize: '0.7rem', display: 'block' }}>Territory</span>
-                  <strong style={{ color: 'var(--white)' }}>UK & Northern Ireland</strong>
-                </div>
-                <div>
-                  <span style={{ color: 'var(--slate-400)', fontSize: '0.7rem', display: 'block' }}>Platform Ticket Fees</span>
-                  <strong style={{ color: '#4ade80' }}>2% Reduced Fee (Active)</strong>
-                </div>
-              </div>
-            </div>
-
-            {/* Document Actions */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '18px' }}>
-              <button
-                onClick={handleDownloadCertificate}
-                className="btn btn-primary interactive-press"
-                style={{
-                  padding: '14px 18px',
-                  borderRadius: '12px',
-                  fontWeight: 700,
-                  fontSize: '0.95rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px'
-                }}
-              >
-                <Download size={16} /> Download Official Policy Certificate (PDF)
-              </button>
-
-              <button
-                onClick={handleDownloadSampleRams}
-                className="btn btn-secondary interactive-press"
-                style={{
-                  padding: '12px 18px',
-                  borderRadius: '12px',
-                  fontWeight: 600,
-                  fontSize: '0.88rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid var(--hairline-border-strong)',
-                  color: 'var(--white)'
-                }}
-              >
-                <FileText size={16} color="var(--teal-400)" /> Generate Council & Venue Safety Pack (PDF)
-              </button>
-            </div>
-
-            <div style={{ textAlign: 'center', fontSize: '0.74rem', color: 'var(--slate-500)' }}>
-              Council parks, schools, church halls & community centres accept this certificate directly.
-            </div>
+            )}
           </div>
-        ) : (
-          /* Upgrade Sales & Value Prop View */
-          <div>
-            {/* The Legal Reality Callout */}
-            <div style={{
-              background: 'rgba(255, 255, 255, 0.03)',
-              border: '1px solid var(--hairline-border)',
-              borderRadius: '18px',
-              padding: '16px',
-              marginBottom: '18px',
-              fontSize: '0.82rem',
-              color: 'var(--slate-300)',
-              lineHeight: 1.5
-            }}>
-              <strong style={{ color: 'var(--white)', display: 'block', fontSize: '0.9rem', marginBottom: '6px' }}>
-                Do You Actually Need Leader Pro?
-              </strong>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '0.76rem', marginTop: '8px' }}>
-                <div style={{ background: 'var(--surface-card)', padding: '10px', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <span style={{ color: '#F27257', fontWeight: 800, display: 'block', marginBottom: '2px' }}>Stay on Free if:</span>
-                  You run casual, 100% free social meetups where members just chat and no tickets or fees are ever charged.
-                </div>
-                <div style={{ background: 'rgba(235, 87, 56,0.09)', padding: '10px', borderRadius: '10px', border: '1px solid rgba(242, 114, 87,0.25)' }}>
-                  <span style={{ color: '#D97706', fontWeight: 800, display: 'block', marginBottom: '2px' }}>Upgrade to Pro if:</span>
-                  You charge for tickets/subscriptions (cut platform fees from 5% to 2%), hire council or hall venues needing Risk Assessments (RAMS), or want priority local discovery and early access to our upcoming group PLI scheme.
-                </div>
-              </div>
-            </div>
 
-            {/* Billing Interval Switch */}
-            <div style={{
-              display: 'flex',
-              background: 'var(--surface-card)',
-              border: '1px solid var(--hairline-border)',
-              borderRadius: '14px',
-              padding: '4px',
-              marginBottom: '18px'
-            }}>
-              <button
-                onClick={() => setBillingInterval('annual')}
-                className="interactive-press"
-                style={{
-                  flex: 1,
-                  padding: '10px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: billingInterval === 'annual' ? 'var(--teal-500)' : 'transparent',
-                  color: billingInterval === 'annual' ? '#FFFFFF' : 'var(--slate-400)',
-                  fontWeight: 800,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '6px'
-                }}
-              >
-                <span>Annual (£165 / yr)</span>
-                <span style={{ fontSize: '0.65rem', background: 'var(--surface-elevated)', color: 'var(--white)', padding: '2px 6px', borderRadius: '4px', fontWeight: 800 }}>SAVE £33</span>
-              </button>
-              <button
-                onClick={() => setBillingInterval('monthly')}
-                className="interactive-press"
-                style={{
-                  flex: 1,
-                  padding: '10px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: billingInterval === 'monthly' ? 'var(--teal-500)' : 'transparent',
-                  color: billingInterval === 'monthly' ? '#FFFFFF' : 'var(--slate-400)',
-                  fontWeight: 800,
-                  fontSize: '0.85rem',
-                  cursor: 'pointer'
-                }}
-              >
-                Monthly (£16.50 / mo)
-              </button>
-            </div>
-
-            {/* Perks Cards */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '20px' }}>
-              {LEADER_PRO_CONFIG.perks.map(perk => (
-                <div 
-                  key={perk.id}
+          {isValidInsured && !editingPolicy ? (
+            <div>
+              {expiringSoon && (
+                <div
                   style={{
                     display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '12px',
-                    padding: '10px 14px',
-                    borderRadius: '12px',
-                    background: 'rgba(255,255,255,0.02)',
-                    border: '1px solid rgba(255,255,255,0.06)'
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '9px 12px',
+                    borderRadius: '10px',
+                    background: 'rgba(245, 158, 11, 0.12)',
+                    border: '1px solid rgba(245, 158, 11, 0.35)',
+                    color: '#d97706',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    marginBottom: '12px',
                   }}
                 >
-                  <div style={{
-                    width: '24px',
-                    height: '24px',
-                    borderRadius: '50%',
-                    background: 'rgba(235, 87, 56,0.15)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    flexShrink: 0,
-                    marginTop: '2px'
-                  }}>
-                    <Check size={14} color="#F27257" strokeWidth={3} />
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <span style={{ fontWeight: 700, color: 'var(--white)', fontSize: '0.85rem' }}>{perk.title}</span>
-                      <span style={{ fontSize: '0.65rem', color: 'var(--teal-300)', background: 'rgba(235, 87, 56,0.12)', padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>
-                        {perk.badge}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: 'var(--slate-400)', marginTop: '2px', lineHeight: 1.4 }}>
-                      {perk.desc}
-                    </div>
+                  <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                  <span>Your recorded policy expires within 30 days. Renew with your insurer and update the expiry date here.</span>
+                </div>
+              )}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
+                <div style={{ background: 'var(--surface-card)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--hairline-border)' }}>
+                  <div style={{ fontSize: '0.68rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700 }}>UK Insurer / Broker</div>
+                  <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--ink-primary)', marginTop: '2px' }}>{community.insurance_tier}</div>
+                </div>
+                <div style={{ background: 'var(--surface-card)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--hairline-border)' }}>
+                  <div style={{ fontSize: '0.68rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Policy Number</div>
+                  <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--ink-primary)', fontFamily: 'monospace', marginTop: '2px' }}>{community.insurance_policy_number}</div>
+                </div>
+                <div style={{ background: 'var(--surface-card)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--hairline-border)' }}>
+                  <div style={{ fontSize: '0.68rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700 }}>Valid Until</div>
+                  <div style={{ fontSize: '0.9rem', fontWeight: 700, color: expiringSoon ? '#d97706' : '#10b981', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    <Calendar size={14} /> {formatReadableDate(community.insurance_expires_at)}
                   </div>
                 </div>
-              ))}
+              </div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)', marginTop: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Check size={14} color="#10b981" weight="bold" />
+                <span>Your community &amp; event pages now display your recorded third-party cover until expiry.</span>
+              </div>
             </div>
+          ) : (
+            <form onSubmit={handleSavePolicy} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                Already have Public Liability Insurance (via an insurer, broker, or governing body)? Record your policy details below to track renewal and display your Verified &amp; Insured Host badge.
+              </p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '4px' }}>
+                    Insurer or Broker *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Protectivity, Hiscox, Zurich"
+                    value={insurerName}
+                    onChange={(e) => setInsurerName(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '9px 11px',
+                      borderRadius: '10px',
+                      background: 'var(--surface-card)',
+                      border: '1px solid var(--hairline-border-strong)',
+                      color: 'var(--ink-primary)',
+                      fontSize: '0.84rem',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '4px' }}>
+                    Policy Number *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="From your insurer schedule"
+                    value={policyNumber}
+                    onChange={(e) => setPolicyNumber(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '9px 11px',
+                      borderRadius: '10px',
+                      background: 'var(--surface-card)',
+                      border: '1px solid var(--hairline-border-strong)',
+                      color: 'var(--ink-primary)',
+                      fontSize: '0.84rem',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '4px' }}>
+                    Renewal / Expiry Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    min={new Date().toISOString().split('T')[0]}
+                    value={expiryDate}
+                    onChange={(e) => setExpiryDate(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '9px 11px',
+                      borderRadius: '10px',
+                      background: 'var(--surface-card)',
+                      border: '1px solid var(--hairline-border-strong)',
+                      color: 'var(--ink-primary)',
+                      fontSize: '0.84rem',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '2px' }}>
+                {isValidInsured && (
+                  <button
+                    type="button"
+                    onClick={() => setEditingPolicy(false)}
+                    className="btn btn-outline interactive-press"
+                    style={{ padding: '8px 14px', fontSize: '0.8rem', borderRadius: '10px' }}
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="btn btn-primary interactive-press"
+                  style={{ padding: '9px 16px', fontSize: '0.82rem', fontWeight: 700, borderRadius: '10px' }}
+                >
+                  {saving ? 'Saving...' : 'Save Independent Policy'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
 
-            {/* CTA Button */}
+        {/* Section 2: Independent FCA-Regulated UK Insurers */}
+        <div
+          style={{
+            background: 'var(--surface-elevated)',
+            border: '1px solid var(--hairline-border)',
+            borderRadius: '16px',
+            padding: '16px',
+            marginBottom: '16px',
+          }}
+        >
+          <div style={{ fontSize: '0.76rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--ink-muted)', marginBottom: '6px' }}>
+            2. Need Club, Activity, or Event Cover?
+          </div>
+          <p style={{ margin: '0 0 10px', fontSize: '0.79rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+            If a council, church hall, or venue asks for Public Liability Insurance (or you teach paid fitness/wellness sessions needing Professional Indemnity), compare cover directly with FCA-regulated UK specialists:
+          </p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '8px', marginBottom: '12px' }}>
+            {UK_INSURANCE_DIRECTORY.map((item) => (
+              <a
+                key={item.id}
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="interactive-press"
+                style={{
+                  textDecoration: 'none',
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border)',
+                  borderRadius: '12px',
+                  padding: '11px 12px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                }}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '0.85rem', fontWeight: 800, color: 'var(--ink-primary)' }}>{item.name}</div>
+                  <div style={{ fontSize: '0.73rem', color: 'var(--ink-secondary)', lineHeight: 1.35, marginTop: '2px' }}>{item.bestFor}</div>
+                </div>
+                <ExternalLink size={14} color="var(--brand-accent)" style={{ flexShrink: 0, marginTop: '2px' }} />
+              </a>
+            ))}
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '8px',
+              padding: '10px 12px',
+              borderRadius: '10px',
+              background: 'rgba(16, 185, 129, 0.08)',
+              border: '1px solid rgba(16, 185, 129, 0.24)',
+              fontSize: '0.76rem',
+              color: 'var(--ink-secondary)',
+              lineHeight: 1.45,
+            }}
+          >
+            <Sparkles size={15} color="#10b981" style={{ flexShrink: 0, marginTop: '1px' }} />
+            <span>
+              <strong style={{ color: 'var(--ink-primary)' }}>Tip — Fund cover without paying out of pocket:</strong> One £15/mo local Club Supporter routes <strong>£144/year (80%)</strong> straight into your club fund — often enough to pay an annual grassroots PLI policy.
+            </span>
+          </div>
+        </div>
+
+        {/* Section 3: Free Venue & Council Safety Downloads */}
+        <div
+          style={{
+            background: 'var(--surface-elevated)',
+            border: '1px solid var(--hairline-border)',
+            borderRadius: '16px',
+            padding: '16px',
+            marginBottom: '14px',
+          }}
+        >
+          <div style={{ fontSize: '0.76rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--ink-muted)', marginBottom: '10px' }}>
+            3. Free Venue &amp; Council Safety Packs (Included for All Clubs)
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
             <button
-              onClick={handleUpgrade}
-              disabled={isProcessing}
+              type="button"
+              onClick={handleDownloadSampleRams}
               className="btn btn-primary interactive-press"
               style={{
-                width: '100%',
-                padding: '16px',
-                borderRadius: '14px',
-                fontWeight: 800,
-                fontSize: '1rem',
-                display: 'flex',
+                padding: '11px 14px',
+                borderRadius: '11px',
+                fontWeight: 700,
+                fontSize: '0.84rem',
+                display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: '8px',
-                cursor: 'pointer',
-                marginBottom: '10px'
+                gap: '7px',
               }}
             >
-              {isProcessing ? 'Connecting to Stripe...' : `Upgrade to Leader Pro • ${billingInterval === 'annual' ? '£165/year' : '£16.50/month'}`} <ArrowRight size={18} />
+              <FileText size={16} /> Download RAMS Template (PDF)
             </button>
-
-            <div style={{ textAlign: 'center', fontSize: '0.72rem', color: 'var(--slate-500)' }}>
-              ✓ Instant activation • Cancel anytime • Includes instant downloadable venue compliance pack
-            </div>
+            <button
+              type="button"
+              onClick={handleDownloadSafetySummary}
+              className="btn btn-outline interactive-press"
+              style={{
+                padding: '11px 14px',
+                borderRadius: '11px',
+                fontWeight: 700,
+                fontSize: '0.84rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '7px',
+              }}
+            >
+              <Download size={16} /> Download Venue Safety Summary
+            </button>
           </div>
-        )}
+        </div>
+
+        {/* Clear FCA Disclaimer */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '8px',
+            padding: '10px 12px',
+            borderRadius: '10px',
+            background: 'var(--surface-card)',
+            border: '1px solid var(--hairline-border)',
+            fontSize: '0.72rem',
+            color: 'var(--ink-muted)',
+            lineHeight: 1.45,
+          }}
+        >
+          <Info size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+          <span>{FCA_DISCLAIMER}</span>
+        </div>
       </div>
-      {embeddedCheckout && (
-        <StripeEmbeddedCheckoutModal
-          isOpen={true}
-          clientSecret={embeddedCheckout.clientSecret}
-          stripeAccount={embeddedCheckout.stripeAccount}
-          sessionId={embeddedCheckout.sessionId}
-          returnUrl={embeddedCheckout.returnUrl}
-          title={embeddedCheckout.title}
-          subtitle="Complete your Leader Pro upgrade inside More Community"
-          onClose={() => setEmbeddedCheckout(null)}
-        />
-      )}
     </BaseModal>
   );
 }

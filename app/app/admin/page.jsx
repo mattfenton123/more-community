@@ -66,6 +66,7 @@ const WeeklyDigestEditor = dynamic(() => import('../../src/components/admin/Week
 const AiSponsorImpactPanel = dynamic(() => import('../../src/components/admin/AiSponsorImpactPanel'), { ssr: false });
 import { resolveUserAvatar } from '../../src/lib/avatar';
 import { isCommunityPendingChapter } from '../../src/lib/communityVisibility';
+import { hasValidRecordedInsurance } from '../../src/lib/insurance';
 import { isEventToday, isEventUpcoming, isEventPast } from '../../src/lib/calendar';
 import { supabase } from '../../src/lib/supabaseClient';
 import { getAdminUserEmailsAction, getSafetyReportsAction, resolveSafetyReportAction } from '../../src/lib/actions';
@@ -587,10 +588,10 @@ const ADMIN_EMAILS = [
         `"${e.title}","${e.communityName}","${e.date}",${e.rsvpCount},${e.checkins},${e.revenue}`
       ).join('\n');
     } else if (type === 'revenue') {
-      csv = 'Community,Plan,Events,Members,Gross Revenue,Platform Take,Leader Net\n' + revenueByComm.map(c => {
-        const isPro = Boolean(c.is_insured || c.insurance_tier === 'pro');
-        const rate = isPro ? 0.02 : 0.05;
-        return `"${c.name}","${isPro ? 'Leader Pro (2%)' : 'Standard (5%)'}",${c.cEvents},${c.members},${c.cRevenue},${(c.cRevenue * rate).toFixed(2)},${(c.cRevenue * (1 - rate)).toFixed(2)}`;
+      csv = 'Community,PLI Status,Events,Members,Gross Revenue,Platform Take (5%),Leader Net (95%)\n' + revenueByComm.map(c => {
+        const hasPli = hasValidRecordedInsurance(c);
+        const rate = 0.05;
+        return `"${c.name}","${hasPli ? `Insured (${c.insurance_tier || 'PLI'})` : 'Not Recorded'}",${c.cEvents},${c.members},${c.cRevenue},${(c.cRevenue * rate).toFixed(2)},${(c.cRevenue * (1 - rate)).toFixed(2)}`;
       }).join('\n');
     }
     const blob = new Blob([csv], { type: 'text/csv' });
@@ -1684,10 +1685,10 @@ const ADMIN_EMAILS = [
                           <span>{c.members} members</span>
                           <span>{c.cEvents} events</span>
                           {c.cRevenue > 0 && <span style={{ color: '#f59e0b', fontWeight: 600 }}>£{c.cRevenue} Gross</span>}
-                          {Boolean(c.is_insured || c.insurance_tier === 'pro') ? (
-                            <span style={{ background: 'rgba(235, 87, 56,0.15)', border: '1px solid rgba(235, 87, 56,0.3)', color: '#F27257', padding: '1px 6px', borderRadius: '4px', fontSize: '0.68rem', fontWeight: 700 }}>LEADER PRO</span>
+                          {hasValidRecordedInsurance(c) ? (
+                            <span style={{ background: 'rgba(16, 185, 129, 0.15)', border: '1px solid rgba(16, 185, 129, 0.3)', color: '#34d399', padding: '1px 6px', borderRadius: '4px', fontSize: '0.68rem', fontWeight: 700 }}>PLI RECORDED</span>
                           ) : (
-                            <span style={{ background: 'rgba(255,255,255,0.06)', color: 'var(--slate-400)', padding: '1px 6px', borderRadius: '4px', fontSize: '0.68rem' }}>FREE TIER</span>
+                            <span style={{ background: 'rgba(255,255,255,0.06)', color: 'var(--slate-400)', padding: '1px 6px', borderRadius: '4px', fontSize: '0.68rem' }}>NO PLI ON FILE</span>
                           )}
                           {(c.stripe_account_id && !String(c.stripe_account_id).startsWith('acct_payout_')) ? (
                             <span style={{ background: 'rgba(59,130,246,0.15)', border: '1px solid rgba(59,130,246,0.3)', color: '#60a5fa', padding: '1px 6px', borderRadius: '4px', fontSize: '0.68rem', fontWeight: 600 }}>STRIPE LINKED</span>
@@ -1761,10 +1762,10 @@ const ADMIN_EMAILS = [
                           </div>
                           <div style={{ textAlign: 'center', padding: '12px 8px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '10px' }}>
                             <div style={{ fontSize: '1.2rem', fontWeight: 700, color: '#2563eb' }}>
-                              £{(c.cRevenue * (Boolean(c.is_insured || c.insurance_tier === 'pro') ? 0.02 : 0.05)).toFixed(2)}
+                              £{(c.cRevenue * 0.05).toFixed(2)}
                             </div>
                             <div style={{ fontSize: '0.65rem', color: 'var(--ink-muted)', textTransform: 'uppercase' }}>
-                              Take ({Boolean(c.is_insured || c.insurance_tier === 'pro') ? '2% Pro' : '5%'})
+                              Take (5% Flat)
                             </div>
                           </div>
                         </div>

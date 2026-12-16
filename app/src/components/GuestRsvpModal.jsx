@@ -688,8 +688,8 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
                   style={{ marginTop: '3px', width: '16px', height: '16px', accentColor: 'var(--brand-secondary)' }}
                 />
                 <span>
-                  <strong style={{ color: 'var(--brand-secondary)' }}>Safety &amp; Insurance Waiver (Required):</strong>{' '}
-                  I confirm I am fit to participate in this community activity, accept the group&apos;s safety guidelines, and consent to my attendance being logged on the host&apos;s safety register.
+                  <strong style={{ color: 'var(--brand-secondary)' }}>Health &amp; Safety Participation Acknowledgement (Required):</strong>{' '}
+                  I confirm my participation is voluntary and I am in suitable health to take part. I agree to follow the host&apos;s safety guidelines and consent to my attendance being logged on the host&apos;s safety register.
                 </span>
               </label>
             </div>

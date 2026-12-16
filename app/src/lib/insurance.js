@@ -1,128 +1,184 @@
 import { jsPDF } from 'jspdf';
 import { cleanLocationName } from './location';
 
+/**
+ * FCA-Safe UK Independent Insurer Directory (Informational hand-off only).
+ * More Community Ltd is NOT FCA-authorised and does NOT advise on, recommend,
+ * arrange, or sell insurance policies. Links below open independent UK
+ * FCA-regulated providers directly (ready for Principal-approved IAR URLs).
+ */
+export const UK_INSURANCE_DIRECTORY = [
+  {
+    id: 'protectivity',
+    name: 'Protectivity',
+    bestFor: 'Walking groups, fitness, wellness & community event PLI',
+    typicalCover: 'Public Liability & Event cover (UK)',
+    url: 'https://www.protectivity.com/',
+  },
+  {
+    id: 'insure4sport',
+    name: 'Insure4Sport',
+    bestFor: 'Running crews, outdoor clubs, coaches & instructors',
+    typicalCover: 'Sports PLI & Coaching cover (UK)',
+    url: 'https://www.insure4sport.co.uk/',
+  },
+  {
+    id: 'superscript',
+    name: 'Superscript',
+    bestFor: 'Flexible monthly cover for paid workshops & hosts',
+    typicalCover: 'Flexible Public Liability & Professional Indemnity',
+    url: 'https://gosuperscript.com/',
+  },
+  {
+    id: 'zurich',
+    name: 'Zurich Community / Charities',
+    bestFor: 'Constituted clubs, CICs, charities & trustee committees',
+    typicalCover: 'Community PLI, Trustees & Committee cover',
+    url: 'https://www.zurich.co.uk/charity-insurance',
+  },
+];
+
+export const FCA_DISCLAIMER =
+  'More Community Ltd is a technology platform and is not authorised or regulated by the Financial Conduct Authority (FCA). We do not provide insurance advice, recommend policies, arrange cover, or handle claims. Any insurance is arranged directly between you and an FCA-regulated UK insurer or broker.';
+
+/**
+ * Checks whether a community has a genuine, in-date third-party insurance record on file.
+ * Prevents legacy software flags from ever displaying an "Insured" badge without real policy details.
+ */
+export function hasValidRecordedInsurance(community) {
+  if (!community || !community.is_insured) return false;
+  const policyNo = String(community.insurance_policy_number || '').trim();
+  const provider = String(community.insurance_tier || '').trim();
+  // Reject legacy synthetic platform placeholders
+  if (!policyNo || policyNo.startsWith('MC-PRO-') || policyNo.startsWith('MC-SAFE-')) return false;
+  if (provider.toLowerCase() === 'pro') return false;
+  if (community.insurance_expires_at) {
+    const exp = new Date(community.insurance_expires_at);
+    if (!Number.isNaN(exp.getTime()) && exp.getTime() < Date.now()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function isInsuranceExpiringSoon(community, days = 30) {
+  if (!hasValidRecordedInsurance(community) || !community.insurance_expires_at) return false;
+  const exp = new Date(community.insurance_expires_at);
+  if (Number.isNaN(exp.getTime())) return false;
+  const diffDays = (exp.getTime() - Date.now()) / (1000 * 60 * 60 * 24);
+  return diffDays >= 0 && diffDays <= days;
+}
+
+// Backwards-compatible config export (free safety tools, no £16.50/mo software paywall)
 export const LEADER_PRO_CONFIG = {
-  monthlyPrice: 16.50,
-  annualPrice: 165.00,
-  coverAmount: 'Venue Safety Packs & 2% Reduced Ticket Fees',
-  underwriter: 'MORE Community Safety & Venue Standards',
-  schemeName: 'MORE Leader Pro Compliance & Safety Pack',
+  monthlyPrice: 0,
+  annualPrice: 0,
+  coverAmount: 'Free Venue Safety Packs & Independent PLI Tracking',
+  underwriter: 'Independent Third-Party UK Insurer (Recorded by Host)',
+  schemeName: 'More Community Club Safety & Insurance Vault',
   perks: [
     {
-      id: 'fees_lead',
-      title: '2% Reduced Platform Ticket Fee',
-      badge: 'Live · Save 60%',
-      desc: 'Keep 98% of your paid event ticket revenue (reduced from 5% standard; standard Stripe card processing fees apply).'
-    },
-    {
-      id: 'pli',
-      title: 'Group Public Liability Cover (Coming Soon)',
-      badge: 'Early Access Waitlist',
-      desc: 'We are finalising a UK group PLI partner scheme for active Leader Pro groups. Active Pro leaders get priority onboarding once underwritten.'
-    },
-    {
       id: 'rams',
-      title: 'Council & Venue Safety Packs',
-      badge: '1-Click PDF',
-      desc: 'Instant, official safety documents and risk assessments required by local councils, church halls, schools, and parks before hiring facilities.'
+      title: 'Council & Venue Risk Assessment (RAMS) PDFs',
+      badge: 'Free Forever',
+      desc: 'Generate clean 1-click safety and risk assessment templates for local councils, church halls, schools, and parks.',
+    },
+    {
+      id: 'pli_vault',
+      title: 'Public Liability Certificate & Expiry Tracker',
+      badge: 'Free Vault',
+      desc: 'Record your independent UK Public Liability insurer, policy number, and renewal date so venues and members see verified, in-date cover.',
     },
     {
       id: 'waivers',
-      title: 'Digital Member Safety Check-In',
-      badge: 'Audit Trail',
-      desc: 'Automated health and safety confirmations captured whenever members RSVP, keeping emergency contacts accessible on your phone.'
+      title: 'Health & Safety Participation Acknowledgements',
+      badge: 'UK Compliant',
+      desc: 'Optional health & safety confirmations plus emergency contact capture whenever members RSVP.',
     },
     {
-      id: 'badge',
-      title: 'Verified Organiser Trust Shield',
-      badge: 'Higher Trust',
-      desc: 'Display the verified trust shield on your community page and event listings, reassuring members, venues, and parents.'
+      id: 'sponsor_cover',
+      title: 'Fund Annual Cover Through a Local Club Sponsor',
+      badge: '80% to Club',
+      desc: 'Just one £15/mo Club Supporter puts £144/yr straight into your club fund — often enough to pay for an annual grassroots PLI policy.',
     },
-    {
-      id: 'boost',
-      title: 'Priority Local Discovery',
-      badge: 'Growth Engine',
-      desc: 'Featured placement in the Tunbridge Wells discovery feed, search suggestions, and weekly member digests.'
-    },
-    {
-      id: 'guidance',
-      title: 'Council & Venue Hire Support',
-      badge: 'Hassle-Free',
-      desc: 'Guidance and document checklist for council and venue permits, ensuring smooth approvals for halls, pitches, and parks.'
-    }
-  ]
+  ],
 };
 
-export const STANDARD_LIABILITY_WAIVER = `By RSVPing and attending this community event, I acknowledge that participation is voluntary. I confirm that I am in suitable health and physical condition to take part. I agree to adhere to all safety guidelines and instructions provided by the community organizers. I understand that the organizers carry out risk assessments and safety protocols, but I remain personally responsible for my own safety, belongings, and well-being during the event.`;
+// UK UCTA 1977 & Consumer Rights Act 2015 compliant acknowledgement (does NOT purport to exclude negligence liability for personal injury)
+export const STANDARD_LIABILITY_WAIVER = `By RSVPing and attending this community event, I confirm that my participation is voluntary and that I consider myself in suitable health and physical condition to take part. I agree to follow reasonable safety briefings and instructions provided by the event host, bring appropriate clothing or equipment, and take reasonable care for my own safety and personal belongings. Nothing in this acknowledgement affects statutory rights or excludes liability for death or personal injury caused by negligence.`;
 
 /**
- * Generates an official, branded Venue Safety & Compliance Declaration PDF using vector drawing.
+ * Generates a Venue Safety & Risk Management Declaration PDF (explicitly NOT an insurance policy).
  */
-export function generateSafetyDeclarationPdf({ community, leaderName, policyNumber, expiryDate }) {
+export function generateSafetyDeclarationPdf({ community, leaderName }) {
   const pdf = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
-    format: 'a4'
+    format: 'a4',
   });
 
   const commName = community?.name || 'Community';
   const organizer = leaderName || 'Registered Community Leader';
-  const policyNo = policyNumber || `MC-SAFE-2026-${(community?.id || 'COMM').slice(0, 6).toUpperCase()}`;
-  const validUntil = expiryDate || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   const issueDate = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+  const hasRealPli = hasValidRecordedInsurance(community);
+  const insurerName = hasRealPli ? (community.insurance_tier || 'Independent UK Insurer') : 'Not recorded on file';
+  const policyNo = hasRealPli ? community.insurance_policy_number : 'Attach independent PLI certificate if required by venue';
+  const expiryText =
+    hasRealPli && community.insurance_expires_at
+      ? new Date(community.insurance_expires_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+      : '—';
 
-  // Border & Header Accents
-  pdf.setDrawColor(20, 184, 166); // Teal
-  pdf.setLineWidth(1.2);
+  // Outer Frame
+  pdf.setDrawColor(235, 87, 56);
+  pdf.setLineWidth(1.1);
   pdf.rect(10, 10, 190, 277);
 
   pdf.setDrawColor(15, 23, 42);
   pdf.setLineWidth(0.3);
   pdf.rect(12, 12, 186, 273);
 
-  // Top header bar
-  pdf.setFillColor(15, 23, 42); // Deep slate
+  // Top Header Bar
+  pdf.setFillColor(15, 23, 42);
   pdf.rect(12, 12, 186, 28, 'F');
 
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(16);
+  pdf.setFontSize(15);
   pdf.setTextColor(255, 255, 255);
-  pdf.text('MORE COMMUNITY COMPLIANCE', 105, 24, { align: 'center' });
+  pdf.text('MORE COMMUNITY — VENUE SAFETY PACK', 105, 23, { align: 'center' });
 
   pdf.setFontSize(8.5);
-  pdf.setTextColor(45, 212, 191); // Teal accent
-  pdf.text('VENUE SAFETY & RISK MANAGEMENT DECLARATION', 105, 32, { align: 'center' });
+  pdf.setTextColor(247, 153, 132);
+  pdf.text('ORGANISER RISK MANAGEMENT & SAFETY SUMMARY (NOT AN INSURANCE POLICY)', 105, 32, { align: 'center' });
 
-  // Certificate Intro
+  // Intro
   pdf.setTextColor(30, 41, 59);
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(11);
-  pdf.text('TO VENUE MANAGERS & LOCAL AUTHORITIES', 105, 48, { align: 'center' });
+  pdf.setFontSize(10.5);
+  pdf.text('FOR VENUE MANAGERS & LOCAL AUTHORITIES', 105, 48, { align: 'center' });
 
   pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(9.5);
-  pdf.text('This document certifies that the community group named below operates under', 105, 54, { align: 'center' });
-  pdf.text('MORE Community Leader Pro Health, Safety & Venue Risk Management Standards.', 105, 59, { align: 'center' });
+  pdf.setFontSize(9.2);
+  pdf.text('This summary records the safety protocols used by the independent community organiser named below.', 105, 54, { align: 'center' });
+  pdf.text('More Community is a listing & group-management platform and does not underwrite insurance.', 105, 59, { align: 'center' });
 
-  // Details Table Box
+  // Details Box
   pdf.setFillColor(248, 250, 252);
   pdf.setDrawColor(226, 232, 240);
-  pdf.roundedRect(20, 68, 170, 120, 3, 3, 'FD');
+  pdf.roundedRect(20, 66, 170, 122, 3, 3, 'FD');
 
   const rows = [
-    ['Named Community:', commName],
-    ['Lead Organizer:', organizer],
-    ['Compliance Reference:', policyNo],
-    ['Operating Framework:', 'MORE Leader Pro Safety & Venue Compliance Pack'],
-    ['Attendee Safety Protocol:', 'Digital liability waiver & emergency contact required on RSVP'],
-    ['Risk Assessment & Safety:', 'Full 5-step hazard identification & venue safety measures filed'],
-    ['First Aid & Escalation:', 'Designated first aid protocol & 999 emergency procedure'],
-    ['Sanctioned Activities:', 'Community social gatherings, guided walks, amateur fitness, creative workshops, networking & venue hire'],
-    ['Territorial Limits:', 'Great Britain, Northern Ireland, the Channel Islands and Isle of Man'],
-    ['Validity Period:', `From ${issueDate} to ${validUntil} (12 Months)`]
+    ['Community Group:', commName],
+    ['Independent Organiser:', organizer],
+    ['Attendee Safety Check-In:', 'Digital participation acknowledgement & optional emergency contact on RSVP'],
+    ['Risk Assessment:', '5-step hazard identification & control template prepared per event'],
+    ['First Aid & Escalation:', 'Host safety briefing & 999 emergency escalation procedure'],
+    ['Independent PLI Insurer:', insurerName],
+    ['Independent Policy Ref:', policyNo],
+    ['PLI Expiry Date:', expiryText],
+    ['Document Issued:', issueDate],
   ];
 
-  let currentY = 78;
+  let currentY = 76;
   rows.forEach(([label, value], idx) => {
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(8.5);
@@ -131,10 +187,10 @@ export function generateSafetyDeclarationPdf({ community, leaderName, policyNumb
 
     pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(15, 23, 42);
-    const splitValue = pdf.splitTextToSize(value, 95);
-    pdf.text(splitValue, 85, currentY);
+    const splitValue = pdf.splitTextToSize(String(value), 96);
+    pdf.text(splitValue, 84, currentY);
 
-    currentY += Math.max(splitValue.length * 4.5, 9.5);
+    currentY += Math.max(splitValue.length * 4.6, 10);
 
     if (idx < rows.length - 1) {
       pdf.setDrawColor(241, 245, 249);
@@ -143,32 +199,32 @@ export function generateSafetyDeclarationPdf({ community, leaderName, policyNumb
     }
   });
 
-  // Important Conditions Section
-  pdf.setFillColor(240, 253, 250); // Light teal tint
-  pdf.setDrawColor(153, 246, 228);
-  pdf.roundedRect(20, 196, 170, 48, 3, 3, 'FD');
+  // Regulatory & Verification Notice
+  pdf.setFillColor(255, 247, 237);
+  pdf.setDrawColor(253, 186, 116);
+  pdf.roundedRect(20, 196, 170, 50, 3, 3, 'FD');
 
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(9);
-  pdf.setTextColor(15, 118, 110);
-  pdf.text('VENUE CO-OPERATION & RISK PROTOCOLS', 26, 204);
+  pdf.setTextColor(154, 52, 18);
+  pdf.text('IMPORTANT INSURANCE & REGULATORY NOTICE', 26, 204);
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(8);
   pdf.setTextColor(51, 65, 85);
   const notes = [
-    '• Risk Management: Organizers maintain documented event safety assessments and participant briefing procedures for all scheduled events.',
-    '• Attendee Waivers: All participants acknowledge health, safety, and personal responsibility disclaimers prior to admission.',
-    '• Independent Insurance Notice: Where a venue requires commercial Public Liability Insurance, organizers attach their independent insurance certificate to this compliance pack. Contact compliance@morecommunity.app for verification.'
+    '• Not an Insurance Certificate: More Community Ltd is not FCA-regulated and does not provide or underwrite Public Liability Insurance.',
+    '• Independent Cover Verification: Where a venue or council requires Public Liability Insurance, the organiser should provide their official insurer schedule directly alongside this safety summary.',
+    '• Independent Host Responsibility: Community groups listed on morecommunity.app are organised independently by their named hosts.',
   ];
   let noteY = 211;
-  notes.forEach(note => {
+  notes.forEach((note) => {
     const splitNote = pdf.splitTextToSize(note, 158);
     pdf.text(splitNote, 26, noteY);
-    noteY += splitNote.length * 4 + 2;
+    noteY += splitNote.length * 4 + 2.5;
   });
 
-  // Signatures / Seals
+  // Signatures
   pdf.setDrawColor(203, 213, 225);
   pdf.setLineWidth(0.4);
   pdf.line(26, 265, 85, 265);
@@ -177,17 +233,16 @@ export function generateSafetyDeclarationPdf({ community, leaderName, policyNumb
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8);
   pdf.setTextColor(30, 41, 59);
-  pdf.text('MORE Community Standards', 26, 270);
-  pdf.text('Registered Community Organizer', 125, 270);
+  pdf.text('Generated via More Community', 26, 270);
+  pdf.text('Independent Community Organiser', 125, 270);
 
   pdf.setFont('helvetica', 'normal');
   pdf.setFontSize(7.5);
   pdf.setTextColor(100, 116, 139);
-  pdf.text(`Issued on behalf of MORE Community Platform • ${issueDate}`, 26, 274);
+  pdf.text(`morecommunity.app • ${issueDate}`, 26, 274);
   pdf.text(organizer, 125, 274);
 
-  // Save PDF
-  const cleanFileName = `MORE-Venue-Compliance-${commName.replace(/[^a-zA-Z0-9]/g, '-')}.pdf`;
+  const cleanFileName = `MORE-Venue-Safety-Summary-${commName.replace(/[^a-zA-Z0-9]/g, '-')}.pdf`;
   pdf.save(cleanFileName);
 }
 
@@ -195,13 +250,13 @@ export function generateSafetyDeclarationPdf({ community, leaderName, policyNumb
 export const generatePliCertificatePdf = generateSafetyDeclarationPdf;
 
 /**
- * Generates an official 2-Page Risk Assessment & Method Statement (RAMS) PDF for venue and council approvals.
+ * Generates an Event Risk Assessment & Method Statement (RAMS) PDF template for venue and council applications.
  */
-export function generateRamsPdf({ community, event, leaderName, policyNumber }) {
+export function generateRamsPdf({ community, event, leaderName }) {
   const pdf = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
-    format: 'a4'
+    format: 'a4',
   });
 
   const commName = community?.name || 'Community';
@@ -209,8 +264,11 @@ export function generateRamsPdf({ community, event, leaderName, policyNumber }) 
   const evDate = event?.date || 'Scheduled Date';
   const evTime = event?.time || '10:00';
   const evLoc = cleanLocationName(event?.location || 'Designated Venue / Meeting Point');
-  const lead = leaderName || 'Lead Organizer';
-  const policyNo = policyNumber || `MC-SAFE-2026-${(community?.id || 'COMM').slice(0, 6).toUpperCase()}`;
+  const lead = leaderName || 'Lead Organiser';
+  const hasRealPli = hasValidRecordedInsurance(community);
+  const insuranceLine = hasRealPli
+    ? `${community.insurance_tier || 'Independent Insurer'} (${community.insurance_policy_number})`
+    : 'Attach host PLI certificate if required';
   const capacity = event?.maxCapacity || event?.attendees || 25;
 
   // Header Box
@@ -220,17 +278,17 @@ export function generateRamsPdf({ community, event, leaderName, policyNumber }) 
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(14);
   pdf.setTextColor(255, 255, 255);
-  pdf.text('EVENT SAFETY RISK ASSESSMENT & VENUE PACK', 105, 20, { align: 'center' });
+  pdf.text('EVENT RISK ASSESSMENT & SAFETY TEMPLATE (RAMS)', 105, 20, { align: 'center' });
 
   pdf.setFontSize(8.5);
-  pdf.setTextColor(45, 212, 191);
-  pdf.text('Statutory Health, Safety & Venue Compliance Document • MORE Community Shield', 105, 28, { align: 'center' });
+  pdf.setTextColor(247, 153, 132);
+  pdf.text('Prepared by Independent Event Organiser via More Community', 105, 28, { align: 'center' });
 
   // Section 1: Event Summary
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(10);
   pdf.setTextColor(15, 23, 42);
-  pdf.text('1. EVENT & ORGANIZER PARTICULARS', 12, 42);
+  pdf.text('1. EVENT & ORGANISER PARTICULARS', 12, 42);
 
   pdf.setFillColor(248, 250, 252);
   pdf.setDrawColor(226, 232, 240);
@@ -241,17 +299,17 @@ export function generateRamsPdf({ community, event, leaderName, policyNumber }) 
     ['Community Group:', commName],
     ['Date & Time:', `${evDate} at ${evTime}`],
     ['Venue / Start Point:', evLoc],
-    ['Lead Organizer:', lead],
+    ['Lead Organiser:', lead],
     ['Expected Attendees:', `Approx. ${capacity} participants`],
-    ['Safety Compliance:', `Venue Safety Pack & Waivers (Ref: ${policyNo})`],
-    ['First Aider on Site:', `${lead} (First Aid Kit Carried)`]
+    ['Host PLI On File:', insuranceLine],
+    ['Emergency Contact:', `${lead} (First Aid Kit / 999 Ready)`],
   ];
 
   metaCols.forEach(([lbl, val], i) => {
     const col = i % 2;
     const row = Math.floor(i / 2);
     const x = col === 0 ? 16 : 108;
-    const y = 53 + (row * 7.5);
+    const y = 53 + row * 7.5;
 
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(8);
@@ -260,7 +318,7 @@ export function generateRamsPdf({ community, event, leaderName, policyNumber }) 
 
     pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(15, 23, 42);
-    pdf.text(pdf.splitTextToSize(val, 55)[0], x + 34, y);
+    pdf.text(pdf.splitTextToSize(String(val), 55)[0], x + 34, y);
   });
 
   // Section 2: Hazard Identification & Risk Matrix
@@ -269,7 +327,6 @@ export function generateRamsPdf({ community, event, leaderName, policyNumber }) 
   pdf.setTextColor(15, 23, 42);
   pdf.text('2. HAZARD IDENTIFICATION & CONTROL MEASURES', 12, 90);
 
-  // Table Header
   pdf.setFillColor(30, 41, 59);
   pdf.rect(12, 94, 186, 8, 'F');
   pdf.setFont('helvetica', 'bold');
@@ -286,37 +343,37 @@ export function generateRamsPdf({ community, event, leaderName, policyNumber }) 
       hazard: 'Slips, Trips & Falls\n(Wet paths, uneven trails, steps)',
       risk: 'Members & Public',
       initial: 'Med',
-      controls: 'Pre-event route inspection. Briefing on suitable footwear. Avoid unlit or icy paths. Lead walks at comfortable pace with sweeper.',
-      res: 'Low'
+      controls: 'Pre-event route check. Briefing on suitable footwear. Avoid unlit or icy paths. Lead moves at comfortable pace with rear sweeper.',
+      res: 'Low',
     },
     {
       hazard: 'Road Crossings & Traffic\n(Urban routes, road transit)',
       risk: 'Pedestrians',
       initial: 'High',
-      controls: 'Use designated signalized or zebra crossings only. Group waits for full clearance before proceeding. High-vis worn in dim light.',
-      res: 'Low'
+      controls: 'Use signalised or zebra crossings where available. Group waits for full clearance before crossing. High-vis encouraged in low light.',
+      res: 'Low',
     },
     {
       hazard: 'Adverse Weather\n(Extreme heat, heavy rain, gale)',
       risk: 'All Participants',
       initial: 'Med',
-      controls: 'Continuous Met Office forecast monitoring. Hydration reminders. Dynamic cancellation/postponement policy if severe weather warnings issued.',
-      res: 'Low'
+      controls: 'Check Met Office forecast beforehand. Hydration reminders. Postpone or move indoors via Quick Plan Change if severe warnings issue.',
+      res: 'Low',
     },
     {
       hazard: 'Medical Emergency\n(Sudden illness, fainting, sprain)',
       risk: 'Affected Member',
       initial: 'Med',
-      controls: 'Equipped First Aid kit carried by organizer. Mobile phone charged for 999 escalation. Emergency contact details stored in digital RSVP app.',
-      res: 'Low'
+      controls: 'Basic first aid kit carried. Charged mobile phone for 999 escalation. Optional ICE emergency contacts stored in RSVP register.',
+      res: 'Low',
     },
     {
       hazard: 'Lost / Separated Persons\n(Large groups, parkland trails)',
       risk: 'New Members',
       initial: 'Med',
-      controls: 'Attendee check-in via QR code at start and finish. Co-leader acts as rear sweeper. Agreed regrouping checkpoints every 15-20 minutes.',
-      res: 'Low'
-    }
+      controls: 'Registration check-in at start and finish. Co-host acts as rear sweeper. Agreed regrouping checkpoints every 15–20 minutes.',
+      res: 'Low',
+    },
   ];
 
   let tableY = 102;
@@ -357,21 +414,21 @@ export function generateRamsPdf({ community, event, leaderName, policyNumber }) 
     tableY += 17;
   });
 
-  // Section 3: Emergency Protocol & Declaration
+  // Section 3: Emergency Protocol & Sign-off
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(10);
   pdf.setTextColor(15, 23, 42);
-  pdf.text('3. EMERGENCY ESCALATION & SIGN-OFF', 12, 198);
+  pdf.text('3. EMERGENCY ESCALATION & ORGANISER SIGN-OFF', 12, 198);
 
   pdf.setFillColor(248, 250, 252);
   pdf.setDrawColor(226, 232, 240);
   pdf.roundedRect(12, 202, 186, 68, 2, 2, 'FD');
 
   const emergencySteps = [
-    '1. Primary Care: Assess airway, breathing, circulation. Administer basic first aid from kit.',
-    '2. Emergency Services: Call 999/112 immediately if condition is critical, head trauma, or fracture suspected.',
-    '3. What3Words / Exact Coordinates: Provide precise GPS pin to paramedics from the MORE event map pin.',
-    '4. Incident Reporting: File an incident report within 24 hours on the MORE Community Leader dashboard for compliance log.'
+    '1. Immediate Safety: Pause the group safely and assess any injured participant.',
+    '2. Emergency Services: Call 999 / 112 immediately for serious injury, chest pain, head trauma, or collapse.',
+    '3. Exact Location: Share precise meeting point / GPS pin or What3Words with emergency responders.',
+    '4. Host Review: Review and adapt this template to match your specific route, venue, or activity before the meetup.',
   ];
 
   pdf.setFont('helvetica', 'bold');
@@ -383,24 +440,23 @@ export function generateRamsPdf({ community, event, leaderName, policyNumber }) 
   pdf.setFontSize(8);
   pdf.setTextColor(51, 65, 85);
   emergencySteps.forEach((s, idx) => {
-    pdf.text(s, 16, 215 + (idx * 5));
+    pdf.text(s, 16, 215 + idx * 5);
   });
 
-  // Sign-off signature block
   pdf.line(16, 254, 85, 254);
   pdf.line(116, 254, 185, 254);
 
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8);
   pdf.setTextColor(15, 23, 42);
-  pdf.text('Lead Organizer Signature:', 16, 259);
-  pdf.text('Date of Risk Assessment:', 116, 259);
+  pdf.text('Lead Organiser Signature:', 16, 259);
+  pdf.text('Date Reviewed:', 116, 259);
 
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(100, 116, 139);
   pdf.text(lead, 16, 264);
-  pdf.text(new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), 116, 264);
+  pdf.text(new Date().toLocaleDateString('en-GB'), 116, 264);
 
-  const cleanEvName = `MORE-Safety-Pack-${evTitle.replace(/[^a-zA-Z0-9]/g, '-')}.pdf`;
-  pdf.save(cleanEvName);
+  const cleanFileName = `MORE-RAMS-${evTitle.replace(/[^a-zA-Z0-9]/g, '-')}.pdf`;
+  pdf.save(cleanFileName);
 }

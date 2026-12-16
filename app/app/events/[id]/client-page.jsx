@@ -6,6 +6,7 @@ import dynamic from 'next/dynamic';
 import { CaretLeft as ChevronLeft, ShareNetwork as Share2, Car, MapPin, CalendarBlank as Calendar, Clock, Users, CheckCircle as CheckCircle2, Info, List, Pulse as Activity, Check, MapTrifold as Map, Ticket, CurrencyDollar as DollarSign, Copy, ArrowSquareOut as ExternalLink, NavigationArrow as Navigation, VideoCamera as Video, Warning as AlertTriangle, Image as ImageIcon, Scan as ScanLine, Archive, Repeat, ChatCircle as MessageCircle, Money as Banknote, CreditCard, LockSimple as Lock, CaretRight as ChevronRight, X, UserCheck, Shield, CaretDown as ChevronDown, Camera, Question as HelpCircle, ChatText as MessageSquare, Compass, TreeEvergreen as Trees, WifiSlash as WifiOff, Broadcast as Radio, Sparkle as Sparkles, QrCode, Bell, Play, FirstAidKit as HeartPulse } from '@phosphor-icons/react';
 import { useAppContext } from '../../../src/context/AppContext';
 import { useToast } from '../../../src/components/Toast';
+import { hasValidRecordedInsurance } from '../../../src/lib/insurance';
 import InfoExplainer from '../../../src/components/InfoExplainer';
 import { isEventPast, isEventUpcoming, isEventToday, parseEventDateTime, getEventCommGuards, downloadIcs, getGoogleCalendarEventUrl, getWhatsAppShareUrl, getCalendarFeedUrls, getUserCalendarFeedUrls } from '../../../src/lib/calendar';
 import { formatEventDate } from '../../../src/lib/recurrence';
@@ -2428,12 +2429,12 @@ export default function EventClient({ id }) {
                 </>
               )}
 
-              {(community?.is_insured || community?.insurance_tier === 'pro') && (
+              {hasValidRecordedInsurance(community) && (
                 <>
                   <span style={{ color: 'var(--slate-600)', fontSize: '0.85rem' }}>•</span>
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 10px', background: 'rgba(235, 87, 56,0.1)', border: '1px solid rgba(235, 87, 56,0.25)', borderRadius: '99px', fontSize: '0.75rem', color: 'var(--teal-300)', fontWeight: 600, maxWidth: '100%', flexWrap: 'wrap', lineHeight: 1.3 }}>
                     <Shield size={12} color="#F27257" style={{ flexShrink: 0 }} />
-                    <span>Verified &amp; Insured Host</span>
+                    <span>Insured Host (PLI)</span>
                   </div>
                 </>
               )}

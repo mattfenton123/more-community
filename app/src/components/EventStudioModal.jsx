@@ -1734,8 +1734,7 @@ export default function EventStudioModal({
                   {/* Transparent Leader Fee & Payout Breakdown */}
                   {(() => {
                     const p = parseFloat(eventForm.ticketPrice) || 0;
-                    const isPro = Boolean(community?.is_insured || community?.insurance_tier === 'pro');
-                    const platformPct = isPro ? 0.02 : 0.05;
+                    const platformPct = 0.05;
                     const platformFee = p * platformPct;
                     const stripeFee = p * 0.015 + 0.2;
                     const netPayout = Math.max(0, p - platformFee - stripeFee);
@@ -1760,7 +1759,7 @@ export default function EventStudioModal({
                           <span style={{ fontWeight: 700, color: 'var(--ink-primary)' }}>£{p.toFixed(2)}</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ink-secondary)' }}>
-                          <span>More platform fee ({isPro ? '2% Pro' : '5% standard'})</span>
+                          <span>More platform fee (5% flat on paid tickets)</span>
                           <span>-£{platformFee.toFixed(2)}</span>
                         </div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--ink-secondary)' }}>

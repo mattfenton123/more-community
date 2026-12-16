@@ -95,45 +95,17 @@ export async function POST(req) {
 
     // 2. Fetch and strictly verify price from database
     if (type === 'leader_pro') {
-      const { data: commData, error: commErr } = await supabase
-        .from('communities')
-        .select('id, name, leader_id')
-        .eq('id', communityId)
-        .maybeSingle();
-
-      if (commErr || !commData) {
-        if (commErr) console.error('Stripe checkout community lookup error:', commErr);
-        return NextResponse.json({ error: 'Community not found' }, { status: 404 });
-      }
-
-      // Strictly verify community leader, co-leader, or verified platform admin
-      let canUpgradePro = Boolean(isPlatformAdminEmail(authUser.email) || (commData.leader_id && authUser.id === commData.leader_id));
-      if (!canUpgradePro) {
-        const { data: memRow } = await supabase
-          .from('community_memberships')
-          .select('role')
-          .eq('community_id', communityId)
-          .eq('user_id', authUser.id)
-          .maybeSingle();
-        if (memRow?.role === 'Leader' || memRow?.role === 'Co-Leader') {
-          canUpgradePro = true;
-        }
-      }
-      if (!canUpgradePro) {
-        return NextResponse.json({ error: 'Only community leaders can activate Leader Pro' }, { status: 403 });
-      }
-
-      const isAnnual = interval === 'annual';
-      verifiedPrice = isAnnual ? 165.00 : 16.50;
-      verifiedTitle = `MORE Leader Pro (${isAnnual ? 'Annual' : 'Monthly'})`;
-      recurringInterval = isAnnual ? 'year' : 'month';
-      isSubscription = true;
-      leaderStripeAccountId = null; // Direct to platform
-      feePercent = 0;
+      return NextResponse.json(
+        {
+          error:
+            'Club safety packs and independent PLI tracking are now 100% free inside your Club Safety & Insurance Vault. More Community is not FCA-regulated and does not sell insurance.',
+        },
+        { status: 410 }
+      );
     } else if (type === 'subscription') {
       const { data: commData, error: commErr } = await supabase
         .from('communities')
-        .select('id, name, subscription_price, stripe_account_id, is_insured, insurance_tier')
+        .select('id, name, subscription_price, stripe_account_id')
         .eq('id', communityId)
         .maybeSingle();
 
@@ -155,9 +127,8 @@ export async function POST(req) {
         leaderStripeAccountId = commData.stripe_account_id;
       }
 
-      // Pro leaders get 2% reduced platform fee (60% discount), standard leaders pay 5%
-      const isProLeader = Boolean(commData.is_insured || commData.insurance_tier === 'pro');
-      feePercent = isProLeader ? 2 : 5;
+      // Flat 5% platform fee on paid memberships (£0 added for members)
+      feePercent = 5;
     } else if (type === 'sponsor_subscription') {
       const { data: propRow, error: propErr } = await supabase
         .from('partner_proposals')
@@ -273,8 +244,8 @@ export async function POST(req) {
           if (commData.stripe_account_id && !commData.stripe_account_id.startsWith('acct_express_demo')) {
             leaderStripeAccountId = commData.stripe_account_id;
           }
-          const isProLeader = Boolean(commData.is_insured || commData.insurance_tier === 'pro');
-          feePercent = isProLeader ? 2 : 5;
+          // Flat 5% platform fee on paid event tickets (£0 added for buyers)
+          feePercent = 5;
         }
       }
     }
@@ -376,13 +347,11 @@ export async function POST(req) {
             currency: 'gbp',
             product_data: {
               name: isSubscription ? verifiedTitle : `Ticket: ${verifiedTitle}`,
-              description: type === 'leader_pro'
-                ? '£5M Organiser Legal Protection, Council Safety Packs, Digital Waivers, Verified Trust Shield & 2% Reduced Ticket Fees'
-                : type === 'sponsor_subscription'
-                  ? (feePercent === 0
-                      ? 'Commercial town-wide platform placement on More Community (cancel anytime)'
-                      : 'Commercial local club sponsorship & brand placement — 80% to club, 20% platform service fee (cancel anytime)')
-                  : (isSubscription ? 'Monthly community membership' : (ticketQuantity === 2 ? 'Community event ticket (You + 1 Guest)' : 'Community event ticket')),
+              description: type === 'sponsor_subscription'
+                ? (feePercent === 0
+                    ? 'Commercial town-wide platform placement on More Community (cancel anytime)'
+                    : 'Commercial local club sponsorship & brand placement — 80% to club, 20% platform service fee (cancel anytime)')
+                : (isSubscription ? 'Monthly community membership' : (ticketQuantity === 2 ? 'Community event ticket (You + 1 Guest)' : 'Community event ticket')),
             },
             unit_amount: unitAmountPence,
             ...(isSubscription ? { recurring: { interval: recurringInterval } } : {}),

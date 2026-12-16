@@ -16,6 +16,7 @@ import { resolveUserAvatar } from '../../../src/lib/avatar';
 import { getEventPath } from '../../../src/lib/eventLinks';
 import { findCommunityByParam, getCommunitySlug } from '../../../src/lib/communityLinks';
 import { isCommunityPendingChapter, isCommunityDeclinedChapter, canViewPendingChapter, isFoundingLeaderOfChapter, getCommunityVisibility, isCommunityInviteOnly, canViewCommunityContent } from '../../../src/lib/communityVisibility';
+import { hasValidRecordedInsurance } from '../../../src/lib/insurance';
 
 const VideoUploader = dynamic(() => import('../../../src/components/VideoUploader'), { ssr: false });
 const EmojiPicker = dynamic(() => import('emoji-picker-react'), { ssr: false });
@@ -1053,7 +1054,7 @@ export default function CommunityProfile() {
                 {community.category || (community.tags && community.tags[0]) || 'Community'}
               </span>
 
-              {Boolean(community.is_insured || community.insurance_tier === 'pro') && (
+              {hasValidRecordedInsurance(community) && (
                 <div style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -1067,7 +1068,7 @@ export default function CommunityProfile() {
                   fontWeight: 700,
                   border: '1px solid rgba(244, 241, 234, 0.2)'
                 }}>
-                  <Shield size={12} color="#F4F1EA" /> Leader Pro · Verified
+                  <Shield size={12} color="#F4F1EA" /> Insured Host (PLI)
                 </div>
               )}
             </div>
@@ -3470,14 +3471,14 @@ export default function CommunityProfile() {
               <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid rgba(255,255,255,0.08)', display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
                 <Shield size={18} color="var(--teal-400)" style={{ flexShrink: 0, marginTop: '2px' }} />
                 <div style={{ flex: 1 }}>
-                  {(community.is_insured || community.insurance_tier === 'pro') ? (
+                  {hasValidRecordedInsurance(community) ? (
                     <>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 700, color: 'var(--white)' }}>
-                        <span>Verified &amp; Insured Community</span>
+                        <span>Insured Local Host</span>
                         <InfoExplainer explainerKey="page_community" size={13} />
                       </div>
                       <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', lineHeight: 1.35, marginTop: '2px' }}>
-                        Vetted organiser, council-safe guidelines, and public liability protection.
+                        Host has recorded independent UK Public Liability cover ({community.insurance_tier}) alongside community safety guidelines.
                       </div>
                     </>
                   ) : community.verified ? (

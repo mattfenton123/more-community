@@ -363,9 +363,8 @@ export default function LeaderAICoPilot({
     };
   }, [onClose]);
 
-  const hasProAccess = Boolean(
-    isPro || user?.isAdmin || community?.is_insured || community?.insurance_tier === 'pro'
-  );
+  // All club tools & document exports are free for community leaders
+  const hasProAccess = true;
   const communityLoc = cleanLocationName(community?.location_name) || 'Tunbridge Wells';
   const communitySlug = useMemo(
     () => (community ? getCommunitySlug(community, communities || []) : ''),

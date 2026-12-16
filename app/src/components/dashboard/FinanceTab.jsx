@@ -137,26 +137,26 @@ export default function FinanceTab({
             <div style={{ background: 'var(--surface-elevated)', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--hairline-border)' }}>
               <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '3px' }}>This Month (Est. Net)</div>
               <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--brand-accent)' }}>
-                £{((stats.monthRevenue || 0) * (isShieldActive ? 0.98 : 0.95)).toFixed(2)}
+                £{((stats.monthRevenue || 0) * 0.95).toFixed(2)}
               </div>
-              <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>After platform fee</div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>After 5% platform fee</div>
             </div>
             <div style={{ background: 'var(--surface-elevated)', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--hairline-border)' }}>
               <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '3px' }}>All-Time (Est. Net)</div>
               <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
-                £{((stats.totalRevenue || 0) * (isShieldActive ? 0.98 : 0.95)).toFixed(2)}
+                £{((stats.totalRevenue || 0) * 0.95).toFixed(2)}
               </div>
               <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                {isShieldActive ? '98% Leader share (Pro)' : '95% Leader share'}
+                95% Leader share
               </div>
             </div>
             <div style={{ background: 'var(--surface-elevated)', padding: '12px 14px', borderRadius: '12px', border: '1px solid var(--hairline-border)' }}>
               <div style={{ fontSize: '0.7rem', color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '3px' }}>Platform Split</div>
               <div style={{ fontSize: '1.3rem', fontWeight: 800, color: '#2563eb' }}>
-                {isShieldActive ? '98% / 2%' : '95% / 5%'}
+                95% / 5%
               </div>
               <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                {isShieldActive ? '2% reduced fee (Pro)' : '5% standard fee'}
+                Flat 5% on paid tickets (£0 buyer fee)
               </div>
             </div>
           </div>
@@ -174,8 +174,7 @@ export default function FinanceTab({
           >
             <p style={{ color: 'var(--ink-secondary)', margin: 0, fontSize: '0.86rem', lineHeight: 1.5 }}>
               Connect your UK bank account in under 2 minutes to sell paid tickets or memberships. You keep{' '}
-              <strong style={{ color: 'var(--ink-primary)' }}>95%</strong> of every sale (or{' '}
-              <strong style={{ color: 'var(--ink-primary)' }}>98%</strong> with Leader Pro); standard Stripe card fees (~1.5% + 20p UK) are deducted directly by Stripe.
+              <strong style={{ color: 'var(--ink-primary)' }}>95%</strong> of every paid sale with £0 booking fees added for attendees; standard Stripe card fees (~1.5% + 20p UK) are deducted directly by Stripe. Free events always cost £0.
             </p>
             <div>
               <button

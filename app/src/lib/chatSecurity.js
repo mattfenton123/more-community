@@ -279,10 +279,10 @@ export function calculateUserTrustLevel(targetUser, memberships = {}, events = [
   if (isLeader) {
     return {
       level: 'Community Leader',
-      badge: '👑 Leader Pro Protected',
+      badge: '⭐ Community Leader',
       badgeColor: '#EB5738',
       isVerified: true,
-      description: 'Verified community leader covered by Leader Shield insurance.',
+      description: 'Active local community organiser on More Community.',
       score: 100
     };
   }

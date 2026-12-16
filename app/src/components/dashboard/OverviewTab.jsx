@@ -959,12 +959,14 @@ export default function OverviewTab({
                 {!isChecklistIncomplete && setupChecklistBlock}
 
                 {(() => {
-                  const refCode = community.insurance_policy_number || `MC-SAFE-2026-${community.id.slice(0, 6).toUpperCase()}`;
+                  const expiryLabel = community?.insurance_expires_at
+                    ? new Date(community.insurance_expires_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+                    : '';
 
                   return isShieldActive ? (
                     <div style={{
                       background: 'var(--surface-card)',
-                      border: '1px solid rgba(235, 87, 56, 0.35)',
+                      border: '1px solid rgba(16, 185, 129, 0.35)',
                       borderRadius: '16px',
                       padding: '16px 18px',
                       display: 'flex',
@@ -974,32 +976,32 @@ export default function OverviewTab({
                       flexWrap: 'wrap'
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <div style={{ width: '40px', height: '40px', borderRadius: '11px', background: 'var(--brand-accent-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                          <Shield size={20} color="var(--brand-accent)" />
+                        <div style={{ width: '40px', height: '40px', borderRadius: '11px', background: 'rgba(16, 185, 129, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                          <Shield size={20} color="#10b981" />
                         </div>
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                            <span style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.94rem' }}>MORE Leader Pro Active</span>
-                            <span style={{ fontSize: '0.66rem', background: '#15803D', color: '#FFFFFF', padding: '2px 7px', borderRadius: '99px', fontWeight: 700 }}>2% FEES</span>
+                            <span style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.94rem' }}>Club Safety &amp; Insurance Vault</span>
+                            <span style={{ fontSize: '0.66rem', background: '#15803D', color: '#FFFFFF', padding: '2px 7px', borderRadius: '99px', fontWeight: 700 }}>PLI RECORDED</span>
                           </div>
                           <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                            Venue Safety Pack (RAMS) · Digital Waivers · Priority Local Discovery
+                            {community.insurance_tier || 'Independent Insurer'}{expiryLabel ? ` · Renews ${expiryLabel}` : ''} · Free Venue RAMS PDFs
                           </div>
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: '8px' }}>
                         <button onClick={() => setShowShieldModal(true)} className="btn btn-outline interactive-press" style={{ padding: '8px 12px', fontSize: '0.76rem' }}>
-                          Manage
+                          Manage Vault
                         </button>
-                        <button onClick={async () => { const { generatePliCertificatePdf } = await import('../../lib/insurance'); generatePliCertificatePdf({ community, leaderName: user?.name, policyNumber: refCode }); }} className="btn btn-primary interactive-press" style={{ padding: '8px 12px', fontSize: '0.76rem', color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                          <Download size={13} /> Safety Pack
+                        <button onClick={async () => { const { generateRamsPdf } = await import('../../lib/insurance'); generateRamsPdf({ community, event: { title: `${community.name} Meetup`, date: new Date().toISOString().split('T')[0], time: '10:00', location: community.location_name || 'Local Meeting Point' }, leaderName: user?.name }); }} className="btn btn-primary interactive-press" style={{ padding: '8px 12px', fontSize: '0.76rem', color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <Download size={13} /> RAMS Pack
                         </button>
                       </div>
                     </div>
                   ) : (
                     <div style={{
                       background: 'var(--surface-card)',
-                      border: '1px solid rgba(217, 119, 6, 0.35)',
+                      border: '1px solid rgba(217, 119, 6, 0.32)',
                       borderRadius: '16px',
                       padding: '16px 18px',
                       display: 'flex',
@@ -1013,15 +1015,14 @@ export default function OverviewTab({
                           <Shield size={20} color="#D97706" />
                         </div>
                         <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.96rem', fontFamily: 'var(--font-heading)' }}>Upgrade to Leader Pro</span>
-                            <span style={{ fontSize: '0.66rem', background: '#B45309', color: '#FFFFFF', padding: '2px 7px', borderRadius: '5px', fontWeight: 800, letterSpacing: '0.04em' }}>PRO</span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <span style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.96rem', fontFamily: 'var(--font-heading)' }}>Club Safety &amp; Insurance Vault</span>
+                            <span style={{ fontSize: '0.66rem', background: 'rgba(16, 185, 129, 0.16)', color: '#10b981', padding: '2px 7px', borderRadius: '99px', fontWeight: 800, letterSpacing: '0.04em' }}>FREE</span>
                           </div>
                           <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', lineHeight: 1.35 }}>
-                            <span style={{ color: 'var(--brand-accent)' }}><strong>✓ 2% ticket fee</strong> (save 60%)</span>
-                            <span><strong>✓ Venue RAMS PDFs</strong></span>
-                            <span><strong>✓ Digital waivers</strong></span>
-                            <span><strong>✓ Group PLI waitlist</strong></span>
+                            <span><strong>✓ Free RAMS templates</strong></span>
+                            <span><strong>✓ Track PLI expiry</strong></span>
+                            <span><strong>✓ Independent UK insurers</strong></span>
                           </div>
                         </div>
                       </div>
@@ -1030,7 +1031,7 @@ export default function OverviewTab({
                         className="btn btn-primary interactive-press"
                         style={{ padding: '8px 14px', fontSize: '0.8rem', fontWeight: 700, color: '#FFFFFF', display: 'flex', alignItems: 'center', gap: '6px', borderRadius: '10px' }}
                       >
-                        <Crown size={14} /> Learn More (£16.50/mo)
+                        <Shield size={14} /> Open Safety Vault
                       </button>
                     </div>
                   );

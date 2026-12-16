@@ -121,7 +121,7 @@ function StepBasics({ name, setName, description, setDescription, parentCommunit
                 💰 2. Payment & Revenue Split
               </div>
               <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
-                <strong>You keep 90%</strong> of local ticket revenue (before standard Stripe card fees of 1.5% + 20p): 5% supports the founding network and 5% is the More platform fee (2% on Leader Pro).
+                <strong>You keep 90%</strong> of local ticket revenue (before standard Stripe card fees of 1.5% + 20p): 5% supports the founding network and 5% is the More platform fee (£0 added for buyers).
               </div>
             </div>
 
@@ -805,116 +805,63 @@ function StepPlan({ selectedTier, setSelectedTier, billingInterval, setBillingIn
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '16px', marginBottom: '20px' }}>
-        {/* Free Plan */}
-        <div 
+        {/* Free Forever Plan */}
+        <div
           onClick={() => setSelectedTier('free')}
-          className={`interactive-press ${selectedTier === 'free' ? 'plan-card-selected' : 'plan-card-unselected'}`}
+          className="interactive-press plan-card-selected"
           style={{
             padding: '20px',
             borderRadius: '16px',
             cursor: 'pointer',
-            position: 'relative'
+            position: 'relative',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--slate-300)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Standard Leader</span>
-            {selectedTier === 'free' && <CheckCircle2 size={18} color="var(--teal-400)" />}
+          <div style={{ position: 'absolute', top: '-10px', right: '16px', background: '#15803D', color: '#FFFFFF', fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: '99px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            Included For All Clubs
           </div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--white)', marginBottom: '4px' }}>Free <span style={{ fontSize: '0.85rem', color: 'var(--slate-400)', fontWeight: 500 }}>/ forever</span></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--teal-300)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Grassroots Club OS</span>
+            <CheckCircle2 size={18} color="var(--teal-400)" />
+          </div>
+          <div style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--white)', marginBottom: '4px' }}>£0 <span style={{ fontSize: '0.85rem', color: 'var(--slate-400)', fontWeight: 500 }}>/ forever</span></div>
           <p style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginBottom: '14px', lineHeight: 1.4 }}>
-            Everything you need to launch and grow a thriving local community.
+            Every tool you need to launch, grow, and safely organise your local community — with zero monthly subscription.
           </p>
-          <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 14px 0', fontSize: '0.8rem', color: 'var(--slate-300)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>✓ Unlimited events & RSVPs</li>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>✓ Member chat & community feed</li>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>✓ <strong>5% platform fee</strong> on paid tickets</li>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>✓ Standard Stripe card fees apply</li>
+          <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 6px 0', fontSize: '0.8rem', color: 'var(--slate-300)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>✓ Unlimited free events, RSVPs &amp; carpools</li>
+            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>✓ Free Council &amp; Venue RAMS safety PDFs</li>
+            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>✓ Keep <strong>80%</strong> of local club sponsorships</li>
+            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>✓ Flat <strong>5% fee</strong> on paid tickets only (£0 buyer fee)</li>
           </ul>
         </div>
 
-        {/* Pro Plan */}
-        <div 
-          onClick={() => setSelectedTier('pro')}
-          className={`interactive-press ${selectedTier === 'pro' ? 'plan-card-selected' : 'plan-card-unselected'}`}
+        {/* Independent Insurance Readiness Card */}
+        <div
           style={{
             padding: '20px',
             borderRadius: '16px',
-            cursor: 'pointer',
-            position: 'relative'
+            background: 'var(--surface-card)',
+            border: '1px solid var(--hairline-border-strong)',
+            position: 'relative',
           }}
         >
-          <div style={{ position: 'absolute', top: '-10px', right: '16px', background: 'var(--brand-accent)', color: '#FFFFFF', fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: '99px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Recommended
-          </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#F27257', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Leader Pro</span>
-            {selectedTier === 'pro' && <CheckCircle2 size={18} color="#F27257" />}
+            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#d97706', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Independent Club Insurance</span>
           </div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--white)', marginBottom: '4px' }}>
-            {billingInterval === 'annual' ? '£165' : '£16.50'}
-            <span style={{ fontSize: '0.82rem', color: 'var(--slate-400)', fontWeight: 500 }}>
-              /{billingInterval === 'annual' ? 'year (Save 17%)' : 'month'}
-            </span>
+          <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--ink-primary)', marginBottom: '6px' }}>
+            Track &amp; Verify Cover in Your Vault
           </div>
-          <p style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginBottom: '14px', lineHeight: 1.4 }}>
-            2% reduced ticket fees (save 60%), instant council &amp; venue safety packs &amp; verified organiser trust shield.
+          <p style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', marginBottom: '12px', lineHeight: 1.45 }}>
+            If a council, hall, or activity requires Public Liability Insurance (or Professional Indemnity for paid instruction), you can record your independent UK policy inside your dashboard&apos;s <strong>Club Safety &amp; Insurance Vault</strong> anytime.
           </p>
-          <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 14px 0', fontSize: '0.8rem', color: 'var(--slate-300)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>✨ <strong>2% Reduced ticket fees</strong> (Save 60% vs 5% standard)</li>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>📄 <strong>Council & Venue Safety Packs</strong> (Council-ready PDF)</li>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>🛡️ <strong>Attendee Safety Waivers</strong> on RSVP</li>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>⭐ <strong>Verified Leader Trust Shield</strong></li>
-          </ul>
-
-          {selectedTier === 'pro' && (
-            <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
-              <button
-                type="button"
-                onClick={(e) => { e.stopPropagation(); setBillingInterval('annual'); }}
-                style={{
-                  flex: 1, padding: '6px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '8px',
-                  background: billingInterval === 'annual' ? 'var(--teal-500)' : 'var(--surface-card)',
-                  color: billingInterval === 'annual' ? '#FFFFFF' : 'var(--slate-300)',
-                  border: 'none', cursor: 'pointer'
-                }}
-              >
-                Annual (£165/yr)
-              </button>
-              <button
-                type="button"
-                onClick={(e) => { e.stopPropagation(); setBillingInterval('monthly'); }}
-                style={{
-                  flex: 1, padding: '6px', fontSize: '0.75rem', fontWeight: 600, borderRadius: '8px',
-                  background: billingInterval === 'monthly' ? 'var(--teal-500)' : 'var(--surface-card)',
-                  color: billingInterval === 'monthly' ? '#FFFFFF' : 'var(--slate-300)',
-                  border: 'none', cursor: 'pointer'
-                }}
-              >
-                Monthly (£16.50/mo)
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="tier-guidance-card" style={{ padding: '14px 16px', borderRadius: '14px', marginBottom: '14px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)' }}>
-        <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span>💡 Which tier does your activity need?</span>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))', gap: '12px', fontSize: '0.75rem', lineHeight: 1.45 }}>
-          <div style={{ background: 'var(--surface-elevated)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--hairline-border)' }}>
-            <strong style={{ color: 'var(--brand-accent)', display: 'block', marginBottom: '3px' }}>✓ Free Tier is 100% fine for:</strong>
-            <span style={{ color: 'var(--ink-secondary)' }}>Book clubs, coffee meetups, casual walking groups, board games, pub socials. Venue insurance covers cafes/pubs, and UK law protects volunteer leaders in public spaces.</span>
-          </div>
-          <div style={{ background: 'var(--brand-accent-soft)', padding: '10px 12px', borderRadius: '10px', border: '1px solid rgba(242, 114, 87,0.28)' }}>
-            <strong style={{ color: '#D97706', display: 'block', marginBottom: '3px' }}>⭐ Upgrade to Pro when you:</strong>
-            <span style={{ color: 'var(--ink-secondary)' }}>Hire council community halls or schools (includes safety documents &amp; member check-ins), run paid coaching/fitness, have a local sponsor, or sell £550+/mo in tickets (saves cash at 2% fees).</span>
-          </div>
+          <p style={{ fontSize: '0.73rem', color: 'var(--ink-muted)', margin: 0, lineHeight: 1.45 }}>
+            More Community is not FCA-regulated and does not sell or advise on insurance. Policies are arranged directly with an FCA-regulated UK insurer or broker.
+          </p>
         </div>
       </div>
 
       <div className="tier-guidance-card" style={{ padding: '12px 16px', borderRadius: '12px', fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.5, background: 'var(--surface-card)', border: '1px solid var(--hairline-border)' }}>
-        <strong style={{ color: 'var(--ink-primary)' }}>Fee Transparency:</strong> MORE Community charges 5% on ticket sales for Free Leaders, or just 2% for Leader Pro. Standard Stripe card processing (~1.5% + 20p UK) is deducted directly by Stripe from payouts. Attendees pay zero extra booking fees.
+        <strong style={{ color: 'var(--ink-primary)' }}>Fee Transparency:</strong> Free clubs and free events cost £0 forever. On paid tickets, More Community charges a flat 5% platform fee with £0 added for attendees (standard Stripe card fees ~1.5% + 20p UK apply).
       </div>
     </div>
   );
@@ -1175,47 +1122,6 @@ export default function CommunityOnboardingFlow({ onComplete }) {
         toast.success('Chapter Application Submitted! 🏛️', `The founding leader of ${parentCommunity.name} has been notified and will review your chapter.`);
       } else {
         toast.success('Community Created!', 'You are ready to go.');
-      }
-
-      if (selectedTier === 'pro') {
-        try {
-          let authHeader = {};
-          try {
-            const { data: { session } } = await supabase.auth.getSession();
-            if (session?.access_token) authHeader = { 'Authorization': `Bearer ${session.access_token}` };
-          } catch (e) {}
-
-          const res = await fetch('/api/stripe/checkout', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...authHeader },
-            body: JSON.stringify({
-              type: 'leader_pro',
-              communityId: newCommunityId,
-              interval: billingInterval,
-              price: billingInterval === 'annual' ? 165 : 16.50,
-              title: `MORE Leader Pro (${billingInterval === 'annual' ? 'Annual' : 'Monthly'})`
-            })
-          });
-          const checkoutData = await res.json();
-          if (res.ok && checkoutData?.embedded && checkoutData?.clientSecret && !checkoutData?.simulated) {
-            setEmbeddedCheckout({
-              clientSecret: checkoutData.clientSecret,
-              stripeAccount: checkoutData.stripeAccount || null,
-              sessionId: checkoutData.sessionId || null,
-              returnUrl: checkoutData.returnUrl || null,
-              title: `MORE Leader Pro (${billingInterval === 'annual' ? 'Annual' : 'Monthly'})`,
-              communityId: newCommunityId,
-            });
-            setIsSubmitting(false);
-            return;
-          }
-          if (res.ok && checkoutData?.url && !checkoutData?.simulated) {
-            window.location.href = checkoutData.url;
-            return;
-          }
-        } catch (checkoutErr) {
-          console.error('Pro checkout redirect error:', checkoutErr);
-        }
       }
 
       router.push(`/community/${newCommunityId}`);
