@@ -3373,7 +3373,7 @@ export default function CommunityProfile() {
               <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid rgba(255,255,255,0.08)', display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
                 <Shield size={18} color="var(--teal-400)" style={{ flexShrink: 0, marginTop: '2px' }} />
                 <div style={{ flex: 1 }}>
-                  {(community.verified || community.is_insured || community.insurance_tier === 'pro') ? (
+                  {(community.is_insured || community.insurance_tier === 'pro') ? (
                     <>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 700, color: 'var(--white)' }}>
                         <span>Verified &amp; Insured Community</span>
@@ -3381,6 +3381,16 @@ export default function CommunityProfile() {
                       </div>
                       <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', lineHeight: 1.35, marginTop: '2px' }}>
                         Vetted organiser, council-safe guidelines, and public liability protection.
+                      </div>
+                    </>
+                  ) : community.verified ? (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 700, color: 'var(--white)' }}>
+                        <span>Verified Local Community</span>
+                        <InfoExplainer explainerKey="page_community" size={13} />
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', lineHeight: 1.35, marginTop: '2px' }}>
+                        Vetted local organiser &amp; community guidelines. Most newcomers arrive solo — leave anytime.
                       </div>
                     </>
                   ) : (
@@ -3670,8 +3680,8 @@ export default function CommunityProfile() {
           <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--brand-accent)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
             {Number(community.subscription_price || 0) > 0 ? `£${community.subscription_price}/mo` : 'Free to Join'}
           </div>
-          <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--ink-primary)', maxWidth: '160px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {nextEvent ? `Next: ${nextEvent.date}` : community.name}
+          <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--ink-primary)', maxWidth: '185px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {nextEvent ? `Next: ${formatEventDate(nextEvent.date) || nextEvent.date}` : community.name}
           </div>
         </div>
 

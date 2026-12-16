@@ -1546,6 +1546,20 @@ textarea.form-input {
   height: 360px;
 }
 
+.desktop-event-layout {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 20px 16px 88px;
+  overflow-x: clip;
+}
+
+.desktop-event-main {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
 .desktop-event-sidebar {
   display: none;
 }
@@ -3206,6 +3220,10 @@ dialog.more-modal-dialog {
   margin: auto;
   overflow: visible;
   color: var(--ink-primary);
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 400;
+  text-align: left;
 
   /* Closed / exit state */
   opacity: 0;

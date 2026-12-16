@@ -29,7 +29,14 @@ import { canViewCommunityContent, isCommunityInviteOnly } from '../../../src/lib
 // Lazy-load heavy modals, QR scanner (jsqr), and below-the-fold / event-day modules
 const DigitalTicket = dynamic(() => import('../../../src/components/DigitalTicket'), { ssr: false });
 const GuestRsvpModal = dynamic(() => import('../../../src/components/GuestRsvpModal'), { ssr: false });
-const CarpoolHub = dynamic(() => import('../../../src/components/CarpoolHub'), { ssr: false });
+const CarpoolHub = dynamic(() => import('../../../src/components/CarpoolHub'), {
+  ssr: false,
+  loading: () => (
+    <div style={{ padding: '18px', borderRadius: '16px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', color: 'var(--ink-muted)', fontSize: '0.84rem', textAlign: 'center' }}>
+      Loading shared lifts…
+    </div>
+  ),
+});
 const QRScanner = dynamic(() => import('../../../src/components/QRScanner'), { ssr: false });
 const RollCallModal = dynamic(() => import('../../../src/components/RollCallModal'), { ssr: false });
 const ShareModal = dynamic(() => import('../../../src/components/ShareModal'), { ssr: false });
@@ -2107,7 +2114,7 @@ export default function EventClient({ id }) {
   }
 
   return (
-    <div className="view-events" style={{ paddingBottom: '100px', minHeight: '100dvh', background: 'var(--slate-950)' }}>
+    <div className="view-events" style={{ paddingBottom: '100px', minHeight: '100dvh', background: 'var(--slate-950)', maxWidth: '100%', overflowX: 'clip' }}>
       {/* Zero-Signal Trail Mode Banner */}
       {isOffline && (
         <div style={{
@@ -2424,8 +2431,9 @@ export default function EventClient({ id }) {
               {(community?.is_insured || community?.insurance_tier === 'pro') && (
                 <>
                   <span style={{ color: 'var(--slate-600)', fontSize: '0.85rem' }}>•</span>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 10px', background: 'rgba(235, 87, 56,0.1)', border: '1px solid rgba(235, 87, 56,0.25)', borderRadius: '99px', fontSize: '0.75rem', color: 'var(--teal-300)', fontWeight: 600 }}>
-                    <Shield size={12} color="#F27257" /> Verified Leader • Council Safety &amp; Organiser Insured
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 10px', background: 'rgba(235, 87, 56,0.1)', border: '1px solid rgba(235, 87, 56,0.25)', borderRadius: '99px', fontSize: '0.75rem', color: 'var(--teal-300)', fontWeight: 600, maxWidth: '100%', flexWrap: 'wrap', lineHeight: 1.3 }}>
+                    <Shield size={12} color="#F27257" style={{ flexShrink: 0 }} />
+                    <span>Verified &amp; Insured Host</span>
                   </div>
                 </>
               )}
@@ -3465,8 +3473,10 @@ export default function EventClient({ id }) {
           {/* Price Header */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--slate-400)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                <span>{isAffiliateGroupTrip ? 'More Group Host Pass' : 'Ticket Price'}</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--slate-400)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  {isAffiliateGroupTrip ? 'More Group Host Pass' : 'Ticket Price'}
+                </span>
                 <InfoExplainer explainerKey="member_rsvp" size={14} />
               </div>
               <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--white)', fontFamily: 'var(--font-heading)' }}>
