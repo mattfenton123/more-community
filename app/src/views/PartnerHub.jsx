@@ -979,7 +979,7 @@ export default function PartnerHub() {
                   <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
                     Combined reach: <strong>{combinedAudience} local members</strong> ·{' '}
                     {selectedClubIds.length >= 4 ? (
-                      <strong>Save with Town Supporter (£49/mo)</strong>
+                      <strong>Save with Town Spotlight (£49/mo)</strong>
                     ) : (
                       <>
                         <strong>£{selectedClubIds.length * 15}/mo</strong> (£{selectedClubIds.length * 12}/mo direct to club funds)
@@ -1281,7 +1281,7 @@ export default function PartnerHub() {
                       Want Town-Wide or Corporate Backing?
                     </div>
                     <p style={{ margin: '3px 0 0', fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                      Feature across Discover, Home Feed, Events &amp; multiple clubs across the town for £49/mo with automated monthly impact reports.
+                      Feature across Discover, Home Feed, Events &amp; opt-in Weekly Local Roundups for £49/mo Founding Rate (100% funds keeping More Community free) with a monthly local summary.
                     </p>
                   </div>
                 </div>
@@ -1299,7 +1299,7 @@ export default function PartnerHub() {
                     gap: '6px',
                   }}
                 >
-                  <Sparkles size={14} /> Explore Town Supporter (£49/mo)
+                  <Sparkles size={14} /> Explore Town Spotlight (£49/mo)
                 </button>
               </div>
             )}
