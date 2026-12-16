@@ -2487,9 +2487,13 @@ button:disabled, [role="button"][aria-disabled="true"] {
   }
 }
 
-/* 3. Sticky Desktop Action Sidebar */
+/* 3. Sticky Desktop Action Sidebar & Mobile Above-the-Fold Join Bar */
 .community-sticky-sidebar {
   display: none;
+}
+
+.community-mobile-join-bar {
+  display: flex;
 }
 
 @media (min-width: 960px) {
@@ -2500,6 +2504,10 @@ button:disabled, [role="button"][aria-disabled="true"] {
     position: sticky !important;
     top: 24px !important;
     z-index: 50 !important;
+  }
+
+  .community-mobile-join-bar {
+    display: none !important;
   }
 }
 

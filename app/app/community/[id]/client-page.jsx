@@ -9,6 +9,8 @@ import { useToast } from '../../../src/components/Toast';
 import ReactMarkdown from 'react-markdown';
 import dynamic from 'next/dynamic';
 import { downloadIcs, getCalendarFeedUrls, isEventUpcoming, isEventPast, parseEventDateTime } from '../../../src/lib/calendar';
+import { formatEventDate } from '../../../src/lib/recurrence';
+import InfoExplainer from '../../../src/components/InfoExplainer';
 import { cleanLocationName } from '../../../src/lib/location';
 import { resolveUserAvatar } from '../../../src/lib/avatar';
 import { getEventPath } from '../../../src/lib/eventLinks';
@@ -109,13 +111,17 @@ export default function CommunityProfile() {
   const [editingGuidelines, setEditingGuidelines] = useState(false);
   const [guidelinesDraft, setGuidelinesDraft] = useState([]);
   const [newGuideline, setNewGuideline] = useState('');
+  const normalizeCommunityTab = (raw) => {
+    if (raw === 'photos') return 'feed';
+    return ['overview', 'events', 'feed', 'members'].includes(raw) ? raw : 'overview';
+  };
   const [activeTab, setActiveTab] = useState(
-    tabParam && ['overview', 'events', 'feed', 'photos', 'members'].includes(tabParam) ? tabParam : 'overview'
+    tabParam ? normalizeCommunityTab(tabParam) : 'overview'
   );
 
   useEffect(() => {
     if (tabParam && ['overview', 'events', 'feed', 'photos', 'members'].includes(tabParam)) {
-      setActiveTab(tabParam);
+      setActiveTab(normalizeCommunityTab(tabParam));
     }
   }, [tabParam]);
   const [expandedComments, setExpandedComments] = useState({});
@@ -1070,11 +1076,12 @@ export default function CommunityProfile() {
 
         {/* Community Identity, Single Editorial Meta Line & Compact Host Byline */}
         <div style={{ padding: '0 20px', marginBottom: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '0 0 8px 0' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '0 0 8px 0', flexWrap: 'wrap' }}>
             <h1 className="community-hero-title" style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(1.8rem, 4vw, 2.4rem)', color: 'var(--ink-primary)', margin: 0, lineHeight: 1.12, fontWeight: 700, letterSpacing: '-0.025em' }}>
               {community.name}
             </h1>
             {community.verified && <BadgeCheck size={24} color="var(--brand-secondary)" style={{ flexShrink: 0 }} />}
+            <InfoExplainer explainerKey="page_community" size={14} />
           </div>
 
           {/* Single clean editorial meta strip */}
@@ -1153,6 +1160,143 @@ export default function CommunityProfile() {
               <MessageCircle size={14} /> Message Host
             </button>
           </div>
+
+          {/* Mobile & Tablet Above-the-Fold Join + Facepile Bar (< 960px where Desktop Sidebar is hidden) */}
+          <div
+            className="community-mobile-join-bar"
+            style={{
+              marginTop: '14px',
+              padding: '12px 14px',
+              borderRadius: '16px',
+              background: 'var(--surface-card)',
+              border: '1px solid var(--hairline-border-strong)',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => canViewInnerContent && setActiveTab('members')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '10px',
+                background: 'none',
+                border: 'none',
+                padding: 0,
+                cursor: canViewInnerContent ? 'pointer' : 'default',
+                textAlign: 'left',
+              }}
+            >
+              {memberList.length > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center' }}>
+                  {memberList.slice(0, 4).map((m, idx) => (
+                    <img
+                      key={m.id || idx}
+                      src={resolveUserAvatar(m, m.name)}
+                      alt={m.name || 'Member'}
+                      style={{
+                        width: '28px',
+                        height: '28px',
+                        borderRadius: '50%',
+                        objectFit: 'cover',
+                        border: '2px solid var(--surface-card)',
+                        marginLeft: idx === 0 ? 0 : '-8px',
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+              <div>
+                <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-primary)', lineHeight: 1.2 }}>
+                  {community.members || memberList.length || 1} local {(community.members || memberList.length || 1) === 1 ? 'member' : 'members'}
+                </div>
+                <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
+                  {Number(community.subscription_price || 0) > 0
+                    ? `£${community.subscription_price}/month · Cancel anytime`
+                    : 'Free to join · Solo-friendly'}
+                </div>
+              </div>
+            </button>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 auto', justifyContent: 'flex-end' }}>
+              {isMember ? (
+                <>
+                  <span style={{
+                    padding: '9px 14px',
+                    borderRadius: '12px',
+                    background: 'var(--brand-accent-soft)',
+                    border: '1px solid rgba(235, 87, 56, 0.3)',
+                    color: 'var(--teal-300)',
+                    fontSize: '0.82rem',
+                    fontWeight: 800,
+                    whiteSpace: 'nowrap',
+                  }}>
+                    ✓ Member
+                  </span>
+                  {community.whatsapp_group && (
+                    <a
+                      href={community.whatsapp_group.startsWith('http') ? community.whatsapp_group : `https://${community.whatsapp_group}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="interactive-press"
+                      style={{
+                        padding: '9px 13px',
+                        borderRadius: '12px',
+                        background: 'var(--brand-secondary)',
+                        color: '#FFFFFF',
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        textDecoration: 'none',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      <MessageCircle size={14} /> WhatsApp
+                    </a>
+                  )}
+                </>
+              ) : isPendingMembership ? (
+                <span style={{
+                  padding: '9px 14px',
+                  borderRadius: '12px',
+                  background: 'rgba(245, 158, 11, 0.14)',
+                  border: '1px solid rgba(245, 158, 11, 0.38)',
+                  color: '#d97706',
+                  fontSize: '0.8rem',
+                  fontWeight: 800,
+                  whiteSpace: 'nowrap',
+                }}>
+                  ⏳ Request Pending
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleJoinLeave(); }}
+                  className="btn btn-primary interactive-press"
+                  style={{
+                    padding: '10px 18px',
+                    borderRadius: '12px',
+                    fontSize: '0.86rem',
+                    fontWeight: 800,
+                    color: '#FFFFFF',
+                    whiteSpace: 'nowrap',
+                    boxShadow: '0 4px 14px rgba(235, 87, 56, 0.28)',
+                  }}
+                >
+                  {requiresJoinApproval
+                    ? (!user?.id ? 'Sign In to Request' : 'Request to Join')
+                    : Number(community.subscription_price || 0) > 0
+                      ? (!user?.id ? `Sign In · £${community.subscription_price}/mo` : `Join · £${community.subscription_price}/mo`)
+                      : (!user?.id ? 'Sign In to Join Free' : 'Join Free')}
+                </button>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Responsive Layout Grid (2 Columns on Desktop) */}
@@ -1161,7 +1305,7 @@ export default function CommunityProfile() {
           <div className="community-main-column" style={{ minWidth: 0, maxWidth: '100%' }}>
 {/* ===== TAB NAVIGATION ===== */}
       <div style={{ padding: 0, marginBottom: '20px', overflow: 'hidden', maxWidth: '100%' }}>
-        <div style={{ 
+        <div role="tablist" aria-label="Community sections" style={{ 
           display: 'flex', 
           gap: '8px', 
           overflowX: 'auto', 
@@ -1174,11 +1318,14 @@ export default function CommunityProfile() {
           {[
             { id: 'overview', label: 'Overview', Icon: Compass },
             { id: 'events', label: `Events (${upcomingEvents.length})`, Icon: Calendar },
-            { id: 'feed', label: 'Feed & Photos', Icon: MessageSquare },
-            { id: 'members', label: `People & Hub (${memberList.length || 1})`, Icon: Users }
+            { id: 'feed', label: 'Chat & Photos', Icon: MessageSquare },
+            { id: 'members', label: `Members (${memberList.length || 1})`, Icon: Users }
           ].map(tab => (
             <button 
               key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`interactive-press community-tab-pill ${activeTab === tab.id ? 'active' : ''}`}
               style={{
@@ -1774,19 +1921,42 @@ export default function CommunityProfile() {
 
         {/* ===== REVIEWS TAB ===== */}
         {activeTab === 'reviews' && (
-          <ReviewsList communityId={communityId} onAddReview={() => {
-            if (!user?.id) {
-              toast.info('Please sign in', 'Sign in to leave a review.');
-              navigate.push(`/login?redirect=${encodeURIComponent(window.location.pathname)}`);
-              return;
-            }
-            if (!isMember) {
-              setShowJoinGuidelinesModal(true);
-              toast.info('Join community first', 'Join this group to share your member review.');
-              return;
-            }
-            setShowReviewForm(true);
-          }} />
+          <div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('overview')}
+              className="interactive-press"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                background: 'var(--surface-card)',
+                border: '1px solid var(--hairline-border-strong)',
+                color: 'var(--ink-primary)',
+                padding: '7px 14px',
+                borderRadius: '999px',
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                marginBottom: '16px',
+              }}
+            >
+              <ChevronLeft size={14} /> Back to Overview
+            </button>
+            <ReviewsList communityId={communityId} onAddReview={() => {
+              if (!user?.id) {
+                toast.info('Please sign in', 'Sign in to leave a review.');
+                navigate.push(`/login?redirect=${encodeURIComponent(window.location.pathname)}`);
+                return;
+              }
+              if (!isMember) {
+                setShowJoinGuidelinesModal(true);
+                toast.info('Join community first', 'Join this group to share your member review.');
+                return;
+              }
+              setShowReviewForm(true);
+            }} />
+          </div>
         )}
 
         {/* ===== OVERVIEW / ABOUT TAB ===== */}
@@ -1821,7 +1991,7 @@ export default function CommunityProfile() {
                 <div className="featured-event-meta" style={{ display: 'flex', flexWrap: 'wrap', gap: '10px 18px', fontSize: '0.85rem', color: 'var(--ink-secondary)', marginBottom: '16px' }}>
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                     <Clock size={14} color="var(--brand-accent)" />
-                    <span><strong>{nextEvent.date}</strong> · {nextEvent.time}</span>
+                    <span><strong>{formatEventDate(nextEvent.date) || nextEvent.date}</strong> · {nextEvent.time}</span>
                   </div>
                   {nextEvent.location && (
                     <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
@@ -1958,6 +2128,84 @@ export default function CommunityProfile() {
               </div>
             </div>
 
+            {/* 3b. Newcomer Rhythm — What a typical meetup feels like */}
+            {(() => {
+              const cat = `${community.category || ''} ${(community.tags || []).join(' ')} ${community.name || ''}`.toLowerCase();
+              const isWalkOrRun = /walk|run|trail|hike|ramble|fitness|sport/.test(cat);
+              const isWellness = /wellness|yoga|breath|mindful|meditat|support|peer/.test(cat);
+              const middleTitle = isWalkOrRun
+                ? 'Relaxed, inclusive pace'
+                : isWellness
+                  ? 'Guided & pressure-free'
+                  : 'Easy, friendly session';
+              const middleDesc = isWalkOrRun
+                ? 'Chatty, all-abilities pace with regular pauses — nobody gets left behind.'
+                : isWellness
+                  ? 'Participate at your own comfort level — no experience or pressure required.'
+                  : 'Welcoming local activity designed so anyone can jump straight in.';
+              return (
+                <div style={{
+                  marginTop: '20px',
+                  marginBottom: '28px',
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border)',
+                  borderRadius: '16px',
+                  padding: '18px',
+                }}>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--brand-accent)', marginBottom: '12px' }}>
+                    First time? What a typical meetup feels like
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
+                    {[
+                      {
+                        step: '1',
+                        title: 'Warm welcome at the pin',
+                        desc: 'Most newcomers arrive solo — the host greets you and introduces you to the group.',
+                      },
+                      {
+                        step: '2',
+                        title: middleTitle,
+                        desc: middleDesc,
+                      },
+                      {
+                        step: '3',
+                        title: 'Optional coffee or chat',
+                        desc: 'Stay for a relaxed catch-up afterwards, or head off whenever suits your day.',
+                      },
+                    ].map((item) => (
+                      <div key={item.step} style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+                        <span style={{
+                          width: '24px',
+                          height: '24px',
+                          borderRadius: '50%',
+                          background: 'var(--brand-accent-soft)',
+                          color: 'var(--brand-accent)',
+                          border: '1px solid rgba(235, 87, 56, 0.28)',
+                          fontSize: '0.74rem',
+                          fontWeight: 800,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                          marginTop: '1px',
+                        }}>
+                          {item.step}
+                        </span>
+                        <div>
+                          <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '2px' }}>
+                            {item.title}
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                            {item.desc}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
             {/* Welcome Video */}
             {community.welcome_video_url ? (
               <div style={{ marginBottom: '32px', borderRadius: '16px', overflow: 'hidden', border: '1px solid var(--hairline-border)' }}>
@@ -1987,7 +2235,19 @@ export default function CommunityProfile() {
                   <h3 style={{ fontSize: '1.25rem', fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)', margin: 0 }}>
                     Community Moments
                   </h3>
-                  <button onClick={() => setActiveTab('photos')} className="interactive-press" style={{ background: 'none', border: 'none', color: 'var(--teal-300)', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer' }}>View All →</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('feed');
+                      setTimeout(() => {
+                        document.getElementById('community-photos-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }, 120);
+                    }}
+                    className="interactive-press"
+                    style={{ background: 'none', border: 'none', color: 'var(--teal-300)', fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    View All →
+                  </button>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', borderRadius: '16px', overflow: 'hidden' }}>
                   {galleryPhotos.slice(0, 3).map((photo, i) => (
@@ -1997,69 +2257,87 @@ export default function CommunityProfile() {
               </div>
             )}
 
-            {/* 5. What Members Say (Real Social Proof moved up!) */}
-            <div style={{ marginBottom: '32px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
-                <h3 style={{ fontSize: '1.25rem', fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)', margin: 0 }}>
-                  What members say
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!user?.id) {
-                      toast.info('Please sign in', 'Sign in to leave a review.');
-                      navigate.push(`/login?redirect=${encodeURIComponent(window.location.pathname)}`);
-                      return;
-                    }
-                    if (!isMember) {
-                      setShowJoinGuidelinesModal(true);
-                      toast.info('Join community first', 'Join this group to share your member review.');
-                      return;
-                    }
-                    setShowReviewForm(true);
-                  }}
-                  className="btn btn-outline interactive-press"
-                  style={{ padding: '6px 14px', fontSize: '0.8rem', borderRadius: '99px' }}
-                >
-                  Leave a Review
-                </button>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {topReviews.length > 0 ? topReviews.map((review) => {
-                  const author = users.find(u => u.id === review.user_id) || { name: 'Community Member', avatar: '/images/default-avatar.svg' };
-                  return (
-                    <div key={review.id} className="review-card" style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', padding: '18px' }}>
-                      <p style={{ margin: '0 0 14px 0', color: 'var(--ink-primary)', fontSize: '0.96rem', lineHeight: 1.6, fontFamily: 'var(--font-heading)', fontStyle: 'italic' }}>"{review.content}"</p>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <img src={author.avatar} alt={author.name} style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover' }} />
-                          <span className="review-author-name" style={{ fontWeight: 600, color: 'var(--ink-secondary)', fontSize: '0.84rem' }}>{author.name}</span>
-                        </div>
-                        <div style={{ display: 'flex', gap: '2px' }}>
-                          {Array.from({ length: 5 }).map((_, i) => (
-                            <Star key={i} size={12} weight={i < review.rating ? 'fill' : 'duotone'} color={i < review.rating ? 'var(--amber-400)' : 'var(--slate-600)'} />
-                          ))}
+            {/* 5. What Members Say (Shown when reviews exist, or compact prompt for existing members) */}
+            {topReviews.length > 0 ? (
+              <div style={{ marginBottom: '32px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', flexWrap: 'wrap', gap: '10px' }}>
+                  <h3 style={{ fontSize: '1.25rem', fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)', margin: 0 }}>
+                    What members say
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!user?.id) {
+                        toast.info('Please sign in', 'Sign in to leave a review.');
+                        navigate.push(`/login?redirect=${encodeURIComponent(window.location.pathname)}`);
+                        return;
+                      }
+                      if (!isMember) {
+                        setShowJoinGuidelinesModal(true);
+                        toast.info('Join community first', 'Join this group to share your member review.');
+                        return;
+                      }
+                      setShowReviewForm(true);
+                    }}
+                    className="btn btn-outline interactive-press"
+                    style={{ padding: '6px 14px', fontSize: '0.8rem', borderRadius: '99px' }}
+                  >
+                    Leave a Review
+                  </button>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  {topReviews.map((review) => {
+                    const author = users.find(u => u.id === review.user_id) || { name: 'Community Member', avatar: '/images/default-avatar.svg' };
+                    return (
+                      <div key={review.id} className="review-card" style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', padding: '18px' }}>
+                        <p style={{ margin: '0 0 14px 0', color: 'var(--ink-primary)', fontSize: '0.96rem', lineHeight: 1.6, fontFamily: 'var(--font-heading)', fontStyle: 'italic' }}>"{review.content}"</p>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <img src={author.avatar} alt={author.name} style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover' }} />
+                            <span className="review-author-name" style={{ fontWeight: 600, color: 'var(--ink-secondary)', fontSize: '0.84rem' }}>{author.name}</span>
+                          </div>
+                          <div style={{ display: 'flex', gap: '2px' }}>
+                            {Array.from({ length: 5 }).map((_, i) => (
+                              <Star key={i} size={12} weight={i < review.rating ? 'fill' : 'duotone'} color={i < review.rating ? 'var(--amber-400)' : 'var(--slate-600)'} />
+                            ))}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  );
-                }) : (
-                  <div style={{ padding: '22px', textAlign: 'center', background: 'var(--surface-card)', borderRadius: '16px', border: '1px dashed var(--hairline-border-strong)' }}>
-                    <p style={{ color: 'var(--ink-muted)', margin: '0 0 10px 0', fontSize: '0.88rem' }}>No member reviews yet — be the first to share what it's like.</p>
-                    {isMember && (
-                      <button onClick={() => { setActiveTab('reviews'); setShowReviewForm(true); }} className="btn btn-outline interactive-press" style={{ padding: '6px 14px', fontSize: '0.82rem', borderRadius: '99px' }}>
-                        Leave a Review
-                      </button>
-                    )}
-                  </div>
-                )}
-                {communityReviews.length > 3 && (
-                  <button onClick={() => setActiveTab('reviews')} className="interactive-press" style={{ background: 'none', border: 'none', color: 'var(--teal-300)', fontSize: '0.86rem', fontWeight: 700, cursor: 'pointer', padding: '6px 0', textAlign: 'left' }}>
-                    Read all {communityReviews.length} reviews →
-                  </button>
-                )}
+                    );
+                  })}
+                  {communityReviews.length > 3 && (
+                    <button onClick={() => setActiveTab('reviews')} className="interactive-press" style={{ background: 'none', border: 'none', color: 'var(--teal-300)', fontSize: '0.86rem', fontWeight: 700, cursor: 'pointer', padding: '6px 0', textAlign: 'left' }}>
+                      Read all {communityReviews.length} reviews →
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
+            ) : isMember ? (
+              <div style={{
+                marginBottom: '28px',
+                padding: '14px 16px',
+                borderRadius: '14px',
+                background: 'var(--surface-card)',
+                border: '1px solid var(--hairline-border)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                flexWrap: 'wrap',
+              }}>
+                <div style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+                  <strong style={{ color: 'var(--ink-primary)' }}>Been to a meetup?</strong> Share a quick note so newcomers know what to expect.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowReviewForm(true)}
+                  className="btn btn-outline interactive-press"
+                  style={{ padding: '6px 14px', fontSize: '0.8rem', borderRadius: '99px', whiteSpace: 'nowrap' }}
+                >
+                  Leave First Review
+                </button>
+              </div>
+            ) : null}
 
             {/* 6. Meet Your Host & Co-Hosts (Single Refined Host Card — replaces 3 duplicate host boxes) */}
             <div className="community-spotlight-card" style={{ marginBottom: '32px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '18px', padding: '22px' }}>
@@ -2134,7 +2412,7 @@ export default function CommunityProfile() {
                       )}
                       <div style={{ padding: '14px', flex: 1 }}>
                         <div style={{ fontSize: '0.76rem', color: 'var(--teal-300)', fontWeight: 700, marginBottom: '4px' }}>
-                          {evt.date} · {evt.time}
+                          {formatEventDate(evt.date) || evt.date} · {evt.time}
                         </div>
                         <div className="event-title" style={{ fontWeight: 700, fontSize: '0.98rem', color: 'var(--ink-primary)', marginBottom: '4px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                           {evt.title}
@@ -2595,7 +2873,7 @@ export default function CommunityProfile() {
                         <div style={{ height: '140px', background: `url(${event.image})`, backgroundSize: 'cover', backgroundPosition: 'center', position: 'relative' }}>
                           <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, transparent 50%, rgba(0,0,0,0.6))' }}></div>
                           <div style={{ position: 'absolute', bottom: '10px', left: '12px', background: 'rgba(235, 87, 56,0.9)', padding: '4px 10px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 700, color: 'var(--white)' }}>
-                            {event.date}
+                            {formatEventDate(event.date) || event.date}
                           </div>
                         </div>
                       )}
@@ -2679,7 +2957,7 @@ export default function CommunityProfile() {
                               Archived
                             </div>
                             <div style={{ position: 'absolute', bottom: '10px', left: '12px', background: 'rgba(51,65,85,0.9)', padding: '4px 10px', borderRadius: '6px', fontSize: '0.7rem', fontWeight: 700, color: 'var(--slate-200)' }}>
-                              {event.date}
+                              {formatEventDate(event.date) || event.date}
                             </div>
                           </div>
                         )}
@@ -2769,9 +3047,9 @@ export default function CommunityProfile() {
           )
         )}
 
-        {/* ===== PHOTOS SECTION (SHOWN ON FEED & PHOTOS TAB) ===== */}
+        {/* ===== PHOTOS SECTION (SHOWN ON CHAT & PHOTOS TAB) ===== */}
         {(activeTab === 'feed' || activeTab === 'photos') && canViewInnerContent && (
-          <div style={{ marginTop: '24px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '18px', padding: '16px', maxWidth: '100%', boxSizing: 'border-box' }}>
+          <div id="community-photos-section" style={{ marginTop: '24px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '18px', padding: '16px', maxWidth: '100%', boxSizing: 'border-box' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '14px' }}>
               <h3 style={{ fontSize: '1.15rem', fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)', margin: 0 }}>
                 📸 Photos &amp; Moments
@@ -3074,10 +3352,10 @@ export default function CommunityProfile() {
                     {nextEvent.title}
                   </div>
                   <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginBottom: '10px' }}>
-                    {nextEvent.date} at {nextEvent.time}
+                    {formatEventDate(nextEvent.date) || nextEvent.date} at {nextEvent.time}
                   </div>
                   <button
-                    onClick={() => navigate.push(`/events/${nextEvent.id}`)}
+                    onClick={() => navigate.push(getEventPath(nextEvent, events))}
                     className="interactive-press"
                     style={{
                       width: '100%', padding: '9px 12px', borderRadius: '10px',
@@ -3086,21 +3364,36 @@ export default function CommunityProfile() {
                       cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
                     }}
                   >
-                    <Calendar size={14} /> RSVP &amp; Carpool
+                    <Calendar size={14} /> RSVP &amp; View Details
                   </button>
                 </div>
               )}
 
-              {/* Safety Guarantee */}
+              {/* Accurate Community Trust & Reassurance Footer */}
               <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid rgba(255,255,255,0.08)', display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
                 <Shield size={18} color="var(--teal-400)" style={{ flexShrink: 0, marginTop: '2px' }} />
-                <div>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--white)' }}>
-                    Verified &amp; Insured Community
-                  </div>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', lineHeight: 1.3, marginTop: '2px' }}>
-                    Vetted organiser, council-safe guidelines, and public liability protection.
-                  </div>
+                <div style={{ flex: 1 }}>
+                  {(community.verified || community.is_insured || community.insurance_tier === 'pro') ? (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 700, color: 'var(--white)' }}>
+                        <span>Verified &amp; Insured Community</span>
+                        <InfoExplainer explainerKey="page_community" size={13} />
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', lineHeight: 1.35, marginTop: '2px' }}>
+                        Vetted organiser, council-safe guidelines, and public liability protection.
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', fontWeight: 700, color: 'var(--white)' }}>
+                        <span>{Number(community.subscription_price || 0) > 0 ? 'Welcoming Local Club' : 'Free & Welcoming Local Club'}</span>
+                        <InfoExplainer explainerKey="page_community" size={13} />
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', lineHeight: 1.35, marginTop: '2px' }}>
+                        Most newcomers arrive solo. Mute notifications or leave anytime — zero lock-in.
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             </div>

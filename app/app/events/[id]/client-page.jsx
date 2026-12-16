@@ -373,7 +373,30 @@ export default function EventClient({ id }) {
   const [rsvpEmergencyError, setRsvpEmergencyError] = useState('');
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [uploadProgressText, setUploadProgressText] = useState('');
+  const [eventTab, setEventTab] = useState('details'); // 'details' | 'chat' | 'photos'
   const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncTabFromHash = () => {
+      const h = (window.location.hash || '').toLowerCase();
+      if (h === '#carpool' || h === '#discussion' || h === '#qna') {
+        setEventTab('chat');
+        const targetId = h.slice(1);
+        setTimeout(() => {
+          document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 140);
+      } else if (h === '#event-memories-gallery' || h === '#photos') {
+        setEventTab('photos');
+        setTimeout(() => {
+          document.getElementById('event-memories-gallery')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 140);
+      }
+    };
+    syncTabFromHash();
+    window.addEventListener('hashchange', syncTabFromHash);
+    return () => window.removeEventListener('hashchange', syncTabFromHash);
+  }, []);
 
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
@@ -771,6 +794,7 @@ export default function EventClient({ id }) {
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }, 180);
     } else if (resolvedPrompt === 'photos' || resolvedPrompt === 'media') {
+      setEventTab('photos');
       setTimeout(() => {
         const el = typeof document !== 'undefined' ? document.getElementById('event-memories-gallery') : null;
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1246,10 +1270,36 @@ export default function EventClient({ id }) {
       : `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(cleanLocationName(event.location) + ', UK')}`;
   })();
   const scrollToDiscussion = () => {
+    setEventTab('chat');
     if (typeof document !== 'undefined') {
-      document.getElementById('discussion')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setTimeout(() => {
+        document.getElementById('discussion')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 90);
     }
   };
+
+  const isCarpoolEnabled = Boolean(
+    community?.allow_carpool !== false &&
+    community?.allowCarpool !== false &&
+    event?.allowCarpool !== false &&
+    event?.allow_carpool !== false &&
+    !event?.description?.includes('[Carpool: disabled]')
+  );
+  const isGuestPlusOneAllowed = Boolean(
+    event?.allow_guests !== false &&
+    event?.allowGuests !== false &&
+    community?.allow_guests !== false &&
+    community?.allowGuests !== false
+  );
+  const firstTimerCount = confirmedAttendees.filter((att) =>
+    Boolean(event?.communityId && isCommunityFirstTimer(att.userId, event.communityId, event.id, events, eventRsvps))
+  ).length;
+  const visibleDiscussionCount = (eventComments?.[event.id] || []).filter(
+    (c) => !String(c.text || '').startsWith('[LIVE_HOST_UPDATE|') && !String(c.text || '').startsWith('[ARRIVAL_BEACON|')
+  ).length;
+  const carpoolCount = isCarpoolEnabled ? (carpools?.[event.id] || []).length : 0;
+  const chatTabCount = visibleDiscussionCount + carpoolCount;
+  const photosTabCount = event.galleryImages?.length || 0;
 
   const eventShareRef = user?.name ? String(user.name).trim().split(/\s+/)[0].replace(/[^a-zA-Z0-9'-]/g, '') : undefined;
   const invitedByRef = (() => {
@@ -1468,16 +1518,13 @@ export default function EventClient({ id }) {
     </div>
   );
 
-  const locationAndCarpoolEl = (
-    <>
-      {event.location && (
-        <EventLocationMap location={event.location} event={event} isLocationShielded={!canSeeSecretLocation} />
-      )}
-      {(community?.allow_carpool !== false && community?.allowCarpool !== false && event?.allowCarpool !== false && event?.allow_carpool !== false && !event?.description?.includes('[Carpool: disabled]')) && (
-        <CarpoolHub event={event} user={user} isAttendee={isGoing} community={community} openOfferSignal={openCarpoolOfferSignal} />
-      )}
-    </>
-  );
+  const locationMapEl = event.location ? (
+    <EventLocationMap location={event.location} event={event} isLocationShielded={!canSeeSecretLocation} />
+  ) : null;
+
+  const carpoolEl = isCarpoolEnabled ? (
+    <CarpoolHub event={event} user={user} isAttendee={isGoing} community={community} openOfferSignal={openCarpoolOfferSignal} />
+  ) : null;
 
   const coHostDiscoveryEl = partnerCommunities.length > 0 && (
     <div style={{
@@ -1679,87 +1726,105 @@ export default function EventClient({ id }) {
         </div>
       )}
 
-      {/* Communal Photo Dump & Memories */}
-      <div id="event-memories-gallery" style={{ marginBottom: '32px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
-          <div>
-            <h3 style={{ fontSize: '1.2rem', margin: 0, color: 'var(--white)', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Camera size={20} color="var(--teal-400)" /> Event Photos &amp; Videos
-            </h3>
-            <div style={{ fontSize: '0.78rem', color: 'var(--slate-400)', marginTop: '2px' }}>
-              Private communal album for event attendees and group leaders (up to 50MB per clip)
+      {(event.maxCapacity || event.minCapacity) && (
+        <div style={{ display: 'flex', gap: '12px', marginBottom: '28px', flexWrap: 'wrap' }}>
+          {event.maxCapacity && (
+            <div style={{ flex: 1, minWidth: '140px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '16px', textAlign: 'center' }}>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--white)' }}>{event.maxCapacity}</div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginTop: '4px' }}>Max capacity</div>
+              {spotsLeft !== null && <div style={{ fontSize: '0.85rem', color: spotsLeft < 5 ? 'var(--rose-400)' : 'var(--teal-400)', fontWeight: 600, marginTop: '6px' }}>{spotsLeft === 0 ? 'Sold out' : `${spotsLeft} spots left`}</div>}
             </div>
-          </div>
-
-          {canAccessEventPhotos && (
-            <div>
-              <input
-                type="file"
-                accept="image/*,video/*"
-                multiple
-                ref={photoInputRef}
-                onChange={handlePhotoUpload}
-                style={{ display: 'none' }}
-              />
-              <button
-                onClick={() => photoInputRef.current?.click()}
-                disabled={isUploadingPhoto}
-                className="interactive-press"
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '6px',
-                  padding: '8px 16px', borderRadius: '99px',
-                  background: 'rgba(235, 87, 56,0.15)', border: '1px solid rgba(235, 87, 56,0.3)',
-                  color: 'var(--teal-300)', fontSize: '0.82rem', fontWeight: 600,
-                  cursor: isUploadingPhoto ? 'wait' : 'pointer'
-                }}
-              >
-                <Camera size={14} /> {isUploadingPhoto ? (uploadProgressText ? `Uploading ${uploadProgressText}...` : 'Uploading...') : '+ Add Photos / Videos'}
-              </button>
+          )}
+          {event.minCapacity && (
+            <div style={{ flex: 1, minWidth: '140px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '16px', textAlign: 'center' }}>
+              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--white)' }}>{event.minCapacity}</div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginTop: '4px' }}>Min to go ahead</div>
+              {(() => {
+                const goingCount = rsvps.filter(r => r.status === 'going').length;
+                const needed = event.minCapacity - goingCount;
+                return needed > 0
+                  ? <div style={{ fontSize: '0.85rem', color: 'var(--amber-400)', fontWeight: 600, marginTop: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}><AlertTriangle size={14} /> {needed} more needed</div>
+                  : <div style={{ fontSize: '0.85rem', color: 'var(--teal-400)', fontWeight: 600, marginTop: '6px' }}>✓ Confirmed!</div>;
+              })()}
             </div>
           )}
         </div>
+      )}
+    </>
+  );
 
-        {!canAccessEventPhotos ? (
+  const photosGalleryEl = (
+    <div id="event-memories-gallery" style={{ marginBottom: '32px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
+        <div>
+          <h3 style={{ fontSize: '1.2rem', margin: 0, color: 'var(--white)', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Camera size={20} color="var(--teal-400)" /> Event Photos &amp; Videos
+          </h3>
+          <div style={{ fontSize: '0.78rem', color: 'var(--slate-400)', marginTop: '2px' }}>
+            Private communal album for event attendees and group leaders (up to 50MB per clip)
+          </div>
+        </div>
+
+        {canAccessEventPhotos && (
+          <button
+            type="button"
+            onClick={() => photoInputRef.current?.click()}
+            disabled={isUploadingPhoto}
+            className="interactive-press"
+            style={{
+              display: 'flex', alignItems: 'center', gap: '6px',
+              padding: '8px 16px', borderRadius: '99px',
+              background: 'rgba(235, 87, 56,0.15)', border: '1px solid rgba(235, 87, 56,0.3)',
+              color: 'var(--teal-300)', fontSize: '0.82rem', fontWeight: 600,
+              cursor: isUploadingPhoto ? 'wait' : 'pointer'
+            }}
+          >
+            <Camera size={14} /> {isUploadingPhoto ? (uploadProgressText ? `Uploading ${uploadProgressText}...` : 'Uploading...') : '+ Add Photos / Videos'}
+          </button>
+        )}
+      </div>
+
+      {!canAccessEventPhotos ? (
+        <div style={{
+          background: 'var(--surface-card)',
+          border: '1px dashed var(--hairline-border-strong)',
+          borderRadius: '16px',
+          padding: '22px 20px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '14px',
+        }}>
           <div style={{
-            background: 'var(--surface-card)',
-            border: '1px dashed var(--hairline-border-strong)',
-            borderRadius: '16px',
-            padding: '22px 20px',
+            width: '40px',
+            height: '40px',
+            borderRadius: '12px',
+            background: 'var(--surface-elevated)',
+            border: '1px solid var(--hairline-border-strong)',
             display: 'flex',
             alignItems: 'center',
-            gap: '14px',
+            justifyContent: 'center',
+            flexShrink: 0,
+            color: 'var(--teal-400)',
           }}>
-            <div style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '12px',
-              background: 'var(--surface-elevated)',
-              border: '1px solid var(--hairline-border-strong)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              color: 'var(--teal-400)',
-            }}>
-              <Lock size={18} />
+            <Lock size={18} />
+          </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--white)', marginBottom: '2px' }}>
+              Attendee &amp; Leader Only Gallery
+              {event.galleryImages?.length > 0 ? ` • ${event.galleryImages.length} memory${event.galleryImages.length === 1 ? '' : ' items'} shared` : ''}
             </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: '0.9rem', color: 'var(--white)', marginBottom: '2px' }}>
-                Attendee &amp; Leader Only Gallery
-                {event.galleryImages?.length > 0 ? ` • ${event.galleryImages.length} memory${event.galleryImages.length === 1 ? '' : ' items'} shared` : ''}
-              </div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', lineHeight: 1.45 }}>
-                {isEventPast(event)
-                  ? 'Only people who attended this event and group leaders can view or add photos and videos.'
-                  : 'RSVP as Going to view and share photos and videos in this event gallery.'}
-              </div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', lineHeight: 1.45 }}>
+              {isEventPast(event)
+                ? 'Only people who attended this event and group leaders can view or add photos and videos.'
+                : 'RSVP as Going to view and share photos and videos in this event gallery.'}
             </div>
           </div>
-        ) : (event.galleryImages && event.galleryImages.length > 0) ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '10px' }}>
-            {event.galleryImages.map((mediaUrl, pIdx) => {
-              const isVid = isVideoMediaUrl(mediaUrl);
-              return (
+        </div>
+      ) : (event.galleryImages && event.galleryImages.length > 0) ? (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '10px' }}>
+          {event.galleryImages.map((mediaUrl, pIdx) => {
+            const isVid = isVideoMediaUrl(mediaUrl);
+            return (
               <div
                 key={pIdx}
                 onClick={() => setActivePhotoModal(mediaUrl)}
@@ -1841,58 +1906,33 @@ export default function EventClient({ id }) {
                   </button>
                 )}
               </div>
-              );
-            })}
+            );
+          })}
+        </div>
+      ) : (
+        <div style={{
+          background: 'var(--surface-card)', border: '1px dashed var(--hairline-border-strong)',
+          borderRadius: '16px', padding: '24px', textAlign: 'center'
+        }}>
+          <div style={{ fontSize: '0.85rem', color: 'var(--slate-400)', marginBottom: '10px' }}>
+            No photos or videos shared yet. Snap moments during or after the event and add them here for the group!
           </div>
-        ) : (
-          <div style={{
-            background: 'var(--surface-card)', border: '1px dashed var(--hairline-border-strong)',
-            borderRadius: '16px', padding: '24px', textAlign: 'center'
-          }}>
-            <div style={{ fontSize: '0.85rem', color: 'var(--slate-400)', marginBottom: '10px' }}>
-              No photos or videos shared yet. Snap moments during or after the event and add them here for the group!
-            </div>
-            <button
-              onClick={() => photoInputRef.current?.click()}
-              className="interactive-press"
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: '6px',
-                padding: '8px 16px', borderRadius: '99px',
-                background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
-                color: 'var(--slate-200)', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer'
-              }}
-            >
-              <Camera size={14} /> Add Photos or Videos
-            </button>
-          </div>
-        )}
-      </div>
-
-      {(event.maxCapacity || event.minCapacity) && (
-        <div style={{ display: 'flex', gap: '12px', marginBottom: '32px', flexWrap: 'wrap' }}>
-          {event.maxCapacity && (
-            <div style={{ flex: 1, minWidth: '140px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '16px', textAlign: 'center' }}>
-              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--white)' }}>{event.maxCapacity}</div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginTop: '4px' }}>Max capacity</div>
-              {spotsLeft !== null && <div style={{ fontSize: '0.85rem', color: spotsLeft < 5 ? 'var(--rose-400)' : 'var(--teal-400)', fontWeight: 600, marginTop: '6px' }}>{spotsLeft === 0 ? 'Sold out' : `${spotsLeft} spots left`}</div>}
-            </div>
-          )}
-          {event.minCapacity && (
-            <div style={{ flex: 1, minWidth: '140px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '16px', textAlign: 'center' }}>
-              <div style={{ fontSize: '1.5rem', fontWeight: 800, color: 'var(--white)' }}>{event.minCapacity}</div>
-              <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginTop: '4px' }}>Min to go ahead</div>
-              {(() => {
-                const goingCount = rsvps.filter(r => r.status === 'going').length;
-                const needed = event.minCapacity - goingCount;
-                return needed > 0
-                  ? <div style={{ fontSize: '0.85rem', color: 'var(--amber-400)', fontWeight: 600, marginTop: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}><AlertTriangle size={14} /> {needed} more needed</div>
-                  : <div style={{ fontSize: '0.85rem', color: 'var(--teal-400)', fontWeight: 600, marginTop: '6px' }}>✓ Confirmed!</div>;
-              })()}
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => photoInputRef.current?.click()}
+            className="interactive-press"
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: '6px',
+              padding: '8px 16px', borderRadius: '99px',
+              background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)',
+              color: 'var(--slate-200)', fontSize: '0.82rem', fontWeight: 600, cursor: 'pointer'
+            }}
+          >
+            <Camera size={14} /> Add Photos or Videos
+          </button>
         </div>
       )}
-    </>
+    </div>
   );
 
   const deepDiveEl = (
@@ -2334,7 +2374,10 @@ export default function EventClient({ id }) {
                 currentUser={user}
                 onUploadPhoto={
                   canAccessEventPhotos
-                    ? () => photoInputRef.current?.click()
+                    ? () => {
+                        setEventTab('photos');
+                        photoInputRef.current?.click();
+                      }
                     : undefined
                 }
                 onLeaveReview={
@@ -2397,7 +2440,7 @@ export default function EventClient({ id }) {
                   <Calendar size={18} />
                 </div>
                 <div>
-                  <div style={{ fontWeight: 600, color: 'var(--white)', fontSize: '0.96rem' }}>{event.date}</div>
+                  <div style={{ fontWeight: 600, color: 'var(--white)', fontSize: '0.96rem' }}>{formatEventDate(event.date) || event.date}</div>
                   <div style={{ fontSize: '0.82rem', color: 'var(--slate-400)' }}>{event.time}</div>
                 </div>
               </div>
@@ -2445,6 +2488,89 @@ export default function EventClient({ id }) {
                     <MessageCircle size={14} color="var(--brand-accent)" /> Ask / Message Host
                   </button>
                 </div>
+              )}
+            </div>
+
+            {/* First-Timer Confidence & Key Essentials Strip */}
+            <div
+              aria-label="Event essentials"
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '7px',
+                marginTop: '14px',
+              }}
+            >
+              <span style={{
+                display: 'inline-flex', alignItems: 'center', gap: '5px',
+                padding: '5px 11px', borderRadius: '999px',
+                background: Number(event.ticketPrice || 0) > 0 ? 'var(--brand-accent-soft)' : 'rgba(16, 185, 129, 0.12)',
+                border: Number(event.ticketPrice || 0) > 0 ? '1px solid rgba(235, 87, 56, 0.28)' : '1px solid rgba(16, 185, 129, 0.3)',
+                color: Number(event.ticketPrice || 0) > 0 ? 'var(--brand-accent)' : '#10b981',
+                fontSize: '0.76rem', fontWeight: 700,
+              }}>
+                <Ticket size={13} />
+                {Number(event.ticketPrice || 0) > 0
+                  ? `£${Number(event.ticketPrice).toFixed(2).replace(/\.00$/, '')}${(event.allowCash || event.allow_cash) ? ' · Card or Cash' : ''}`
+                  : 'Free to join'}
+              </span>
+              <span style={{
+                display: 'inline-flex', alignItems: 'center', gap: '5px',
+                padding: '5px 11px', borderRadius: '999px',
+                background: 'var(--surface-card)',
+                border: '1px solid var(--hairline-border-strong)',
+                color: 'var(--ink-secondary)',
+                fontSize: '0.76rem', fontWeight: 600,
+              }}>
+                <CheckCircle2 size={13} color="var(--brand-accent)" /> Solo-friendly
+              </span>
+              {isGuestPlusOneAllowed && (
+                <span style={{
+                  display: 'inline-flex', alignItems: 'center', gap: '5px',
+                  padding: '5px 11px', borderRadius: '999px',
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border-strong)',
+                  color: 'var(--ink-secondary)',
+                  fontSize: '0.76rem', fontWeight: 600,
+                }}>
+                  <Users size={13} color="var(--ink-muted)" /> +1 Guests welcome
+                </span>
+              )}
+              {requiresEmergencyContact && (
+                <span style={{
+                  display: 'inline-flex', alignItems: 'center', gap: '5px',
+                  padding: '5px 11px', borderRadius: '999px',
+                  background: 'rgba(239, 68, 68, 0.09)',
+                  border: '1px solid rgba(239, 68, 68, 0.25)',
+                  color: 'var(--ink-secondary)',
+                  fontSize: '0.76rem', fontWeight: 600,
+                }}>
+                  <HeartPulse size={13} color="#ef4444" /> Safety contact required
+                </span>
+              )}
+              {requiresHostApproval && (
+                <span style={{
+                  display: 'inline-flex', alignItems: 'center', gap: '5px',
+                  padding: '5px 11px', borderRadius: '999px',
+                  background: 'rgba(245, 158, 11, 0.1)',
+                  border: '1px solid rgba(245, 158, 11, 0.28)',
+                  color: '#d97706',
+                  fontSize: '0.76rem', fontWeight: 700,
+                }}>
+                  <Lock size={12} /> Host approval required
+                </span>
+              )}
+              {firstTimerCount > 0 && !isEventPast(event) && (
+                <span style={{
+                  display: 'inline-flex', alignItems: 'center', gap: '5px',
+                  padding: '5px 11px', borderRadius: '999px',
+                  background: 'rgba(217, 119, 6, 0.1)',
+                  border: '1px solid rgba(217, 119, 6, 0.3)',
+                  color: '#d97706',
+                  fontSize: '0.76rem', fontWeight: 700,
+                }}>
+                  🌱 {firstTimerCount === 1 ? '1 first-timer going' : `${firstTimerCount} first-timers going`}
+                </span>
               )}
             </div>
 
@@ -3226,28 +3352,105 @@ export default function EventClient({ id }) {
 
           {!isLive && hostApprovalQueueEl}
 
-          <hr style={{ border: 'none', borderTop: '1px solid var(--hairline-border)', margin: '22px 0' }} />
+          {/* Unconditional hidden file input so Post-Meetup Afterglow and Photos tab always work */}
+          {canAccessEventPhotos && (
+            <input
+              type="file"
+              accept="image/*,video/*"
+              multiple
+              ref={photoInputRef}
+              onChange={handlePhotoUpload}
+              style={{ display: 'none' }}
+            />
+          )}
 
-          {isLive ? (
+          {/* Clean 3-Tab Event Content Switcher */}
+          <div
+            role="tablist"
+            aria-label="Event sections"
+            className="no-scrollbar"
+            style={{
+              display: 'flex',
+              gap: '8px',
+              margin: '20px 0 22px 0',
+              paddingBottom: '4px',
+              overflowX: 'auto',
+              WebkitOverflowScrolling: 'touch',
+              borderBottom: '1px solid var(--hairline-border)',
+            }}
+          >
+            {[
+              { id: 'details', label: 'Details', Icon: Info, count: 0 },
+              { id: 'chat', label: isCarpoolEnabled ? 'Chat & Lifts' : 'Discussion', Icon: MessageSquare, count: chatTabCount },
+              { id: 'photos', label: 'Photos', Icon: Camera, count: photosTabCount },
+            ].map((tab) => {
+              const isActive = eventTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setEventTab(tab.id)}
+                  className="interactive-press"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '7px',
+                    padding: '9px 15px',
+                    marginBottom: '8px',
+                    borderRadius: '999px',
+                    border: '1px solid',
+                    borderColor: isActive ? 'var(--brand-accent)' : 'var(--hairline-border-strong)',
+                    background: isActive ? 'var(--brand-accent)' : 'var(--surface-card)',
+                    color: isActive ? '#FFFFFF' : 'var(--ink-secondary)',
+                    fontWeight: 700,
+                    fontSize: '0.84rem',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                    transition: 'all 0.18s ease',
+                  }}
+                >
+                  <tab.Icon size={15} />
+                  <span>{tab.label}</span>
+                  {tab.count > 0 && (
+                    <span
+                      style={{
+                        padding: '1px 7px',
+                        borderRadius: '999px',
+                        fontSize: '0.72rem',
+                        fontWeight: 800,
+                        background: isActive ? 'rgba(255,255,255,0.22)' : 'var(--surface-elevated)',
+                        color: isActive ? '#FFFFFF' : 'var(--ink-primary)',
+                      }}
+                    >
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {eventTab === 'details' && (
             <>
               {venuePerkEl}
-              {discussionEl}
-              {locationAndCarpoolEl}
-              {coHostDiscoveryEl}
-              {renderSeriesDatesSection('0px')}
               {aboutAndMediaEl}
+              {locationMapEl}
               {deepDiveEl}
-            </>
-          ) : (
-            <>
-              {aboutAndMediaEl}
-              {locationAndCarpoolEl}
               {coHostDiscoveryEl}
-              {venuePerkEl}
-              {discussionEl}
-              {deepDiveEl}
+              {isLive && renderSeriesDatesSection('0px')}
             </>
           )}
+
+          {eventTab === 'chat' && (
+            <>
+              {discussionEl}
+              {carpoolEl && <div style={{ marginTop: '24px' }}>{carpoolEl}</div>}
+            </>
+          )}
+
+          {eventTab === 'photos' && photosGalleryEl}
         </div>
 
       {/* Desktop Sticky Booking & Calendar Sidebar */}
@@ -3262,8 +3465,9 @@ export default function EventClient({ id }) {
           {/* Price Header */}
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
             <div>
-              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--slate-400)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                {isAffiliateGroupTrip ? 'More Group Host Pass' : 'Ticket Price'}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--slate-400)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <span>{isAffiliateGroupTrip ? 'More Group Host Pass' : 'Ticket Price'}</span>
+                <InfoExplainer explainerKey="member_rsvp" size={14} />
               </div>
               <div style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--white)', fontFamily: 'var(--font-heading)' }}>
                 {event.ticketPrice > 0 ? `£${event.ticketPrice.toFixed(2)}` : 'Free'}
@@ -3701,7 +3905,7 @@ export default function EventClient({ id }) {
                         Event Ended
                       </div>
                       <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)', fontWeight: 500 }}>
-                        Archived • {event.date}
+                        Archived • {formatEventDate(event.date) || event.date}
                       </div>
                     </>
                   ) : (
@@ -4148,10 +4352,11 @@ export default function EventClient({ id }) {
 
                     const openCarpoolSection = (triggerOffer = false) => {
                       setShowRsvpSuccessModal(false);
+                      setEventTab('chat');
                       if (triggerOffer) setOpenCarpoolOfferSignal(n => n + 1);
                       setTimeout(() => {
                         document.getElementById('carpool')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                      }, 120);
+                      }, 140);
                     };
 
                     const handleQuickClaimSeat = async (lift) => {
