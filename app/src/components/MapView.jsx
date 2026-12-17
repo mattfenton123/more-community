@@ -1,8 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useRouter as useNavigate } from 'next/navigation';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
 import {
   MagnifyingGlass as Search,
   Crosshair,
@@ -12,6 +10,7 @@ import {
   X,
   ArrowRight,
   Compass,
+  CircleNotch as Loader2,
 } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { isEventUpcoming, parseEventDateTime } from '../lib/calendar';
@@ -27,6 +26,13 @@ import {
   formatDistanceMiles,
 } from '../lib/location';
 import { collapseRecurringEvents } from '../lib/eventSeries';
+import {
+  loadGoogleMaps,
+  GOOGLE_MAPS_MAP_ID,
+  getPlacePredictions,
+  getPlaceDetails,
+  onGoogleAuthError,
+} from '../lib/googleMaps';
 import { getCommunityPath } from '../lib/communityLinks';
 import { getEventPath } from '../lib/eventLinks';
 
@@ -49,57 +55,97 @@ function getZoomForRadiusMiles(miles) {
   return 7;
 }
 
-function createCommunityIcon(emoji) {
-  return L.divIcon({
-    html: `<div style="
-      width: 40px; height: 40px; border-radius: 13px;
-      background: rgba(24, 24, 27, 0.94);
-      border: 2px solid #EB5738;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 1.2rem;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.45);
-      cursor: pointer;
-      position: relative;
-      transition: transform 0.16s ease;
-    " onmouseover="this.style.transform='scale(1.12)'" onmouseout="this.style.transform='scale(1)'">
-      ${emoji || '📍'}
-      <div style="position: absolute; bottom: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: #EB5738; border: 2px solid #18181B;"></div>
-    </div>`,
-    iconSize: [40, 40],
-    iconAnchor: [20, 20],
-    popupAnchor: [0, -22],
-    className: '',
-  });
+function formatShortDate(dateStr, timeStr) {
+  const dt = parseEventDateTime(dateStr, timeStr);
+  if (dt && !Number.isNaN(dt.getTime())) {
+    return dt.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+  return dateStr || 'Upcoming';
 }
 
-function createEventIcon(emoji = '📅', seriesCount = 1) {
+/**
+ * Exact Web Mercator pixel distance between two lat/lng points at a given Google Maps zoom level.
+ * Enables smooth, synchronous zoom-aware clustering without external libraries or overlay race conditions.
+ */
+function mercatorPixelDistance(lat1, lng1, lat2, lng2, zoom) {
+  const scale = (256 * Math.pow(2, zoom)) / 360;
+  const avgLatRad = (((lat1 + lat2) / 2) * Math.PI) / 180;
+  const dx = (lng2 - lng1) * scale * Math.cos(avgLatRad);
+  const dy = (lat2 - lat1) * scale;
+  return Math.hypot(dx, dy);
+}
+
+function boundsContains(bounds, lat, lng) {
+  if (!bounds) return true;
+  if (typeof bounds.contains === 'function') {
+    return bounds.contains({ lat, lng });
+  }
+  return (
+    lat >= bounds.south &&
+    lat <= bounds.north &&
+    lng >= bounds.west &&
+    lng <= bounds.east
+  );
+}
+
+function snapshotGoogleBounds(gmBounds) {
+  if (!gmBounds) return null;
+  const ne = gmBounds.getNorthEast?.();
+  const sw = gmBounds.getSouthWest?.();
+  if (!ne || !sw) return null;
+  return {
+    north: ne.lat(),
+    east: ne.lng(),
+    south: sw.lat(),
+    west: sw.lng(),
+  };
+}
+
+function buildCommunityMarkerEl(emoji) {
+  const el = document.createElement('div');
+  el.style.cssText = `
+    width: 40px; height: 40px; border-radius: 13px;
+    background: rgba(24, 24, 27, 0.95);
+    border: 2px solid #EB5738;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.2rem;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.45);
+    cursor: pointer;
+    position: relative;
+    transition: transform 0.16s ease;
+    user-select: none;
+  `;
+  el.innerHTML = `<span>${emoji || '📍'}</span><div style="position:absolute;bottom:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#EB5738;border:2px solid #18181B;"></div>`;
+  el.addEventListener('mouseenter', () => { el.style.transform = 'scale(1.12)'; });
+  el.addEventListener('mouseleave', () => { el.style.transform = 'scale(1)'; });
+  return el;
+}
+
+function buildEventMarkerEl(emoji, seriesCount) {
+  const el = document.createElement('div');
+  el.style.cssText = `
+    width: 38px; height: 38px; border-radius: 12px;
+    background: rgba(24, 24, 27, 0.95);
+    border: 2px solid #a855f7;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.15rem;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.45);
+    cursor: pointer;
+    position: relative;
+    transition: transform 0.16s ease;
+    user-select: none;
+  `;
   const badge =
     seriesCount > 1
-      ? `<div style="position: absolute; top: -6px; right: -7px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 99px; background: #9333ea; color: #fff; font-size: 0.62rem; font-weight: 800; display: flex; align-items: center; justify-content: center; border: 1.5px solid #18181B;">${seriesCount}</div>`
-      : `<div style="position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: #f43f5e; border: 2px solid #18181B;"></div>`;
-  return L.divIcon({
-    html: `<div style="
-      width: 38px; height: 38px; border-radius: 12px;
-      background: rgba(24, 24, 27, 0.94);
-      border: 2px solid #a855f7;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 1.15rem;
-      box-shadow: 0 4px 16px rgba(0,0,0,0.45);
-      cursor: pointer;
-      position: relative;
-      transition: transform 0.16s ease;
-    " onmouseover="this.style.transform='scale(1.12)'" onmouseout="this.style.transform='scale(1)'">
-      ${emoji}
-      ${badge}
-    </div>`,
-    iconSize: [38, 38],
-    iconAnchor: [19, 19],
-    popupAnchor: [0, -22],
-    className: '',
-  });
+      ? `<div style="position:absolute;top:-6px;right:-7px;min-width:18px;height:18px;padding:0 4px;border-radius:99px;background:#9333ea;color:#fff;font-size:0.62rem;font-weight:800;display:flex;align-items:center;justify-content:center;border:1.5px solid #18181B;">${seriesCount}</div>`
+      : `<div style="position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:#f43f5e;border:2px solid #18181B;"></div>`;
+  el.innerHTML = `<span>${emoji || '📅'}</span>${badge}`;
+  el.addEventListener('mouseenter', () => { el.style.transform = 'scale(1.12)'; });
+  el.addEventListener('mouseleave', () => { el.style.transform = 'scale(1)'; });
+  return el;
 }
 
-function createClusterIcon(count, hasCommunities, hasEvents) {
+function buildClusterMarkerEl(count, hasCommunities, hasEvents) {
   const bg =
     hasCommunities && hasEvents
       ? 'linear-gradient(135deg, #EB5738 0%, #9333ea 100%)'
@@ -107,33 +153,24 @@ function createClusterIcon(count, hasCommunities, hasEvents) {
         ? 'linear-gradient(135deg, #9333ea 0%, #7e22ce 100%)'
         : 'linear-gradient(135deg, #EB5738 0%, #c93d20 100%)';
   const size = count >= 20 ? 48 : count >= 8 ? 44 : 40;
-  return L.divIcon({
-    html: `<div style="
-      width: ${size}px; height: ${size}px; border-radius: 999px;
-      background: ${bg};
-      border: 2.5px solid rgba(255,255,255,0.92);
-      color: #FFFFFF;
-      font-size: 0.85rem;
-      font-weight: 800;
-      display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 6px 22px rgba(0,0,0,0.45);
-      cursor: pointer;
-      transition: transform 0.16s ease;
-    " onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
-      ${count}
-    </div>`,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
-    className: '',
-  });
-}
-
-function formatShortDate(dateStr, timeStr) {
-  const dt = parseEventDateTime(dateStr, timeStr);
-  if (dt && !Number.isNaN(dt.getTime())) {
-    return dt.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-  }
-  return dateStr || 'Upcoming';
+  const el = document.createElement('div');
+  el.style.cssText = `
+    width: ${size}px; height: ${size}px; border-radius: 999px;
+    background: ${bg};
+    border: 2.5px solid rgba(255,255,255,0.92);
+    color: #FFFFFF;
+    font-size: 0.85rem;
+    font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 6px 22px rgba(0,0,0,0.45);
+    cursor: pointer;
+    transition: transform 0.16s ease;
+    user-select: none;
+  `;
+  el.textContent = String(count);
+  el.addEventListener('mouseenter', () => { el.style.transform = 'scale(1.1)'; });
+  el.addEventListener('mouseleave', () => { el.style.transform = 'scale(1)'; });
+  return el;
 }
 
 export default function MapView({
@@ -149,18 +186,23 @@ export default function MapView({
       typeof document !== 'undefined' &&
       document.documentElement.getAttribute('data-theme') === 'light');
 
-  const mapRef = useRef(null);
-  const leafletMapRef = useRef(null);
-  const tileLayerRef = useRef(null);
-  const markersLayerRef = useRef(null);
+  const mapContainerRef = useRef(null);
+  const mapInstanceRef = useRef(null);
+  const mapsApiRef = useRef(null);
+  const markerLibRef = useRef(null);
+  const activeMarkersRef = useRef([]);
+  const infoWindowRef = useRef(null);
   const hoverCircleRef = useRef(null);
   const hasInitializedBoundsRef = useRef(false);
-  const ignoreMoveUntilRef = useRef(Date.now() + 1200);
+  const ignoreIdleUntilRef = useRef(Date.now() + 1400);
+  const lastCameraRef = useRef(null);
 
+  const [mapReady, setMapReady] = useState(false);
+  const [mapError, setMapError] = useState('');
   const [filterType, setFilterType] = useState(initialFilterType); // 'all' | 'communities' | 'events'
   const [mapZoom, setMapZoom] = useState(DEFAULT_UK_ZOOM);
-  const [viewportBounds, setViewportBounds] = useState(null); // live map bounds
-  const [searchedBounds, setSearchedBounds] = useState(null); // bounds locked by "Search this area"
+  const [viewportBounds, setViewportBounds] = useState(null);
+  const [searchedBounds, setSearchedBounds] = useState(null);
   const [showSearchAreaBtn, setShowSearchAreaBtn] = useState(false);
   const [activeRegionJump, setActiveRegionJump] = useState('All UK');
   const [mapQuery, setMapQuery] = useState('');
@@ -173,7 +215,7 @@ export default function MapView({
   const eventsRef = useRef(events);
   eventsRef.current = events;
 
-  // Navigation bridges for Leaflet popup buttons
+  // Navigation bridges for InfoWindow HTML buttons
   useEffect(() => {
     window.__moreNavigateCommunity = (id) => {
       const matched = (communitiesRef.current || []).find((c) => c.id === id);
@@ -197,7 +239,16 @@ export default function MapView({
     };
   }, [navigate, onSelect]);
 
-  // Resolve coordinates accurately for all communities (never dropping unknown items onto TW)
+  // Listen for Google Maps auth errors cleanly
+  useEffect(
+    () =>
+      onGoogleAuthError(() => {
+        setMapError('Google Maps API key authentication failed. Check HTTP referrer restrictions in Google Cloud Console.');
+      }),
+    []
+  );
+
+  // Resolve coordinates accurately for all communities
   const mappedCommunities = useMemo(() => {
     return (communities || [])
       .filter((c) => c.id !== 'more-leaders-network' && c.location_name !== 'Global')
@@ -223,7 +274,9 @@ export default function MapView({
 
   // Deduplicate recurring events so each weekly series renders ONE crisp pin (showing next date + count)
   const mappedEvents = useMemo(() => {
-    const upcoming = (events || []).filter((e) => e.status !== 'cancelled' && e.status !== 'proposed' && isEventUpcoming(e));
+    const upcoming = (events || []).filter(
+      (e) => e.status !== 'cancelled' && e.status !== 'proposed' && isEventUpcoming(e)
+    );
     const collapsed = collapseRecurringEvents(upcoming);
     return collapsed
       .map((ev) => {
@@ -243,7 +296,6 @@ export default function MapView({
       .filter(Boolean);
   }, [events, commById]);
 
-  // Dynamic UK regions present across mapped items
   const availableRegions = useMemo(() => {
     const counts = new Map();
     [...mappedCommunities, ...mappedEvents].forEach((p) => {
@@ -257,7 +309,6 @@ export default function MapView({
     }));
   }, [mappedCommunities, mappedEvents]);
 
-  // Points matching current type toggle
   const typeFilteredPoints = useMemo(() => {
     const list = [];
     if (filterType === 'all' || filterType === 'communities') list.push(...mappedCommunities);
@@ -265,18 +316,15 @@ export default function MapView({
     return list;
   }, [filterType, mappedCommunities, mappedEvents]);
 
-  // Points currently inside the live viewport (for the "Search this area (X)" counter)
   const pointsInLiveViewport = useMemo(() => {
     if (!viewportBounds) return typeFilteredPoints;
-    return typeFilteredPoints.filter((p) => viewportBounds.contains([p.lat, p.lng]));
+    return typeFilteredPoints.filter((p) => boundsContains(viewportBounds, p.lat, p.lng));
   }, [typeFilteredPoints, viewportBounds]);
 
-  // Points displayed in the synced results list below the map:
-  // If user clicked "Search this area" (or zoomed/panned to a region), restrict list to those bounds!
   const visibleListPoints = useMemo(() => {
     const activeBounds = searchedBounds || viewportBounds;
     const base = activeBounds
-      ? typeFilteredPoints.filter((p) => activeBounds.contains([p.lat, p.lng]))
+      ? typeFilteredPoints.filter((p) => boundsContains(activeBounds, p.lat, p.lng))
       : typeFilteredPoints;
 
     if (areaFilter?.lat != null && areaFilter?.lng != null) {
@@ -289,87 +337,124 @@ export default function MapView({
     return base;
   }, [typeFilteredPoints, searchedBounds, viewportBounds, areaFilter?.lat, areaFilter?.lng]);
 
-  // Initialize Leaflet map once
+  // Initialize (or cleanly re-initialize on dark/light switch since Google Maps colorScheme is init-only)
   useEffect(() => {
-    if (!mapRef.current || leafletMapRef.current) return;
-    if (mapRef.current._leaflet_id) {
-      delete mapRef.current._leaflet_id;
+    let cancelled = false;
+    setMapError('');
+    setMapReady(false);
+
+    // Preserve current camera if switching Light <-> Dark theme
+    if (mapInstanceRef.current) {
+      try {
+        const c = mapInstanceRef.current.getCenter?.();
+        const z = mapInstanceRef.current.getZoom?.();
+        if (c && z != null) {
+          lastCameraRef.current = { lat: c.lat(), lng: c.lng(), zoom: z };
+        }
+      } catch {}
     }
 
-    const startCenter =
-      areaFilter?.lat != null && areaFilter?.lng != null
-        ? [areaFilter.lat, areaFilter.lng]
-        : DEFAULT_UK_CENTER;
-    const startZoom =
-      areaFilter?.lat != null && areaFilter?.lng != null
-        ? getZoomForRadiusMiles(areaFilter.radiusMiles)
-        : DEFAULT_UK_ZOOM;
+    loadGoogleMaps()
+      .then(async (maps) => {
+        if (cancelled || !mapContainerRef.current) return;
 
-    const map = L.map(mapRef.current, {
-      center: startCenter,
-      zoom: startZoom,
-      zoomControl: false,
-      attributionControl: false,
-      minZoom: 5,
-      maxZoom: 18,
-    });
+        // Import modern libraries (marker for AdvancedMarkerElement, core for ColorScheme)
+        let markerLib = maps.marker;
+        let ColorScheme = maps.ColorScheme;
+        if (typeof maps.importLibrary === 'function') {
+          try {
+            const [mLib, cLib] = await Promise.all([
+              maps.importLibrary('marker'),
+              maps.importLibrary('core'),
+            ]);
+            if (mLib) markerLib = mLib;
+            if (cLib?.ColorScheme) ColorScheme = cLib.ColorScheme;
+          } catch {}
+        }
+        if (cancelled || !mapContainerRef.current) return;
 
-    L.control.zoom({ position: 'topright' }).addTo(map);
-    const markersGroup = L.layerGroup().addTo(map);
-    markersLayerRef.current = markersGroup;
-    leafletMapRef.current = map;
+        mapsApiRef.current = maps;
+        markerLibRef.current = markerLib;
 
-    const handleMoveOrZoomEnd = () => {
-      setMapZoom(map.getZoom());
-      setViewportBounds(map.getBounds());
-      if (Date.now() < ignoreMoveUntilRef.current) {
-        return;
-      }
-      setShowSearchAreaBtn(true);
-    };
+        const startCenter = lastCameraRef.current
+          ? { lat: lastCameraRef.current.lat, lng: lastCameraRef.current.lng }
+          : areaFilter?.lat != null && areaFilter?.lng != null
+            ? { lat: areaFilter.lat, lng: areaFilter.lng }
+            : { lat: DEFAULT_UK_CENTER[0], lng: DEFAULT_UK_CENTER[1] };
+        const startZoom = lastCameraRef.current
+          ? lastCameraRef.current.zoom
+          : areaFilter?.lat != null && areaFilter?.lng != null
+            ? getZoomForRadiusMiles(areaFilter.radiusMiles)
+            : DEFAULT_UK_ZOOM;
 
-    map.on('moveend', handleMoveOrZoomEnd);
-    map.on('zoomend', handleMoveOrZoomEnd);
+        ignoreIdleUntilRef.current = Date.now() + 1400;
 
-    setTimeout(() => {
-      map.invalidateSize();
-      setViewportBounds(map.getBounds());
-    }, 120);
+        // Clear container before creating fresh Map (required when toggling colorScheme)
+        mapContainerRef.current.innerHTML = '';
+
+        const map = new maps.Map(mapContainerRef.current, {
+          center: startCenter,
+          zoom: startZoom,
+          minZoom: 5,
+          maxZoom: 18,
+          mapId: GOOGLE_MAPS_MAP_ID,
+          colorScheme: isLight ? (ColorScheme?.LIGHT || 'LIGHT') : (ColorScheme?.DARK || 'DARK'),
+          internalUsageAttributionIds: ['gmp_git_agentskills_v1'],
+          mapTypeControl: false,
+          streetViewControl: false,
+          fullscreenControl: false,
+          zoomControl: true,
+          gestureHandling: 'greedy',
+        });
+
+        infoWindowRef.current = new maps.InfoWindow();
+        mapInstanceRef.current = map;
+
+        map.addListener('idle', () => {
+          if (cancelled) return;
+          const z = map.getZoom();
+          if (typeof z === 'number') setMapZoom(z);
+          const snap = snapshotGoogleBounds(map.getBounds());
+          if (snap) setViewportBounds(snap);
+          if (Date.now() >= ignoreIdleUntilRef.current) {
+            setShowSearchAreaBtn(true);
+          }
+        });
+
+        map.addListener('click', () => {
+          infoWindowRef.current?.close();
+        });
+
+        setMapReady(true);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setMapError(err?.message || 'Unable to load Google Maps right now.');
+      });
 
     return () => {
-      map.off('moveend', handleMoveOrZoomEnd);
-      map.off('zoomend', handleMoveOrZoomEnd);
-      map.remove();
-      leafletMapRef.current = null;
-      markersLayerRef.current = null;
-      tileLayerRef.current = null;
-      hoverCircleRef.current = null;
-      hasInitializedBoundsRef.current = false;
+      cancelled = true;
+      activeMarkersRef.current.forEach((m) => {
+        try { m.map = null; } catch {}
+      });
+      activeMarkersRef.current = [];
+      if (hoverCircleRef.current) {
+        try { hoverCircleRef.current.setMap(null); } catch {}
+        hoverCircleRef.current = null;
+      }
     };
-  }, []);
+  }, [isLight]);
 
-  // Use zero-API-key OpenStreetMap tiles (native crisp light mode + clean dark filter in dark mode)
+  // Sync camera cleanly when global AreaFilterBar changes or on initial points load
   useEffect(() => {
-    const map = leafletMapRef.current;
-    if (!map) return;
-    if (tileLayerRef.current) {
-      map.removeLayer(tileLayerRef.current);
-    }
-    tileLayerRef.current = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(map);
-  }, []);
-
-  // Respond cleanly when global AreaFilterBar changes (e.g. user picks Bath 20 mi or Scotland)
-  useEffect(() => {
-    const map = leafletMapRef.current;
-    if (!map) return;
+    const map = mapInstanceRef.current;
+    const maps = mapsApiRef.current;
+    if (!mapReady || !map || !maps) return;
 
     if (areaFilter?.lat != null && areaFilter?.lng != null && areaFilter?.radiusMiles !== 'all') {
-      ignoreMoveUntilRef.current = Date.now() + 1000;
-      const z = getZoomForRadiusMiles(areaFilter.radiusMiles);
-      map.flyTo([areaFilter.lat, areaFilter.lng], z, { duration: 0.7 });
+      ignoreIdleUntilRef.current = Date.now() + 1100;
+      map.panTo({ lat: areaFilter.lat, lng: areaFilter.lng });
+      map.setZoom(getZoomForRadiusMiles(areaFilter.radiusMiles));
       setActiveRegionJump('Custom');
       setSearchedBounds(null);
       setShowSearchAreaBtn(false);
@@ -380,8 +465,12 @@ export default function MapView({
     if (areaFilter?.region) {
       const reg = UK_NATIONS_AND_REGIONS.find((r) => r.id === areaFilter.region);
       if (reg) {
-        ignoreMoveUntilRef.current = Date.now() + 1000;
-        map.flyToBounds(reg.bounds, { padding: [30, 30], maxZoom: 11, duration: 0.7 });
+        ignoreIdleUntilRef.current = Date.now() + 1100;
+        const b = new maps.LatLngBounds(
+          { lat: reg.bounds[0][0], lng: reg.bounds[0][1] },
+          { lat: reg.bounds[1][0], lng: reg.bounds[1][1] }
+        );
+        map.fitBounds(b, 30);
         setActiveRegionJump(reg.id);
         setSearchedBounds(null);
         setShowSearchAreaBtn(false);
@@ -390,102 +479,88 @@ export default function MapView({
       }
     }
 
-    // Initial UK fit once when points load
-    if (!hasInitializedBoundsRef.current && typeFilteredPoints.length > 0) {
+    if (!hasInitializedBoundsRef.current && !lastCameraRef.current && typeFilteredPoints.length > 0) {
       hasInitializedBoundsRef.current = true;
-      ignoreMoveUntilRef.current = Date.now() + 1000;
-      const coords = typeFilteredPoints.map((p) => [p.lat, p.lng]);
-      try {
-        map.fitBounds(L.latLngBounds(coords), { padding: [46, 46], maxZoom: 12 });
-      } catch {
-        map.setView(DEFAULT_UK_CENTER, DEFAULT_UK_ZOOM);
-      }
+      ignoreIdleUntilRef.current = Date.now() + 1200;
+      const b = new maps.LatLngBounds();
+      typeFilteredPoints.forEach((p) => b.extend({ lat: p.lat, lng: p.lng }));
+      map.fitBounds(b, 48);
     }
-  }, [areaFilter?.lat, areaFilter?.lng, areaFilter?.radiusMiles, areaFilter?.region, typeFilteredPoints.length]);
+  }, [mapReady, areaFilter?.lat, areaFilter?.lng, areaFilter?.radiusMiles, areaFilter?.region, typeFilteredPoints.length]);
 
-  // Render clustered markers based on current zoom level (zero overlapping pins!)
+  // Render zoom-clustered AdvancedMarkerElement markers
   const renderMarkers = useCallback(() => {
-    const map = leafletMapRef.current;
-    const markersGroup = markersLayerRef.current;
-    if (!map || !markersGroup) return;
+    const map = mapInstanceRef.current;
+    const maps = mapsApiRef.current;
+    const AdvancedMarkerElement = markerLibRef.current?.AdvancedMarkerElement;
+    if (!mapReady || !map || !maps || !AdvancedMarkerElement) return;
 
-    markersGroup.clearLayers();
+    // Clear existing markers & hover circle
+    activeMarkersRef.current.forEach((m) => {
+      try { m.map = null; } catch {}
+    });
+    activeMarkersRef.current = [];
     if (hoverCircleRef.current) {
-      map.removeLayer(hoverCircleRef.current);
+      hoverCircleRef.current.setMap(null);
       hoverCircleRef.current = null;
     }
 
-    // If "Search this area" is locked, show only markers inside searchedBounds
     const activePoints = searchedBounds
-      ? typeFilteredPoints.filter((p) => searchedBounds.contains([p.lat, p.lng]))
+      ? typeFilteredPoints.filter((p) => boundsContains(searchedBounds, p.lat, p.lng))
       : typeFilteredPoints;
 
-    // Lightweight screen-pixel clustering (groups pins within 48px at zoom < 14)
     const shouldCluster = mapZoom < 14;
     const clusterPixelRadius = mapZoom <= 7 ? 52 : mapZoom <= 10 ? 44 : 38;
     const clusters = [];
 
     for (const pt of activePoints) {
-      const screenPt = map.latLngToLayerPoint([pt.lat, pt.lng]);
-      let matchedCluster = null;
-
-      if (shouldCluster) {
-        for (const cl of clusters) {
-          const dx = cl.px.x - screenPt.x;
-          const dy = cl.px.y - screenPt.y;
-          if (Math.hypot(dx, dy) <= clusterPixelRadius) {
-            matchedCluster = cl;
-            break;
-          }
-        }
-      } else {
-        // Even at high zoom, combine pins sharing exact identical venue coords (< 10px)
-        for (const cl of clusters) {
-          const dx = cl.px.x - screenPt.x;
-          const dy = cl.px.y - screenPt.y;
-          if (Math.hypot(dx, dy) <= 10) {
-            matchedCluster = cl;
-            break;
-          }
+      let matched = null;
+      const threshold = shouldCluster ? clusterPixelRadius : 10;
+      for (const cl of clusters) {
+        if (mercatorPixelDistance(cl.lat, cl.lng, pt.lat, pt.lng, mapZoom) <= threshold) {
+          matched = cl;
+          break;
         }
       }
-
-      if (matchedCluster) {
-        matchedCluster.points.push(pt);
-        const n = matchedCluster.points.length;
-        matchedCluster.lat = (matchedCluster.lat * (n - 1) + pt.lat) / n;
-        matchedCluster.lng = (matchedCluster.lng * (n - 1) + pt.lng) / n;
+      if (matched) {
+        matched.points.push(pt);
+        const n = matched.points.length;
+        matched.lat = (matched.lat * (n - 1) + pt.lat) / n;
+        matched.lng = (matched.lng * (n - 1) + pt.lng) / n;
       } else {
-        clusters.push({
-          px: screenPt,
-          lat: pt.lat,
-          lng: pt.lng,
-          points: [pt],
-        });
+        clusters.push({ lat: pt.lat, lng: pt.lng, points: [pt] });
       }
     }
+
+    const openInfo = (marker, html) => {
+      if (!infoWindowRef.current) return;
+      infoWindowRef.current.setContent(html);
+      infoWindowRef.current.open({ anchor: marker, map });
+    };
 
     const buildCommunityPopup = (comm) => {
       const memberCount = comm.memberCount || comm.metrics?.members || comm.members || 1;
       const costBadge = comm.cost || comm.metrics?.cost || 'Free';
       const locText = cleanLocationName(comm.location_name || comm.location) || 'United Kingdom';
-      const emoji =
-        comm.category?.split(' ')[0] ||
-        (comm.name?.toLowerCase().includes('ice') ? '🧊' : comm.name?.toLowerCase().includes('golden') ? '🐶' : '📍');
+      const emoji = comm.name?.toLowerCase().includes('ice')
+        ? '🧊'
+        : comm.name?.toLowerCase().includes('golden')
+          ? '🐶'
+          : '📍';
       return `
-        <div style="background:#18181B;border:1px solid rgba(235,87,56,0.45);border-radius:14px;padding:14px 15px;min-width:225px;max-width:270px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#fff;box-shadow:0 12px 30px rgba(0,0,0,0.55);">
-          <div style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;background:rgba(235,87,56,0.16);color:#F27257;font-size:0.68rem;font-weight:700;text-transform:uppercase;margin-bottom:7px;">
+        <div style="background:#18181B;color:#fff;padding:12px 14px;border-radius:12px;min-width:220px;max-width:265px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+          <div style="display:inline-block;padding:2px 8px;border-radius:99px;background:rgba(235,87,56,0.18);color:#F27257;font-size:0.66rem;font-weight:700;text-transform:uppercase;margin-bottom:6px;">
             Community Group
           </div>
-          <div style="display:flex;align-items:center;gap:7px;margin-bottom:5px;">
-            <span style="font-size:1.15rem;">${emoji}</span>
-            <div style="font-weight:700;font-size:0.93rem;line-height:1.25;">${escapeHtml(comm.name)}</div>
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px;">
+            <span style="font-size:1.1rem;">${emoji}</span>
+            <div style="font-weight:700;font-size:0.92rem;line-height:1.25;">${escapeHtml(comm.name)}</div>
           </div>
-          <div style="color:#94a3b8;font-size:0.76rem;margin-bottom:5px;">📍 ${escapeHtml(locText)}</div>
-          <div style="color:#cbd5e1;font-size:0.76rem;margin-bottom:11px;">
+          <div style="color:#94a3b8;font-size:0.75rem;margin-bottom:4px;">📍 ${escapeHtml(locText)}</div>
+          <div style="color:#cbd5e1;font-size:0.75rem;margin-bottom:10px;">
             👥 ${memberCount} member${memberCount !== 1 ? 's' : ''} · <span style="color:#F27257;font-weight:600;">${escapeHtml(costBadge)}</span>
           </div>
-          <button onclick="window.__moreNavigateCommunity('${escapeHtml(comm.id)}')" style="width:100%;background:linear-gradient(135deg,#EB5738,#C93D20);color:#fff;padding:8px 12px;border:none;border-radius:9px;font-size:0.8rem;font-weight:700;cursor:pointer;">
+          <button onclick="window.__moreNavigateCommunity('${escapeHtml(comm.id)}')" style="width:100%;background:linear-gradient(135deg,#EB5738,#C93D20);color:#fff;padding:8px 12px;border:none;border-radius:8px;font-size:0.8rem;font-weight:700;cursor:pointer;">
             View Community →
           </button>
         </div>
@@ -498,19 +573,19 @@ export default function MapView({
       const locText = cleanLocationName(ev.location) || cleanLocationName(comm?.location_name) || 'Local Venue';
       const seriesNote =
         ev._seriesCount > 1
-          ? `<div style="color:#c084fc;font-size:0.72rem;font-weight:600;margin-bottom:6px;">🔁 ${escapeHtml(ev._cadenceLabel || 'Recurring')} · +${ev._moreDatesCount} more dates</div>`
+          ? `<div style="color:#d8b4fe;font-size:0.72rem;font-weight:600;margin-bottom:5px;">🔁 ${escapeHtml(ev._cadenceLabel || 'Recurring')} · +${ev._moreDatesCount} more dates</div>`
           : '';
       return `
-        <div style="background:#18181B;border:1px solid rgba(168,85,247,0.45);border-radius:14px;padding:14px 15px;min-width:225px;max-width:270px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#fff;box-shadow:0 12px 30px rgba(0,0,0,0.55);">
-          <div style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;background:rgba(168,85,247,0.16);color:#d8b4fe;font-size:0.68rem;font-weight:700;text-transform:uppercase;margin-bottom:7px;">
+        <div style="background:#18181B;color:#fff;padding:12px 14px;border-radius:12px;min-width:220px;max-width:265px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+          <div style="display:inline-block;padding:2px 8px;border-radius:99px;background:rgba(168,85,247,0.18);color:#d8b4fe;font-size:0.66rem;font-weight:700;text-transform:uppercase;margin-bottom:6px;">
             Next Upcoming Event
           </div>
-          <div style="font-weight:700;font-size:0.93rem;line-height:1.25;margin-bottom:4px;">${escapeHtml(ev.title)}</div>
+          <div style="font-weight:700;font-size:0.92rem;line-height:1.25;margin-bottom:4px;">${escapeHtml(ev.title)}</div>
           ${comm ? `<div style="color:#F27257;font-size:0.74rem;font-weight:600;margin-bottom:4px;">${escapeHtml(comm.name)}</div>` : ''}
-          <div style="color:#fbbf24;font-size:0.76rem;font-weight:600;margin-bottom:4px;">🗓️ ${escapeHtml(dateLabel + timeLabel)}</div>
+          <div style="color:#fbbf24;font-size:0.75rem;font-weight:600;margin-bottom:4px;">🗓️ ${escapeHtml(dateLabel + timeLabel)}</div>
           ${seriesNote}
-          <div style="color:#94a3b8;font-size:0.75rem;margin-bottom:11px;">📍 ${escapeHtml(locText)}</div>
-          <button onclick="window.__moreNavigateEvent('${escapeHtml(ev.id)}')" style="width:100%;background:linear-gradient(135deg,#9333ea,#7e22ce);color:#fff;padding:8px 12px;border:none;border-radius:9px;font-size:0.8rem;font-weight:700;cursor:pointer;">
+          <div style="color:#94a3b8;font-size:0.74rem;margin-bottom:10px;">📍 ${escapeHtml(locText)}</div>
+          <button onclick="window.__moreNavigateEvent('${escapeHtml(ev.id)}')" style="width:100%;background:linear-gradient(135deg,#9333ea,#7e22ce);color:#fff;padding:8px 12px;border:none;border-radius:8px;font-size:0.8rem;font-weight:700;cursor:pointer;">
             View Event →
           </button>
         </div>
@@ -522,20 +597,20 @@ export default function MapView({
         .slice(0, 6)
         .map((p) => {
           if (p.type === 'community') {
-            return `<button onclick="window.__moreNavigateCommunity('${escapeHtml(p.item.id)}')" style="width:100%;text-align:left;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:9px;padding:8px 10px;color:#fff;cursor:pointer;margin-bottom:5px;display:block;">
-              <div style="font-size:0.66rem;color:#F27257;font-weight:700;text-transform:uppercase;">Group</div>
-              <div style="font-size:0.82rem;font-weight:700;">${escapeHtml(p.item.name)}</div>
+            return `<button onclick="window.__moreNavigateCommunity('${escapeHtml(p.item.id)}')" style="width:100%;text-align:left;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:7px 9px;color:#fff;cursor:pointer;margin-bottom:5px;display:block;">
+              <div style="font-size:0.64rem;color:#F27257;font-weight:700;text-transform:uppercase;">Group</div>
+              <div style="font-size:0.8rem;font-weight:700;">${escapeHtml(p.item.name)}</div>
             </button>`;
           }
-          return `<button onclick="window.__moreNavigateEvent('${escapeHtml(p.item.id)}')" style="width:100%;text-align:left;background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.28);border-radius:9px;padding:8px 10px;color:#fff;cursor:pointer;margin-bottom:5px;display:block;">
-            <div style="font-size:0.66rem;color:#d8b4fe;font-weight:700;text-transform:uppercase;">Event · ${escapeHtml(formatShortDate(p.item.date, p.item.time))}</div>
-            <div style="font-size:0.82rem;font-weight:700;">${escapeHtml(p.item.title)}${p.community ? ` (${escapeHtml(p.community.name)})` : ''}</div>
+          return `<button onclick="window.__moreNavigateEvent('${escapeHtml(p.item.id)}')" style="width:100%;text-align:left;background:rgba(168,85,247,0.14);border:1px solid rgba(168,85,247,0.3);border-radius:8px;padding:7px 9px;color:#fff;cursor:pointer;margin-bottom:5px;display:block;">
+            <div style="font-size:0.64rem;color:#d8b4fe;font-weight:700;text-transform:uppercase;">Event · ${escapeHtml(formatShortDate(p.item.date, p.item.time))}</div>
+            <div style="font-size:0.8rem;font-weight:700;">${escapeHtml(p.item.title)}${p.community ? ` (${escapeHtml(p.community.name)})` : ''}</div>
           </button>`;
         })
         .join('');
       return `
-        <div style="background:#18181B;border:1px solid rgba(255,255,255,0.18);border-radius:14px;padding:12px;min-width:235px;max-width:280px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#fff;box-shadow:0 12px 30px rgba(0,0,0,0.6);">
-          <div style="font-size:0.75rem;font-weight:700;color:#94a3b8;margin-bottom:8px;">${points.length} items at this spot</div>
+        <div style="background:#18181B;color:#fff;padding:11px 12px;border-radius:12px;min-width:225px;max-width:270px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+          <div style="font-size:0.74rem;font-weight:700;color:#94a3b8;margin-bottom:7px;">${points.length} items at this spot</div>
           ${rows}
         </div>
       `;
@@ -545,75 +620,82 @@ export default function MapView({
       if (cl.points.length > 1) {
         const hasCommunities = cl.points.some((p) => p.type === 'community');
         const hasEvents = cl.points.some((p) => p.type === 'event');
-        const marker = L.marker([cl.lat, cl.lng], {
-          icon: createClusterIcon(cl.points.length, hasCommunities, hasEvents),
-        }).addTo(markersGroup);
+        const el = buildClusterMarkerEl(cl.points.length, hasCommunities, hasEvents);
+        const marker = new AdvancedMarkerElement({
+          map,
+          position: { lat: cl.lat, lng: cl.lng },
+          title: `${cl.points.length} groups & events`,
+        });
+        marker.append(el);
 
-        if (shouldCluster) {
-          marker.on('click', () => {
-            const bounds = L.latLngBounds(cl.points.map((p) => [p.lat, p.lng]));
-            const span = bounds.getNorthEast().distanceTo(bounds.getSouthWest());
-            if (span < 250) {
-              // Same venue — zoom straight in & open multi-item list
-              marker.bindPopup(buildMultiPinPopup(cl.points), { closeButton: false, className: 'custom-leaflet-popup' }).openPopup();
+        marker.addListener('click', () => {
+          if (shouldCluster) {
+            const b = new maps.LatLngBounds();
+            cl.points.forEach((p) => b.extend({ lat: p.lat, lng: p.lng }));
+            const ne = b.getNorthEast();
+            const sw = b.getSouthWest();
+            const spanMiles = haversineMiles(sw.lat(), sw.lng(), ne.lat(), ne.lng()) || 0;
+            if (spanMiles < 0.2) {
+              openInfo(marker, buildMultiPinPopup(cl.points));
             } else {
-              ignoreMoveUntilRef.current = 0;
-              map.flyToBounds(bounds, { padding: [55, 55], maxZoom: 14, duration: 0.55 });
+              ignoreIdleUntilRef.current = 0;
+              map.fitBounds(b, 60);
+              const nextZoom = map.getZoom();
+              if (nextZoom && nextZoom > 14) map.setZoom(14);
             }
-          });
-        } else {
-          marker.bindPopup(buildMultiPinPopup(cl.points), {
-            closeButton: false,
-            className: 'custom-leaflet-popup',
-            offset: [0, -8],
-          });
-        }
+          } else {
+            openInfo(marker, buildMultiPinPopup(cl.points));
+          }
+        });
+        activeMarkersRef.current.push(marker);
         return;
       }
 
       const pt = cl.points[0];
       if (pt.type === 'community') {
         const comm = pt.item;
-        const emoji =
-          comm.name?.toLowerCase().includes('ice')
-            ? '🧊'
-            : comm.name?.toLowerCase().includes('golden')
-              ? '🐶'
-              : comm.name?.toLowerCase().includes('walk')
-                ? '🚶'
-                : comm.name?.toLowerCase().includes('breath')
-                  ? '🌬️'
-                  : '👥';
-        const marker = L.marker([pt.lat, pt.lng], {
-          icon: createCommunityIcon(emoji),
-        }).addTo(markersGroup);
+        const emoji = comm.name?.toLowerCase().includes('ice')
+          ? '🧊'
+          : comm.name?.toLowerCase().includes('golden')
+            ? '🐶'
+            : comm.name?.toLowerCase().includes('walk')
+              ? '🚶'
+              : comm.name?.toLowerCase().includes('breath')
+                ? '🌬️'
+                : '👥';
+        const el = buildCommunityMarkerEl(emoji);
+        const marker = new AdvancedMarkerElement({
+          map,
+          position: { lat: pt.lat, lng: pt.lng },
+          title: comm.name || 'Community',
+        });
+        marker.append(el);
 
-        // Show coverage radius ONLY on hover (prevents cluttered red spiderwebs)
-        marker.on('mouseover', () => {
+        // Show coverage radius circle ONLY on hover
+        el.addEventListener('mouseenter', () => {
           const radiusKm = parseLocationRadius(comm.location_name) || 8;
-          if (hoverCircleRef.current) map.removeLayer(hoverCircleRef.current);
-          hoverCircleRef.current = L.circle([pt.lat, pt.lng], {
+          if (hoverCircleRef.current) hoverCircleRef.current.setMap(null);
+          hoverCircleRef.current = new maps.Circle({
+            map,
+            center: { lat: pt.lat, lng: pt.lng },
             radius: radiusKm * 1000,
-            color: '#EB5738',
+            strokeColor: '#EB5738',
+            strokeOpacity: 0.7,
+            strokeWeight: 1.5,
             fillColor: '#EB5738',
             fillOpacity: 0.12,
-            weight: 1.5,
-            dashArray: '5, 5',
-            interactive: false,
-          }).addTo(map);
+            clickable: false,
+          });
         });
-        marker.on('mouseout', () => {
+        el.addEventListener('mouseleave', () => {
           if (hoverCircleRef.current) {
-            map.removeLayer(hoverCircleRef.current);
+            hoverCircleRef.current.setMap(null);
             hoverCircleRef.current = null;
           }
         });
 
-        marker.bindPopup(buildCommunityPopup(comm), {
-          closeButton: false,
-          className: 'custom-leaflet-popup',
-          offset: [0, -8],
-        });
+        marker.addListener('click', () => openInfo(marker, buildCommunityPopup(comm)));
+        activeMarkersRef.current.push(marker);
       } else {
         const ev = pt.item;
         const evEmoji = ev.title?.toLowerCase().includes('dip')
@@ -623,24 +705,25 @@ export default function MapView({
             : ev.title?.toLowerCase().includes('dog')
               ? '🐶'
               : '📅';
-        const marker = L.marker([pt.lat, pt.lng], {
-          icon: createEventIcon(evEmoji, ev._seriesCount || 1),
-        }).addTo(markersGroup);
-
-        marker.bindPopup(buildEventPopup(ev, pt.community), {
-          closeButton: false,
-          className: 'custom-leaflet-popup',
-          offset: [0, -8],
+        const el = buildEventMarkerEl(evEmoji, ev._seriesCount || 1);
+        const marker = new AdvancedMarkerElement({
+          map,
+          position: { lat: pt.lat, lng: pt.lng },
+          title: ev.title || 'Event',
         });
+        marker.append(el);
+
+        marker.addListener('click', () => openInfo(marker, buildEventPopup(ev, pt.community)));
+        activeMarkersRef.current.push(marker);
       }
     });
-  }, [typeFilteredPoints, mapZoom, searchedBounds]);
+  }, [mapReady, typeFilteredPoints, mapZoom, searchedBounds]);
 
   useEffect(() => {
     renderMarkers();
   }, [renderMarkers]);
 
-  // In-map UK town/postcode search
+  // In-map UK town/postcode search (Google Places + postcodes.io fallback)
   useEffect(() => {
     const q = mapQuery.trim();
     if (q.length < 2) {
@@ -650,12 +733,24 @@ export default function MapView({
     let cancelled = false;
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/places/search?q=${encodeURIComponent(q)}`);
-        if (!res.ok || cancelled) return;
-        const data = await res.json();
-        if (!cancelled) {
-          setMapSearchResults((data?.results || []).filter((r) => r.lat != null && r.lon != null).slice(0, 5));
+        const center = mapInstanceRef.current?.getCenter?.();
+        const centerPair = center ? [center.lat(), center.lng()] : DEFAULT_UK_CENTER;
+        const [gpHits, apiRes] = await Promise.all([
+          getPlacePredictions(q, centerPair).catch(() => []),
+          fetch(`/api/places/search?q=${encodeURIComponent(q)}`)
+            .then((r) => (r.ok ? r.json() : { results: [] }))
+            .catch(() => ({ results: [] })),
+        ]);
+        if (cancelled) return;
+        const seen = new Set();
+        const combined = [];
+        for (const item of [...(gpHits || []), ...(apiRes?.results || [])]) {
+          const key = (item?.name || item?.address || '').toLowerCase();
+          if (!key || seen.has(key)) continue;
+          seen.add(key);
+          combined.push(item);
         }
+        setMapSearchResults(combined.slice(0, 6));
       } catch {}
     }, 260);
     return () => {
@@ -664,20 +759,34 @@ export default function MapView({
     };
   }, [mapQuery]);
 
-  const handleFlyToPlace = (place) => {
-    const map = leafletMapRef.current;
+  const handleFlyToPlace = async (place) => {
+    const map = mapInstanceRef.current;
     if (!map) return;
-    const lat = Number(place.lat);
-    const lng = Number(place.lon);
-    ignoreMoveUntilRef.current = Date.now() + 1000;
-    map.flyTo([lat, lng], 10, { duration: 0.7 });
-    setTimeout(() => {
-      if (leafletMapRef.current) {
-        const b = leafletMapRef.current.getBounds();
-        setViewportBounds(b);
-        setSearchedBounds(b);
+
+    let lat = place.lat != null ? Number(place.lat) : null;
+    let lng = place.lon != null ? Number(place.lon) : place.lng != null ? Number(place.lng) : null;
+
+    if ((lat == null || lng == null) && place.placeId) {
+      const details = await getPlaceDetails(place.placeId, place, map);
+      if (details) {
+        lat = details.lat;
+        lng = details.lng;
       }
-    }, 760);
+    }
+    if (lat == null || lng == null || Number.isNaN(lat) || Number.isNaN(lng)) return;
+
+    ignoreIdleUntilRef.current = Date.now() + 1100;
+    map.panTo({ lat, lng });
+    map.setZoom(10);
+    setTimeout(() => {
+      if (mapInstanceRef.current) {
+        const snap = snapshotGoogleBounds(mapInstanceRef.current.getBounds());
+        if (snap) {
+          setViewportBounds(snap);
+          setSearchedBounds(snap);
+        }
+      }
+    }, 550);
     setMapQuery('');
     setMapSearchResults([]);
     setActiveRegionJump('Custom');
@@ -685,43 +794,52 @@ export default function MapView({
   };
 
   const handleRegionJump = (regionObj) => {
-    const map = leafletMapRef.current;
-    if (!map) return;
-    ignoreMoveUntilRef.current = Date.now() + 1000;
+    const map = mapInstanceRef.current;
+    const maps = mapsApiRef.current;
+    if (!map || !maps) return;
+    ignoreIdleUntilRef.current = Date.now() + 1100;
+
     if (!regionObj) {
-      // All UK
       setActiveRegionJump('All UK');
       setSearchedBounds(null);
       setShowSearchAreaBtn(false);
       if (typeFilteredPoints.length > 0) {
-        map.flyToBounds(L.latLngBounds(typeFilteredPoints.map((p) => [p.lat, p.lng])), {
-          padding: [45, 45],
-          maxZoom: 11,
-          duration: 0.65,
-        });
+        const b = new maps.LatLngBounds();
+        typeFilteredPoints.forEach((p) => b.extend({ lat: p.lat, lng: p.lng }));
+        map.fitBounds(b, 48);
       } else {
-        map.flyTo(DEFAULT_UK_CENTER, DEFAULT_UK_ZOOM, { duration: 0.65 });
+        map.panTo({ lat: DEFAULT_UK_CENTER[0], lng: DEFAULT_UK_CENTER[1] });
+        map.setZoom(DEFAULT_UK_ZOOM);
       }
       return;
     }
+
     setActiveRegionJump(regionObj.id);
-    map.flyToBounds(regionObj.bounds, { padding: [26, 26], maxZoom: 11, duration: 0.65 });
+    const b = new maps.LatLngBounds(
+      { lat: regionObj.bounds[0][0], lng: regionObj.bounds[0][1] },
+      { lat: regionObj.bounds[1][0], lng: regionObj.bounds[1][1] }
+    );
+    map.fitBounds(b, 26);
     setTimeout(() => {
-      if (leafletMapRef.current) {
-        const b = leafletMapRef.current.getBounds();
-        setViewportBounds(b);
-        setSearchedBounds(b);
+      if (mapInstanceRef.current) {
+        const snap = snapshotGoogleBounds(mapInstanceRef.current.getBounds());
+        if (snap) {
+          setViewportBounds(snap);
+          setSearchedBounds(snap);
+        }
       }
-    }, 700);
+    }, 550);
     setShowSearchAreaBtn(false);
   };
 
   const handleSearchThisArea = () => {
-    const map = leafletMapRef.current;
+    const map = mapInstanceRef.current;
     if (!map) return;
-    const b = map.getBounds();
-    setViewportBounds(b);
-    setSearchedBounds(b);
+    const snap = snapshotGoogleBounds(map.getBounds());
+    if (snap) {
+      setViewportBounds(snap);
+      setSearchedBounds(snap);
+    }
     setShowSearchAreaBtn(false);
     setActiveRegionJump('This Area');
   };
@@ -753,27 +871,31 @@ export default function MapView({
   return (
     <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <style>{`
-        .custom-leaflet-popup .leaflet-popup-content-wrapper {
-          background: transparent !important;
-          border: none !important;
-          box-shadow: none !important;
+        .gm-style .gm-style-iw-c {
+          background: #18181B !important;
           padding: 0 !important;
           border-radius: 14px !important;
+          border: 1px solid rgba(255,255,255,0.16) !important;
+          box-shadow: 0 14px 36px rgba(0,0,0,0.55) !important;
         }
-        .custom-leaflet-popup .leaflet-popup-content { margin: 0 !important; }
-        .custom-leaflet-popup .leaflet-popup-tip {
+        .gm-style .gm-style-iw-d {
+          overflow: visible !important;
+          padding: 0 !important;
+        }
+        .gm-style .gm-style-iw-tc::after {
           background: #18181B !important;
-          border: 1px solid rgba(255,255,255,0.15) !important;
         }
-        .more-map-dark .leaflet-tile-pane {
-          filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%) saturate(85%);
+        .gm-style .gm-ui-hover-effect {
+          top: 4px !important;
+          right: 4px !important;
+          filter: invert(1);
+          opacity: 0.8;
         }
       `}</style>
 
       {/* Top Controls: UK Map Search + Region Quick-Jumps */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-          {/* In-map UK Town/Postcode Search */}
           <div style={{ position: 'relative', flex: '1 1 240px', minWidth: 0 }}>
             <div
               style={{
@@ -805,7 +927,10 @@ export default function MapView({
               {mapQuery && (
                 <button
                   type="button"
-                  onClick={() => { setMapQuery(''); setMapSearchResults([]); }}
+                  onClick={() => {
+                    setMapQuery('');
+                    setMapSearchResults([]);
+                  }}
                   aria-label="Clear map search"
                   style={{ background: 'none', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer', display: 'flex' }}
                 >
@@ -825,7 +950,7 @@ export default function MapView({
                   border: '1px solid var(--hairline-border-strong)',
                   borderRadius: '12px',
                   padding: '6px',
-                  zIndex: 1200,
+                  zIndex: 50,
                   boxShadow: '0 14px 36px rgba(0,0,0,0.35)',
                   display: 'flex',
                   flexDirection: 'column',
@@ -936,9 +1061,8 @@ export default function MapView({
         )}
       </div>
 
-      {/* Interactive Leaflet Map Frame (isolated stacking context so sticky navbar stays on top!) */}
+      {/* Interactive Google Maps Frame (isolated stacking context so sticky navbar stays on top!) */}
       <div
-        className={isLight ? 'more-map-light' : 'more-map-dark'}
         style={{
           width: '100%',
           height: 'min(520px, 60dvh)',
@@ -950,6 +1074,7 @@ export default function MapView({
           overflow: 'hidden',
           border: '1px solid var(--hairline-border-strong)',
           boxShadow: '0 10px 30px rgba(0,0,0,0.2)',
+          backgroundColor: isLight ? '#e8ecef' : '#121212',
         }}
       >
         {/* Top-Left Layer Toggle */}
@@ -958,10 +1083,10 @@ export default function MapView({
             position: 'absolute',
             top: '12px',
             left: '12px',
-            zIndex: 1000,
+            zIndex: 10,
             display: 'flex',
             gap: '4px',
-            background: isLight ? 'rgba(255,255,255,0.92)' : 'rgba(24, 24, 27, 0.90)',
+            background: isLight ? 'rgba(255,255,255,0.94)' : 'rgba(24, 24, 27, 0.92)',
             backdropFilter: 'blur(10px)',
             padding: '4px',
             borderRadius: '12px',
@@ -999,15 +1124,15 @@ export default function MapView({
           })}
         </div>
 
-        {/* Floating "Search this area" Pill triggered on Pan / Zoom */}
-        {showSearchAreaBtn && (
+        {/* Floating "Search this area" Pill — positioned clear of Google's bottom attribution bar */}
+        {showSearchAreaBtn && mapReady && (
           <div
             style={{
               position: 'absolute',
-              bottom: '18px',
+              bottom: '34px',
               left: '50%',
               transform: 'translateX(-50%)',
-              zIndex: 1000,
+              zIndex: 10,
             }}
           >
             <button
@@ -1022,7 +1147,7 @@ export default function MapView({
                 borderRadius: '999px',
                 background: '#EB5738',
                 color: '#FFFFFF',
-                border: '2px solid rgba(255,255,255,0.9)',
+                border: '2px solid rgba(255,255,255,0.92)',
                 fontSize: '0.82rem',
                 fontWeight: 800,
                 cursor: 'pointer',
@@ -1037,14 +1162,14 @@ export default function MapView({
         )}
 
         {/* Active Viewport Lock Pill */}
-        {searchedBounds && !showSearchAreaBtn && (
+        {searchedBounds && !showSearchAreaBtn && mapReady && (
           <div
             style={{
               position: 'absolute',
-              bottom: '16px',
+              bottom: '34px',
               left: '50%',
               transform: 'translateX(-50%)',
-              zIndex: 1000,
+              zIndex: 10,
             }}
           >
             <button
@@ -1070,14 +1195,49 @@ export default function MapView({
           </div>
         )}
 
-        <div
-          ref={mapRef}
-          style={{
-            width: '100%',
-            height: '100%',
-            backgroundColor: isLight ? '#e8ecef' : '#121212',
-          }}
-        />
+        {!mapReady && !mapError && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              color: 'var(--ink-secondary)',
+              fontSize: '0.86rem',
+              zIndex: 5,
+            }}
+          >
+            <Loader2 size={18} className="spin" color="var(--brand-accent)" />
+            <span>Loading Google Maps...</span>
+          </div>
+        )}
+
+        {mapError && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '24px',
+              textAlign: 'center',
+              color: 'var(--ink-secondary)',
+              fontSize: '0.85rem',
+              zIndex: 5,
+              gap: '8px',
+            }}
+          >
+            <MapPin size={26} color="var(--brand-accent)" />
+            <div style={{ fontWeight: 700, color: 'var(--ink-primary)' }}>Google Maps couldn&apos;t load</div>
+            <div style={{ maxWidth: '380px', lineHeight: 1.45 }}>{mapError}</div>
+          </div>
+        )}
+
+        <div ref={mapContainerRef} style={{ width: '100%', height: '100%' }} />
       </div>
 
       {/* Synced Viewport Results Strip — updates as you zoom/search regions */}
@@ -1103,11 +1263,11 @@ export default function MapView({
             <Compass size={16} color="var(--brand-accent)" />
             <span>
               In this map area: {visibleCommunitiesCount} {visibleCommunitiesCount === 1 ? 'group' : 'groups'}
-              {filterType !== 'communities' ? ` · ${visibleEventsCount} upcoming ${visibleEventsCount === 1 ? 'event series' : 'event series'}` : ''}
+              {filterType !== 'communities' ? ` · ${visibleEventsCount} upcoming event series` : ''}
             </span>
           </div>
           <span style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
-            Pan or zoom the map, then tap “Search this area”
+            Pan or zoom Google Maps, then tap “Search this area”
           </span>
         </div>
 
