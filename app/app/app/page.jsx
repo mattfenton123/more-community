@@ -1194,7 +1194,7 @@ export default function HomeFeed() {
                           style={{
                             width: '100%',
                             aspectRatio: '16 / 9',
-                            background: `var(--surface-elevated) url(${community.image || community.cover_image || ''}) center 35%/cover no-repeat`,
+                            background: `var(--surface-elevated) url("${community.cover_image || community.image || ''}") center center/cover no-repeat`,
                             position: 'relative',
                           }}
                         >
@@ -2609,8 +2609,7 @@ export default function HomeFeed() {
                               style={{
                                 width: '100%',
                                 aspectRatio: '16 / 9',
-                                maxHeight: '340px',
-                                background: `var(--surface-elevated) url(${event.image}) center 35%/cover no-repeat`,
+                                background: `var(--surface-elevated) url("${event.image}") center center/cover no-repeat`,
                                 position: 'relative',
                               }}
                             >
@@ -2933,7 +2932,7 @@ export default function HomeFeed() {
                         style={{
                           width: '100%',
                           aspectRatio: '16 / 9',
-                          background: `var(--surface-elevated) url(${c.image || c.cover_image || ''}) center 35%/cover no-repeat`,
+                          background: `var(--surface-elevated) url("${c.cover_image || c.image || ''}") center center/cover no-repeat`,
                         }}
                       />
                       <div style={{ padding: '10px' }}>

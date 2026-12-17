@@ -138,11 +138,10 @@ export default function OverviewTab({
                       style={{
                         display: 'block',
                         width: '100%',
-                        height: 'auto',
-                        minHeight: '200px',
-                        maxHeight: '520px',
+                        aspectRatio: '16 / 9',
+                        maxHeight: '420px',
                         objectFit: 'cover',
-                        objectPosition: 'center 35%',
+                        objectPosition: 'center center',
                       }} 
                     />
                   ) : (

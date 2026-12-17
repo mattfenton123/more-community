@@ -1029,7 +1029,9 @@ export default function CommunityProfile() {
           <div
             className="community-cover-card"
             style={{
-              backgroundImage: community.image ? `url(${community.image})` : `linear-gradient(135deg, #C85A32 0%, #1B1B1B 100%)`,
+              backgroundImage: (community.cover_image || community.image)
+                ? `url("${community.cover_image || community.image}")`
+                : `linear-gradient(135deg, #C85A32 0%, #1B1B1B 100%)`,
             }}
           >
             {/* Subtle atmospheric vignette */}

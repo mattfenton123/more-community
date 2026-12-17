@@ -1710,7 +1710,7 @@ export default function Discover() {
                       <img
                         src={event.image || community?.image || FALLBACK_IMAGES.event}
                         alt={event.title}
-                        style={{ width: '104px', minHeight: '96px', objectFit: 'cover', objectPosition: 'center 35%', flexShrink: 0 }}
+                        style={{ width: '104px', minHeight: '96px', objectFit: 'cover', objectPosition: 'center center', flexShrink: 0 }}
                       />
                       <div style={{ padding: '12px 4px 12px 0', flex: 1, minWidth: 0 }}>
                         <div
@@ -1823,7 +1823,7 @@ export default function Discover() {
                             style={{
                               width: '100%',
                               aspectRatio: '16 / 9',
-                              background: `var(--surface-elevated) url(${globalSponsor.heroImage}) center 35%/cover no-repeat`,
+                              background: `var(--surface-elevated) url("${globalSponsor.heroImage}") center center/cover no-repeat`,
                               position: 'relative',
                             }}
                           >
@@ -1962,7 +1962,7 @@ export default function Discover() {
                             width: '100%',
                             aspectRatio: '16 / 9',
                             background: community.image || community.cover_image
-                              ? `var(--surface-elevated) url(${community.image || community.cover_image}) center 35%/cover no-repeat`
+                              ? `var(--surface-elevated) url("${community.cover_image || community.image}") center center/cover no-repeat`
                               : 'linear-gradient(135deg, var(--brand-accent), var(--surface-elevated))',
                             position: 'relative',
                           }}

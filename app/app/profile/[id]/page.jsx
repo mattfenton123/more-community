@@ -1816,8 +1816,9 @@ export default function UserProfile() {
                   >
                     <div
                       style={{
-                        height: '110px',
-                        background: `var(--surface-elevated) url(${comm.image || comm.cover_image || FALLBACK_IMAGES.community}) center/cover no-repeat`,
+                        width: '100%',
+                        aspectRatio: '16 / 9',
+                        background: `var(--surface-elevated) url("${comm.cover_image || comm.image || FALLBACK_IMAGES.community}") center center/cover no-repeat`,
                       }}
                     />
                     <div style={{ padding: '12px' }}>

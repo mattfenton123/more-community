@@ -685,7 +685,7 @@ export default function EventsHub() {
 
   const renderEventCard = (event, isPast = false) => {
     const community = (communities || []).find((c) => c.id === event.communityId);
-    const eventImage = event.image || community?.image || community?.cover_image;
+    const eventImage = event.image || community?.cover_image || community?.image;
     const price = event.ticketPrice && Number(event.ticketPrice) > 0 ? Number(event.ticketPrice) : 0;
     const rsvpList = eventRsvps?.[event.id] || [];
     const hasRsvp = Boolean(user && rsvpList.some((r) => r.userId === user.id));
@@ -734,7 +734,7 @@ export default function EventsHub() {
             style={{
               width: '100%',
               aspectRatio: '16 / 9',
-              background: `var(--surface-elevated) url(${eventImage}) center 35%/cover no-repeat`,
+              background: `var(--surface-elevated) url("${eventImage}") center center/cover no-repeat`,
               position: 'relative',
               filter: isArchived ? 'saturate(0.75)' : 'none',
             }}

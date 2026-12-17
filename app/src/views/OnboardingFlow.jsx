@@ -18,10 +18,18 @@ const INTEREST_PILLS = [
   '🍸 Singles & Social', '🧩 Quizzing'
 ];
 
-const STEP_VIDEOS = [
-  'https://videos.pexels.com/video-files/853889/853889-hd_1920_1080_25fps.mp4',
-  'https://videos.pexels.com/video-files/3195394/3195394-uhd_2560_1440_25fps.mp4'
-];
+const STEP_BANNERS = {
+  interests: {
+    src: '/images/covers/16-bewl-water-16x9.webp',
+    alt: 'More Community walking group together outdoors at Bewl Water',
+    objectPosition: 'center 42%',
+  },
+  profile: {
+    src: '/images/covers/02-body4life-16x9.webp',
+    alt: 'Local members enjoying an outdoor group session in the park',
+    objectPosition: 'center 22%',
+  },
+};
 
 // Clean text: strip emojis, punctuation, symbols, trim, lowercase
 const cleanText = (str) => {
@@ -107,7 +115,10 @@ export default function OnboardingFlow({ onComplete }) {
   const [rsvpedFirstEventId, setRsvpedFirstEventId] = useState(null);
   const [isRsvpingFirst, setIsRsvpingFirst] = useState(false);
   const [gender, setGender] = useState(user?.gender || '');
-  const [name, setName] = useState(user?.name || '');
+  const [name, setName] = useState(() => {
+    const candidate = user?.name || authUser?.user_metadata?.full_name || authUser?.user_metadata?.name || '';
+    return candidate && candidate !== 'New User' && !candidate.includes('@') ? candidate : '';
+  });
   const [bio, setBio] = useState('');
   const [dob, setDob] = useState('');
   const [location, setLocation] = useState('');
@@ -117,6 +128,23 @@ export default function OnboardingFlow({ onComplete }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { toast } = useToast();
   const fileInputRef = useRef(null);
+  const hasHydratedNameRef = useRef(Boolean(name));
+
+  // Pre-fill display name once Google / Supabase user hydrates if the user hasn't typed yet
+  useEffect(() => {
+    if (hasHydratedNameRef.current) return;
+    const candidate = user?.name || authUser?.user_metadata?.full_name || authUser?.user_metadata?.name || '';
+    if (candidate && candidate !== 'New User' && !candidate.includes('@')) {
+      setName(candidate);
+      hasHydratedNameRef.current = true;
+    }
+  }, [user?.name, authUser?.user_metadata?.full_name, authUser?.user_metadata?.name]);
+
+  const existingAvatarUrl =
+    (user?.avatar && !isPlaceholderAvatar(user.avatar) ? user.avatar : '') ||
+    authUser?.user_metadata?.avatar_url ||
+    authUser?.user_metadata?.picture ||
+    '';
 
   // Swipe state for community matching
   const [swipeIndex, setSwipeIndex] = useState(0);
@@ -378,11 +406,15 @@ export default function OnboardingFlow({ onComplete }) {
   const steps = [
     // Step 0: Interests
     <div key="interests" className="page-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      {/* Hero video strip */}
-      <div style={{ borderRadius: '16px', overflow: 'hidden', height: '120px', marginBottom: '8px', position: 'relative' }}>
-        <video src={STEP_VIDEOS[1]} autoPlay loop muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, transparent, rgba(18, 18, 18,0.8))' }}></div>
-        <div style={{ position: 'absolute', bottom: '12px', left: '16px', fontSize: '0.8rem', color: '#F79984', fontWeight: 700 }}>We'll match you to the right groups ✨</div>
+      {/* Real community photo strip */}
+      <div style={{ borderRadius: '16px', overflow: 'hidden', height: '132px', marginBottom: '8px', position: 'relative', background: 'var(--surface-elevated)' }}>
+        <img
+          src={STEP_BANNERS.interests.src}
+          alt={STEP_BANNERS.interests.alt}
+          style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: STEP_BANNERS.interests.objectPosition, display: 'block' }}
+        />
+        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(18,18,18,0.08) 0%, rgba(18,18,18,0.82) 100%)' }}></div>
+        <div style={{ position: 'absolute', bottom: '12px', left: '16px', fontSize: '0.82rem', color: '#F79984', fontWeight: 700, textShadow: '0 1px 6px rgba(0,0,0,0.6)' }}>We&apos;ll match you to the right groups ✨</div>
       </div>
 
       <div style={{ textAlign: 'center' }}>
@@ -727,11 +759,15 @@ export default function OnboardingFlow({ onComplete }) {
 
     // Step 1: Name, Bio & Avatar
     <div key="name" className="page-wrapper" style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      {/* Hero video strip */}
-      <div style={{ borderRadius: '16px', overflow: 'hidden', height: '120px', marginBottom: '8px', position: 'relative' }}>
-        <video src={STEP_VIDEOS[0]} autoPlay loop muted playsInline style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, transparent, rgba(18, 18, 18,0.8))' }}></div>
-        <div style={{ position: 'absolute', bottom: '12px', left: '16px', fontSize: '0.8rem', color: '#F79984', fontWeight: 700 }}>Join your local community 🤝</div>
+      {/* Real community photo strip */}
+      <div style={{ borderRadius: '16px', overflow: 'hidden', height: '132px', marginBottom: '8px', position: 'relative', background: 'var(--surface-elevated)' }}>
+        <img
+          src={STEP_BANNERS.profile.src}
+          alt={STEP_BANNERS.profile.alt}
+          style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: STEP_BANNERS.profile.objectPosition, display: 'block' }}
+        />
+        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(18,18,18,0.08) 0%, rgba(18,18,18,0.82) 100%)' }}></div>
+        <div style={{ position: 'absolute', bottom: '12px', left: '16px', fontSize: '0.82rem', color: '#F79984', fontWeight: 700, textShadow: '0 1px 6px rgba(0,0,0,0.6)' }}>Join your local community 🤝</div>
       </div>
 
       <div style={{ textAlign: 'center' }}>
@@ -741,13 +777,13 @@ export default function OnboardingFlow({ onComplete }) {
           className="interactive-press"
           style={{
             width: '100px', height: '100px', borderRadius: '50%',
-            border: avatarPreview ? '3px solid var(--teal-500)' : '2px solid rgba(242, 114, 87,0.45)',
+            border: (avatarPreview || existingAvatarUrl) ? '3px solid var(--teal-500)' : '2px solid rgba(242, 114, 87,0.45)',
             margin: '0 auto 12px', cursor: 'pointer', transition: 'border-color 0.2s',
             position: 'relative',
           }}
         >
           <img
-            src={avatarPreview || resolveUserAvatar({ name: name.trim(), avatar: '' })}
+            src={avatarPreview || resolveUserAvatar({ name: name.trim(), avatar: existingAvatarUrl })}
             alt="Profile preview"
             style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover', display: 'block' }}
           />
@@ -764,7 +800,11 @@ export default function OnboardingFlow({ onComplete }) {
         </div>
         <input type="file" ref={fileInputRef} onChange={handleAvatarSelect} accept="image/*" style={{ display: 'none' }} />
         <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginBottom: '16px' }}>
-          {avatarPreview ? 'Photo selected — tap to change' : 'Optional photo (defaults to your initials)'}
+          {avatarPreview
+            ? 'Photo selected — tap to change'
+            : existingAvatarUrl
+              ? 'Using your profile photo — tap to change'
+              : 'Optional photo (defaults to your initials)'}
         </div>
         
         <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.6rem', margin: '0 0 8px 0' }}>What should we call you?</h2>

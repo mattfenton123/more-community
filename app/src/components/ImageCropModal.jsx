@@ -11,13 +11,17 @@ import {
   FrameCorners,
   Sparkle,
   SpinnerGap,
+  CornersOut,
+  CornersIn,
 } from '@phosphor-icons/react';
 import BaseModal from './ui/BaseModal';
 import { supabase } from '../lib/supabaseClient';
 
+const DESKTOP_HEADER_ASPECT = 2.32; // Matches 1160px x 500px desktop community & event headers
+
 /**
- * Live pixel-accurate mini preview box showing how the current crop will look
- * on Mobile Cards (16:9) vs Wide Desktop Banners (~2.35:1) in real time.
+ * Live pixel-accurate mini preview box showing how the exported 16:9 cover
+ * will render on Mobile & Listing Cards (16:9) vs Desktop Page Headers (~2.32:1).
  */
 function ViewportPreviewCard({
   label,
@@ -29,34 +33,48 @@ function ViewportPreviewCard({
   frameSize,
   totalScale,
   offset,
+  fitMode,
   badgeText,
   focusTopRatio = 0.5,
 }) {
   const boxRef = useRef(null);
-  const [boxWidth, setBoxWidth] = useState(180);
+  const [boxWidth, setBoxWidth] = useState(0);
 
   useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
     const measure = () => {
-      if (!boxRef.current) return;
-      const w = boxRef.current.getBoundingClientRect().width;
+      const w = el.clientWidth || el.getBoundingClientRect().width;
       if (w > 0) setBoxWidth(w);
     };
     measure();
     const rafId = requestAnimationFrame(measure);
+    let ro;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(measure);
+      ro.observe(el);
+    }
     window.addEventListener('resize', measure);
     return () => {
       cancelAnimationFrame(rafId);
+      ro?.disconnect();
       window.removeEventListener('resize', measure);
     };
   }, [resolvedSrc]);
 
-  const hasDims = imgSize.width > 0 && imgSize.height > 0 && frameSize.width > 0 && frameSize.height > 0;
-  // Scale factor so the exported 16:9 crop matches the preview width (cover mode)
-  const previewHeight = boxWidth / previewAspect;
-  const exportedHeightAtBoxWidth = boxWidth / cropAspect;
-  const coverScale = Math.max(boxWidth / frameSize.width, previewHeight / frameSize.height);
+  const hasDims =
+    boxWidth > 0 &&
+    imgSize.width > 0 &&
+    imgSize.height > 0 &&
+    frameSize.width > 0 &&
+    frameSize.height > 0;
 
-  // Align vertically using focusTopRatio (e.g., 0.35 matches CSS object-position: center 35%)
+  // Map the exact exported 16:9 crop box into this preview box using CSS cover at focusTopRatio
+  const previewHeight = boxWidth > 0 ? boxWidth / previewAspect : 0;
+  const exportedHeightAtBoxWidth = boxWidth > 0 ? boxWidth / cropAspect : 0;
+  const coverScale = hasDims
+    ? Math.max(boxWidth / frameSize.width, previewHeight / frameSize.height)
+    : 1;
   const extraHeight = Math.max(0, exportedHeightAtBoxWidth - previewHeight);
   const verticalShiftPx = previewAspect > cropAspect ? (0.5 - focusTopRatio) * extraHeight : 0;
 
@@ -78,7 +96,7 @@ function ViewportPreviewCard({
           {icon} {label}
         </span>
         <span style={{ color: 'var(--ink-muted)', fontWeight: 600 }}>
-          {previewAspect >= 2 ? 'Wide' : '16:9'}
+          {previewAspect >= 2 ? 'Header' : '16:9'}
         </span>
       </div>
       <div
@@ -94,23 +112,43 @@ function ViewportPreviewCard({
         }}
       >
         {hasDims && resolvedSrc && (
-          <img
-            src={resolvedSrc}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            style={{
-              position: 'absolute',
-              top: '50%',
-              left: '50%',
-              width: `${imgSize.width * totalScale * coverScale}px`,
-              height: `${imgSize.height * totalScale * coverScale}px`,
-              maxWidth: 'none',
-              maxHeight: 'none',
-              transform: `translate(calc(-50% + ${offset.x * coverScale}px), calc(-50% + ${offset.y * coverScale + verticalShiftPx}px))`,
-              pointerEvents: 'none',
-            }}
-          />
+          <>
+            {fitMode === 'fit' && (
+              <img
+                src={resolvedSrc}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                style={{
+                  position: 'absolute',
+                  inset: '-10px',
+                  width: 'calc(100% + 20px)',
+                  height: 'calc(100% + 20px)',
+                  objectFit: 'cover',
+                  objectPosition: 'center center',
+                  filter: 'blur(10px) brightness(0.62) saturate(1.15)',
+                  pointerEvents: 'none',
+                }}
+              />
+            )}
+            <img
+              src={resolvedSrc}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              style={{
+                position: 'absolute',
+                top: '50%',
+                left: '50%',
+                width: `${imgSize.width * totalScale * coverScale}px`,
+                height: `${imgSize.height * totalScale * coverScale}px`,
+                maxWidth: 'none',
+                maxHeight: 'none',
+                transform: `translate(calc(-50% + ${offset.x * coverScale}px), calc(-50% + ${offset.y * coverScale + verticalShiftPx}px))`,
+                pointerEvents: 'none',
+              }}
+            />
+          </>
         )}
         <div
           aria-hidden="true"
@@ -147,9 +185,9 @@ function ViewportPreviewCard({
 
 /**
  * Interactive Dual-Viewport Image Crop & Reposition Modal.
- * Standardizes covers to crisp 16:9 (1600×900) while showing an interactive
- * Mobile + Desktop safe-zone guide and live side-by-side device previews
- * so faces and subjects fit cleanly on both phones and widescreen monitors.
+ * Standardizes community & event covers to 16:9 HD (1600x900) with accurate
+ * ResizeObserver frame tracking, mobile pinch-to-zoom, Fill vs Fit Whole Photo modes,
+ * optional AI Auto-Fit, and pixel-accurate Mobile Card + Desktop Header previews.
  */
 export default function ImageCropModal({
   isOpen,
@@ -159,23 +197,23 @@ export default function ImageCropModal({
   title = 'Crop & Position Cover Photo',
   subtitle = 'Drag & zoom — keep faces or key details inside the dashed safe zone so it fits both Mobile & Desktop',
   showViewportPreviews = true,
-  autoFitOnMismatch = true,
+  autoFitOnMismatch = false,
   onCancel,
   onConfirm,
 }) {
-  const [mounted, setMounted] = useState(false);
   const [imgSize, setImgSize] = useState({ width: 0, height: 0 });
   const [origMeta, setOrigMeta] = useState({ width: 0, height: 0, ratio: 0 });
-  const [frameSize, setFrameSize] = useState({ width: 320, height: Math.round(320 / aspectRatio) });
+  const [frameSize, setFrameSize] = useState({ width: 0, height: 0 });
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [fitMode, setFitMode] = useState('fill'); // 'fill' (cover crop) | 'fit' (whole image + blurred backdrop)
   const [isDragging, setIsDragging] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [cacheNonce, setCacheNonce] = useState(0);
   const [showSafeZone, setShowSafeZone] = useState(true);
 
-  // AI Auto-Fit state
+  // Optional AI Auto-Fit state
   const [fittedSrc, setFittedSrc] = useState(null);
   const [fitMethod, setFitMethod] = useState('');
   const [isAutoFitting, setIsAutoFitting] = useState(false);
@@ -185,23 +223,23 @@ export default function ImageCropModal({
   const frameRef = useRef(null);
   const imgRef = useRef(null);
   const dragStartRef = useRef(null);
+  const pointersRef = useRef(new Map());
+  const pinchStartRef = useRef(null);
   const autoFitTriggeredForRef = useRef('');
   const fitAbortRef = useRef(null);
   const origBase64Ref = useRef('');
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  // Reset state when a new image opens
+  // Reset state whenever modal opens with a new image
   useEffect(() => {
     if (!isOpen) return;
     if (fitAbortRef.current) {
       fitAbortRef.current.abort();
       fitAbortRef.current = null;
     }
+    setImgSize({ width: 0, height: 0 });
     setZoom(1);
     setOffset({ x: 0, y: 0 });
+    setFitMode('fill');
     setLoadError('');
     setIsExporting(false);
     setFittedSrc(null);
@@ -212,6 +250,9 @@ export default function ImageCropModal({
     setOrigMeta({ width: 0, height: 0, ratio: 0 });
     autoFitTriggeredForRef.current = '';
     origBase64Ref.current = '';
+    pointersRef.current.clear();
+    pinchStartRef.current = null;
+    dragStartRef.current = null;
     setCacheNonce(Date.now());
   }, [isOpen, imageSrc]);
 
@@ -225,9 +266,19 @@ export default function ImageCropModal({
     };
   }, []);
 
-  // Cache-bust remote HTTP URLs so browsers fetch fresh CORS headers instead of a non-CORS cached copy
+  const isRemoteHttp = Boolean(imageSrc && /^https?:\/\//i.test(imageSrc));
+  const isSameOriginRemote = (() => {
+    if (!isRemoteHttp || typeof window === 'undefined') return false;
+    try {
+      return new URL(imageSrc).origin === window.location.origin;
+    } catch {
+      return false;
+    }
+  })();
+
+  // Cache-bust cross-origin HTTP URLs so browser fetches fresh CORS headers for Canvas export
   const baseResolvedSrc =
-    imageSrc && /^https?:\/\//i.test(imageSrc)
+    isRemoteHttp && !isSameOriginRemote
       ? `${imageSrc}${imageSrc.includes('?') ? '&' : '?'}_crop=${cacheNonce || 1}`
       : imageSrc;
 
@@ -235,8 +286,73 @@ export default function ImageCropModal({
   const isWideCover = aspectRatio >= 1.4 && showViewportPreviews;
 
   /**
-   * Convert the loaded original <img> to a compact base64 JPEG/PNG data URL (<= 1100px)
-   * and send it to /api/ai/fit-cover for automatic 16:9 widescreen expansion / logo framing.
+   * Measure crop frame using clientWidth/clientHeight (immune to CSS dialog opening scale(0.97))
+   * and keep it synced via ResizeObserver across dialog open, orientation changes, and resizes.
+   */
+  const measureFrame = useCallback(() => {
+    const el = frameRef.current;
+    if (!el) return;
+    const w = el.clientWidth;
+    const h = el.clientHeight;
+    if (w > 0 && h > 0) {
+      setFrameSize((prev) => (Math.abs(prev.width - w) < 0.5 && Math.abs(prev.height - h) < 0.5 ? prev : { width: w, height: h }));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen || !imageSrc) return;
+    const el = frameRef.current;
+    measureFrame();
+    const raf1 = requestAnimationFrame(measureFrame);
+    const raf2 = requestAnimationFrame(() => requestAnimationFrame(measureFrame));
+    const timer = setTimeout(measureFrame, 260); // After dialog transition settles
+
+    let ro;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(measureFrame);
+      ro.observe(el);
+    }
+    window.addEventListener('resize', measureFrame);
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+      clearTimeout(timer);
+      ro?.disconnect();
+      window.removeEventListener('resize', measureFrame);
+    };
+  }, [isOpen, imageSrc, aspectRatio, measureFrame]);
+
+  // Ensure cached / synchronously-decoded images immediately populate dimensions (e.g. toggling Original <-> AI)
+  useEffect(() => {
+    if (!isOpen || !resolvedSrc) return;
+    const imgEl = imgRef.current;
+    if (imgEl && imgEl.complete && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+      measureFrame();
+      setImgSize({ width: imgEl.naturalWidth, height: imgEl.naturalHeight });
+      setLoadError('');
+      if (!showingFitted) {
+        const ratio = Number((imgEl.naturalWidth / imgEl.naturalHeight).toFixed(2));
+        setOrigMeta({ width: imgEl.naturalWidth, height: imgEl.naturalHeight, ratio });
+      }
+    }
+  }, [isOpen, resolvedSrc, showingFitted, measureFrame]);
+
+  // Attach native non-passive wheel listener so mouse/trackpad zoom doesn't scroll the modal body
+  useEffect(() => {
+    const el = frameRef.current;
+    if (!isOpen || !el) return;
+    const onNativeWheel = (e) => {
+      e.preventDefault();
+      const delta = e.deltaY > 0 ? -0.1 : 0.1;
+      setZoom((z) => Number(Math.max(1, Math.min(3, z + delta)).toFixed(2)));
+    };
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onNativeWheel);
+  }, [isOpen, imageSrc]);
+
+  /**
+   * Convert the loaded original <img> to a compact base64 JPEG data URL (<= 1100px)
+   * and send it to /api/ai/fit-cover for optional AI widescreen outpainting / logo framing.
    */
   const runAutoFit = useCallback(
     async ({ forceAi = false, mode = 'ai', imgElement = null } = {}) => {
@@ -300,11 +416,12 @@ export default function ImageCropModal({
         setFittedSrc(payload.dataUrl);
         setFitMethod(payload.method || 'ai');
         setShowingFitted(true);
+        setFitMode('fill');
         setZoom(1);
         setOffset({ x: 0, y: 0 });
       } catch (err) {
         if (err?.name === 'AbortError') return;
-        setFitError(err?.message || 'Auto-fit unavailable — you can still drag & zoom manually.');
+        setFitError(err?.message || 'Auto-fit unavailable — you can still drag, zoom, or use Fit Whole.');
       } finally {
         if (fitAbortRef.current === controller) {
           fitAbortRef.current = null;
@@ -315,100 +432,151 @@ export default function ImageCropModal({
     []
   );
 
-  // Measure responsive crop frame
-  useEffect(() => {
-    if (!isOpen) return;
-    const measure = () => {
-      if (!frameRef.current) return;
-      const rect = frameRef.current.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        setFrameSize({ width: rect.width, height: rect.height });
-      }
-    };
-    measure();
-    const rafId = requestAnimationFrame(measure);
-    window.addEventListener('resize', measure);
-    return () => {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', measure);
-    };
-  }, [isOpen, aspectRatio]);
-
-  // Base cover scale so image fills frame completely at zoom === 1
-  const baseScale =
-    imgSize.width > 0 && imgSize.height > 0 && frameSize.width > 0 && frameSize.height > 0
-      ? Math.max(frameSize.width / imgSize.width, frameSize.height / imgSize.height)
-      : 1;
+  // Base scale: 'fill' covers frame completely; 'fit' fits entire photo cleanly inside the Desktop/Mobile safe band
+  const hasReadyDims = imgSize.width > 0 && imgSize.height > 0 && frameSize.width > 0 && frameSize.height > 0;
+  const safeFitHeightRatio = isWideCover ? 0.76 : 1; // Leaves 12% top & bottom so Desktop Headers never clip Fit Whole
+  const baseScale = hasReadyDims
+    ? fitMode === 'fit'
+      ? Math.min(frameSize.width / imgSize.width, (frameSize.height * safeFitHeightRatio) / imgSize.height)
+      : Math.max(frameSize.width / imgSize.width, frameSize.height / imgSize.height)
+    : 1;
 
   const totalScale = baseScale * zoom;
 
-  const clampOffset = useCallback(
-    (nextX, nextY, targetZoom = zoom) => {
+  const getPanLimits = useCallback(
+    (targetZoom = zoom, targetFitMode = fitMode) => {
       if (!imgSize.width || !imgSize.height || !frameSize.width || !frameSize.height) {
-        return { x: 0, y: 0 };
+        return { maxX: 0, maxY: 0 };
       }
-      const s = baseScale * targetZoom;
+      const bScale =
+        targetFitMode === 'fit'
+          ? Math.min(frameSize.width / imgSize.width, (frameSize.height * safeFitHeightRatio) / imgSize.height)
+          : Math.max(frameSize.width / imgSize.width, frameSize.height / imgSize.height);
+      const s = bScale * targetZoom;
       const renderedW = imgSize.width * s;
       const renderedH = imgSize.height * s;
-      const maxX = Math.max(0, (renderedW - frameSize.width) / 2);
-      const maxY = Math.max(0, (renderedH - frameSize.height) / 2);
+
+      if (targetFitMode === 'fit') {
+        // In Fit Whole mode, allow subtle nudging within the canvas bounds
+        const maxX = Math.max(0, Math.abs(frameSize.width - renderedW) / 2);
+        const maxY = Math.max(0, Math.abs(frameSize.height - renderedH) / 2);
+        return { maxX, maxY };
+      }
+
+      return {
+        maxX: Math.max(0, (renderedW - frameSize.width) / 2),
+        maxY: Math.max(0, (renderedH - frameSize.height) / 2),
+      };
+    },
+    [imgSize.width, imgSize.height, frameSize.width, frameSize.height, safeFitHeightRatio, zoom, fitMode]
+  );
+
+  const clampOffset = useCallback(
+    (nextX, nextY, targetZoom = zoom, targetFitMode = fitMode) => {
+      const { maxX, maxY } = getPanLimits(targetZoom, targetFitMode);
       return {
         x: Math.max(-maxX, Math.min(maxX, nextX)),
         y: Math.max(-maxY, Math.min(maxY, nextY)),
       };
     },
-    [imgSize.width, imgSize.height, frameSize.width, frameSize.height, baseScale, zoom]
+    [getPanLimits, zoom, fitMode]
   );
 
-  // Re-clamp offset when zoom or frame size changes
+  const { maxX: curMaxX, maxY: curMaxY } = getPanLimits(zoom, fitMode);
+  const canDrag = curMaxX > 1 || curMaxY > 1;
+
+  // Re-clamp offset when zoom, fitMode, or frameSize changes
   useEffect(() => {
-    setOffset((prev) => clampOffset(prev.x, prev.y, zoom));
-  }, [zoom, clampOffset]);
+    setOffset((prev) => clampOffset(prev.x, prev.y, zoom, fitMode));
+  }, [zoom, fitMode, clampOffset]);
 
   const handlePointerDown = (e) => {
+    if (!hasReadyDims) return;
     e.preventDefault();
     if (frameRef.current?.setPointerCapture) {
       try {
         frameRef.current.setPointerCapture(e.pointerId);
       } catch {}
     }
-    setIsDragging(true);
-    dragStartRef.current = {
-      pointerX: e.clientX,
-      pointerY: e.clientY,
-      startX: offset.x,
-      startY: offset.y,
-    };
+
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointersRef.current.size === 2) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      pinchStartRef.current = { dist: Math.max(1, dist), startZoom: zoom };
+      dragStartRef.current = null;
+      setIsDragging(true);
+      return;
+    }
+
+    if (pointersRef.current.size === 1) {
+      pinchStartRef.current = null;
+      setIsDragging(true);
+      dragStartRef.current = {
+        pointerX: e.clientX,
+        pointerY: e.clientY,
+        startX: offset.x,
+        startY: offset.y,
+      };
+    }
   };
 
   const handlePointerMove = (e) => {
-    if (!isDragging || !dragStartRef.current) return;
+    if (!pointersRef.current.has(e.pointerId)) return;
     e.preventDefault();
-    const dx = e.clientX - dragStartRef.current.pointerX;
-    const dy = e.clientY - dragStartRef.current.pointerY;
-    setOffset(clampOffset(dragStartRef.current.startX + dx, dragStartRef.current.startY + dy));
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // 2-finger mobile pinch-to-zoom
+    if (pointersRef.current.size === 2 && pinchStartRef.current) {
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const nextZoom = Number(
+        Math.max(1, Math.min(3, pinchStartRef.current.startZoom * (dist / pinchStartRef.current.dist))).toFixed(2)
+      );
+      setZoom(nextZoom);
+      return;
+    }
+
+    // 1-finger / mouse drag
+    if (pointersRef.current.size === 1 && dragStartRef.current) {
+      const dx = e.clientX - dragStartRef.current.pointerX;
+      const dy = e.clientY - dragStartRef.current.pointerY;
+      setOffset(clampOffset(dragStartRef.current.startX + dx, dragStartRef.current.startY + dy));
+    }
   };
 
   const handlePointerUp = (e) => {
-    if (!isDragging) return;
-    setIsDragging(false);
-    dragStartRef.current = null;
+    pointersRef.current.delete(e.pointerId);
     if (frameRef.current?.releasePointerCapture) {
       try {
         frameRef.current.releasePointerCapture(e.pointerId);
       } catch {}
     }
-  };
 
-  const handleWheel = (e) => {
-    e.preventDefault();
-    const delta = e.deltaY > 0 ? -0.1 : 0.1;
-    setZoom((z) => Number(Math.max(1, Math.min(3, z + delta)).toFixed(2)));
+    if (pointersRef.current.size === 1) {
+      // Transition smoothly from pinch back to 1-finger drag
+      const remaining = Array.from(pointersRef.current.values())[0];
+      pinchStartRef.current = null;
+      dragStartRef.current = {
+        pointerX: remaining.x,
+        pointerY: remaining.y,
+        startX: offset.x,
+        startY: offset.y,
+      };
+      return;
+    }
+
+    if (pointersRef.current.size === 0) {
+      setIsDragging(false);
+      dragStartRef.current = null;
+      pinchStartRef.current = null;
+    }
   };
 
   const handleConfirm = async () => {
     const imgEl = imgRef.current;
-    if (!imgEl || !imgSize.width || !imgSize.height || isExporting) return;
+    if (!imgEl || !hasReadyDims || isExporting) return;
 
     setIsExporting(true);
     try {
@@ -419,39 +587,81 @@ export default function ImageCropModal({
       canvas.height = outputHeight;
       const ctx = canvas.getContext('2d');
 
-      // Map visible crop box back into source image pixel coordinates
-      const visibleSrcW = frameSize.width / totalScale;
-      const visibleSrcH = frameSize.height / totalScale;
-      const centerSrcX = imgSize.width / 2 - offset.x / totalScale;
-      const centerSrcY = imgSize.height / 2 - offset.y / totalScale;
-      const sx = Math.max(0, Math.min(imgSize.width - visibleSrcW, centerSrcX - visibleSrcW / 2));
-      const sy = Math.max(0, Math.min(imgSize.height - visibleSrcH, centerSrcY - visibleSrcH / 2));
-
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(imgEl, sx, sy, visibleSrcW, visibleSrcH, 0, 0, outputWidth, outputHeight);
+
+      if (fitMode === 'fit') {
+        // 1. Draw soft blurred ambient backdrop using universal downscale-upscale pass
+        //    (works identically on iOS Safari where Canvas ctx.filter is unsupported)
+        ctx.fillStyle = '#141311';
+        ctx.fillRect(0, 0, outputWidth, outputHeight);
+        const bgScale = Math.max(outputWidth / imgSize.width, outputHeight / imgSize.height) * 1.08;
+        const bgW = imgSize.width * bgScale;
+        const bgH = imgSize.height * bgScale;
+        const blurW = 48;
+        const blurH = Math.max(24, Math.round(blurW / aspectRatio));
+        const blurCanvas = document.createElement('canvas');
+        blurCanvas.width = blurW;
+        blurCanvas.height = blurH;
+        const bctx = blurCanvas.getContext('2d');
+        if (bctx) {
+          bctx.imageSmoothingEnabled = true;
+          bctx.imageSmoothingQuality = 'high';
+          const scaleToBlur = blurW / outputWidth;
+          bctx.drawImage(
+            imgEl,
+            ((outputWidth - bgW) / 2) * scaleToBlur,
+            ((outputHeight - bgH) / 2) * scaleToBlur,
+            bgW * scaleToBlur,
+            bgH * scaleToBlur
+          );
+          ctx.drawImage(blurCanvas, 0, 0, blurW, blurH, -24, -24, outputWidth + 48, outputHeight + 48);
+        } else {
+          ctx.drawImage(imgEl, (outputWidth - bgW) / 2, (outputHeight - bgH) / 2, bgW, bgH);
+        }
+        // Subtle dark scrim so the foreground photo pops cleanly on light & dark themes
+        ctx.fillStyle = 'rgba(14, 13, 11, 0.42)';
+        ctx.fillRect(0, 0, outputWidth, outputHeight);
+
+        // 2. Draw crisp foreground photo at the exact preview position & scale
+        const outRatio = outputWidth / frameSize.width;
+        const drawW = imgSize.width * totalScale * outRatio;
+        const drawH = imgSize.height * totalScale * outRatio;
+        const drawX = outputWidth / 2 - drawW / 2 + offset.x * outRatio;
+        const drawY = outputHeight / 2 - drawH / 2 + offset.y * outRatio;
+        ctx.drawImage(imgEl, 0, 0, imgSize.width, imgSize.height, drawX, drawY, drawW, drawH);
+      } else {
+        // Exact cover crop mapping frame pixels directly back to source pixels
+        const visibleSrcW = frameSize.width / totalScale;
+        const visibleSrcH = frameSize.height / totalScale;
+        const centerSrcX = imgSize.width / 2 - offset.x / totalScale;
+        const centerSrcY = imgSize.height / 2 - offset.y / totalScale;
+        const sx = Math.max(0, Math.min(imgSize.width - visibleSrcW, centerSrcX - visibleSrcW / 2));
+        const sy = Math.max(0, Math.min(imgSize.height - visibleSrcH, centerSrcY - visibleSrcH / 2));
+        ctx.drawImage(imgEl, sx, sy, visibleSrcW, visibleSrcH, 0, 0, outputWidth, outputHeight);
+      }
 
       const blob = await new Promise((resolve, reject) => {
         canvas.toBlob(
           (b) => (b ? resolve(b) : reject(new Error('Could not export cropped image'))),
           'image/jpeg',
-          0.9
+          0.91
         );
       });
 
       const cleanName = String(fileName || 'cover.jpg').replace(/\.[^/.]+$/, '') + '-cropped.jpg';
       const croppedFile = new File([blob], cleanName, { type: 'image/jpeg' });
-      const previewUrl = canvas.toDataURL('image/jpeg', 0.86);
+      const previewUrl = canvas.toDataURL('image/jpeg', 0.88);
       onConfirm?.(croppedFile, previewUrl);
     } catch (err) {
       console.error('Image crop export error:', err);
-      setLoadError('Could not crop this photo (try uploading a fresh image from your device).');
+      setLoadError('Could not export this photo (try uploading the image directly from your device).');
     } finally {
       setIsExporting(false);
     }
   };
 
-  if (!isOpen || !imageSrc || !mounted) return null;
+  if (!isOpen || !imageSrc) return null;
 
   const isAspectMismatch =
     origMeta.ratio > 0 && (origMeta.ratio < 1.38 || origMeta.ratio > 2.15 || origMeta.width < 520);
@@ -486,7 +696,7 @@ export default function ImageCropModal({
           </button>
           <button
             type="button"
-            disabled={isExporting || isAutoFitting || Boolean(loadError) || !imgSize.width}
+            disabled={isExporting || isAutoFitting || Boolean(loadError) || !hasReadyDims}
             onClick={handleConfirm}
             className="btn btn-primary interactive-press"
             style={{
@@ -499,7 +709,7 @@ export default function ImageCropModal({
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              opacity: isExporting || isAutoFitting || Boolean(loadError) || !imgSize.width ? 0.55 : 1,
+              opacity: isExporting || isAutoFitting || Boolean(loadError) || !hasReadyDims ? 0.55 : 1,
             }}
           >
             <Check size={15} /> {isExporting ? 'Applying...' : isAutoFitting ? 'Auto-Fitting...' : 'Apply Crop'}
@@ -508,7 +718,7 @@ export default function ImageCropModal({
       }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        {/* Safe-zone + AI Auto-Fit action strip */}
+        {/* Framing mode + AI Auto-Fit action strip */}
         {isWideCover && (
           <div
             style={{
@@ -519,9 +729,66 @@ export default function ImageCropModal({
               flexWrap: 'wrap',
             }}
           >
-            <span style={{ fontSize: '0.73rem', color: 'var(--ink-secondary)', fontWeight: 600 }}>
-              Exported at <strong>16:9 HD (1600×900)</strong> for Mobile &amp; Desktop
-            </span>
+            {/* Instant Fill vs Fit Whole toggle */}
+            <div
+              role="group"
+              aria-label="Image framing mode"
+              style={{
+                display: 'inline-flex',
+                padding: '2px',
+                borderRadius: '999px',
+                background: 'var(--surface-elevated)',
+                border: '1px solid var(--hairline-border-strong)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setFitMode('fill');
+                  setOffset({ x: 0, y: 0 });
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  border: 'none',
+                  background: fitMode === 'fill' ? 'var(--brand-accent)' : 'transparent',
+                  color: fitMode === 'fill' ? '#FFFFFF' : 'var(--ink-secondary)',
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <CornersOut size={12} /> Fill Frame
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowingFitted(false);
+                  setFitMode('fit');
+                  setZoom(1);
+                  setOffset({ x: 0, y: 0 });
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '4px 10px',
+                  borderRadius: '999px',
+                  border: 'none',
+                  background: fitMode === 'fit' ? 'var(--brand-accent)' : 'transparent',
+                  color: fitMode === 'fit' ? '#FFFFFF' : 'var(--ink-secondary)',
+                  fontSize: '0.7rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <CornersIn size={12} /> Fit Whole Photo
+              </button>
+            </div>
+
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
               {showingFitted && fittedSrc ? (
                 <>
@@ -570,7 +837,7 @@ export default function ImageCropModal({
                         cursor: 'pointer',
                       }}
                     >
-                      <Sparkle size={11} weight="fill" /> Try AI Expand
+                      <Sparkle size={11} weight="fill" /> AI Expand
                     </button>
                   )}
                 </>
@@ -581,6 +848,7 @@ export default function ImageCropModal({
                   onClick={() => {
                     if (fittedSrc) {
                       setShowingFitted(true);
+                      setFitMode('fill');
                       setZoom(1);
                       setOffset({ x: 0, y: 0 });
                     } else {
@@ -603,7 +871,7 @@ export default function ImageCropModal({
                     opacity: isAutoFitting ? 0.7 : 1,
                   }}
                 >
-                  <Sparkle size={12} weight="fill" /> {isAutoFitting ? 'AI Fitting...' : 'AI Auto-Fit 16:9'}
+                  <Sparkle size={12} weight="fill" /> {isAutoFitting ? 'AI Fitting...' : 'AI Expand'}
                 </button>
               )}
               <button
@@ -626,33 +894,37 @@ export default function ImageCropModal({
                   cursor: 'pointer',
                 }}
               >
-                <FrameCorners size={12} /> {showSafeZone ? 'Safe Zone On' : 'Safe Zone Off'}
+                <FrameCorners size={12} /> {showSafeZone ? 'Safe Zone' : 'Safe Zone Off'}
               </button>
             </div>
           </div>
         )}
 
-        {/* Live AI Auto-Fit status banner */}
-        {isWideCover && (isAutoFitting || (showingFitted && fittedSrc) || fitError) && (
+        {/* Helpful non-blocking status banner */}
+        {isWideCover && (isAutoFitting || (showingFitted && fittedSrc) || fitError || (isAspectMismatch && fitMode === 'fill' && !showingFitted)) && (
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: '10px',
-              padding: '9px 12px',
+              padding: '8px 12px',
               borderRadius: '11px',
               background: isAutoFitting
                 ? 'rgba(235, 87, 56, 0.10)'
                 : fitError
                   ? 'rgba(245, 158, 11, 0.12)'
-                  : 'rgba(16, 185, 129, 0.11)',
+                  : showingFitted
+                    ? 'rgba(16, 185, 129, 0.11)'
+                    : 'var(--surface-elevated)',
               border: isAutoFitting
                 ? '1px solid rgba(235, 87, 56, 0.3)'
                 : fitError
                   ? '1px solid rgba(245, 158, 11, 0.3)'
-                  : '1px solid rgba(16, 185, 129, 0.3)',
-              fontSize: '0.75rem',
+                  : showingFitted
+                    ? '1px solid rgba(16, 185, 129, 0.3)'
+                    : '1px solid var(--hairline-border-strong)',
+              fontSize: '0.74rem',
               lineHeight: 1.35,
               color: 'var(--ink-primary)',
             }}
@@ -662,24 +934,22 @@ export default function ImageCropModal({
                 <SpinnerGap size={15} color="var(--brand-accent)" style={{ flexShrink: 0, animation: 'spin 1s linear infinite' }} />
               ) : (
                 <Sparkle
-                  size={15}
+                  size={14}
                   weight="fill"
-                  color={fitError ? '#f59e0b' : '#10b981'}
+                  color={fitError ? '#f59e0b' : showingFitted ? '#10b981' : 'var(--brand-accent)'}
                   style={{ flexShrink: 0 }}
                 />
               )}
               <span>
                 {isAutoFitting
-                  ? isAspectMismatch
-                    ? 'Image shape doesn’t fit widescreen cards — AI is auto-fitting it cleanly for Mobile & Desktop...'
-                    : 'AI is expanding your cover cleanly to 16:9...'
+                  ? 'AI is expanding your photo cleanly to 16:9...'
                   : fitError
                     ? fitError
-                    : fitMethod === 'ai'
-                      ? 'AI expanded this photo to 16:9 so nothing gets cropped on Mobile or Desktop.'
-                      : fitMethod === 'smart_logo_fit'
-                        ? 'Auto-framed your logo/graphic cleanly inside the Mobile & Desktop safe zone.'
-                        : 'Auto-fitted to 16:9 so the full image stays visible on Mobile & Desktop.'}
+                    : showingFitted
+                      ? fitMethod === 'ai'
+                        ? 'AI expanded this photo to 16:9. You can still zoom or switch back to Original.'
+                        : 'Auto-framed cleanly inside the Mobile & Desktop safe zone.'
+                      : 'Tall or square photo — drag to choose the crop area, or tap Fit Whole Photo so nothing gets cut off.'}
               </span>
             </div>
             {isAutoFitting && (
@@ -707,14 +977,13 @@ export default function ImageCropModal({
           </div>
         )}
 
-        {/* Interactive Drag & Zoom Crop Frame */}
+        {/* Interactive Drag & Pinch-Zoom Crop Frame */}
         <div
           ref={frameRef}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          onWheel={handleWheel}
           style={{
             position: 'relative',
             width: '100%',
@@ -723,25 +992,45 @@ export default function ImageCropModal({
             overflow: 'hidden',
             background: '#111111',
             border: '2px solid var(--brand-accent)',
-            cursor: isDragging ? 'grabbing' : 'grab',
+            cursor: canDrag ? (isDragging ? 'grabbing' : 'grab') : 'default',
             touchAction: 'none',
             userSelect: 'none',
             WebkitUserSelect: 'none',
           }}
         >
+          {/* Ambient blurred backdrop when Fit Whole Photo is active */}
+          {fitMode === 'fit' && hasReadyDims && resolvedSrc && (
+            <img
+              src={resolvedSrc}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              style={{
+                position: 'absolute',
+                inset: '-20px',
+                width: 'calc(100% + 40px)',
+                height: 'calc(100% + 40px)',
+                objectFit: 'cover',
+                objectPosition: 'center center',
+                filter: 'blur(22px) brightness(0.62) saturate(1.15)',
+                pointerEvents: 'none',
+              }}
+            />
+          )}
+
           <img
             ref={imgRef}
             src={resolvedSrc}
             alt="Crop preview"
-            crossOrigin={imageSrc && /^https?:\/\//i.test(imageSrc) ? 'anonymous' : undefined}
+            crossOrigin={isRemoteHttp && !isSameOriginRemote ? 'anonymous' : undefined}
             draggable={false}
             onLoad={(e) => {
               const nw = e.currentTarget.naturalWidth || 0;
               const nh = e.currentTarget.naturalHeight || 0;
+              measureFrame();
               setImgSize({ width: nw, height: nh });
               setLoadError('');
 
-              // Detect aspect-ratio mismatch on original image & automatically run AI Auto-Fit once
               if (!showingFitted && nw > 0 && nh > 0) {
                 const ratio = Number((nw / nh).toFixed(2));
                 setOrigMeta({ width: nw, height: nh, ratio });
@@ -759,10 +1048,11 @@ export default function ImageCropModal({
               position: 'absolute',
               top: '50%',
               left: '50%',
-              width: imgSize.width ? `${imgSize.width * totalScale}px` : '100%',
-              height: imgSize.height ? `${imgSize.height * totalScale}px` : '100%',
+              width: hasReadyDims ? `${imgSize.width * totalScale}px` : '100%',
+              height: hasReadyDims ? `${imgSize.height * totalScale}px` : '100%',
               maxWidth: 'none',
               maxHeight: 'none',
+              opacity: hasReadyDims ? 1 : 0,
               transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px))`,
               pointerEvents: 'none',
             }}
@@ -777,24 +1067,24 @@ export default function ImageCropModal({
               backgroundImage:
                 'linear-gradient(to right, rgba(255,255,255,0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.18) 1px, transparent 1px)',
               backgroundSize: '33.333% 33.333%',
-              opacity: isDragging ? 0.8 : 0.28,
+              opacity: isDragging ? 0.78 : 0.25,
               transition: 'opacity 0.18s ease',
             }}
           />
 
-          {/* Mobile & Desktop Safe-Zone Guide Box */}
+          {/* Exact Desktop Header (2.32:1 @ center 50%) Safe-Zone Guide Box */}
           {isWideCover && showSafeZone && (
             <div
               aria-hidden="true"
               style={{
                 position: 'absolute',
-                top: '10%',
-                bottom: '14%',
-                left: '9%',
-                right: '9%',
+                top: '12%',
+                bottom: '12%',
+                left: '4%',
+                right: '4%',
                 border: '1.5px dashed rgba(244, 241, 234, 0.85)',
                 borderRadius: '10px',
-                boxShadow: '0 0 0 9999px rgba(10, 9, 8, 0.24)',
+                boxShadow: '0 0 0 9999px rgba(10, 9, 8, 0.22)',
                 pointerEvents: 'none',
               }}
             >
@@ -805,42 +1095,74 @@ export default function ImageCropModal({
                   left: '8px',
                   padding: '2px 7px',
                   borderRadius: '999px',
-                  background: 'rgba(18, 17, 15, 0.72)',
+                  background: 'rgba(18, 17, 15, 0.76)',
                   color: '#F4F1EA',
                   fontSize: '0.62rem',
                   fontWeight: 700,
                   letterSpacing: '0.02em',
                 }}
               >
-                Safe on Mobile &amp; Desktop
+                Visible on both Mobile &amp; Desktop
               </span>
             </div>
           )}
 
-          {/* Drag hint pill */}
-          {!isDragging && (
-            <div
-              style={{
-                position: 'absolute',
-                bottom: '10px',
-                left: '50%',
-                transform: 'translateX(-50%)',
-                pointerEvents: 'none',
-                background: 'rgba(15, 15, 18, 0.76)',
-                backdropFilter: 'blur(6px)',
-                color: '#FFFFFF',
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                padding: '5px 11px',
-                borderRadius: '999px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                whiteSpace: 'nowrap',
-              }}
-            >
-              <Move size={12} /> Drag to reposition
-            </div>
+          {/* Contextual Drag / Zoom Hint Pill */}
+          {!isDragging && hasReadyDims && (
+            canDrag ? (
+              <div
+                style={{
+                  position: 'absolute',
+                  bottom: '10px',
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  pointerEvents: 'none',
+                  background: 'rgba(15, 15, 18, 0.78)',
+                  backdropFilter: 'blur(6px)',
+                  color: '#FFFFFF',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  padding: '5px 11px',
+                  borderRadius: '999px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <Move size={12} /> Drag to reposition
+              </div>
+            ) : (
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setZoom(1.25);
+                }}
+                style={{
+                  position: 'absolute',
+                  bottom: '10px',
+                  left: '50%',
+                  transform: 'translateX(-50%)',
+                  background: 'rgba(15, 15, 18, 0.82)',
+                  backdropFilter: 'blur(6px)',
+                  color: '#FFFFFF',
+                  border: '1px solid rgba(255,255,255,0.22)',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  padding: '5px 12px',
+                  borderRadius: '999px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  whiteSpace: 'nowrap',
+                  cursor: 'pointer',
+                }}
+              >
+                <ZoomIn size={12} /> Already 16:9 — tap to zoom in &amp; pan
+              </button>
+            )
           )}
         </div>
 
@@ -940,8 +1262,8 @@ export default function ImageCropModal({
           </button>
         </div>
 
-        {/* Live Side-by-Side Mobile & Desktop Previews */}
-        {isWideCover && imgSize.width > 0 && (
+        {/* Live Side-by-Side Mobile Card & Desktop Header Previews */}
+        {isWideCover && hasReadyDims && (
           <div
             style={{
               padding: '10px 12px',
@@ -955,7 +1277,7 @@ export default function ImageCropModal({
             }}
           >
             <ViewportPreviewCard
-              label="Mobile Card"
+              label="Mobile & Cards"
               icon={<DeviceMobile size={13} color="var(--brand-accent)" />}
               previewAspect={16 / 9}
               cropAspect={aspectRatio}
@@ -964,21 +1286,23 @@ export default function ImageCropModal({
               frameSize={frameSize}
               totalScale={totalScale}
               offset={offset}
+              fitMode={fitMode}
               badgeText="Card View"
-              focusTopRatio={0.35}
+              focusTopRatio={0.5}
             />
             <ViewportPreviewCard
-              label="Desktop Banner"
+              label="Desktop Header"
               icon={<Monitor size={13} color="var(--brand-secondary)" />}
-              previewAspect={21 / 9}
+              previewAspect={DESKTOP_HEADER_ASPECT}
               cropAspect={aspectRatio}
               resolvedSrc={resolvedSrc}
               imgSize={imgSize}
               frameSize={frameSize}
               totalScale={totalScale}
               offset={offset}
+              fitMode={fitMode}
               badgeText="Header View"
-              focusTopRatio={0.35}
+              focusTopRatio={0.5}
             />
           </div>
         )}

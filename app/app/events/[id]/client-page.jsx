@@ -489,7 +489,7 @@ export default function EventClient({ id }) {
   const heroFrameRef = useRef(null);
   const [heroImgNeedsContain, setHeroImgNeedsContain] = useState(false);
 
-  const heroImageUrl = event?.image || community?.cover_image || 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?auto=format&fit=crop&w=1200&q=80';
+  const heroImageUrl = event?.image || community?.cover_image || community?.image || 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?auto=format&fit=crop&w=1200&q=80';
 
   const evaluateHeroImage = (imgEl) => {
     if (!imgEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
@@ -2195,7 +2195,7 @@ export default function EventClient({ id }) {
                     width: '100%',
                     height: '100%',
                     objectFit: 'cover',
-                    objectPosition: 'center 35%',
+                    objectPosition: 'center center',
                     display: 'block',
                   }
             }

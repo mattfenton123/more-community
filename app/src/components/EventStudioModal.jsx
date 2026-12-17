@@ -387,9 +387,11 @@ export default function EventStudioModal({
           <div
             style={{
               position: 'relative',
-              height: '132px',
+              width: '100%',
+              aspectRatio: '16 / 9',
+              maxHeight: '210px',
               background: coverPreviewUrl
-                ? `url("${coverPreviewUrl}") center/cover no-repeat`
+                ? `url("${coverPreviewUrl}") center center/cover no-repeat`
                 : 'linear-gradient(135deg, rgba(235, 87, 56, 0.25), rgba(139, 92, 246, 0.22))',
             }}
           >
@@ -1430,14 +1432,16 @@ export default function EventStudioModal({
               }}
               style={{
                 position: 'relative',
-                height: coverPreviewUrl ? '132px' : 'auto',
-                minHeight: coverPreviewUrl ? '132px' : '168px',
+                width: '100%',
+                aspectRatio: coverPreviewUrl ? '16 / 9' : undefined,
+                maxHeight: coverPreviewUrl ? '240px' : undefined,
+                minHeight: coverPreviewUrl ? '160px' : '168px',
                 borderRadius: '16px',
                 overflow: 'hidden',
                 cursor: 'pointer',
                 border: '1px solid var(--hairline-border-strong)',
                 background: coverPreviewUrl
-                  ? `url("${coverPreviewUrl}") center/cover no-repeat`
+                  ? `url("${coverPreviewUrl}") center center/cover no-repeat`
                   : 'linear-gradient(135deg, rgba(235, 87, 56, 0.16), rgba(59, 130, 246, 0.14))',
                 flexShrink: 0,
               }}
@@ -2630,7 +2634,6 @@ export default function EventStudioModal({
           aspectRatio={16 / 9}
           title="Crop & Position Event Cover"
           subtitle="Keep faces or key details inside the dashed safe zone so it fits cleanly on both Mobile & Desktop"
-          subtitle="Drag to reposition your photo inside the 16:9 event card frame"
           onCancel={() => {
             if (cropDraft.revokeOnClose) URL.revokeObjectURL(cropDraft.src);
             setCropDraft(null);

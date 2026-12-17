@@ -101,7 +101,7 @@ export default function MyCommunities() {
                   className="glass-panel interactive-hover stagger-item"
                   style={{ overflow: 'hidden', cursor: 'pointer', padding: 0, background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '18px' }}
                 >
-                  <div style={{ height: '132px', background: `url(${comm.image || comm.cover_image || FALLBACK_IMAGES.community})`, backgroundSize: 'cover', backgroundPosition: 'center', position: 'relative' }}>
+                  <div style={{ width: '100%', aspectRatio: '16 / 9', background: `var(--surface-elevated) url("${comm.cover_image || comm.image || FALLBACK_IMAGES.community}") center center/cover no-repeat`, position: 'relative' }}>
                     {isCommLeader && (
                       <div style={{
                         position: 'absolute',

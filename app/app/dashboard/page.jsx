@@ -2726,9 +2726,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 {/* 5. Cover Photo */}
                 <div>
                   <label style={{ display: 'block', marginBottom: '8px', color: 'var(--ink-secondary)', fontSize: '0.9rem', fontWeight: 600 }}>Community Cover Photo</label>
-                  <div style={{ position: 'relative', width: '100%', height: '140px', borderRadius: '12px', overflow: 'hidden', background: 'var(--slate-800)', border: '1px dashed var(--slate-700)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '10px' }}>
+                  <div style={{ position: 'relative', width: '100%', aspectRatio: coverImagePreview ? '16 / 9' : undefined, height: coverImagePreview ? 'auto' : '140px', maxHeight: '220px', borderRadius: '12px', overflow: 'hidden', background: 'var(--slate-800)', border: '1px dashed var(--slate-700)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '10px' }}>
                     {coverImagePreview ? (
-                      <img src={coverImagePreview} alt="Community cover preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <img src={coverImagePreview} alt="Community cover preview" style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center center' }} />
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', color: 'var(--ink-secondary)' }}>
                         <ImageIcon size={28} />

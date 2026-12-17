@@ -525,9 +525,9 @@ function StepCoverPhoto({ coverImagePreview, handleImageSelect, onOpenCropCurren
           width: '100%',
           aspectRatio: '16 / 9',
           borderRadius: '16px',
-          backgroundImage: coverImagePreview ? `url(${coverImagePreview})` : undefined,
+          backgroundImage: coverImagePreview ? `url("${coverImagePreview}")` : undefined,
           backgroundSize: 'cover',
-          backgroundPosition: 'center 35%',
+          backgroundPosition: 'center center',
           position: 'relative',
           cursor: 'pointer',
           marginBottom: '16px'

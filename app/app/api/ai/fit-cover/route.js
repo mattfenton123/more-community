@@ -111,7 +111,7 @@ async function detectUniformEdgeColor(inputBuffer) {
  */
 async function buildSmartPadFallback(inputBuffer, uniformBg) {
   if (uniformBg) {
-    // Center safely inside 21:9 visible window (y: 75..761 at object-position: center 35%, center ~420px)
+    // Center safely inside the 2.32:1 desktop header band (y: 108..792 at center 50%, center 450px)
     const maxW = 1320;
     const maxH = 610;
     const fitted = await sharp(inputBuffer)
@@ -119,7 +119,7 @@ async function buildSmartPadFallback(inputBuffer, uniformBg) {
       .toBuffer({ resolveWithObject: true });
 
     const left = Math.round((OUT_W - fitted.info.width) / 2);
-    const top = Math.max(60, Math.round(420 - fitted.info.height / 2));
+    const top = Math.max(96, Math.round(OUT_H / 2 - fitted.info.height / 2));
 
     return sharp({
       create: {

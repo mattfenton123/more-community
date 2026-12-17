@@ -76,7 +76,6 @@ export function AuthProvider({ children }) {
       options: {
         redirectTo: buildOAuthCallbackUrl(redirectPath),
         queryParams: {
-          access_type: 'offline',
           prompt: 'select_account',
         },
       }
