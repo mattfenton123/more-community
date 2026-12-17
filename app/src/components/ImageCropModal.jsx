@@ -496,7 +496,9 @@ export default function ImageCropModal({
     if (frameRef.current?.setPointerCapture) {
       try {
         frameRef.current.setPointerCapture(e.pointerId);
-      } catch {}
+      } catch {
+        // Ignore if pointer capture is unsupported on synthetic events
+      }
     }
 
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -551,7 +553,9 @@ export default function ImageCropModal({
     if (frameRef.current?.releasePointerCapture) {
       try {
         frameRef.current.releasePointerCapture(e.pointerId);
-      } catch {}
+      } catch {
+        // Ignore if pointer capture was already released
+      }
     }
 
     if (pointersRef.current.size === 1) {
