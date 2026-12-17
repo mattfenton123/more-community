@@ -176,17 +176,24 @@ export async function POST(req) {
       }
 
       const isTownTier = propRow.tier === 'town_supporter';
+      const isNetworkTier = propRow.tier === 'network_sponsor';
       const isClubHeadlineTier = propRow.tier === 'club_headline';
-      verifiedPrice = isTownTier || isClubHeadlineTier ? 49.00 : 15.00;
+      verifiedPrice = isNetworkTier
+        ? 99.00
+        : isTownTier || isClubHeadlineTier
+          ? 49.00
+          : 15.00;
       verifiedTitle = isTownTier
         ? `Town Spotlight Placement — ${propRow.title}`
-        : isClubHeadlineTier
-          ? `Club Headline Sponsorship — ${propRow.title}`
-          : `Local Club Sponsorship — ${propRow.title}`;
+        : isNetworkTier
+          ? `Multi-Chapter Network Sponsorship — ${propRow.title}`
+          : isClubHeadlineTier
+            ? `Club Headline Sponsorship — ${propRow.title}`
+            : `Local Club Sponsorship — ${propRow.title}`;
       communityId = propRow.community_id || '';
       isSubscription = true;
       recurringInterval = 'month';
-      feePercent = isTownTier ? 0 : 20; // Club tiers: 80% straight to club fund, 20% More platform fee; Town Spotlight: 100% More platform
+      feePercent = isTownTier ? 0 : 20; // Club & Network tiers: 80% straight to club/network fund, 20% More platform fee; Town Spotlight: 100% More platform
 
       if (!isTownTier && communityId && communityId !== 'regional') {
         const { data: commData } = await supabase

@@ -15,7 +15,7 @@ import { cleanLocationName } from '../../../src/lib/location';
 import { resolveUserAvatar } from '../../../src/lib/avatar';
 import { getEventPath } from '../../../src/lib/eventLinks';
 import { findCommunityByParam, getCommunitySlug } from '../../../src/lib/communityLinks';
-import { isCommunityPendingChapter, isCommunityDeclinedChapter, canViewPendingChapter, isFoundingLeaderOfChapter, getCommunityVisibility, isCommunityInviteOnly, canViewCommunityContent } from '../../../src/lib/communityVisibility';
+import { isCommunityPendingChapter, isCommunityDeclinedChapter, canViewPendingChapter, isFoundingLeaderOfChapter, getCommunityVisibility, isCommunityInviteOnly, canViewCommunityContent, isCommunityDraft, isCommunityDirectory, canViewDraftCommunity } from '../../../src/lib/communityVisibility';
 import { hasValidRecordedInsurance, getEffectiveInsurance } from '../../../src/lib/insurance';
 
 const VideoUploader = dynamic(() => import('../../../src/components/VideoUploader'), { ssr: false });
@@ -100,7 +100,7 @@ function getGalleryType(tags) {
 export default function CommunityProfile() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, communities, events, communityMemberships, users, eventRsvps, uploadImage, addEventPhoto, joinCommunity, leaveCommunity, experiences, services, updateServiceStatus, reviews, updateCommunity, approveChapter, declineChapter, sponsors, sponsorshipAssignments, addCommunityHighlight, polls, pollVotes, votePoll, deletePoll, theme, isLoading: isAppLoading } = useAppContext();
+  const { user, communities, events, communityMemberships, users, eventRsvps, uploadImage, addEventPhoto, joinCommunity, leaveCommunity, experiences, services, updateServiceStatus, reviews, updateCommunity, approveChapter, declineChapter, trackDirectoryClick, requestCommunityClaimOrRemoval, sponsors, sponsorshipAssignments, addCommunityHighlight, polls, pollVotes, votePoll, deletePoll, theme, isLoading: isAppLoading } = useAppContext();
   const { feedPosts, createFeedPost, likeFeedPost, deleteFeedPost } = useFeed();
   const { toast } = useToast();
   const { confirm, confirmDialogProps } = useConfirmDialog();
@@ -146,6 +146,12 @@ export default function CommunityProfile() {
   const [showCalendarModal, setShowCalendarModal] = useState(false);
   const [showPartnerModal, setShowPartnerModal] = useState(false);
   const [partnerModalTab, setPartnerModalTab] = useState('session');
+  const [claimActionMode, setClaimActionMode] = useState(null); // null | 'claim' | 'remove'
+  const [claimContactName, setClaimContactName] = useState('');
+  const [claimContactEmail, setClaimContactEmail] = useState('');
+  const [claimNote, setClaimNote] = useState('');
+  const [isSubmittingClaim, setIsSubmittingClaim] = useState(false);
+  const [claimSubmittedType, setClaimSubmittedType] = useState(null);
   const fileInputRef = useRef(null);
   const pastEventPhotoInputRef = useRef(null);
   const [targetPastEventId, setTargetPastEventId] = useState(null);
@@ -740,11 +746,46 @@ export default function CommunityProfile() {
   });
   const isPendingChapter = isCommunityPendingChapter(community);
   const isDeclinedChapter = isCommunityDeclinedChapter(community);
+  const isDraftMode = isCommunityDraft(community);
+  const isDirectoryMode = isCommunityDirectory(community);
+  const hasPreviewParam = searchParams?.get('preview') === '1' || searchParams?.get('preview') === 'true';
+  const canPreviewDraft = canViewDraftCommunity(community, user, { hasPreviewParam });
+  const rawExternalUrl = community?.external_join_url || community?.website || community?.whatsapp_group || (community?.instagram_handle ? `https://instagram.com/${String(community.instagram_handle).replace(/^@/, '')}` : '');
+  const directoryExternalUrl = rawExternalUrl
+    ? (/^https?:\/\//i.test(rawExternalUrl) ? rawExternalUrl : `https://${rawExternalUrl}`)
+    : '';
+  const organiserLabel = community?.organiser_display_label || '';
   const parentFounderCommunity = community?.parent_community_id
     ? communities.find(c => c.id === community.parent_community_id)
     : null;
   const canPreviewUnpublishedChapter = canViewPendingChapter(community, user, communities);
   const canApproveThisChapter = isFoundingLeaderOfChapter(community, user, communities);
+
+  // Private Draft Preview Gate: hidden from public unless creator/admin or ?preview=1 link
+  if (isDraftMode && !canPreviewDraft) {
+    return (
+      <div className="view-profile" style={{ background: 'var(--surface-canvas)', minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+        <div style={{ maxWidth: '460px', width: '100%', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '20px', padding: '32px 24px', textAlign: 'center' }}>
+          <div style={{ width: '54px', height: '54px', borderRadius: '50%', background: 'rgba(245, 158, 11, 0.14)', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+            <Clock size={26} />
+          </div>
+          <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.45rem', color: 'var(--ink-primary)', margin: '0 0 10px 0' }}>
+            Private Preview Draft
+          </h1>
+          <p style={{ color: 'var(--ink-secondary)', fontSize: '0.9rem', lineHeight: 1.55, margin: '0 0 22px 0' }}>
+            This community page is still in private draft mode and hasn&apos;t been published publicly yet.
+          </p>
+          <button
+            onClick={() => navigate.push('/discover')}
+            className="btn btn-primary interactive-press"
+            style={{ width: '100%', padding: '12px 18px', borderRadius: '12px', fontSize: '0.9rem', fontWeight: 700, color: '#FFFFFF' }}
+          >
+            Explore Communities
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   // Strict Invite-Only Gate: hidden from anyone without membership or a valid ?invite= link
   if (isCommunityInviteOnly(community) && !canViewInnerContent) {
@@ -812,6 +853,76 @@ export default function CommunityProfile() {
 
   return (
     <div className="view-profile" style={{ background: 'var(--surface-canvas)', minHeight: '100dvh', paddingBottom: '80px', width: '100%' }}>
+      {/* Private Draft Preview Banner for Organiser Inspection / Concierge Setup */}
+      {isDraftMode && canPreviewDraft && (
+        <div style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 10000,
+          background: '#B45309',
+          color: '#FFFFFF',
+          padding: '12px 18px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          flexWrap: 'wrap',
+          borderBottom: '1px solid rgba(255,255,255,0.2)'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '240px' }}>
+            <Clock size={18} color="#FFFFFF" style={{ flexShrink: 0 }} />
+            <div>
+              <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#FFFFFF' }}>
+                🔒 Private Draft Preview — Hidden from Public Discover &amp; Map
+              </div>
+              <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.92)', marginTop: '2px' }}>
+                Only visible via this preview link or to the setup team until published or claimed by the organiser.
+              </div>
+            </div>
+          </div>
+          {(isLeader || user?.isAdmin) && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={async () => {
+                  await updateCommunity(community.id, { listing_mode: 'hosted' });
+                  toast.success('Published Live! 🎉', `"${community.name}" is now live as a hosted community.`);
+                }}
+                className="interactive-press"
+                style={{ background: '#FFFFFF', color: '#1C1915', border: 'none', padding: '7px 12px', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer' }}
+              >
+                Publish Hosted ✓
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await updateCommunity(community.id, { listing_mode: 'directory' });
+                  toast.success('Published as Directory Listing', `"${community.name}" is now visible in Discover & Map as a public directory listing.`);
+                }}
+                className="interactive-press"
+                style={{ background: 'rgba(255,255,255,0.18)', color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.35)', padding: '7px 12px', borderRadius: '8px', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
+              >
+                Publish Directory
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const previewUrl = `${window.location.origin}/community/${getCommunitySlug(community, communities)}?preview=1`;
+                  if (navigator.clipboard?.writeText) {
+                    navigator.clipboard.writeText(previewUrl);
+                    toast.success('Preview Link Copied! 🔗', 'Send this to the organiser to review before publishing.');
+                  }
+                }}
+                className="interactive-press"
+                style={{ background: 'rgba(0,0,0,0.25)', color: '#FFFFFF', border: '1px solid rgba(255,255,255,0.28)', padding: '7px 11px', borderRadius: '8px', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer' }}
+              >
+                Copy Preview Link
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Pending / Declined Chapter Preview Banner for Applicant & Founding Leader */}
       {(isPendingChapter || isDeclinedChapter) && canPreviewUnpublishedChapter && (
         <div style={{
@@ -1091,6 +1202,11 @@ export default function CommunityProfile() {
               {community.name}
             </h1>
             {community.verified && <BadgeCheck size={24} color="var(--brand-secondary)" style={{ flexShrink: 0 }} />}
+            {isDirectoryMode && (
+              <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '4px 10px', borderRadius: '99px', background: 'rgba(56, 189, 248, 0.14)', border: '1px solid rgba(56, 189, 248, 0.35)', color: '#38bdf8' }}>
+                Directory Listing
+              </span>
+            )}
             <InfoExplainer explainerKey="page_community" size={14} />
           </div>
 
@@ -1110,7 +1226,7 @@ export default function CommunityProfile() {
             </span>
           </div>
 
-          {/* Sleek Single-Line Host Byline (replaces bulky top organiser card) */}
+          {/* Sleek Single-Line Host Byline (adapts cleanly for Directory Listings vs Hosted Clubs) */}
           <div style={{
             display: 'flex',
             alignItems: 'center',
@@ -1121,54 +1237,84 @@ export default function CommunityProfile() {
             borderBottom: '1px solid var(--hairline-border)',
             flexWrap: 'wrap'
           }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <img
-                  src={resolveUserAvatar(leaderUser, community.name)}
-                  alt="Organiser"
-                  onClick={() => leaderUser && navigate.push(`/profile/${leaderUser.id}`)}
-                  style={{ width: '34px', height: '34px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--surface-canvas)', cursor: leaderUser ? 'pointer' : 'default' }}
-                />
-                {coHostUsers.slice(0, 2).map((coHost) => (
-                  <img
-                    key={coHost.id}
-                    src={resolveUserAvatar(coHost, 'Co-Host')}
-                    alt={coHost.name}
-                    onClick={() => navigate.push(`/profile/${coHost.id}`)}
-                    style={{ width: '30px', height: '30px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--surface-canvas)', marginLeft: '-10px', cursor: 'pointer' }}
-                    title={`Co-Host: ${coHost.name}`}
-                  />
-                ))}
-              </div>
-              <div style={{ fontSize: '0.86rem', color: 'var(--ink-secondary)', minWidth: 0 }}>
-                <span>Hosted by </span>
-                <strong
-                  onClick={() => leaderUser && navigate.push(`/profile/${leaderUser.id}`)}
-                  style={{ color: 'var(--ink-primary)', cursor: leaderUser ? 'pointer' : 'default' }}
-                >
-                  {leaderUser?.name || 'Community Team'}
-                </strong>
-                {coHostUsers.length > 0 && (
-                  <span style={{ color: 'var(--ink-muted)' }}> + {coHostUsers.length} co-host{coHostUsers.length > 1 ? 's' : ''}</span>
-                )}
-                {isLeader && (
-                  <span
-                    onClick={() => navigate.push(`/dashboard?community=${community.id}&tab=people`)}
-                    style={{ marginLeft: '10px', fontSize: '0.76rem', color: 'var(--teal-300)', cursor: 'pointer', fontWeight: 600, textDecoration: 'underline' }}
+            {isDirectoryMode ? (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                  <div style={{ width: '34px', height: '34px', borderRadius: '50%', background: 'rgba(56, 189, 248, 0.15)', border: '1px solid rgba(56, 189, 248, 0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#38bdf8', flexShrink: 0 }}>
+                    <Globe size={17} />
+                  </div>
+                  <div style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)', minWidth: 0 }}>
+                    <strong style={{ color: 'var(--ink-primary)' }}>
+                      {organiserLabel || 'Public Directory Listing'}
+                    </strong>
+                    <span> · Run independently outside More Community</span>
+                  </div>
+                </div>
+                {directoryExternalUrl && (
+                  <a
+                    href={directoryExternalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => trackDirectoryClick?.(community.id)}
+                    className="btn btn-outline interactive-press"
+                    style={{ padding: '7px 14px', borderRadius: '99px', fontSize: '0.8rem', fontWeight: 700, display: 'inline-flex', gap: '6px', alignItems: 'center', flexShrink: 0, textDecoration: 'none', color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.45)' }}
                   >
-                    + Add Co-Host
-                  </span>
+                    <ExternalLink size={14} /> Official Site / Join
+                  </a>
                 )}
-              </div>
-            </div>
+              </>
+            ) : (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center' }}>
+                    <img
+                      src={resolveUserAvatar(leaderUser, community.name)}
+                      alt="Organiser"
+                      onClick={() => leaderUser && navigate.push(`/profile/${leaderUser.id}`)}
+                      style={{ width: '34px', height: '34px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--surface-canvas)', cursor: leaderUser ? 'pointer' : 'default' }}
+                    />
+                    {coHostUsers.slice(0, 2).map((coHost) => (
+                      <img
+                        key={coHost.id}
+                        src={resolveUserAvatar(coHost, 'Co-Host')}
+                        alt={coHost.name}
+                        onClick={() => navigate.push(`/profile/${coHost.id}`)}
+                        style={{ width: '30px', height: '30px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--surface-canvas)', marginLeft: '-10px', cursor: 'pointer' }}
+                        title={`Co-Host: ${coHost.name}`}
+                      />
+                    ))}
+                  </div>
+                  <div style={{ fontSize: '0.86rem', color: 'var(--ink-secondary)', minWidth: 0 }}>
+                    <span>Hosted by </span>
+                    <strong
+                      onClick={() => leaderUser && !organiserLabel && navigate.push(`/profile/${leaderUser.id}`)}
+                      style={{ color: 'var(--ink-primary)', cursor: leaderUser && !organiserLabel ? 'pointer' : 'default' }}
+                    >
+                      {organiserLabel || leaderUser?.name || 'Community Team'}
+                    </strong>
+                    {coHostUsers.length > 0 && !organiserLabel && (
+                      <span style={{ color: 'var(--ink-muted)' }}> + {coHostUsers.length} co-host{coHostUsers.length > 1 ? 's' : ''}</span>
+                    )}
+                    {isLeader && (
+                      <span
+                        onClick={() => navigate.push(`/dashboard?community=${community.id}&tab=people`)}
+                        style={{ marginLeft: '10px', fontSize: '0.76rem', color: 'var(--teal-300)', cursor: 'pointer', fontWeight: 600, textDecoration: 'underline' }}
+                      >
+                        + Add Co-Host
+                      </span>
+                    )}
+                  </div>
+                </div>
 
-            <button
-              onClick={() => leaderUser && navigate.push(`/chat/dm/${leaderUser.id}`)}
-              className="btn btn-outline interactive-press"
-              style={{ padding: '7px 14px', borderRadius: '99px', fontSize: '0.8rem', fontWeight: 600, display: 'inline-flex', gap: '6px', alignItems: 'center', flexShrink: 0 }}
-            >
-              <MessageCircle size={14} /> Message Host
-            </button>
+                <button
+                  onClick={() => leaderUser && navigate.push(`/chat/dm/${leaderUser.id}`)}
+                  className="btn btn-outline interactive-press"
+                  style={{ padding: '7px 14px', borderRadius: '99px', fontSize: '0.8rem', fontWeight: 600, display: 'inline-flex', gap: '6px', alignItems: 'center', flexShrink: 0 }}
+                >
+                  <MessageCircle size={14} /> Message Host
+                </button>
+              </>
+            )}
           </div>
 
           {/* Mobile & Tablet Above-the-Fold Join + Facepile Bar (< 960px where Desktop Sidebar is hidden) */}
@@ -2705,7 +2851,142 @@ export default function CommunityProfile() {
                 </div>
               )}
 
-              {(community.id !== 'more-leaders-network' && community.accepts_pitches !== false) && (
+              {/* Claim or Remove Organiser Card (Public Directory Listings) */}
+              {isDirectoryMode && (
+                <div style={{
+                  marginBottom: '24px',
+                  padding: '20px',
+                  borderRadius: '16px',
+                  background: 'rgba(56, 189, 248, 0.06)',
+                  border: '1px solid rgba(56, 189, 248, 0.28)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+                    <div style={{ maxWidth: '480px' }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#38bdf8', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: '4px' }}>
+                        Public Directory Listing
+                      </div>
+                      <div style={{ fontSize: '1rem', fontWeight: 700, fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)', marginBottom: '4px' }}>
+                        Are you the organiser of {community?.name}?
+                      </div>
+                      <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                        Claim this free page to manage events, chat, RSVPs &amp; local club sponsors directly — or ask us to remove this listing anytime.
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClaimActionMode('claim');
+                          setClaimSubmittedType(null);
+                          setClaimContactName(user?.name || '');
+                          setClaimContactEmail(user?.email || '');
+                        }}
+                        className="btn btn-primary interactive-press"
+                        style={{ fontSize: '0.8rem', padding: '9px 14px', borderRadius: '10px', fontWeight: 700, color: '#FFFFFF' }}
+                      >
+                        Claim This Free Page
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClaimActionMode('remove');
+                          setClaimSubmittedType(null);
+                          setClaimContactName(user?.name || '');
+                          setClaimContactEmail(user?.email || '');
+                        }}
+                        className="btn btn-outline interactive-press"
+                        style={{ fontSize: '0.8rem', padding: '9px 12px', borderRadius: '10px', fontWeight: 600 }}
+                      >
+                        Request Removal
+                      </button>
+                    </div>
+                  </div>
+
+                  {claimSubmittedType && (
+                    <div style={{ padding: '10px 12px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)', fontSize: '0.82rem', color: 'var(--ink-primary)', fontWeight: 600 }}>
+                      ✓ {claimSubmittedType === 'remove'
+                        ? 'Removal request received — our team will unlist this page promptly.'
+                        : 'Claim request sent! Our team will verify and send your private 1-click handover link shortly.'}
+                    </div>
+                  )}
+
+                  {claimActionMode && !claimSubmittedType && (
+                    <div style={{ padding: '14px', borderRadius: '12px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      <div style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--ink-primary)' }}>
+                        {claimActionMode === 'remove' ? `Request removal of ${community?.name}` : `Claim ownership of ${community?.name}`}
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px' }}>
+                        <input
+                          type="text"
+                          value={claimContactName}
+                          onChange={(e) => setClaimContactName(e.target.value)}
+                          placeholder="Your name"
+                          style={{ padding: '9px 11px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-elevated)', color: 'var(--ink-primary)', fontSize: '0.84rem' }}
+                        />
+                        <input
+                          type="email"
+                          value={claimContactEmail}
+                          onChange={(e) => setClaimContactEmail(e.target.value)}
+                          placeholder="Your email (for handover / confirmation)"
+                          style={{ padding: '9px 11px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-elevated)', color: 'var(--ink-primary)', fontSize: '0.84rem' }}
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={claimNote}
+                        onChange={(e) => setClaimNote(e.target.value)}
+                        placeholder={claimActionMode === 'remove' ? 'Optional note (e.g. group is private / at capacity)' : 'Link to your website/Instagram or role in the club'}
+                        style={{ padding: '9px 11px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-elevated)', color: 'var(--ink-primary)', fontSize: '0.84rem' }}
+                      />
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          disabled={isSubmittingClaim}
+                          onClick={async () => {
+                            setIsSubmittingClaim(true);
+                            try {
+                              await requestCommunityClaimOrRemoval(community.id, {
+                                actionType: claimActionMode,
+                                contactName: claimContactName,
+                                contactEmail: claimContactEmail,
+                                note: claimNote,
+                              });
+                              setClaimSubmittedType(claimActionMode);
+                              setClaimActionMode(null);
+                              setClaimNote('');
+                              toast.success(
+                                claimActionMode === 'remove' ? 'Removal Request Sent' : 'Claim Request Sent! 🏛️',
+                                'Our team has been notified immediately.'
+                              );
+                            } catch (err) {
+                              toast.error('Could not submit', err?.message || 'Please check your email address and try again.');
+                            } finally {
+                              setIsSubmittingClaim(false);
+                            }
+                          }}
+                          className="btn btn-primary interactive-press"
+                          style={{ padding: '8px 14px', borderRadius: '9px', fontSize: '0.8rem', fontWeight: 700, color: '#FFFFFF' }}
+                        >
+                          {isSubmittingClaim ? 'Sending...' : claimActionMode === 'remove' ? 'Submit Removal Request' : 'Send Claim Request'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setClaimActionMode(null)}
+                          className="btn btn-outline interactive-press"
+                          style={{ padding: '8px 12px', borderRadius: '9px', fontSize: '0.8rem' }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {(!isDirectoryMode && community.id !== 'more-leaders-network' && community.accepts_pitches !== false) && (
                 <div style={{
                   marginBottom: '24px',
                   padding: '20px',
@@ -3434,17 +3715,31 @@ export default function CommunityProfile() {
                   </button>
                 </div>
               ) : (
-                <div style={{ marginBottom: '12px' }}>
+                <div style={{ marginBottom: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {isDirectoryMode && directoryExternalUrl && (
+                    <a
+                      href={directoryExternalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => trackDirectoryClick?.(community.id)}
+                      className="btn btn-primary interactive-press"
+                      style={{ width: '100%', padding: '14px', borderRadius: '12px', fontSize: '0.96rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', textDecoration: 'none', color: '#FFFFFF', boxSizing: 'border-box' }}
+                    >
+                      <ExternalLink size={16} /> Visit Official Website / Join
+                    </a>
+                  )}
                   <button
                     onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleJoinLeave(); }}
-                    className="btn btn-primary interactive-press"
-                    style={{ width: '100%', padding: '14px', borderRadius: '12px', fontSize: '1rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', boxShadow: '0 6px 20px rgba(235, 87, 56,0.3)' }}
+                    className={isDirectoryMode && directoryExternalUrl ? 'btn btn-outline interactive-press' : 'btn btn-primary interactive-press'}
+                    style={{ width: '100%', padding: isDirectoryMode && directoryExternalUrl ? '11px 14px' : '14px', borderRadius: '12px', fontSize: isDirectoryMode && directoryExternalUrl ? '0.88rem' : '1rem', fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', boxShadow: isDirectoryMode && directoryExternalUrl ? 'none' : '0 6px 20px rgba(235, 87, 56,0.3)' }}
                   >
-                    {requiresJoinApproval
-                      ? (!user?.id ? 'Sign In to Request Access' : 'Request to Join')
-                      : Number(community.subscription_price || 0) > 0
-                        ? (!user?.id ? `Sign In to Join (£${community.subscription_price}/mo)` : `Join Community — £${community.subscription_price}/mo`)
-                        : (!user?.id ? 'Sign In to Join (Free)' : "Join Community — it's free")}
+                    {isDirectoryMode
+                      ? (!user?.id ? 'Sign In to Follow / Save' : "I'm Interested / Follow")
+                      : requiresJoinApproval
+                        ? (!user?.id ? 'Sign In to Request Access' : 'Request to Join')
+                        : Number(community.subscription_price || 0) > 0
+                          ? (!user?.id ? `Sign In to Join (£${community.subscription_price}/mo)` : `Join Community — £${community.subscription_price}/mo`)
+                          : (!user?.id ? 'Sign In to Join (Free)' : "Join Community — it's free")}
                   </button>
                 </div>
               )}

@@ -320,9 +320,11 @@ export async function POST(req) {
       const tier =
         body?.tier === 'town_supporter'
           ? 'town_supporter'
-          : body?.tier === 'club_headline'
-            ? 'club_headline'
-            : 'club_partner';
+          : body?.tier === 'network_sponsor'
+            ? 'network_sponsor'
+            : body?.tier === 'club_headline'
+              ? 'club_headline'
+              : 'club_partner';
       if (tier === 'town_supporter') {
         // Town Spotlight (£49/mo Founding Rate — 100% supports the More Community platform)
         const primaryCommId = validComms[0]?.id || 'regional';
@@ -347,6 +349,32 @@ export async function POST(req) {
           cta_url: safeCtaUrl,
           banner_url: safeBannerUrl,
           session_details: {},
+        });
+      } else if (tier === 'network_sponsor') {
+        // Multi-Chapter Network Sponsor (£99/mo Founding Rate — 80% (£79.20) to Founding Network Fund, 20% More)
+        // Single unified proposal sent to the Founding HQ leader covering ALL chapters in target_community_ids
+        const primaryCommId = validComms[0]?.id || singleCommunityId;
+        rowsToInsert.push({
+          type: 'business_sponsor',
+          status: 'pending',
+          proposer_user_id: authUser.id,
+          proposer_name: proposerName,
+          contact_email: contactEmail,
+          community_id: primaryCommId,
+          target_community_ids: validComms.map((c) => c.id),
+          title,
+          tagline,
+          category: category || 'National / Outdoor Brand',
+          description,
+          perk,
+          tier: 'network_sponsor',
+          monthly_amount: 99,
+          leader_cut: 79.2,
+          website: safeWebsite,
+          cta_text: ctaText,
+          cta_url: safeCtaUrl,
+          banner_url: safeBannerUrl,
+          session_details: { chapterCount: validComms.length },
         });
       } else {
         // Club Supporter (£15/mo, £12/mo to club) or Club Headline Partner (£49/mo, £39.20/mo to club)

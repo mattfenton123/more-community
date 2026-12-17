@@ -628,7 +628,7 @@ export default function MapView({
         });
         marker.append(el);
 
-        marker.addListener('click', () => {
+        marker.addEventListener('gmp-click', () => {
           if (shouldCluster) {
             const b = new maps.LatLngBounds();
             cl.points.forEach((p) => b.extend({ lat: p.lat, lng: p.lng }));
@@ -694,7 +694,7 @@ export default function MapView({
           }
         });
 
-        marker.addListener('click', () => openInfo(marker, buildCommunityPopup(comm)));
+        marker.addEventListener('gmp-click', () => openInfo(marker, buildCommunityPopup(comm)));
         activeMarkersRef.current.push(marker);
       } else {
         const ev = pt.item;
@@ -713,7 +713,7 @@ export default function MapView({
         });
         marker.append(el);
 
-        marker.addListener('click', () => openInfo(marker, buildEventPopup(ev, pt.community)));
+        marker.addEventListener('gmp-click', () => openInfo(marker, buildEventPopup(ev, pt.community)));
         activeMarkersRef.current.push(marker);
       }
     });
@@ -910,7 +910,10 @@ export default function MapView({
             >
               <Search size={15} color="var(--ink-muted)" />
               <input
+                id="map-location-search"
+                name="mapLocationSearch"
                 type="text"
+                aria-label="Fly to UK town or postcode"
                 placeholder="Fly to UK town or postcode (e.g. Bath, Brighton, IV36)..."
                 value={mapQuery}
                 onChange={(e) => setMapQuery(e.target.value)}
@@ -919,7 +922,7 @@ export default function MapView({
                   background: 'transparent',
                   border: 'none',
                   color: 'var(--ink-primary)',
-                  fontSize: '0.84rem',
+                  fontSize: '1rem',
                   outline: 'none',
                   minWidth: 0,
                 }}

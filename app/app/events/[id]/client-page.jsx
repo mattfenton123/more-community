@@ -6,7 +6,8 @@ import dynamic from 'next/dynamic';
 import { CaretLeft as ChevronLeft, ShareNetwork as Share2, Car, MapPin, CalendarBlank as Calendar, Clock, Users, CheckCircle as CheckCircle2, Info, List, Pulse as Activity, Check, MapTrifold as Map, Ticket, CurrencyDollar as DollarSign, Copy, ArrowSquareOut as ExternalLink, NavigationArrow as Navigation, VideoCamera as Video, Warning as AlertTriangle, Image as ImageIcon, Scan as ScanLine, Archive, Repeat, ChatCircle as MessageCircle, Money as Banknote, CreditCard, LockSimple as Lock, CaretRight as ChevronRight, X, UserCheck, Shield, CaretDown as ChevronDown, Camera, Question as HelpCircle, ChatText as MessageSquare, Compass, TreeEvergreen as Trees, WifiSlash as WifiOff, Broadcast as Radio, Sparkle as Sparkles, QrCode, Bell, Play, FirstAidKit as HeartPulse } from '@phosphor-icons/react';
 import { useAppContext } from '../../../src/context/AppContext';
 import { useToast } from '../../../src/components/Toast';
-import { hasValidRecordedInsurance } from '../../../src/lib/insurance';
+import { hasValidRecordedInsurance, getEffectiveInsurance } from '../../../src/lib/insurance';
+import { isCommunityDirectory } from '../../../src/lib/communityVisibility';
 import InfoExplainer from '../../../src/components/InfoExplainer';
 import { isEventPast, isEventUpcoming, isEventToday, parseEventDateTime, getEventCommGuards, downloadIcs, getGoogleCalendarEventUrl, getWhatsAppShareUrl, getCalendarFeedUrls, getUserCalendarFeedUrls } from '../../../src/lib/calendar';
 import { formatEventDate } from '../../../src/lib/recurrence';
@@ -336,7 +337,7 @@ function EventLocationMap({ location, event, isLocationShielded = false }) {
 
 export default function EventClient({ id }) {
   const router = useRouter();
-  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, deleteEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData, isLoading: isAppLoading } = useAppContext();
+  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, deleteEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, trackDirectoryClick, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData, isLoading: isAppLoading } = useAppContext();
   const { toast } = useToast();
   const { confirm, confirmDialogProps } = useConfirmDialog();
   const [event, setEvent] = useState(null);
@@ -2433,16 +2434,43 @@ export default function EventClient({ id }) {
                 </>
               )}
 
-              {hasValidRecordedInsurance(community) && (
-                <>
-                  <span style={{ color: 'var(--slate-600)', fontSize: '0.85rem' }}>•</span>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 10px', background: 'rgba(235, 87, 56,0.1)', border: '1px solid rgba(235, 87, 56,0.25)', borderRadius: '99px', fontSize: '0.75rem', color: 'var(--teal-300)', fontWeight: 600, maxWidth: '100%', flexWrap: 'wrap', lineHeight: 1.3 }}>
-                    <Shield size={12} color="#F27257" style={{ flexShrink: 0 }} />
-                    <span>Insured Host (PLI)</span>
-                  </div>
-                </>
-              )}
+              {(() => {
+                const effIns = getEffectiveInsurance(community, communities);
+                if (!effIns.insured) return null;
+                return (
+                  <>
+                    <span style={{ color: 'var(--slate-600)', fontSize: '0.85rem' }}>•</span>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '3px 10px', background: 'rgba(235, 87, 56,0.1)', border: '1px solid rgba(235, 87, 56,0.25)', borderRadius: '99px', fontSize: '0.75rem', color: 'var(--teal-300)', fontWeight: 600, maxWidth: '100%', flexWrap: 'wrap', lineHeight: 1.3 }}>
+                      <Shield size={12} color="#F27257" style={{ flexShrink: 0 }} />
+                      <span>{effIns.source === 'parent_umbrella' ? `Insured via ${effIns.parentName || 'Parent Network'} PLI` : 'Insured Host (PLI)'}</span>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
+            {isCommunityDirectory(community) && (() => {
+              const rawExt = community?.external_join_url || community?.website || community?.whatsapp_group || (community?.instagram_handle ? `https://instagram.com/${String(community.instagram_handle).replace(/^@/, '')}` : '');
+              const extUrl = rawExt ? (/^https?:\/\//i.test(rawExt) ? rawExt : `https://${rawExt}`) : '';
+              return (
+                <div style={{ marginBottom: '14px', padding: '12px 14px', borderRadius: '14px', background: 'rgba(56, 189, 248, 0.1)', border: '1px solid rgba(56, 189, 248, 0.35)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--ink-primary)', lineHeight: 1.45, flex: '1 1 220px' }}>
+                    <strong>Directory Listing:</strong> This group manages attendance independently outside More Community. Check their official link for latest updates or weather calls.
+                  </div>
+                  {extUrl && (
+                    <a
+                      href={extUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => trackDirectoryClick?.(community.id)}
+                      className="btn btn-primary interactive-press"
+                      style={{ padding: '7px 13px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 800, color: '#FFFFFF', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}
+                    >
+                      <ExternalLink size={13} /> Confirm on Official Site
+                    </a>
+                  )}
+                </div>
+              );
+            })()}
             <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(1.65rem, 4vw, 2rem)', color: 'var(--white)', margin: '0 0 14px 0', lineHeight: 1.1 }}>
               {event.title}
             </h1>
@@ -2463,7 +2491,7 @@ export default function EventClient({ id }) {
                   <MapPin size={18} />
                 </div>
                 <div>
-                  <div style={{ fontWeight: 600, color: 'var(--white)', fontSize: '0.96rem' }}>{canSeeSecretLocation ? cleanLocationName(event.location) : 'Tunbridge Wells, Kent (Exact pin secret)'}</div>
+                  <div style={{ fontWeight: 600, color: 'var(--white)', fontSize: '0.96rem' }}>{canSeeSecretLocation ? cleanLocationName(event.location) : 'Exact meeting pin shared after approval'}</div>
                   {canSeeSecretLocation ? (
                     event.meetingPoint ? <div style={{ fontSize: '0.82rem', color: 'var(--slate-400)' }}>Meet: {event.meetingPoint}</div> : null
                   ) : (

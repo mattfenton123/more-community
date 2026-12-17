@@ -671,6 +671,15 @@ export default function EventsTab({
                                     <button onClick={() => handleEditEvent(event)} className="btn btn-outline interactive-press" style={{ padding: '6px 12px', fontSize: '0.76rem' }}>
                                       <Edit3 size={12} style={{ marginRight: '4px' }} /> Edit
                                     </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setFlyerEvent(event)}
+                                      className="btn btn-outline interactive-press"
+                                      style={{ padding: '6px 12px', fontSize: '0.76rem', color: 'var(--brand-accent)', borderColor: 'rgba(235,87,56,0.35)', fontWeight: 700 }}
+                                      title="Create 1-tap Instagram Story (9:16) or WhatsApp promo card"
+                                    >
+                                      <Printer size={12} style={{ marginRight: '4px' }} /> Story Card
+                                    </button>
                                     {event.communityId === community?.id && (
                                       <button
                                         onClick={() => handleEditEvent(event, 'cohost')}

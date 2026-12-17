@@ -43,13 +43,13 @@ export async function GET(req) {
     const sevenDaysAgoMs = now - 7 * 24 * 60 * 60 * 1000;
     const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
     const minIntervalMs = 5 * 24 * 60 * 60 * 1000;
-    const todayIso = new Date(now).toISOString().slice(0, 10);
+    const sevenDaysAgoIso = new Date(sevenDaysAgoMs).toISOString().slice(0, 10);
 
     const [commsRes, memsRes, eventsRes, rsvpsRes, usersRes, prefsRes] = await Promise.all([
-      supabase.from('communities').select('id, name, leader_id, members, status'),
+      supabase.from('communities').select('id, name, leader_id, members, status, tags, external_links'),
       supabase.from('community_memberships').select('community_id, user_id, role, created_at'),
-      supabase.from('events').select('id, title, date, time, community_id, status').neq('status', 'cancelled').gte('date', todayIso),
-      supabase.from('event_rsvps').select('event_id, status').in('status', ['going', 'checked_in']),
+      supabase.from('events').select('id, title, date, time, location, community_id, status').neq('status', 'cancelled').gte('date', sevenDaysAgoIso),
+      supabase.from('event_rsvps').select('event_id, user_id, status, created_at').in('status', ['going', 'checked_in']),
       supabase.from('users').select('id, name, is_suspended'),
       supabase.from('user_email_preferences').select('user_id, weekly_digest_opt_in, leader_pulse_last_sent_at, unsubscribe_token'),
     ]);
@@ -57,7 +57,14 @@ export async function GET(req) {
     if (commsRes.error) throw commsRes.error;
     if (memsRes.error) throw memsRes.error;
 
-    const communities = (commsRes.data || []).filter((c) => c.id && c.id !== 'more-leaders-network');
+    // Exclude system network and non-hosted (draft / directory) listings from weekly leader pulse
+    const communities = (commsRes.data || []).filter((c) => {
+      if (!c.id || c.id === 'more-leaders-network') return false;
+      const tags = Array.isArray(c.tags) ? c.tags : [];
+      const cfg = tags.find((t) => typeof t === 'string' && t.startsWith('__cfg:')) || '';
+      if (cfg.includes('mode=draft') || cfg.includes('mode=directory')) return false;
+      return true;
+    });
     const memberships = memsRes.data || [];
     const events = (eventsRes.data || []).filter((e) => {
       const st = String(e.status || '').toLowerCase();
@@ -68,9 +75,26 @@ export async function GET(req) {
     const prefsByUserId = new Map((prefsRes.data || []).map((p) => [p.user_id, p]));
 
     const rsvpCountByEvent = new Map();
+    const rsvpsByEvent = new Map();
+    const earliestRsvpByCommUser = new Map();
+    const eventCommMap = new Map(events.map((e) => [e.id, e.community_id]));
+
     for (const r of rsvps) {
       rsvpCountByEvent.set(r.event_id, (rsvpCountByEvent.get(r.event_id) || 0) + 1);
+      if (!rsvpsByEvent.has(r.event_id)) rsvpsByEvent.set(r.event_id, []);
+      rsvpsByEvent.get(r.event_id).push(r);
+
+      const cid = eventCommMap.get(r.event_id);
+      if (cid && r.user_id) {
+        const key = `${cid}::${r.user_id}`;
+        const ts = r.created_at ? new Date(r.created_at).getTime() : 0;
+        if (ts > 0 && (!earliestRsvpByCommUser.has(key) || ts < earliestRsvpByCommUser.get(key))) {
+          earliestRsvpByCommUser.set(key, ts);
+        }
+      }
     }
+
+    const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
 
     // Build per-community stats and leader -> communities map
     const leaderCommIds = new Map();
@@ -84,10 +108,30 @@ export async function GET(req) {
         return ts >= sevenDaysAgoMs;
       }).length;
 
-      const upcoming14d = events
+      const commEventsWithDt = events
         .filter((e) => e.community_id === c.id)
         .map((e) => ({ e, dt: parseEventDateTime(e.date, e.time) }))
-        .filter((x) => x.dt && x.dt.getTime() > now && x.dt.getTime() <= now + fourteenDaysMs)
+        .filter((x) => x.dt);
+
+      const past7d = commEventsWithDt.filter(
+        (x) => x.dt.getTime() >= sevenDaysAgoMs && x.dt.getTime() <= now
+      );
+      const attendedLast7d = past7d.reduce(
+        (sum, x) => sum + (rsvpCountByEvent.get(x.e.id) || 0),
+        0
+      );
+      const firstTimerSet = new Set();
+      for (const x of past7d) {
+        for (const r of rsvpsByEvent.get(x.e.id) || []) {
+          if (!r.user_id) continue;
+          const firstTs = earliestRsvpByCommUser.get(`${c.id}::${r.user_id}`) || 0;
+          if (firstTs >= sevenDaysAgoMs) firstTimerSet.add(r.user_id);
+        }
+      }
+      const firstTimersLast7d = firstTimerSet.size;
+
+      const upcoming14d = commEventsWithDt
+        .filter((x) => x.dt.getTime() > now && x.dt.getTime() <= now + fourteenDaysMs)
         .sort((a, b) => a.dt.getTime() - b.dt.getTime());
 
       const upcomingRsvpsCount = upcoming14d.reduce(
@@ -95,16 +139,34 @@ export async function GET(req) {
         0
       );
 
+      const nextEv = upcoming14d[0]?.e || null;
+      const commSlug = getCommunitySlug(c, communities);
+      const nextEventUrl = nextEv ? `${baseUrl}/events/${encodeURIComponent(nextEv.id)}` : '';
+      const nextEventWhatsappText = nextEv
+        ? `Join us for ${nextEv.title} (${nextEv.date}${nextEv.time ? ` at ${nextEv.time}` : ''}) with ${c.name}! RSVP free here: ${nextEventUrl}`
+        : '';
+      const nextEventWhatsappUrl = nextEventWhatsappText
+        ? `https://wa.me/?text=${encodeURIComponent(nextEventWhatsappText)}`
+        : '';
+      const nextEventFlyerUrl = nextEv
+        ? `${baseUrl}/dashboard?community=${encodeURIComponent(commSlug || c.id)}&open_flyer=${encodeURIComponent(nextEv.id)}`
+        : '';
+
       commStatsById.set(c.id, {
         id: c.id,
-        slug: getCommunitySlug(c, communities),
+        slug: commSlug,
         name: c.name,
         totalMembers,
         newMembers7d,
+        attendedLast7d,
+        firstTimersLast7d,
         upcoming14dCount: upcoming14d.length,
         upcomingRsvpsCount,
-        nextEventTitle: upcoming14d[0]?.e?.title || '',
-        nextEventDate: upcoming14d[0]?.e?.date || '',
+        nextEventId: nextEv?.id || '',
+        nextEventTitle: nextEv?.title || '',
+        nextEventDate: nextEv?.date || '',
+        nextEventWhatsappUrl,
+        nextEventFlyerUrl,
       });
 
       const leaders = new Set();
@@ -135,7 +197,6 @@ export async function GET(req) {
       page += 1;
     }
 
-    const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
     let emailsSent = 0;
     let skipped = 0;
 

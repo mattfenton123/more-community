@@ -8,6 +8,46 @@ export function isCommunityDeclinedChapter(community) {
   return community?.chapter_status === 'declined';
 }
 
+/**
+ * 3-State Listing Mode for Concierge Onboarding:
+ * - 'hosted': Full More Community club (RSVPs, check-ins, chat, proposals, sponsorships)
+ * - 'directory': Public unclaimed/external listing (Discover & Map visible, external CTA, Interested/Follow + Reviews, no ghost host DMs/proposals)
+ * - 'draft': Private preview draft (hidden from public Discover/Map/Events until published or claimed via handover)
+ */
+export function getCommunityListingMode(community) {
+  if (!community) return 'hosted';
+  const raw = String(community.listing_mode || community.listingMode || '').toLowerCase().trim();
+  if (raw === 'draft' || raw === 'directory' || raw === 'hosted') return raw;
+  return 'hosted';
+}
+
+export function isCommunityDraft(community) {
+  return getCommunityListingMode(community) === 'draft';
+}
+
+export function isCommunityDirectory(community) {
+  return getCommunityListingMode(community) === 'directory';
+}
+
+export function isCommunityHosted(community) {
+  return getCommunityListingMode(community) === 'hosted';
+}
+
+export function canViewDraftCommunity(community, user, { hasPreviewParam = false } = {}) {
+  if (!community) return false;
+  if (hasPreviewParam) return true;
+  if (!user?.id) return false;
+  if (user.isAdmin) return true;
+  if (
+    community.leader_id === user.id ||
+    community.creator_id === user.id ||
+    user.ledCommunities?.includes(community.id)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function getCommunityVisibility(community) {
   if (!community) return 'public';
   const raw = String(community.visibility || '').toLowerCase().trim();
@@ -33,6 +73,7 @@ export function isCommunityPrivate(community) {
 export function isCommunityPubliclyListed(community) {
   if (!community) return false;
   if (community.is_banned) return false;
+  if (isCommunityDraft(community)) return false;
   if (community.chapter_status === 'pending_approval') return false;
   if (community.chapter_status === 'declined') return false;
   if (isCommunityInviteOnly(community)) return false;

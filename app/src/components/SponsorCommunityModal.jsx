@@ -122,7 +122,16 @@ export default function SponsorCommunityModal({
   const primaryClub = targetClubs[0] || community;
 
   const [step, setStep] = useState(1); // 1: Where seen & plan | 2: Business & offer | 3: Preview & send
-  const [tier, setTier] = useState(clubCount >= 4 ? 'town_supporter' : 'club_partner');
+  const isMultiChapterNetwork =
+    clubCount >= 2 &&
+    targetClubs.some(
+      (c) =>
+        c.parent_community_id === primaryClub?.id ||
+        (primaryClub?.parent_community_id && c.parent_community_id === primaryClub.parent_community_id)
+    );
+  const [tier, setTier] = useState(
+    isMultiChapterNetwork ? 'network_sponsor' : clubCount >= 4 ? 'town_supporter' : 'club_partner'
+  );
   const [businessName, setBusinessName] = useState('');
   const [category, setCategory] = useState('Café / Coffee');
   const [website, setWebsite] = useState('');
@@ -141,11 +150,17 @@ export default function SponsorCommunityModal({
   useEffect(() => {
     if (isOpen) {
       setStep(1);
-      setTier(clubCount >= 4 ? 'town_supporter' : 'club_partner');
+      setTier(
+        isMultiChapterNetwork
+          ? 'network_sponsor'
+          : clubCount >= 4
+            ? 'town_supporter'
+            : 'club_partner'
+      );
       setSubmittedResult(null);
       setErrorMsg('');
     }
-  }, [isOpen, clubCount]);
+  }, [isOpen, clubCount, isMultiChapterNetwork]);
 
   const isDirty = !submittedResult && Boolean(businessName.trim() || tagline.trim() || noteToLeader.trim() || website.trim());
 
@@ -165,12 +180,26 @@ export default function SponsorCommunityModal({
     }
   };
 
-  const unitPrice = tier === 'club_headline' ? 49 : tier === 'town_supporter' ? 49 : 15;
-  const monthlyTotal = tier === 'town_supporter' ? 49 : clubCount * unitPrice;
+  const unitPrice =
+    tier === 'network_sponsor'
+      ? 99
+      : tier === 'club_headline'
+        ? 49
+        : tier === 'town_supporter'
+          ? 49
+          : 15;
+  const monthlyTotal =
+    tier === 'network_sponsor'
+      ? 99
+      : tier === 'town_supporter'
+        ? 49
+        : clubCount * unitPrice;
   const clubShareMonthly =
     tier === 'town_supporter'
       ? 0
-      : Math.round(clubCount * unitPrice * 0.8 * 100) / 100;
+      : tier === 'network_sponsor'
+        ? 79.2
+        : Math.round(clubCount * unitPrice * 0.8 * 100) / 100;
   const platformFeeMonthly = Math.round((monthlyTotal - clubShareMonthly) * 100) / 100;
   const formatPounds = (val) => (Number.isInteger(val) ? `£${val}` : `£${val.toFixed(2)}`);
 
@@ -601,6 +630,52 @@ export default function SponsorCommunityModal({
                       1 exclusive headline spot per club — top placement on the club page, every event &amp; Official Post-Meetup Hub badge.
                     </p>
                   </button>
+
+                  {/* Lane 1C: Multi-Chapter Network Sponsor (when sponsoring 2+ clubs/chapters) */}
+                  {clubCount >= 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setTier('network_sponsor')}
+                      className="interactive-press"
+                      style={{
+                        textAlign: 'left',
+                        padding: '14px 16px',
+                        borderRadius: '14px',
+                        background: tier === 'network_sponsor' ? 'rgba(56, 189, 248, 0.12)' : 'var(--surface-elevated)',
+                        border:
+                          tier === 'network_sponsor'
+                            ? '2px solid #38bdf8'
+                            : '1px solid var(--hairline-border-strong)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
+                            🏛️ Multi-Chapter Network Sponsor ({clubCount} chapters)
+                          </span>
+                          <span
+                            style={{
+                              fontSize: '0.64rem',
+                              fontWeight: 800,
+                              textTransform: 'uppercase',
+                              padding: '2px 7px',
+                              borderRadius: '99px',
+                              background: 'rgba(16, 185, 129, 0.14)',
+                              color: '#10b981',
+                            }}
+                          >
+                            1 Approval · 80% to Network
+                          </span>
+                        </div>
+                        <div style={{ fontWeight: 800, fontSize: '1.02rem', color: '#38bdf8', whiteSpace: 'nowrap' }}>£99/mo</div>
+                      </div>
+                      <p style={{ margin: '5px 0 0', fontSize: '0.79rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                        <strong style={{ color: '#10b981' }}>£79.20/mo goes straight to the founding network fund.</strong>{' '}
+                        Headline brand placement &amp; member perk across all {clubCount} chapters with a single Founding HQ approval.
+                      </p>
+                    </button>
+                  )}
 
                   {/* Lane 2: Town Spotlight (100% More Community) */}
                   <button

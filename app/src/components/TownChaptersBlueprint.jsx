@@ -59,27 +59,49 @@ export default function TownChaptersBlueprint({ community }) {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => router.push(`/create-community?chapterOf=${rootCommunityId}`)}
-          className="interactive-press"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            background: 'var(--brand-accent)',
-            border: 'none',
-            color: '#FFFFFF',
-            fontWeight: 800,
-            fontSize: '0.86rem',
-            padding: '10px 18px',
-            borderRadius: '12px',
-            cursor: 'pointer',
-            boxShadow: '0 4px 16px rgba(16, 185, 129, 0.25)'
-          }}
-        >
-          <Plus size={16} strokeWidth={3} /> Launch a Chapter in Your Town
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          {sisterChapters.length > 0 && (
+            <button
+              type="button"
+              onClick={() => router.push(`/network/${getCommunitySlug(rootCommunity, communities)}`)}
+              className="btn btn-outline interactive-press"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                fontWeight: 700,
+                fontSize: '0.82rem',
+                padding: '9px 14px',
+                borderRadius: '12px',
+                color: '#38bdf8',
+                borderColor: 'rgba(56, 189, 248, 0.45)',
+              }}
+            >
+              <Compass size={15} /> View UK Network Map →
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => router.push(`/create-community?chapterOf=${rootCommunityId}`)}
+            className="interactive-press"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              background: 'var(--brand-accent)',
+              border: 'none',
+              color: '#FFFFFF',
+              fontWeight: 800,
+              fontSize: '0.86rem',
+              padding: '10px 18px',
+              borderRadius: '12px',
+              cursor: 'pointer',
+              boxShadow: '0 4px 16px rgba(16, 185, 129, 0.25)'
+            }}
+          >
+            <Plus size={16} strokeWidth={3} /> Launch a Chapter in Your Town
+          </button>
+        </div>
       </div>
 
       {(() => {

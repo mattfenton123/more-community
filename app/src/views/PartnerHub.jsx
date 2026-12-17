@@ -29,7 +29,8 @@ import {
   getUkRegionForEntity,
   UK_NATIONS_AND_REGIONS,
 } from '../lib/location';
-import { getCommunityPath } from '../lib/communityLinks';
+import { getCommunityPath, getCommunitySlug } from '../lib/communityLinks';
+import { isCommunityPubliclyListed, isCommunityDirectory } from '../lib/communityVisibility';
 import { useToast } from '../components/Toast';
 import AppHeader from '../components/AppHeader';
 import MoreIcon, { MoreBadgeIcon } from '../components/ui/MoreIcon';
@@ -52,16 +53,20 @@ const NICHE_CATEGORIES = [
 ];
 
 export default function PartnerHub() {
-  const { communities, user, refreshData, refreshPartnerProposals } = useAppContext();
+  const { communities, events = [], user, refreshData, refreshPartnerProposals } = useAppContext();
   const { toast } = useToast();
   const searchParams = useSearchParams();
   const router = useRouter();
 
   const initialModeParam = searchParams?.get('mode');
   const payProposalParam = searchParams?.get('payProposal');
+  const networkParam = searchParams?.get('network');
+  const clubParam = searchParams?.get('club');
   const sponsorCheckoutStatus = searchParams?.get('sponsor_checkout');
   const checkoutSessionParam = searchParams?.get('session_id');
   const checkoutProposalParam = searchParams?.get('proposal');
+  const [showMediaKit, setShowMediaKit] = useState(false);
+  const autoOpenedNetworkRef = useRef(false);
 
   const [activePortalTab, setActivePortalTab] = useState(
     initialModeParam === 'partners'
@@ -264,12 +269,88 @@ export default function PartnerHub() {
     }
   };
 
-  // Filter welcoming public communities
+  // Filter welcoming public hosted communities (exclude private, draft, and unclaimed directory listings from 80/20 club sponsorships)
   const availableCommunities = useMemo(() => {
     return (communities || []).filter(
-      (c) => c.id !== 'more-leaders-network' && c.accepts_pitches !== false && !c.is_private
+      (c) =>
+        c.id !== 'more-leaders-network' &&
+        c.accepts_pitches !== false &&
+        !c.is_private &&
+        isCommunityPubliclyListed(c) &&
+        !isCommunityDirectory(c)
     );
   }, [communities]);
+
+  // Group multi-chapter networks (>= 2 active hosted chapters) for 1-click National Network Sponsorship
+  const multiChapterNetworks = useMemo(() => {
+    const byRoot = new Map();
+    availableCommunities.forEach((c) => {
+      const rootId = c.parent_community_id || c.id;
+      if (!byRoot.has(rootId)) byRoot.set(rootId, []);
+      byRoot.get(rootId).push(c);
+    });
+    const list = [];
+    byRoot.forEach((chapters, rootId) => {
+      if (chapters.length < 2) return;
+      const root = chapters.find((c) => c.id === rootId) || chapters[0];
+      const sorted = [root, ...chapters.filter((c) => c.id !== root.id)];
+      const rawName = String(root.name || '').trim();
+      const brandParts = rawName.split(/\s*[—–-]\s*/);
+      const brandName = brandParts.length >= 2 && brandParts[0].trim().length >= 3 ? brandParts[0].trim() : rawName;
+      const totalMembers = sorted.reduce((sum, c) => sum + Number(c.members || 1), 0);
+      list.push({
+        rootId: root.id,
+        rootSlug: getCommunitySlug(root, communities),
+        brandName,
+        root,
+        chapters: sorted,
+        totalMembers,
+      });
+    });
+    return list.sort((a, b) => b.chapters.length - a.chapters.length);
+  }, [availableCommunities, communities]);
+
+  const liveUkReach = useMemo(() => {
+    const publicComms = (communities || []).filter(
+      (c) => c.id !== 'more-leaders-network' && isCommunityPubliclyListed(c)
+    );
+    const totalMembers = publicComms.reduce((sum, c) => sum + Number(c.members || 1), 0);
+    const liveEventsCount = (events || []).filter((e) => e.status !== 'cancelled' && e.status !== 'proposed').length;
+    return {
+      clubsCount: publicComms.length,
+      networksCount: multiChapterNetworks.length,
+      totalMembers,
+      liveEventsCount,
+    };
+  }, [communities, events, multiChapterNetworks.length]);
+
+  // Auto-select & open Sponsor modal when arriving from /network/[id] (?network=<rootId>) or ?club=<id>
+  useEffect(() => {
+    if (autoOpenedNetworkRef.current || availableCommunities.length === 0) return;
+    if (networkParam) {
+      const matchNet = multiChapterNetworks.find((n) => n.rootId === networkParam || n.rootSlug === networkParam);
+      if (matchNet) {
+        autoOpenedNetworkRef.current = true;
+        setActivePortalTab('sponsors');
+        setSelectedClubIds(matchNet.chapters.map((c) => c.id));
+        if (user?.id) {
+          setSponsorModalClubs(matchNet.chapters);
+          setShowSponsorModal(true);
+        }
+      }
+    } else if (clubParam) {
+      const matchClub = availableCommunities.find((c) => c.id === clubParam);
+      if (matchClub) {
+        autoOpenedNetworkRef.current = true;
+        setActivePortalTab('sponsors');
+        setSelectedClubIds([matchClub.id]);
+        if (user?.id) {
+          setSponsorModalClubs([matchClub]);
+          setShowSponsorModal(true);
+        }
+      }
+    }
+  }, [networkParam, clubParam, availableCommunities, multiChapterNetworks, user?.id]);
 
   const partnerRegionPills = useMemo(() => {
     const counts = new Map();
@@ -894,6 +975,105 @@ export default function PartnerHub() {
         ) : (
           /* ===== SEPARATED DIRECTORY FOR SPONSORS OR WORKSHOPS ===== */
           <>
+            {/* Self-Serve Partner Media Kit & Live UK Reach Snapshot */}
+            {isSponsorTab && (
+              <div style={{ marginBottom: '18px', borderRadius: '16px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', overflow: 'hidden' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowMediaKit((v) => !v)}
+                  style={{ width: '100%', padding: '13px 16px', background: 'transparent', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', textAlign: 'left' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <BarChart3 size={18} color="var(--brand-accent)" />
+                    <span style={{ fontFamily: 'var(--font-heading)', fontWeight: 800, fontSize: '0.92rem', color: 'var(--ink-primary)' }}>
+                      Partner Media Kit &amp; Transparent Pricing
+                    </span>
+                    <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '2px 8px', borderRadius: '99px', background: 'var(--surface-elevated)', color: 'var(--ink-secondary)' }}>
+                      {liveUkReach.clubsCount} UK clubs · {liveUkReach.totalMembers}+ members · {liveUkReach.liveEventsCount} events
+                    </span>
+                  </div>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--brand-accent)', whiteSpace: 'nowrap' }}>
+                    {showMediaKit ? 'Hide ↑' : 'View Rates ↓'}
+                  </span>
+                </button>
+                {showMediaKit && (
+                  <div style={{ padding: '0 16px 16px', borderTop: '1px solid var(--hairline-border)', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', paddingTop: '14px' }}>
+                    {[
+                      { name: 'Club Supporter', price: '£15/mo', split: '80% (£12) to Club · 20% More', desc: 'Logo, link & member perk on 1 local club page, events & weekly roundups.' },
+                      { name: 'Club Headline Partner', price: '£49/mo', split: '80% (£39.20) to Club · 20% More', desc: '1 exclusive headline spot per club + Official Post-Meetup Hub badge.' },
+                      { name: 'Multi-Chapter Network', price: '£99/mo', split: '80% (£79.20) to Network · 20% More', desc: 'Headline brand placement across an entire multi-town chapter network (1 HQ approval).' },
+                      { name: 'Town Spotlight (Platform Ad)', price: '£49/mo', split: '100% funds keeping More free', desc: 'Town-wide placement across Discover, Home Feed (Paid Partner) & roundups.' },
+                    ].map((card) => (
+                      <div key={card.name} style={{ padding: '12px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '6px', marginBottom: '4px' }}>
+                          <span style={{ fontWeight: 800, fontSize: '0.82rem', color: 'var(--ink-primary)' }}>{card.name}</span>
+                          <span style={{ fontWeight: 800, fontSize: '0.86rem', color: 'var(--brand-accent)' }}>{card.price}</span>
+                        </div>
+                        <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#10b981', marginBottom: '5px' }}>{card.split}</div>
+                        <div style={{ fontSize: '0.73rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>{card.desc}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Featured Multi-Chapter National Networks (1-Click Network Sponsorship) */}
+            {isSponsorTab && multiChapterNetworks.length > 0 && (
+              <div style={{ marginBottom: '20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ fontSize: '0.76rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#38bdf8' }}>
+                  🏛️ Sponsor a Multi-Town UK Network (1 Approval · All Chapters)
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '10px' }}>
+                  {multiChapterNetworks.map((net) => (
+                    <div
+                      key={net.rootId}
+                      style={{
+                        padding: '15px 16px',
+                        borderRadius: '16px',
+                        background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.08) 0%, rgba(235, 87, 56, 0.05) 100%)',
+                        border: '1.5px solid rgba(56, 189, 248, 0.35)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '10px',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
+                        <div>
+                          <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 800, fontSize: '1.02rem', color: 'var(--ink-primary)' }}>
+                            {net.brandName} UK Network
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
+                            {net.chapters.length} UK chapters · {net.totalMembers} combined members · £99/mo (80% to network)
+                          </div>
+                        </div>
+                        <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '3px 8px', borderRadius: '99px', background: 'rgba(56, 189, 248, 0.16)', color: '#38bdf8', whiteSpace: 'nowrap' }}>
+                          {net.chapters.length} Chapters
+                        </span>
+                      </div>
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={() => openSponsorFlow(net.chapters)}
+                          className="btn btn-primary interactive-press"
+                          style={{ padding: '8px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 800, color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                        >
+                          <Store size={14} /> Sponsor All {net.chapters.length} Chapters
+                        </button>
+                        <Link
+                          href={`/network/${net.rootSlug}`}
+                          className="btn btn-outline interactive-press"
+                          style={{ padding: '8px 12px', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 700, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                        >
+                          View UK Map <ExternalLink size={13} />
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Search & Filters */}
             <div style={{ display: 'flex', gap: '10px', marginBottom: '12px', flexWrap: 'wrap' }}>
               <div style={{ flex: 1, minWidth: '220px', position: 'relative' }}>

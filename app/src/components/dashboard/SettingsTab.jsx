@@ -72,6 +72,14 @@ export default function SettingsTab({
   const [handoverKeepCoLeader, setHandoverKeepCoLeader] = useState(true);
   const [handoverLink, setHandoverLink] = useState('');
   const [isGeneratingHandover, setIsGeneratingHandover] = useState(false);
+  const [externalJoinInput, setExternalJoinInput] = useState(community?.external_join_url || community?.website || '');
+  const [organiserLabelInput, setOrganiserLabelInput] = useState(community?.organiser_display_label || '');
+
+  const currentListingMode =
+    community?.listing_mode === 'draft' || community?.listing_mode === 'directory'
+      ? community.listing_mode
+      : 'hosted';
+  const directoryClickCount = Math.max(0, Number(community?.directory_click_count) || 0);
 
   const isRootCommunity = !(community?.parent_community_id || community?.parentCommunityId);
   const currentRoyalty = Number.isFinite(Number(community?.chapter_royalty))
@@ -1184,6 +1192,144 @@ export default function SettingsTab({
                 </div>
                 <ChevronRight size={18} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
               </button>
+
+              {/* 3-State Listing & Hosting Mode (Concierge Onboarding) */}
+              <div style={{ marginTop: '6px', padding: '16px 18px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                  <div>
+                    <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.95rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                      Community Listing &amp; Hosting Mode
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
+                      Control whether this group is fully hosted on More, listed as a public directory entry, or kept in private draft preview.
+                    </div>
+                  </div>
+                  {currentListingMode === 'directory' && (
+                    <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '3px 9px', borderRadius: '99px', background: 'rgba(16, 185, 129, 0.14)', color: '#10b981' }}>
+                      {directoryClickCount} outbound click{directoryClickCount === 1 ? '' : 's'} tracked
+                    </span>
+                  )}
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '8px' }}>
+                  {[
+                    {
+                      id: 'hosted',
+                      badge: '🟢 Hosted on More',
+                      desc: 'Full RSVPs, check-ins, chat, event proposals & 80/20 club sponsorships.',
+                    },
+                    {
+                      id: 'directory',
+                      badge: '📂 Public Directory',
+                      desc: 'Visible on Discover & Map with external website CTA, Interested/Follow & Reviews. Hides creator as Host & lets organiser claim or remove.',
+                    },
+                    {
+                      id: 'draft',
+                      badge: '🔒 Private Draft Preview',
+                      desc: 'Hidden from public Discover & Map until published or claimed via handover link.',
+                    },
+                  ].map((m) => {
+                    const active = currentListingMode === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => {
+                          updateCommunity(community.id, { listing_mode: m.id });
+                          toast.success(
+                            `Mode Updated: ${m.badge.replace(/^[^\s]+\s/, '')}`,
+                            m.id === 'draft'
+                              ? 'Hidden from public Discover & Map — share the private preview or handover link with the organiser.'
+                              : m.id === 'directory'
+                                ? 'Live as an Unclaimed Public Directory Listing with outbound click tracking.'
+                                : 'Live as a full Hosted Community on More.'
+                          );
+                        }}
+                        className="interactive-press"
+                        style={{
+                          textAlign: 'left',
+                          padding: '11px 12px',
+                          borderRadius: '11px',
+                          cursor: 'pointer',
+                          background: active ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
+                          border: active ? '1.5px solid var(--brand-accent)' : '1px solid var(--hairline-border)',
+                        }}
+                      >
+                        <div style={{ fontSize: '0.8rem', fontWeight: 800, color: active ? 'var(--brand-accent)' : 'var(--ink-primary)', marginBottom: '4px' }}>
+                          {m.badge}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+                          {m.desc}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {currentListingMode === 'draft' && (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', padding: '10px 12px', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.35)' }}>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--ink-primary)', fontWeight: 600 }}>
+                      Share a private preview link so the organiser can inspect the page before it goes public:
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.morecommunity.app';
+                        const previewUrl = `${origin}/community/${getCommunitySlug(community)}?preview=1`;
+                        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                          navigator.clipboard.writeText(previewUrl);
+                          toast.success('Private Preview Link Copied! 🔒', 'Only people with this link can view this draft.');
+                        }
+                      }}
+                      className="btn btn-outline interactive-press"
+                      style={{ padding: '6px 11px', fontSize: '0.75rem', borderRadius: '8px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                    >
+                      <Copy size={13} /> Copy Private Preview Link
+                    </button>
+                  </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: '4px' }}>
+                      Official External Join / Website URL {currentListingMode === 'directory' ? '(Primary CTA in Directory Mode)' : '(Optional)'}
+                    </label>
+                    <input
+                      type="url"
+                      value={externalJoinInput}
+                      onChange={(e) => setExternalJoinInput(e.target.value)}
+                      placeholder="https://icebreakers.uk or https://instagram.com/..."
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.8rem', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: '4px' }}>
+                      Organiser / Committee Display Name (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={organiserLabelInput}
+                      onChange={(e) => setOrganiserLabelInput(e.target.value)}
+                      placeholder="e.g. Bath Volunteer Committee"
+                      style={{ width: '100%', padding: '8px 10px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.8rem', boxSizing: 'border-box' }}
+                    />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateCommunity(community.id, {
+                      external_join_url: externalJoinInput.trim(),
+                      organiser_display_label: organiserLabelInput.trim(),
+                    });
+                    toast.success('Listing Details Saved ✓', 'External link & organiser display label updated.');
+                  }}
+                  className="btn btn-outline interactive-press"
+                  style={{ alignSelf: 'flex-start', padding: '7px 14px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 700 }}
+                >
+                  Save Listing Details
+                </button>
+              </div>
 
               {/* Hand Over Community Ownership (Works for standalone communities & chapters) */}
               {typeof generateChapterHandoverCode === 'function' && (

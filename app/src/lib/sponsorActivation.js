@@ -51,7 +51,12 @@ export async function activateSponsorProposal({
     name: proposal.title,
     logo: proposal.banner_url || fallbackLogo,
     url: proposal.cta_url || proposal.website || 'https://www.morecommunity.app/partner',
-    tier: proposal.tier === 'town_supporter' || proposal.tier === 'club_headline' ? 'Headline' : 'Community',
+    tier:
+      proposal.tier === 'town_supporter' ||
+      proposal.tier === 'club_headline' ||
+      proposal.tier === 'network_sponsor'
+        ? 'Headline'
+        : 'Community',
     contact_email: proposal.contact_email || null,
     tagline: proposal.tagline || null,
     bio:
@@ -131,6 +136,19 @@ export async function activateSponsorProposal({
       desiredAssignments.push({
         sponsor_id: sponsorRow.id,
         target_id: proposal.community_id,
+        target_type: 'community',
+      });
+    }
+  } else if (proposal.tier === 'network_sponsor') {
+    const chapterIds = Array.isArray(proposal.target_community_ids) && proposal.target_community_ids.length > 0
+      ? proposal.target_community_ids.filter((id) => id && id !== 'regional')
+      : proposal.community_id
+        ? [proposal.community_id]
+        : [];
+    for (const cid of chapterIds) {
+      desiredAssignments.push({
+        sponsor_id: sponsorRow.id,
+        target_id: cid,
         target_type: 'community',
       });
     }

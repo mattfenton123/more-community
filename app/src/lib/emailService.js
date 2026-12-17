@@ -616,12 +616,27 @@ export async function sendLeaderWeeklyPulseEmail({
           ? `Next up: <strong>${escapeHtml(c.nextEventTitle)}</strong> (${escapeHtml(c.nextEventDate || '')}) · ${c.upcomingRsvpsCount} confirmed ${c.upcomingRsvpsCount === 1 ? 'RSVP' : 'RSVPs'}.`
           : `${c.upcoming14dCount} upcoming ${c.upcoming14dCount === 1 ? 'meetup' : 'meetups'} · ${c.upcomingRsvpsCount} confirmed RSVPs.`;
 
+      const attended7d = Number(c.attendedLast7d || 0);
+      const firstTimers7d = Number(c.firstTimersLast7d || 0);
+      const recapLine =
+        attended7d > 0
+          ? `<div style="font-size:0.8rem;color:#34d399;font-weight:700;margin-bottom:8px;">🎉 Last week: ${attended7d} ${attended7d === 1 ? 'person attended' : 'people attended'}${firstTimers7d > 0 ? `, including ${firstTimers7d} first-timer${firstTimers7d === 1 ? '' : 's'}!` : '!'}</div>`
+          : '';
+      const shareLinksHtml =
+        !emptySchedule && (c.nextEventWhatsappUrl || c.nextEventFlyerUrl)
+          ? `<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+              ${c.nextEventWhatsappUrl ? `<a href="${escapeHtml(c.nextEventWhatsappUrl)}" target="_blank" style="display:inline-block;background:rgba(34,197,94,0.16);border:1px solid rgba(34,197,94,0.35);color:#4ade80;font-size:0.75rem;font-weight:700;text-decoration:none;padding:6px 12px;border-radius:999px;margin-right:6px;">📲 Share to WhatsApp</a>` : ''}
+              ${c.nextEventFlyerUrl ? `<a href="${escapeHtml(c.nextEventFlyerUrl)}" target="_blank" style="display:inline-block;background:rgba(235,87,56,0.16);border:1px solid rgba(235,87,56,0.35);color:#F79984;font-size:0.75rem;font-weight:700;text-decoration:none;padding:6px 12px;border-radius:999px;">🎨 1-Tap Story Promo Card</a>` : ''}
+            </div>`
+          : '';
+
       return `
         <tr>
           <td style="padding:16px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);border-radius:14px;">
             <div style="font-size:1rem;font-weight:800;color:#ffffff;margin-bottom:8px;">
               ${escapeHtml(c.name)}
             </div>
+            ${recapLine}
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:10px;">
               <tr>
                 <td style="padding:8px 10px;background:rgba(255,255,255,0.03);border-radius:10px;text-align:center;width:33%;">
@@ -646,6 +661,7 @@ export async function sendLeaderWeeklyPulseEmail({
             <a href="${escapeHtml(ctaUrl)}" target="_blank" style="display:inline-block;background:${emptySchedule ? '#EB5738' : 'rgba(255,255,255,0.08)'};color:#ffffff;font-size:0.8rem;font-weight:700;text-decoration:none;padding:8px 14px;border-radius:999px;">
               ${ctaLabel}
             </a>
+            ${shareLinksHtml}
           </td>
         </tr>
         <tr><td style="height:12px;"></td></tr>`;

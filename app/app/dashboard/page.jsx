@@ -172,7 +172,15 @@ export default function LeaderDashboard({ initialCommunityId }) {
     if (searchParams?.get('open') === 'pitches') {
       setModalType('pitches-review');
     }
-  }, [searchParams]);
+    const openFlyerId = searchParams?.get('open_flyer');
+    if (openFlyerId && Array.isArray(events) && events.length > 0) {
+      const targetEv = events.find((e) => e.id === openFlyerId);
+      if (targetEv) {
+        setActiveTab('events');
+        setFlyerEvent(targetEv);
+      }
+    }
+  }, [searchParams, events]);
 
   useEffect(() => {
     if (initialCommunityId) setActiveCommunityId(initialCommunityId);

@@ -3,7 +3,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from './AuthContext';
 import { initialExperiences } from '../lib/constants';
-import { createEventAction, proposeEventAction, deleteProposedEventAction, deleteEventAction, bulkUpdateEventSeriesAction, deleteReviewAction, deleteEventPhotoAction, deleteChannelAction, unlinkChapterAction, transferChapterLeadershipAction, generateChapterHandoverCodeAction, claimChapterHandoverAction, broadcastToChaptersAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, checkInAttendeeAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
+import { createEventAction, proposeEventAction, deleteProposedEventAction, deleteEventAction, bulkUpdateEventSeriesAction, deleteReviewAction, deleteEventPhotoAction, deleteChannelAction, unlinkChapterAction, transferChapterLeadershipAction, generateChapterHandoverCodeAction, claimChapterHandoverAction, broadcastToChaptersAction, trackDirectoryClickAction, requestCommunityClaimOrRemovalAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, checkInAttendeeAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
 import { Capacitor } from '@capacitor/core';
 import { cleanLocationName, resolveLocationStringCoords, DEFAULT_RADIUS_MILES } from '../lib/location';
 import { resolveUserAvatar, getDefaultAvatar, isPlaceholderAvatar } from '../lib/avatar';
@@ -898,6 +898,7 @@ export function AppProvider({ children }) {
             if (k === 'status') tagSettingsObj.chapter_status = v;
             if (k === 'royalty') tagSettingsObj.chapter_royalty = Number(v);
             if (k === 'umbrella_pli') tagSettingsObj.umbrella_pli_covers_chapters = v === '1' || v === 'true';
+            if (k === 'mode' && (v === 'hosted' || v === 'directory' || v === 'draft')) tagSettingsObj.listing_mode = v;
           });
         }
 
@@ -949,6 +950,10 @@ export function AppProvider({ children }) {
           chapter_status: mergedSettings.chapter_status || (mergedSettings.parent_community_id || c.parent_community_id ? 'pending_approval' : 'approved'),
           chapter_royalty: mergedSettings.chapter_royalty !== undefined && !Number.isNaN(Number(mergedSettings.chapter_royalty)) ? Number(mergedSettings.chapter_royalty) : 5,
           umbrella_pli_covers_chapters: Boolean(mergedSettings.umbrella_pli_covers_chapters),
+          listing_mode: mergedSettings.listing_mode === 'draft' || mergedSettings.listing_mode === 'directory' ? mergedSettings.listing_mode : 'hosted',
+          organiser_display_label: mergedSettings.organiser_display_label || '',
+          external_join_url: mergedSettings.external_join_url || '',
+          directory_click_count: Math.max(0, Number(mergedSettings.directory_click_count) || 0),
           cover_brand_kit: mergedSettings.cover_brand_kit || c.cover_brand_kit || null,
           members: count,
           memberCount: count,
@@ -3387,6 +3392,10 @@ export function AppProvider({ children }) {
         updates.chapter_status !== undefined ||
         updates.chapter_royalty !== undefined ||
         updates.umbrella_pli_covers_chapters !== undefined ||
+        updates.listing_mode !== undefined ||
+        updates.organiser_display_label !== undefined ||
+        updates.external_join_url !== undefined ||
+        updates.directory_click_count !== undefined ||
         updates.cover_brand_kit !== undefined;
 
       const parentId = updates.parent_community_id !== undefined ? updates.parent_community_id : (targetComm.parent_community_id || null);
@@ -3396,6 +3405,17 @@ export function AppProvider({ children }) {
       const umbrellaPli = updates.umbrella_pli_covers_chapters !== undefined
         ? Boolean(updates.umbrella_pli_covers_chapters)
         : Boolean(targetComm.umbrella_pli_covers_chapters);
+      const rawListingMode = updates.listing_mode !== undefined ? updates.listing_mode : (targetComm.listing_mode || 'hosted');
+      const listingMode = rawListingMode === 'draft' || rawListingMode === 'directory' ? rawListingMode : 'hosted';
+      const organiserDisplayLabel = updates.organiser_display_label !== undefined
+        ? String(updates.organiser_display_label || '').trim().slice(0, 80)
+        : (targetComm.organiser_display_label || '');
+      const externalJoinUrl = updates.external_join_url !== undefined
+        ? String(updates.external_join_url || '').trim().slice(0, 400)
+        : (targetComm.external_join_url || '');
+      const directoryClickCount = updates.directory_click_count !== undefined
+        ? Math.max(0, Number(updates.directory_click_count) || 0)
+        : Math.max(0, Number(targetComm.directory_click_count) || 0);
       const nextCoverBrandKit = updates.cover_brand_kit !== undefined ? updates.cover_brand_kit : (targetComm.cover_brand_kit || null);
 
       const nextSettings = {
@@ -3409,6 +3429,10 @@ export function AppProvider({ children }) {
         chapter_status: chapterStatus,
         chapter_royalty: chapterRoyalty,
         umbrella_pli_covers_chapters: umbrellaPli,
+        listing_mode: listingMode,
+        organiser_display_label: organiserDisplayLabel,
+        external_join_url: externalJoinUrl,
+        directory_click_count: directoryClickCount,
         ...(nextCoverBrandKit ? { cover_brand_kit: nextCoverBrandKit } : {})
       };
 
@@ -3422,7 +3446,7 @@ export function AppProvider({ children }) {
         const baseTags = Array.isArray(updates.tags !== undefined ? updates.tags : targetComm.tags)
           ? (updates.tags !== undefined ? updates.tags : targetComm.tags).filter(t => !(typeof t === 'string' && t.startsWith('__cfg:')))
           : [];
-        const cfgStr = `__cfg:chapters=${nextSettings.allow_chapters ? 1 : 0},pitches=${nextSettings.accepts_pitches ? 1 : 0},carpool=${nextSettings.allow_carpool ? 1 : 0},guests=${nextSettings.allow_guests ? 1 : 0},member_groups=${nextSettings.allow_member_groups ? 1 : 0},royalty=${chapterRoyalty},umbrella_pli=${umbrellaPli ? 1 : 0}${parentId ? `,parent=${parentId},status=${chapterStatus}` : ''}`;
+        const cfgStr = `__cfg:chapters=${nextSettings.allow_chapters ? 1 : 0},pitches=${nextSettings.accepts_pitches ? 1 : 0},carpool=${nextSettings.allow_carpool ? 1 : 0},guests=${nextSettings.allow_guests ? 1 : 0},member_groups=${nextSettings.allow_member_groups ? 1 : 0},royalty=${chapterRoyalty},umbrella_pli=${umbrellaPli ? 1 : 0},mode=${listingMode}${parentId ? `,parent=${parentId},status=${chapterStatus}` : ''}`;
         dbUpdates.tags = [...baseTags, cfgStr];
       }
 
@@ -3443,6 +3467,16 @@ export function AppProvider({ children }) {
       delete dbUpdates.allow_guests;
       delete dbUpdates.allowGuests;
       delete dbUpdates.allow_member_groups;
+      delete dbUpdates.allowMemberGroups;
+      delete dbUpdates.listing_mode;
+      delete dbUpdates.organiser_display_label;
+      delete dbUpdates.external_join_url;
+      delete dbUpdates.directory_click_count;
+      delete dbUpdates.chapter_royalty;
+      delete dbUpdates.umbrella_pli_covers_chapters;
+      delete dbUpdates.parent_community_id;
+      delete dbUpdates.chapter_status;
+      delete dbUpdates.cover_brand_kit;
       delete dbUpdates.allowMemberGroups;
       delete dbUpdates.parent_community_id;
       delete dbUpdates.chapter_status;
@@ -3778,6 +3812,23 @@ export function AppProvider({ children }) {
       broadcastToChapters: async (parentCommunityId, payload) => {
         const token = await getActiveToken();
         return await broadcastToChaptersAction(parentCommunityId, payload, token);
+      },
+      trackDirectoryClick: async (communityId) => {
+        try {
+          const res = await trackDirectoryClickAction(communityId);
+          if (res?.ok && typeof res.count === 'number') {
+            setCommunities((prev) =>
+              prev.map((c) => (c.id === communityId ? { ...c, directory_click_count: res.count } : c))
+            );
+          }
+          return res;
+        } catch {
+          return { ok: false };
+        }
+      },
+      requestCommunityClaimOrRemoval: async (communityId, payload) => {
+        const token = await getActiveToken().catch(() => null);
+        return await requestCommunityClaimOrRemovalAction(communityId, payload, token);
       },
       declineChapter: async (chapterId) => {
         await updateCommunity(chapterId, { chapter_status: 'declined' });

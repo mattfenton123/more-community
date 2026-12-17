@@ -5102,6 +5102,7 @@ function parseCommunitySettingsRow(commRow) {
       if (k === 'status') tagObj.chapter_status = v;
       if (k === 'royalty') tagObj.chapter_royalty = Number(v);
       if (k === 'umbrella_pli') tagObj.umbrella_pli_covers_chapters = v === '1' || v === 'true';
+      if (k === 'mode' && (v === 'hosted' || v === 'directory' || v === 'draft')) tagObj.listing_mode = v;
     });
   }
   const linkObj = rawLinks.find((item) => item && item.__type === 'community_settings') || {};
@@ -5110,6 +5111,8 @@ function parseCommunitySettingsRow(commRow) {
 
 function packCommunitySettingsRow(commRow, patch = {}) {
   const current = parseCommunitySettingsRow(commRow);
+  const rawMode = patch.listing_mode !== undefined ? patch.listing_mode : (current.listing_mode || 'hosted');
+  const safeMode = rawMode === 'draft' || rawMode === 'directory' ? rawMode : 'hosted';
   const next = {
     __type: 'community_settings',
     allow_chapters: patch.allow_chapters ?? current.allow_chapters ?? true,
@@ -5121,6 +5124,10 @@ function packCommunitySettingsRow(commRow, patch = {}) {
     chapter_status: patch.chapter_status !== undefined ? patch.chapter_status : (current.chapter_status || 'approved'),
     chapter_royalty: patch.chapter_royalty !== undefined ? Number(patch.chapter_royalty) : (current.chapter_royalty !== undefined ? Number(current.chapter_royalty) : 5),
     umbrella_pli_covers_chapters: patch.umbrella_pli_covers_chapters !== undefined ? Boolean(patch.umbrella_pli_covers_chapters) : Boolean(current.umbrella_pli_covers_chapters),
+    listing_mode: safeMode,
+    organiser_display_label: patch.organiser_display_label !== undefined ? String(patch.organiser_display_label || '').trim().slice(0, 80) : (current.organiser_display_label || ''),
+    external_join_url: patch.external_join_url !== undefined ? String(patch.external_join_url || '').trim().slice(0, 400) : (current.external_join_url || ''),
+    directory_click_count: patch.directory_click_count !== undefined ? Math.max(0, Number(patch.directory_click_count) || 0) : Math.max(0, Number(current.directory_click_count) || 0),
     ...(current.cover_brand_kit ? { cover_brand_kit: current.cover_brand_kit } : {}),
   };
 
@@ -5135,6 +5142,7 @@ function packCommunitySettingsRow(commRow, patch = {}) {
     `member_groups=${next.allow_member_groups ? 1 : 0}`,
     `royalty=${next.chapter_royalty}`,
     `umbrella_pli=${next.umbrella_pli_covers_chapters ? 1 : 0}`,
+    `mode=${safeMode}`,
   ];
   if (next.parent_community_id) {
     cfgParts.push(`parent=${next.parent_community_id}`);
@@ -5637,7 +5645,7 @@ export async function claimChapterHandoverAction(chapterId, code, token) {
 
   const { data: chapter, error: chErr } = await supabaseAdmin
     .from('communities')
-    .select('id, name, leader_id, external_links, invite_code')
+    .select('id, name, leader_id, tags, external_links, invite_code')
     .eq('id', chapterId)
     .maybeSingle();
 
@@ -5666,10 +5674,18 @@ export async function claimChapterHandoverAction(chapterId, code, token) {
   }
 
   const prevLeaderId = chapter.leader_id;
-  const cleanedLinks = existingLinks.filter((item) => !item || item.__type !== 'handover_invite');
+  // Promote any draft/directory community to full 'hosted' mode upon ownership handover
+  const packed = packCommunitySettingsRow(
+    {
+      ...chapter,
+      external_links: existingLinks.filter((item) => !item || item.__type !== 'handover_invite'),
+    },
+    { listing_mode: 'hosted' }
+  );
   const updatePayload = {
     leader_id: user.id,
-    external_links: cleanedLinks,
+    tags: packed.tags,
+    external_links: packed.external_links,
   };
   if (chapter.invite_code && String(chapter.invite_code).startsWith('HO-')) {
     updatePayload.invite_code = null;
@@ -5782,5 +5798,115 @@ export async function broadcastToChaptersAction(parentCommunityId, { title, mess
     await supabaseAdmin.from('notifications').insert(notifRows);
   }
 
-  return { chaptersReached: targetIds.length, membersNotified: uniqueUserIds.length };
+  return {
+    chaptersReached: targetIds.length,
+    chaptersCount: targetIds.length,
+    membersNotified: uniqueUserIds.length,
+    notifiedCount: uniqueUserIds.length,
+  };
+}
+
+/**
+ * Increments the outbound click counter on a Public Directory Listing community
+ * so Alex & the team have real local demand proof when inviting the organiser to claim.
+ */
+export async function trackDirectoryClickAction(communityId) {
+  if (!communityId) return { ok: false };
+  try {
+    const { data: comm } = await supabaseAdmin
+      .from('communities')
+      .select('id, tags, external_links')
+      .eq('id', communityId)
+      .maybeSingle();
+    if (!comm) return { ok: false };
+
+    const current = parseCommunitySettingsRow(comm);
+    const nextCount = Math.max(0, Number(current.directory_click_count) || 0) + 1;
+    const packed = packCommunitySettingsRow(comm, { directory_click_count: nextCount });
+    await supabaseAdmin
+      .from('communities')
+      .update({ external_links: packed.external_links })
+      .eq('id', communityId);
+
+    return { ok: true, count: nextCount };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/**
+ * Allows the real organiser of an Unclaimed / Public Directory Listing to request
+ * either a 1-click Ownership Claim OR instant Removal/Takedown.
+ * Notifies the listing creator and all Platform Admins immediately.
+ */
+export async function requestCommunityClaimOrRemovalAction(
+  communityId,
+  { actionType = 'claim', contactName = '', contactEmail = '', note = '' } = {},
+  token = null
+) {
+  if (!communityId) throw new Error('Missing community ID');
+  const cleanType = actionType === 'remove' ? 'remove' : 'claim';
+  const cleanName = String(contactName || '').trim().slice(0, 100);
+  const cleanEmail = String(contactEmail || '').trim().slice(0, 160);
+  const cleanNote = String(note || '').trim().slice(0, 500);
+
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Please enter a valid contact email so our team can verify and respond.');
+  }
+
+  let requesterUid = null;
+  if (token) {
+    try {
+      const u = await verifyUser(token);
+      requesterUid = u?.id || null;
+    } catch {}
+  }
+
+  const { data: comm, error: commErr } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id')
+    .eq('id', communityId)
+    .maybeSingle();
+  if (commErr || !comm) throw new Error('Community not found');
+
+  // Notify listing creator + all platform admins
+  const recipientIds = new Set();
+  if (comm.leader_id) recipientIds.add(comm.leader_id);
+
+  try {
+    const { data: adminUsers } = await supabaseAdmin
+      .from('users')
+      .select('id, email')
+      .in('email', ADMIN_EMAILS);
+    (adminUsers || []).forEach((u) => u?.id && recipientIds.add(u.id));
+  } catch {}
+
+  const title =
+    cleanType === 'remove'
+      ? `🛑 Removal Request: ${comm.name}`
+      : `🏛️ Claim Request: ${comm.name}`;
+  const summary =
+    cleanType === 'remove'
+      ? `${cleanName || 'Organiser'} (${cleanEmail}) requested removal of directory listing "${comm.name}".${cleanNote ? ` Note: ${cleanNote}` : ''}`
+      : `${cleanName || 'Organiser'} (${cleanEmail}) requested to claim ownership of "${comm.name}". Open Settings → Hand Over to generate their 1-click handover link.${cleanNote ? ` Note: ${cleanNote}` : ''}`;
+
+  const notifRows = Array.from(recipientIds).map((uid) => ({
+    user_id: uid,
+    type: cleanType === 'remove' ? 'moderation' : 'chapter',
+    title,
+    message: summary.slice(0, 280),
+    link: `/dashboard?community=${communityId}&tab=settings`,
+    is_read: false,
+  }));
+
+  if (notifRows.length > 0) {
+    await supabaseAdmin.from('notifications').insert(notifRows).catch(() => {});
+  }
+
+  return {
+    submitted: true,
+    actionType: cleanType,
+    requesterUid,
+    communityName: comm.name,
+  };
 }
