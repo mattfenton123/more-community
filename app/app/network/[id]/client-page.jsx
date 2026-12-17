@@ -4,16 +4,13 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
   MapPin,
-  Users,
   CalendarBlank as Calendar,
-  Clock,
   ArrowRight,
   Plus,
   Shield,
   ShareNetwork as Share2,
   Storefront as Store,
   Globe,
-  CheckCircle as CheckCircle2,
   Compass,
   CircleNotch as Loader2,
 } from '@phosphor-icons/react';
@@ -46,6 +43,19 @@ function deriveNetworkBrandName(rootComm, allChapters) {
   return raw;
 }
 
+function getShortChapterLabel(chapter, brandName) {
+  const raw = String(chapter?.name || '').trim();
+  if (!raw) return 'Local Chapter';
+  const escaped = brandName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const stripped = raw
+    .replace(new RegExp(`^${escaped}\\s*[—–-]\\s*`, 'i'), '')
+    .replace(/\s+Chapter$/i, '')
+    .trim();
+  if (stripped && stripped.length >= 2) return stripped;
+  const loc = cleanLocationName(chapter?.location_name || chapter?.location || '');
+  return loc ? loc.split(',')[0].trim() : raw;
+}
+
 function escapeHtml(str) {
   return String(str || '')
     .replace(/&/g, '&amp;')
@@ -66,12 +76,13 @@ function formatShortDate(dateStr, timeStr) {
 export default function NetworkBrandClient({ id }) {
   const router = useRouter();
   const { toast } = useToast();
-  const { communities = [], events = [], eventRsvps = {}, theme, isLoading } = useAppContext();
+  const { communities = [], events = [], theme, isLoading } = useAppContext();
 
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const markersRef = useRef([]);
   const infoWindowRef = useRef(null);
+  const chaptersSectionRef = useRef(null);
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState('');
 
@@ -105,7 +116,6 @@ export default function NetworkBrandClient({ id }) {
       if (pId !== rootCommunity.id) return false;
       return c.chapter_status !== 'pending_approval' && c.chapter_status !== 'declined';
     });
-    // Sort root first, then alphabetically by chapter name
     return list.sort((a, b) => {
       if (a.id === rootCommunity.id) return -1;
       if (b.id === rootCommunity.id) return 1;
@@ -147,24 +157,44 @@ export default function NetworkBrandClient({ id }) {
     [networkChapters]
   );
 
+  // Extract valid numeric { lat, lng } coordinates (resolveEntityCoords returns { lat, lng } object)
   const chapterMapPoints = useMemo(() => {
     return networkChapters
       .map((c) => {
         const coords = resolveEntityCoords(c);
         if (!coords) return null;
-        return { community: c, lat: coords[0], lng: coords[1] };
+        const lat = Number(Array.isArray(coords) ? coords[0] : coords.lat);
+        const lng = Number(Array.isArray(coords) ? coords[1] : coords.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+        return { community: c, lat, lng };
       })
       .filter(Boolean);
   }, [networkChapters]);
 
-  // Listen for Google Maps auth errors cleanly
+  // Distinct chapter photos for visual strip (deduplicated so it never repeats)
+  const galleryStripPhotos = useMemo(() => {
+    const seen = new Set();
+    const photos = [];
+    networkChapters.forEach((c) => {
+      const url = c.image || c.cover_image;
+      if (url && !seen.has(url)) {
+        seen.add(url);
+        photos.push({
+          url,
+          label: getShortChapterLabel(c, brandName),
+          href: getCommunityPath(c, communities),
+        });
+      }
+    });
+    return photos;
+  }, [networkChapters, brandName, communities]);
+
   useEffect(() => {
     return onGoogleAuthError(() => {
       setMapError('Google Maps could not authenticate on this domain.');
     });
   }, []);
 
-  // Expose navigation hook for Google Maps InfoWindow buttons
   useEffect(() => {
     if (typeof window === 'undefined') return;
     window.__moreNavigateNetworkChapter = (slugOrId) => {
@@ -202,7 +232,7 @@ export default function NetworkBrandClient({ id }) {
 
         mapContainerRef.current.innerHTML = '';
         const map = new maps.Map(mapContainerRef.current, {
-          center: { lat: DEFAULT_UK_CENTER[0], lng: DEFAULT_UK_CENTER[1] },
+          center: { lat: Number(DEFAULT_UK_CENTER[0]), lng: Number(DEFAULT_UK_CENTER[1]) },
           zoom: 6,
           minZoom: 5,
           maxZoom: 16,
@@ -231,20 +261,19 @@ export default function NetworkBrandClient({ id }) {
         chapterMapPoints.forEach(({ community: c, lat, lng }) => {
           bounds.extend({ lat, lng });
           const isHQ = c.id === rootCommunity.id;
-          const townLabel = cleanLocationName(c.location_name || c.location) || c.name;
+          const shortTown = getShortChapterLabel(c, brandName);
           const slug = getCommunitySlug(c, communities);
           const nextEv = nextEventByChapter.get(c.id);
+          const thumb = c.image || c.cover_image || '';
 
           const openPopup = (anchor) => {
             const html = `
-              <div style="font-family:var(--font-body,system-ui,sans-serif);padding:6px 4px;min-width:210px;max-width:260px;color:#111827;">
-                <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:#EB5738;margin-bottom:3px;">
-                  ${isHQ ? '🏛️ Founding HQ Chapter' : '📍 Official Chapter'}
+              <div style="font-family:var(--font-body,system-ui,sans-serif);padding:2px;min-width:215px;max-width:255px;color:#111827;">
+                ${thumb ? `<img src="${escapeHtml(thumb)}" alt="${escapeHtml(shortTown)}" style="width:100%;height:96px;object-fit:cover;border-radius:8px;margin-bottom:8px;display:block;" />` : ''}
+                <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.05em;color:#EB5738;margin-bottom:2px;">
+                  ${isHQ ? 'Founding HQ' : 'Official Chapter'}
                 </div>
-                <div style="font-weight:800;font-size:15px;line-height:1.25;margin-bottom:4px;">${escapeHtml(c.name)}</div>
-                <div style="font-size:12px;color:#4b5563;margin-bottom:6px;">
-                  ${escapeHtml(townLabel)} · ${Number(c.members || 1)} member${Number(c.members || 1) === 1 ? '' : 's'}
-                </div>
+                <div style="font-weight:800;font-size:15px;line-height:1.25;margin-bottom:4px;">${escapeHtml(shortTown)}</div>
                 ${
                   nextEv
                     ? `<div style="font-size:12px;color:#15803d;font-weight:600;margin-bottom:8px;">Next: ${escapeHtml(formatShortDate(nextEv.date, nextEv.time))}${nextEv.time ? ` · ${escapeHtml(nextEv.time)}` : ''}</div>`
@@ -254,7 +283,7 @@ export default function NetworkBrandClient({ id }) {
                   onclick="window.__moreNavigateNetworkChapter('${escapeHtml(slug)}')"
                   style="width:100%;padding:8px 12px;border:none;border-radius:8px;background:#EB5738;color:#ffffff;font-weight:700;font-size:12px;cursor:pointer;"
                 >
-                  Open Chapter Page →
+                  Open ${escapeHtml(shortTown)} Chapter →
                 </button>
               </div>
             `;
@@ -267,12 +296,12 @@ export default function NetworkBrandClient({ id }) {
             el.style.cssText = `
               display:inline-flex;align-items:center;gap:5px;
               padding:5px 10px;border-radius:999px;cursor:pointer;
-              background:${isHQ ? '#EB5738' : '#0f172a'};
+              background:${isHQ ? '#EB5738' : '#111827'};
               color:#ffffff;font-weight:800;font-size:12px;
-              border:2px solid #ffffff;box-shadow:0 4px 12px rgba(0,0,0,0.32);
+              border:2px solid #ffffff;box-shadow:0 4px 12px rgba(0,0,0,0.35);
               white-space:nowrap;
             `;
-            el.textContent = `${isHQ ? '🏛️ ' : '📍 '}${townLabel.split(',')[0]}`;
+            el.textContent = shortTown;
             const marker = new AdvMarker({
               map,
               position: { lat, lng },
@@ -289,7 +318,7 @@ export default function NetworkBrandClient({ id }) {
         });
 
         if (chapterMapPoints.length > 1) {
-          map.fitBounds(bounds, 56);
+          map.fitBounds(bounds, 52);
         } else if (chapterMapPoints.length === 1) {
           map.setCenter({ lat: chapterMapPoints[0].lat, lng: chapterMapPoints[0].lng });
           map.setZoom(11);
@@ -308,7 +337,7 @@ export default function NetworkBrandClient({ id }) {
       });
       markersRef.current = [];
     };
-  }, [rootCommunity, chapterMapPoints, isLight, communities, nextEventByChapter]);
+  }, [rootCommunity, chapterMapPoints, isLight, communities, nextEventByChapter, brandName]);
 
   const handleShareNetwork = async () => {
     const slug = rootCommunity ? getCommunitySlug(rootCommunity, communities) : id;
@@ -316,7 +345,7 @@ export default function NetworkBrandClient({ id }) {
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
-          title: `${brandName} — UK Chapter Network on More Community`,
+          title: `${brandName} — UK Chapters on More Community`,
           text: `Explore all ${networkChapters.length} UK chapters of ${brandName} on More Community!`,
           url,
         });
@@ -365,107 +394,142 @@ export default function NetworkBrandClient({ id }) {
 
   const coverUrl = rootCommunity.cover_image || rootCommunity.image || FALLBACK_IMAGES.community;
   const allowChapters = rootCommunity.allow_chapters !== false && rootCommunity.allowChapters !== false;
+  const isFreeNetwork = String(rootCommunity.cost || 'Free').toLowerCase() === 'free';
 
   return (
-    <div style={{ minHeight: '100dvh', background: 'var(--surface-canvas)', color: 'var(--ink-primary)', paddingBottom: '100px' }}>
-      <AppHeader title={`${brandName} UK Network`} showBack />
+    <div style={{ minHeight: '100dvh', background: 'var(--surface-canvas)', color: 'var(--ink-primary)', paddingBottom: '90px' }}>
+      <AppHeader title={brandName} showBack />
 
-      <main style={{ maxWidth: '1040px', margin: '0 auto', padding: '18px 18px 40px' }}>
-        {/* 1. Editorial Brand Hero */}
+      <main style={{ maxWidth: '1020px', margin: '0 auto', padding: '16px 18px 40px' }}>
+        {/* 1. Clean Photographic Hero */}
         <section
           style={{
             position: 'relative',
             borderRadius: '24px',
             overflow: 'hidden',
             border: '1px solid var(--hairline-border-strong)',
-            background: `linear-gradient(125deg, rgba(14,14,16,0.92) 0%, rgba(14,14,16,0.72) 55%, rgba(14,14,16,0.45) 100%), url(${coverUrl}) center/cover no-repeat`,
-            padding: 'clamp(24px, 4vw, 40px)',
-            marginBottom: '24px',
+            background: `linear-gradient(125deg, rgba(12,14,18,0.88) 0%, rgba(12,14,18,0.62) 55%, rgba(12,14,18,0.32) 100%), url(${coverUrl}) center/cover no-repeat`,
+            padding: 'clamp(28px, 4.5vw, 44px)',
+            marginBottom: '22px',
             color: '#F4F1EA',
           }}
         >
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 12px', borderRadius: '99px', background: 'rgba(235, 87, 56, 0.22)', border: '1px solid rgba(235, 87, 56, 0.45)', color: '#F79984', fontSize: '0.75rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase' }}>
-              <Globe size={13} /> Official UK Chapter Network
-            </span>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '5px 11px', borderRadius: '99px', background: 'rgba(255,255,255,0.12)', fontSize: '0.75rem', fontWeight: 700, color: '#FFFFFF' }}>
-              {networkChapters.length} Active Chapter{networkChapters.length === 1 ? '' : 's'}
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 11px', borderRadius: '99px', background: 'rgba(235, 87, 56, 0.24)', border: '1px solid rgba(235, 87, 56, 0.45)', color: '#F79984', fontSize: '0.73rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+              <Globe size={12} /> UK Chapter Network
             </span>
             {rootCommunity.category && (
-              <span style={{ padding: '5px 11px', borderRadius: '99px', background: 'rgba(255,255,255,0.1)', fontSize: '0.75rem', fontWeight: 600, color: 'rgba(244,241,234,0.9)' }}>
+              <span style={{ padding: '4px 11px', borderRadius: '99px', background: 'rgba(255,255,255,0.12)', fontSize: '0.73rem', fontWeight: 600, color: '#FFFFFF' }}>
                 {rootCommunity.category}
               </span>
             )}
           </div>
 
-          <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(1.9rem, 4.5vw, 2.8rem)', fontWeight: 800, margin: '0 0 10px', lineHeight: 1.12, letterSpacing: '-0.025em', color: '#FFFFFF' }}>
+          <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(2rem, 5vw, 3rem)', fontWeight: 800, margin: '0 0 10px', lineHeight: 1.08, letterSpacing: '-0.03em', color: '#FFFFFF' }}>
             {brandName}
           </h1>
 
-          <p style={{ margin: '0 0 22px', maxWidth: '680px', fontSize: '0.96rem', lineHeight: 1.55, color: 'rgba(244, 241, 234, 0.88)' }}>
-            {rootCommunity.description || `Explore all ${networkChapters.length} official UK chapters of ${brandName}, see upcoming meetups on the live map, or partner with the nationwide community.`}
+          <p style={{ margin: '0 0 18px', maxWidth: '640px', fontSize: '0.96rem', lineHeight: 1.58, color: 'rgba(244, 241, 234, 0.9)' }}>
+            {rootCommunity.description}
           </p>
 
-          {/* Network Impact Strip */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px', maxWidth: '580px', marginBottom: '22px' }}>
-            <div style={{ padding: '12px 14px', borderRadius: '14px', background: 'rgba(255,255,255,0.08)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.14)' }}>
-              <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#FFFFFF' }}>{networkChapters.length}</div>
-              <div style={{ fontSize: '0.74rem', color: 'rgba(244,241,234,0.8)', fontWeight: 600 }}>UK Chapters</div>
-            </div>
-            <div style={{ padding: '12px 14px', borderRadius: '14px', background: 'rgba(255,255,255,0.08)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.14)' }}>
-              <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#38bdf8' }}>{totalMembers}</div>
-              <div style={{ fontSize: '0.74rem', color: 'rgba(244,241,234,0.8)', fontWeight: 600 }}>Network Members</div>
-            </div>
-            <div style={{ padding: '12px 14px', borderRadius: '14px', background: 'rgba(255,255,255,0.08)', backdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.14)' }}>
-              <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#4ade80' }}>{networkEventsRaw.length}</div>
-              <div style={{ fontSize: '0.74rem', color: 'rgba(244,241,234,0.8)', fontWeight: 600 }}>Scheduled Sessions</div>
-            </div>
+          {/* Single clean editorial summary line (no repetitive counter cards) */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 18px', fontSize: '0.84rem', fontWeight: 700, color: 'rgba(255,255,255,0.92)', marginBottom: '22px' }}>
+            <span>📍 {networkChapters.length} UK Chapter{networkChapters.length === 1 ? '' : 's'}</span>
+            <span>🗓️ Weekly Sessions</span>
+            {isFreeNetwork && <span>✨ Free to Join</span>}
+            {totalMembers >= 25 && <span>👥 {totalMembers}+ Members</span>}
           </div>
 
-          {/* Primary CTAs */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center' }}>
             <button
               type="button"
-              onClick={() => router.push(`/partner?mode=sponsors&network=${encodeURIComponent(rootCommunity.id)}`)}
+              onClick={() => chaptersSectionRef.current?.scrollIntoView({ behavior: 'smooth' })}
               className="btn btn-primary interactive-press"
-              style={{ padding: '12px 20px', borderRadius: '12px', fontSize: '0.88rem', fontWeight: 800, color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+              style={{ padding: '11px 18px', borderRadius: '12px', fontSize: '0.86rem', fontWeight: 800, color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '7px' }}
             >
-              <Store size={17} /> Sponsor This National Network
+              Find Your Chapter <ArrowRight size={15} />
             </button>
             {allowChapters && (
               <button
                 type="button"
                 onClick={() => router.push(`/create-community?chapterOf=${encodeURIComponent(rootCommunity.id)}`)}
                 className="interactive-press"
-                style={{ padding: '12px 18px', borderRadius: '12px', fontSize: '0.86rem', fontWeight: 700, background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.28)', color: '#FFFFFF', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '7px' }}
+                style={{ padding: '11px 16px', borderRadius: '12px', fontSize: '0.84rem', fontWeight: 700, background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.28)', color: '#FFFFFF', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
               >
-                <Plus size={16} /> Launch a Chapter in Your Town
+                <Plus size={15} /> Launch a Chapter
               </button>
             )}
             <button
               type="button"
               onClick={handleShareNetwork}
               className="interactive-press"
-              style={{ padding: '12px 15px', borderRadius: '12px', fontSize: '0.84rem', fontWeight: 700, background: 'rgba(15,23,42,0.55)', border: '1px solid rgba(255,255,255,0.2)', color: '#FFFFFF', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              style={{ padding: '11px 14px', borderRadius: '12px', fontSize: '0.82rem', fontWeight: 700, background: 'rgba(15,23,42,0.5)', border: '1px solid rgba(255,255,255,0.2)', color: '#FFFFFF', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             >
-              <Share2 size={15} /> Share
+              <Share2 size={14} /> Share
             </button>
           </div>
         </section>
 
-        {/* 2. Live Nationwide Chapter Map */}
-        <section style={{ marginBottom: '28px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
-            <div>
-              <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>
-                Live UK Chapter Map
-              </h2>
-              <p style={{ margin: '3px 0 0', fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
-                Click any pin to view local meeting times, members, and chapter details.
-              </p>
+        {/* 2. Real Chapter Photo Strip (only when chapters have multiple distinct photos) */}
+        {galleryStripPhotos.length >= 3 && (
+          <section style={{ marginBottom: '26px' }}>
+            <div
+              className="no-scrollbar"
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                gap: '10px',
+              }}
+            >
+              {galleryStripPhotos.slice(0, 6).map((photo) => (
+                <Link
+                  key={photo.url}
+                  href={photo.href}
+                  className="interactive-press"
+                  style={{
+                    position: 'relative',
+                    aspectRatio: '16 / 10',
+                    borderRadius: '14px',
+                    overflow: 'hidden',
+                    border: '1px solid var(--hairline-border)',
+                    display: 'block',
+                  }}
+                >
+                  <img
+                    src={photo.url}
+                    alt={`${brandName} — ${photo.label}`}
+                    loading="lazy"
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                  <div
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      background: 'linear-gradient(to top, rgba(0,0,0,0.68) 0%, transparent 55%)',
+                      display: 'flex',
+                      alignItems: 'flex-end',
+                      padding: '8px 10px',
+                    }}
+                  >
+                    <span style={{ fontSize: '0.74rem', fontWeight: 800, color: '#FFFFFF' }}>
+                      {photo.label}
+                    </span>
+                  </div>
+                </Link>
+              ))}
             </div>
-            <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--ink-muted)' }}>
-              {chapterMapPoints.length} pinned location{chapterMapPoints.length === 1 ? '' : 's'}
+          </section>
+        )}
+
+        {/* 3. Live UK Chapter Map */}
+        <section style={{ marginBottom: '30px' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+            <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.2rem', fontWeight: 800, margin: 0 }}>
+              Where We Meet Across the UK
+            </h2>
+            <span style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+              Tap any town pin for next meetup &amp; chapter link
             </span>
           </div>
 
@@ -473,7 +537,7 @@ export default function NetworkBrandClient({ id }) {
             style={{
               position: 'relative',
               width: '100%',
-              height: 'clamp(300px, 44vh, 440px)',
+              height: 'clamp(310px, 44vh, 430px)',
               borderRadius: '20px',
               overflow: 'hidden',
               border: '1px solid var(--hairline-border-strong)',
@@ -485,7 +549,7 @@ export default function NetworkBrandClient({ id }) {
             <div ref={mapContainerRef} style={{ width: '100%', height: '100%' }} />
             {!mapReady && !mapError && (
               <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', background: 'var(--surface-card)', color: 'var(--ink-secondary)', fontSize: '0.88rem', fontWeight: 600 }}>
-                <Loader2 size={18} className="spin" /> Loading UK network map...
+                <Loader2 size={18} className="spin" /> Loading UK map...
               </div>
             )}
             {mapError && (
@@ -496,31 +560,31 @@ export default function NetworkBrandClient({ id }) {
           </div>
         </section>
 
-        {/* 3. All Chapters Directory */}
-        <section style={{ marginBottom: '32px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '14px' }}>
-            <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>
-              All Official Chapters ({networkChapters.length})
+        {/* 4. Unified Chapters & Next Session Cards (No Duplicate Event List!) */}
+        <section ref={chaptersSectionRef} style={{ marginBottom: '34px' }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '14px' }}>
+            <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.2rem', fontWeight: 800, margin: 0 }}>
+              Choose Your Local Chapter ({networkChapters.length})
             </h2>
             <span style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
-              Choose your closest town to join
+              Next session shown on each chapter
             </span>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '14px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(275px, 1fr))', gap: '14px' }}>
             {networkChapters.map((c) => {
               const isHQ = c.id === rootCommunity.id;
+              const shortTown = getShortChapterLabel(c, brandName);
               const nextEv = nextEventByChapter.get(c.id);
               const effIns = getEffectiveInsurance(c, communities);
-              const path = getCommunityPath(c, communities);
+              const chapterHref = getCommunityPath(c, communities);
+              const cardPhoto = c.image || c.cover_image || coverUrl;
+              const meetingSpot = cleanLocationName(nextEv?.location || c.location_name || c.location || '');
+
               return (
-                <Link
+                <div
                   key={c.id}
-                  href={path}
-                  className="interactive-press"
                   style={{
-                    textDecoration: 'none',
-                    color: 'inherit',
                     background: 'var(--surface-card)',
                     border: isHQ ? '1.5px solid rgba(235, 87, 56, 0.45)' : '1px solid var(--hairline-border)',
                     borderRadius: '18px',
@@ -529,145 +593,115 @@ export default function NetworkBrandClient({ id }) {
                     flexDirection: 'column',
                   }}
                 >
-                  <div
+                  <Link
+                    href={chapterHref}
                     style={{
-                      height: '112px',
-                      background: `linear-gradient(to top, rgba(15,15,17,0.75) 0%, rgba(15,15,17,0.15) 100%), url(${c.cover_image || c.image || coverUrl}) center/cover no-repeat`,
-                      padding: '10px 12px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
+                      textDecoration: 'none',
+                      position: 'relative',
+                      height: '150px',
+                      display: 'block',
+                      overflow: 'hidden',
                     }}
                   >
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                      {isHQ && (
-                        <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '3px 8px', borderRadius: '99px', background: 'var(--brand-accent)', color: '#FFFFFF' }}>
-                          Founding HQ
-                        </span>
-                      )}
-                      {effIns.insured && (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.68rem', fontWeight: 700, padding: '3px 8px', borderRadius: '99px', background: 'rgba(21,128,61,0.9)', color: '#FFFFFF' }}>
-                          <Shield size={11} /> Insured PLI
-                        </span>
-                      )}
-                    </div>
-                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <MapPin size={13} color="#F79984" /> {cleanLocationName(c.location_name || c.location) || 'UK'}
-                    </div>
-                  </div>
-
-                  <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
-                    <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 800, fontSize: '1.02rem', color: 'var(--ink-primary)' }}>
-                      {c.name}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        <Users size={13} color="var(--brand-accent)" /> {c.members || 1} member{(c.members || 1) === 1 ? '' : 's'}
-                      </span>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        <CheckCircle2 size={13} color="#10b981" /> {c.cost || 'Free'}
-                      </span>
-                    </div>
-                    {nextEv ? (
-                      <div style={{ fontSize: '0.76rem', padding: '7px 10px', borderRadius: '10px', background: 'var(--surface-elevated)', color: 'var(--ink-primary)', fontWeight: 600 }}>
-                        Next: {formatShortDate(nextEv.date, nextEv.time)}{nextEv.time ? ` · ${nextEv.time}` : ''}
+                    <img
+                      src={cardPhoto}
+                      alt={`${brandName} ${shortTown}`}
+                      loading="lazy"
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                    />
+                    <div
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        background: 'linear-gradient(to top, rgba(10,12,16,0.82) 0%, rgba(10,12,16,0.12) 60%)',
+                        padding: '10px 12px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                      }}
+                    >
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        {isHQ && (
+                          <span style={{ fontSize: '0.67rem', fontWeight: 800, padding: '3px 8px', borderRadius: '99px', background: 'var(--brand-accent)', color: '#FFFFFF' }}>
+                            Founding HQ
+                          </span>
+                        )}
+                        {effIns.insured && (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.67rem', fontWeight: 700, padding: '3px 8px', borderRadius: '99px', background: 'rgba(21,128,61,0.9)', color: '#FFFFFF' }}>
+                            <Shield size={11} /> Insured PLI
+                          </span>
+                        )}
                       </div>
-                    ) : (
-                      <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>
-                        Check chapter page for schedule
+                      <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 800, fontSize: '1.18rem', color: '#FFFFFF', lineHeight: 1.15 }}>
+                        {shortTown}
+                      </div>
+                    </div>
+                  </Link>
+
+                  <div style={{ padding: '13px 15px 15px', display: 'flex', flexDirection: 'column', gap: '9px', flex: 1 }}>
+                    {meetingSpot && (
+                      <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', display: 'flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <MapPin size={13} color="var(--brand-accent)" style={{ flexShrink: 0 }} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{meetingSpot}</span>
                       </div>
                     )}
-                    <div style={{ marginTop: 'auto', paddingTop: '4px', fontSize: '0.8rem', fontWeight: 700, color: 'var(--brand-accent)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                      Open Chapter <ArrowRight size={13} />
-                    </div>
+
+                    {nextEv && (
+                      <Link
+                        href={getEventPath(nextEv, events)}
+                        style={{
+                          textDecoration: 'none',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                          padding: '8px 10px',
+                          borderRadius: '10px',
+                          background: 'var(--surface-elevated)',
+                          border: '1px solid var(--hairline-border)',
+                          fontSize: '0.76rem',
+                          color: 'var(--ink-primary)',
+                          fontWeight: 700,
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                          <Calendar size={13} color="var(--teal-400)" />
+                          {formatShortDate(nextEv.date, nextEv.time)}{nextEv.time ? ` · ${nextEv.time}` : ''}
+                        </span>
+                        <span style={{ color: 'var(--brand-accent)', fontSize: '0.72rem' }}>RSVP →</span>
+                      </Link>
+                    )}
+
+                    <Link
+                      href={chapterHref}
+                      style={{
+                        marginTop: 'auto',
+                        paddingTop: '2px',
+                        textDecoration: 'none',
+                        fontSize: '0.8rem',
+                        fontWeight: 700,
+                        color: 'var(--ink-primary)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                      }}
+                    >
+                      Open {shortTown} Chapter <ArrowRight size={13} color="var(--brand-accent)" />
+                    </Link>
                   </div>
-                </Link>
+                </div>
               );
             })}
           </div>
         </section>
 
-        {/* 4. Next Upcoming Meetups Nationwide (Recurring Collapsed) */}
-        {networkEventSeries.length > 0 && (
-          <section style={{ marginBottom: '32px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '14px' }}>
-              <div>
-                <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.25rem', fontWeight: 800, margin: 0 }}>
-                  Next Meetups Across the UK
-                </h2>
-                <p style={{ margin: '3px 0 0', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
-                  Showing the next upcoming date for each recurring chapter session.
-                </p>
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: '12px' }}>
-              {networkEventSeries.slice(0, 12).map((ev) => {
-                const chapter = networkChapters.find((c) => c.id === ev.communityId);
-                const rsvpCount = (eventRsvps?.[ev.id] || []).filter((r) => r.status === 'going' || r.status === 'checked_in').length;
-                const extraDates = Math.max(0, (ev._seriesCount || 1) - 1);
-                return (
-                  <Link
-                    key={ev.id}
-                    href={getEventPath(ev, events)}
-                    className="interactive-press"
-                    style={{
-                      textDecoration: 'none',
-                      color: 'inherit',
-                      padding: '14px 16px',
-                      borderRadius: '16px',
-                      background: 'var(--surface-card)',
-                      border: '1px solid var(--hairline-border)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '6px',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--brand-accent)' }}>
-                        {chapter?.name || brandName}
-                      </span>
-                      {extraDates > 0 && (
-                        <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '2px 7px', borderRadius: '99px', background: 'var(--surface-elevated)', color: 'var(--ink-secondary)' }}>
-                          +{extraDates} more dates
-                        </span>
-                      )}
-                    </div>
-                    <div style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--ink-primary)' }}>
-                      {ev.title}
-                    </div>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                        <Calendar size={12} /> {formatShortDate(ev.date, ev.time)}
-                      </span>
-                      {ev.time && (
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                          <Clock size={12} /> {ev.time}
-                        </span>
-                      )}
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '4px' }}>
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        <MapPin size={12} /> {cleanLocationName(ev.location) || cleanLocationName(chapter?.location_name) || 'Local Venue'}
-                      </span>
-                      <span style={{ fontWeight: 700, color: 'var(--teal-400)', flexShrink: 0, marginLeft: '8px' }}>
-                        {rsvpCount} going
-                      </span>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
-        {/* 5. National Network Sponsorship Pitch Banner */}
+        {/* 5. Single Clean National Network Sponsorship Banner */}
         <section
           style={{
             padding: '22px 24px',
             borderRadius: '20px',
-            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(235, 87, 56, 0.08) 100%)',
-            border: '1px solid rgba(245, 158, 11, 0.35)',
+            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(235, 87, 56, 0.07) 100%)',
+            border: '1px solid rgba(245, 158, 11, 0.3)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -676,23 +710,23 @@ export default function NetworkBrandClient({ id }) {
           }}
         >
           <div style={{ maxWidth: '580px' }}>
-            <div style={{ fontSize: '0.74rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#f59e0b', marginBottom: '4px' }}>
+            <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#f59e0b', marginBottom: '4px' }}>
               National Brand Partnership · 80% Funds The Community
             </div>
-            <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.2rem', fontWeight: 800, margin: '0 0 6px' }}>
-              Become an Official Network Sponsor of {brandName}
+            <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.15rem', fontWeight: 800, margin: '0 0 5px' }}>
+              Sponsor {brandName} Across All {networkChapters.length} UK Chapters
             </h3>
-            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-              Place your brand and member perk across all {networkChapters.length} active UK chapters, event pages, and weekly member roundups with one approval — 80% goes directly to supporting the grassroots network.
+            <p style={{ margin: 0, fontSize: '0.83rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+              One HQ approval places your brand and member perk across every chapter page, weekly event, and member roundup — 80% goes straight to supporting the grassroots network.
             </p>
           </div>
           <button
             type="button"
             onClick={() => router.push(`/partner?mode=sponsors&network=${encodeURIComponent(rootCommunity.id)}`)}
             className="btn btn-primary interactive-press"
-            style={{ padding: '12px 20px', borderRadius: '12px', fontWeight: 800, fontSize: '0.88rem', color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}
+            style={{ padding: '11px 18px', borderRadius: '12px', fontWeight: 800, fontSize: '0.86rem', color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '7px', flexShrink: 0 }}
           >
-            <Store size={17} /> Sponsor All {networkChapters.length} Chapters <ArrowRight size={15} />
+            <Store size={16} /> Sponsor Network <ArrowRight size={14} />
           </button>
         </section>
       </main>
