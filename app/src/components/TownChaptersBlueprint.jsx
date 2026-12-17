@@ -82,9 +82,21 @@ export default function TownChaptersBlueprint({ community }) {
         </button>
       </div>
 
-      <div className="card-description" style={{ fontSize: '0.84rem', color: 'var(--slate-300)', lineHeight: 1.5, marginBottom: '16px' }}>
-        Want to bring {community.name} to your local village or town? Start an official chapter with verified safety packs, shared branding, and leader onboarding guidance. Chapters keep 90% of local ticket revenue, with applications reviewed by the founding leader before going live.
-      </div>
+      {(() => {
+        const rawRoyalty = rootCommunity?.chapter_royalty !== undefined ? Number(rootCommunity.chapter_royalty) : 5;
+        const parentRoyalty = Number.isFinite(rawRoyalty) ? Math.min(25, Math.max(0, rawRoyalty)) : 5;
+        const chapterKeeps = 95 - parentRoyalty;
+        const isFreeGroup = String(rootCommunity?.cost || community?.cost || 'Free').toLowerCase() === 'free';
+        return (
+          <div className="card-description" style={{ fontSize: '0.84rem', color: 'var(--slate-300)', lineHeight: 1.5, marginBottom: '16px' }}>
+            Want to bring {rootCommunity.name} to your local village or town? Start an official chapter with verified safety packs, shared branding, and leader onboarding guidance.{' '}
+            {isFreeGroup
+              ? `100% free to run for free sessions; on any paid tickets chapters keep ${chapterKeeps}% (${parentRoyalty > 0 ? `${parentRoyalty}% founding network royalty + ` : ''}5% More platform fee).`
+              : `Chapters keep ${chapterKeeps}% of local ticket revenue (${parentRoyalty > 0 ? `${parentRoyalty}% founding network royalty + ` : ''}5% More platform fee).`}{' '}
+            Applications are reviewed by the founding leader before going live.
+          </div>
+        );
+      })()}
 
       {/* Chapters list */}
       <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>

@@ -79,7 +79,7 @@ function stripInternalEventTags(rawDesc) {
 }
 
 export default function LeaderDashboard({ initialCommunityId }) {
-  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, users, communityMemberships, createEvent, createEventsBatch, updateEvent, toggleEventCoHost, respondCoHostInvite, cancelEvent, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, respondCommunityJoinRequest, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus, refreshData, theme, setTheme } = useAppContext();
+  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, unlinkChapter, generateChapterHandoverCode, broadcastToChapters, users, communityMemberships, createEvent, createEventsBatch, updateEvent, toggleEventCoHost, respondCoHostInvite, cancelEvent, deleteEvent, bulkUpdateEventSeries, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, respondCommunityJoinRequest, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus, refreshData, theme, setTheme } = useAppContext();
     const { messages } = useChat();
   const { toast } = useToast();
   const router = useRouter();
@@ -88,6 +88,12 @@ export default function LeaderDashboard({ initialCommunityId }) {
   // ─── State ──────────────────────────────────────────────────
   const [isEditing, setIsEditing] = useState(false);
   const [modalType, setModalType] = useState(null);
+  const [chapterRoyaltyOverrides, setChapterRoyaltyOverrides] = useState({});
+  const [hqBroadcastTitle, setHqBroadcastTitle] = useState('');
+  const [hqBroadcastMsg, setHqBroadcastMsg] = useState('');
+  const [isSendingHqBroadcast, setIsSendingHqBroadcast] = useState(false);
+  const [confirmUnlinkId, setConfirmUnlinkId] = useState(null);
+  const [handoverBusyId, setHandoverBusyId] = useState(null);
   const [rollCallEvent, setRollCallEvent] = useState(null);
   const [waConfig, setWaConfig] = useState({ businessConnected: false, groupLink: '' });
   const [editForm, setEditForm] = useState({ 
@@ -2315,6 +2321,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
           {activeTab === 'events' && (
             <EventsTab
               activeCommunityId={activeCommunityId}
+              bulkUpdateEventSeries={bulkUpdateEventSeries}
               cancelConfirmId={cancelConfirmId}
               cancelEvent={cancelEvent}
               checkInMember={checkInMember}
@@ -2323,6 +2330,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               communityEvents={communityEvents}
               communityIdLed={communityIdLed}
               dashboardEventFilter={dashboardEventFilter}
+              deleteEvent={deleteEvent}
               eventPhotoInputRef={eventPhotoInputRef}
               eventRsvps={eventRsvps}
               events={events}
@@ -2472,6 +2480,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               setWaConfig={setWaConfig}
               toast={toast}
               updateCommunity={updateCommunity}
+              generateChapterHandoverCode={generateChapterHandoverCode}
               userName={user?.name || 'Leader'}
               whatsappSettings={whatsappSettings}
             />
@@ -3060,10 +3069,44 @@ export default function LeaderDashboard({ initialCommunityId }) {
               </div>
             )}
 
-            {modalType === 'chapter-info' && (
+            {modalType === 'chapter-info' && (() => {
+              const isParentHQ = !(community?.parent_community_id || community?.parentCommunityId);
+              const parentDefaultRoyalty = Number.isFinite(Number(community?.chapter_royalty))
+                ? Math.min(25, Math.max(0, Math.round(Number(community.chapter_royalty))))
+                : 5;
+              const defaultChapterKeeps = 95 - parentDefaultRoyalty;
+              const nowMs = Date.now();
+              const fourteenDaysMs = 14 * 24 * 60 * 60 * 1000;
+              const networkCommIds = [community?.id, ...activeSisterChapters.map((c) => c.id)].filter(Boolean);
+              const totalNetworkMembers =
+                Number(community?.members || 1) +
+                activeSisterChapters.reduce((sum, sc) => sum + Number(sc.members || 1), 0);
+              const totalNetworkUpcomingEvents = (events || []).filter(
+                (e) => networkCommIds.includes(e.communityId) && e.status !== 'cancelled' && e.status !== 'proposed' && isEventUpcoming(e)
+              ).length;
+
+              return (
               <div style={{ color: 'var(--ink-primary)', display: 'flex', flexDirection: 'column', gap: '16px', padding: '16px 20px', maxHeight: '75vh', overflowY: 'auto' }}>
-                
-                {/* Pending Applications Section */}
+
+                {/* Network HQ Roll-Up Summary Strip */}
+                {(activeSisterChapters.length > 0 || isParentHQ) && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+                    <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', textAlign: 'center' }}>
+                      <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--ink-primary)' }}>{1 + activeSisterChapters.length}</div>
+                      <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>Total Chapters</div>
+                    </div>
+                    <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', textAlign: 'center' }}>
+                      <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#38bdf8' }}>{totalNetworkMembers}</div>
+                      <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>Network Members</div>
+                    </div>
+                    <div style={{ padding: '10px 12px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', textAlign: 'center' }}>
+                      <div style={{ fontSize: '1.2rem', fontWeight: 800, color: '#10b981' }}>{totalNetworkUpcomingEvents}</div>
+                      <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--ink-secondary)' }}>Upcoming Events</div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Pending Applications Section with Per-Chapter Royalty Override */}
                 {pendingChapterApplications.length > 0 && (
                   <div style={{
                     padding: '16px',
@@ -3089,6 +3132,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                       {pendingChapterApplications.map(app => {
                         const applicantLeader = users.find(u => u.id === app.leader_id);
+                        const chosenRoyalty = chapterRoyaltyOverrides[app.id] !== undefined
+                          ? chapterRoyaltyOverrides[app.id]
+                          : parentDefaultRoyalty;
                         return (
                           <div key={app.id} style={{
                             padding: '12px 14px',
@@ -3099,7 +3145,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                             flexDirection: 'column',
                             gap: '8px'
                           }}>
-                            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
+                            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
                               <div>
                                 <div style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.92rem' }}>
                                   {app.name}
@@ -3111,19 +3157,33 @@ export default function LeaderDashboard({ initialCommunityId }) {
                                   Applicant: {applicantLeader?.name || 'Local Organiser'} ({applicantLeader?.email || 'Leader'})
                                 </div>
                               </div>
-                              <div style={{ display: 'flex', gap: '6px' }}>
+                              <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', color: 'var(--ink-secondary)', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', padding: '4px 8px', borderRadius: '8px' }}>
+                                  <span>Royalty:</span>
+                                  <select
+                                    value={chosenRoyalty}
+                                    onChange={(e) => setChapterRoyaltyOverrides((prev) => ({ ...prev, [app.id]: Number(e.target.value) }))}
+                                    style={{ background: 'transparent', border: 'none', color: 'var(--ink-primary)', fontWeight: 700, fontSize: '0.75rem', cursor: 'pointer' }}
+                                  >
+                                    {[0, 5, 10, 15, 20, 25].map((r) => (
+                                      <option key={r} value={r} style={{ background: 'var(--surface-card)', color: 'var(--ink-primary)' }}>
+                                        {r}% ({95 - r}% chapter)
+                                      </option>
+                                    ))}
+                                  </select>
+                                </label>
                                 <button
                                   type="button"
                                   onClick={async () => {
                                     if (typeof approveChapter === 'function') {
-                                      await approveChapter(app.id);
-                                      toast.success('Chapter Approved! 🎉', `"${app.name}" is now active in the network.`);
+                                      await approveChapter(app.id, chosenRoyalty);
+                                      toast.success('Chapter Approved! 🎉', `"${app.name}" is now active at ${chosenRoyalty}% network royalty.`);
                                     }
                                   }}
                                   className="btn btn-primary interactive-press"
-                                  style={{ padding: '6px 12px', fontSize: '0.78rem', borderRadius: '8px', background: 'var(--teal-500)' }}
+                                  style={{ padding: '6px 12px', fontSize: '0.78rem', borderRadius: '8px', background: 'var(--teal-500)', color: '#FFFFFF' }}
                                 >
-                                  Approve Chapter ✓
+                                  Approve ✓
                                 </button>
                                 <button
                                   type="button"
@@ -3141,14 +3201,187 @@ export default function LeaderDashboard({ initialCommunityId }) {
                               </div>
                             </div>
                             {app.description && (
-                              <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)', lineHeight: 1.4, background: 'var(--surface-elevated)', padding: '6px 10px', borderRadius: '6px' }}>
-                                &quot;{app.description.slice(0, 160)}...&quot;
+                              <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)', lineHeight: 1.4, background: 'var(--surface-card)', padding: '6px 10px', borderRadius: '6px' }}>
+                                &quot;{app.description.slice(0, 160)}{app.description.length > 160 ? '...' : ''}&quot;
                               </div>
                             )}
                           </div>
                         );
                       })}
                     </div>
+                  </div>
+                )}
+
+                {/* Active Network Chapters Roll-Up Roster */}
+                {activeSisterChapters.length > 0 && (
+                  <div style={{ padding: '14px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+                      <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                        🏛️ Active Network Chapters ({activeSisterChapters.length})
+                      </div>
+                      <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
+                        🟢 Active (&le;14d) · 🟡 Quiet · 🔴 Dormant
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {activeSisterChapters.map(sc => {
+                        const scUpcoming = (events || []).filter(
+                          (e) => e.communityId === sc.id && e.status !== 'cancelled' && e.status !== 'proposed' && isEventUpcoming(e)
+                        );
+                        const hasEventIn14d = scUpcoming.some((e) => {
+                          const dt = parseEventDateTime(e.date, e.time);
+                          return dt && dt.getTime() - nowMs <= fourteenDaysMs;
+                        });
+                        const health = hasEventIn14d
+                          ? { dot: '🟢', label: 'Active', color: '#10b981' }
+                          : scUpcoming.length > 0
+                            ? { dot: '🟡', label: 'Quiet', color: '#f59e0b' }
+                            : { dot: '🔴', label: 'Dormant', color: '#ef4444' };
+                        const scRoyalty = Number.isFinite(Number(sc.chapter_royalty)) ? Number(sc.chapter_royalty) : parentDefaultRoyalty;
+                        const isChildOfCurrent = (sc.parent_community_id || sc.parentCommunityId) === community?.id;
+
+                        return (
+                          <div key={sc.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', padding: '10px 12px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '10px', fontSize: '0.8rem' }}>
+                            <div style={{ minWidth: 0, flex: '1 1 180px' }}>
+                              <div style={{ fontWeight: 700, color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                                <span>{sc.name}</span>
+                                <span style={{ fontSize: '0.68rem', fontWeight: 700, color: health.color }}>
+                                  {health.dot} {health.label}
+                                </span>
+                              </div>
+                              <div style={{ fontSize: '0.73rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
+                                {cleanLocationName(sc.location_name) || 'UK'} · {sc.members || 1} members · {scUpcoming.length} upcoming · {scRoyalty}% royalty
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                              {(isChildOfCurrent || user?.isAdmin) && typeof generateChapterHandoverCode === 'function' && (
+                                <button
+                                  type="button"
+                                  disabled={handoverBusyId === sc.id}
+                                  onClick={async () => {
+                                    setHandoverBusyId(sc.id);
+                                    try {
+                                      const res = await generateChapterHandoverCode(sc.id, { keepAsCoLeader: true });
+                                      const origin = typeof window !== 'undefined' ? window.location.origin : SITE_ORIGIN;
+                                      const url = `${origin}/invite?handover=${encodeURIComponent(sc.id)}&code=${encodeURIComponent(res.code)}`;
+                                      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                                        await navigator.clipboard.writeText(url).catch(() => {});
+                                      }
+                                      toast.success('Handover Link Copied! 🤝', `Send to the local leader of ${sc.name} to transfer ownership.`);
+                                    } catch (err) {
+                                      toast.error('Handover Failed', err?.message || 'Could not generate handover link.');
+                                    } finally {
+                                      setHandoverBusyId(null);
+                                    }
+                                  }}
+                                  className="btn btn-outline interactive-press"
+                                  style={{ padding: '4px 9px', fontSize: '0.72rem', borderRadius: '7px', color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.35)' }}
+                                  title="Generate single-use 1-click handover link for this chapter's local leader"
+                                >
+                                  {handoverBusyId === sc.id ? '...' : 'Hand Over'}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setModalType(null);
+                                  setActiveCommunityId(sc.id);
+                                  router.push(`/dashboard?community=${encodeURIComponent(sc.id)}`);
+                                }}
+                                className="btn btn-outline interactive-press"
+                                style={{ padding: '4px 9px', fontSize: '0.72rem', borderRadius: '7px' }}
+                              >
+                                Manage
+                              </button>
+                              {(isChildOfCurrent || user?.isAdmin) && typeof unlinkChapter === 'function' && (
+                                confirmUnlinkId === sc.id ? (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      try {
+                                        await unlinkChapter(sc.id);
+                                        setConfirmUnlinkId(null);
+                                        toast.info('Chapter Unlinked', `${sc.name} is now an independent community (0% royalty).`);
+                                      } catch (err) {
+                                        toast.error('Unlink Failed', err?.message || 'Could not unlink chapter.');
+                                      }
+                                    }}
+                                    className="btn btn-danger interactive-press"
+                                    style={{ padding: '4px 9px', fontSize: '0.72rem', borderRadius: '7px', fontWeight: 700 }}
+                                  >
+                                    Confirm Unlink
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmUnlinkId(sc.id)}
+                                    className="btn btn-outline interactive-press"
+                                    style={{ padding: '4px 8px', fontSize: '0.72rem', borderRadius: '7px', color: '#f87171', borderColor: 'rgba(239,68,68,0.3)' }}
+                                    title="Revoke official chapter link without deleting the community"
+                                  >
+                                    Unlink
+                                  </button>
+                                )
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* 1-Click Broadcast to All Chapters (Founding Parent HQ Only) */}
+                {isParentHQ && activeSisterChapters.length > 0 && typeof broadcastToChapters === 'function' && (
+                  <div style={{ padding: '14px', background: 'rgba(235, 87, 56, 0.06)', border: '1px solid rgba(235, 87, 56, 0.25)', borderRadius: '14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--ink-primary)' }}>
+                      📣 Broadcast to All {1 + activeSisterChapters.length} Chapters
+                    </div>
+                    <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
+                      Post one official HQ update across your founding community and every approved sister chapter&apos;s feed &amp; notifications.
+                    </div>
+                    <input
+                      type="text"
+                      value={hqBroadcastTitle}
+                      onChange={(e) => setHqBroadcastTitle(e.target.value)}
+                      placeholder={`Headline (e.g. ${community?.name} National Dip Day)`}
+                      style={{ width: '100%', padding: '9px 11px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.82rem' }}
+                    />
+                    <textarea
+                      rows={3}
+                      value={hqBroadcastMsg}
+                      onChange={(e) => setHqBroadcastMsg(e.target.value)}
+                      placeholder="Write your announcement for all chapter leaders and members..."
+                      style={{ width: '100%', padding: '9px 11px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.82rem', fontFamily: 'inherit', resize: 'vertical' }}
+                    />
+                    <button
+                      type="button"
+                      disabled={isSendingHqBroadcast || !hqBroadcastMsg.trim()}
+                      onClick={async () => {
+                        setIsSendingHqBroadcast(true);
+                        try {
+                          const res = await broadcastToChapters(community.id, {
+                            title: hqBroadcastTitle.trim() || `${community.name} Network Update`,
+                            message: hqBroadcastMsg.trim(),
+                            postToFeed: true,
+                          });
+                          setHqBroadcastTitle('');
+                          setHqBroadcastMsg('');
+                          toast.success(
+                            'Network Broadcast Sent! 📣',
+                            `Posted to ${res?.chaptersCount || (1 + activeSisterChapters.length)} chapters and notified ${res?.notifiedCount || 0} members.`
+                          );
+                        } catch (err) {
+                          toast.error('Broadcast Failed', err?.message || 'Could not send network broadcast.');
+                        } finally {
+                          setIsSendingHqBroadcast(false);
+                        }
+                      }}
+                      className="btn btn-primary interactive-press"
+                      style={{ padding: '9px 14px', borderRadius: '9px', fontSize: '0.8rem', fontWeight: 700, color: '#FFFFFF', alignSelf: 'flex-start' }}
+                    >
+                      {isSendingHqBroadcast ? 'Sending Across Network...' : `Send to All ${1 + activeSisterChapters.length} Chapters`}
+                    </button>
                   </div>
                 )}
 
@@ -3173,86 +3406,39 @@ export default function LeaderDashboard({ initialCommunityId }) {
                       2. How the Approval Gate Works (Full Founding Leader Control)
                     </div>
                     <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-                      When a local organizer clicks <em>Launch a Chapter</em>, their chapter is created in a <strong>&quot;Pending Approval&quot;</strong> state. It does <strong>not</strong> show on your public network until you review and approve it above. You hold complete veto power and can turn chapter applications on or off anytime using the slider.
+                      When a local organizer clicks <em>Launch a Chapter</em>, their chapter is created in a <strong>&quot;Pending Approval&quot;</strong> state. It does <strong>not</strong> show on your public network until you review and approve it above. You can also adjust each chapter&apos;s royalty rate before approving, hand off pre-built chapters, or unlink a chapter anytime.
                     </div>
                   </div>
                 </div>
 
-                {/* Section 3: How Payments & Revenue Splits Work */}
+                {/* Section 3: How Payments & Revenue Splits Work (Dynamic!) */}
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '14px 16px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)', borderRadius: '14px' }}>
                   <CreditCard size={22} color="#fbbf24" style={{ flexShrink: 0, marginTop: '2px' }} />
                   <div>
                     <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--ink-primary)', marginBottom: '4px' }}>
-                      3. How Payments & Revenue Splits Work (Transparent UK Bank Payouts)
+                      3. How Payments &amp; Flexible Revenue Splits Work (Automated Stripe Payouts)
                     </div>
                     <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-                      Ticket revenue and membership fees for each town are processed through Stripe Faster Payments:
+                      Free communities and free events always keep <strong>100% (£0 fees)</strong>. For paid tickets, Stripe Connect automatically routes payouts using your chosen network rate (currently <strong>{parentDefaultRoyalty}%</strong>, configurable 0%–25% in Settings):
                       <ul style={{ margin: '6px 0 0 16px', padding: 0 }}>
-                        <li><strong>90% to Local Chapter Leader:</strong> Direct into their registered UK bank account within 24-48 hours.</li>
-                        <li><strong>5% Founding Network Royalty:</strong> Allocated to the founding parent group for brand guidance, route templates, and onboarding support.</li>
+                        <li><strong>{defaultChapterKeeps}% to Local Chapter Leader:</strong> Direct into their registered UK bank account within 24–48 hours.</li>
+                        {parentDefaultRoyalty > 0 ? (
+                          <li><strong>{parentDefaultRoyalty}% Founding Network Royalty:</strong> Automatically transferred to your Founding HQ Stripe account on every paid chapter ticket.</li>
+                        ) : (
+                          <li><strong>0% Founding Network Royalty:</strong> Grassroots model — local chapters keep the full 95% after the platform fee.</li>
+                        )}
                         <li><strong>5% Platform Fee:</strong> Covers platform infrastructure, receipts, and attendee check-in systems (£0 added for attendees; standard Stripe card fees apply).</li>
                       </ul>
                     </div>
                   </div>
                 </div>
 
-                {/* Section 4: Franchise Benefits & Growth Clout */}
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: '0.92rem', color: 'var(--ink-primary)', marginBottom: '8px' }}>
-                    🏛️ Why scale your community with multi-town chapters?
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <div style={{ padding: '10px 12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '10px' }}>
-                      <div style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--teal-300)', marginBottom: '2px' }}>
-                        1. Scale your brand & mission without extra legwork
-                      </div>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                        Passionate leaders in nearby towns (e.g. Sevenoaks, Tonbridge, Maidstone) can launch a chapter of your community using your proven event format, branding, and guidance.
-                      </div>
-                    </div>
-
-                    <div style={{ padding: '10px 12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '10px' }}>
-                      <div style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--teal-300)', marginBottom: '2px' }}>
-                        2. Higher sponsorship & commercial clout
-                      </div>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                        Regional outdoor brands, councils, and local businesses pay significantly more to sponsor a 5 to 10 chapter network than a single isolated local group.
-                      </div>
-                    </div>
-
-                    <div style={{ padding: '10px 12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '10px' }}>
-                      <div style={{ fontWeight: 600, fontSize: '0.84rem', color: 'var(--teal-300)', marginBottom: '2px' }}>
-                        3. Standardized safety & quality control
-                      </div>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                        New chapters follow your verified route templates, risk assessments, and co-leader wellbeing ratios, protecting your group reputation.
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Active Chapters Roster */}
-                {activeSisterChapters.length > 0 && (
-                  <div style={{ padding: '12px 14px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '12px' }}>
-                    <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '8px' }}>
-                      Active Network Chapters ({activeSisterChapters.length})
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      {activeSisterChapters.map(sc => (
-                        <div key={sc.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', background: 'var(--surface-elevated)', borderRadius: '8px', fontSize: '0.8rem' }}>
-                          <span style={{ fontWeight: 600, color: 'var(--ink-primary)' }}>{sc.name} ({cleanLocationName(sc.location_name) || 'Town'})</span>
-                          <span style={{ color: 'var(--teal-400)', fontSize: '0.74rem' }}>{sc.members || 1} members • Active</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                <div style={{ padding: '12px 14px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)', borderRadius: '12px', fontSize: '0.8rem', color: '#fef08a', lineHeight: 1.45 }}>
-                  💡 <strong>Want to keep it purely local?</strong> Turn the toggle off anytime in Settings. The chapter network banner and application button will disappear immediately from your public community page.
+                <div style={{ padding: '12px 14px', background: 'rgba(245, 158, 11, 0.08)', border: '1px solid rgba(245, 158, 11, 0.25)', borderRadius: '12px', fontSize: '0.8rem', color: 'var(--ink-primary)', lineHeight: 1.45 }}>
+                  💡 <strong>Want to keep it purely local?</strong> Turn the Multi-Town Chapter Network toggle off anytime in Settings. The chapter network banner and application button will disappear immediately from your public community page.
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {modalType === 'whatsapp' && (
               <div style={{ color: 'var(--ink-primary)', display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -3548,6 +3734,25 @@ export default function LeaderDashboard({ initialCommunityId }) {
                     Keep Event
                   </button>
                 </div>
+                {paidStripeRsvps.length === 0 && typeof deleteEvent === 'function' && (
+                  <button
+                    type="button"
+                    disabled={isRefundingEvent}
+                    onClick={async () => {
+                      try {
+                        await deleteEvent(targetEv.id);
+                        setCancelConfirmId(null);
+                        toast.success('Event Deleted Permanently', `"${targetEv.title}" was removed cleanly.`);
+                      } catch (err) {
+                        toast.error('Delete Failed', err?.message || 'Could not delete this event.');
+                      }
+                    }}
+                    className="btn btn-outline interactive-press"
+                    style={{ width: '100%', padding: '9px 14px', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 700, color: '#ef4444', borderColor: 'rgba(239,68,68,0.3)' }}
+                  >
+                    Permanently Delete Instead (0 Paid Tickets)
+                  </button>
+                )}
               </div>
             }
           >

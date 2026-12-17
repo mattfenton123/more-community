@@ -41,6 +41,21 @@ const ALLOWED_CATEGORIES = new Set([
   'Parents & Family',
 ]);
 
+const ADMIN_EMAILS = new Set([
+  'msf199@hotmail.com',
+  'mattfenton123@gmail.com',
+  'matthewfenton123@gmail.com',
+  'matt@inspiredventures.co.uk',
+  'alex@maorecommunity.co.uk',
+  'alex@morecommunity.co.uk',
+  'matt@morecommunity.app',
+  'alex@morecommunity.app',
+]);
+
+function isPlatformAdmin(caller) {
+  return Boolean(caller?.email && ADMIN_EMAILS.has(String(caller.email).toLowerCase()));
+}
+
 const HOST_SEEKING_TAG = '__host:seeking';
 function parsePitchVibeTags(rawTags) {
   const arr = Array.isArray(rawTags) ? rawTags : [];
@@ -286,14 +301,47 @@ export async function PATCH(req) {
     }
 
     if (action === 'archive') {
-      if (pitch.creator_id !== caller.id) {
-        return NextResponse.json({ error: 'Only the creator can archive this pitch.' }, { status: 403 });
+      if (pitch.creator_id !== caller.id && !isPlatformAdmin(caller)) {
+        return NextResponse.json({ error: 'Only the creator or an admin can archive this pitch.' }, { status: 403 });
       }
       await supabase
         .from('community_pitches')
         .update({ status: 'archived', updated_at: new Date().toISOString() })
         .eq('id', pitchId);
       return NextResponse.json({ ok: true, status: 'archived' });
+    }
+
+    if (action === 'edit') {
+      if (pitch.creator_id !== caller.id && !isPlatformAdmin(caller)) {
+        return NextResponse.json({ error: 'Only the idea creator can edit this pitch.' }, { status: 403 });
+      }
+      if (pitch.status !== 'gathering' && pitch.status !== 'unlocked') {
+        return NextResponse.json({ error: 'Launched or archived ideas cannot be edited.' }, { status: 400 });
+      }
+      const updates = { updated_at: new Date().toISOString() };
+      if (body.title !== undefined) {
+        const t = String(body.title).trim().slice(0, 100);
+        if (t.length < 3) return NextResponse.json({ error: 'Title must be at least 3 characters.' }, { status: 400 });
+        updates.title = t;
+      }
+      if (body.description !== undefined) {
+        updates.description = String(body.description).trim().slice(0, 600);
+      }
+      if (body.town !== undefined) {
+        updates.town = String(body.town).trim().slice(0, 80);
+      }
+      if (body.minPeople !== undefined) {
+        const m = parseInt(body.minPeople, 10);
+        if (Number.isFinite(m)) updates.min_people = Math.min(200, Math.max(3, m));
+      }
+      const { data: updatedPitch, error: updErr } = await supabase
+        .from('community_pitches')
+        .update(updates)
+        .eq('id', pitchId)
+        .select('*')
+        .single();
+      if (updErr) throw updErr;
+      return NextResponse.json({ ok: true, pitch: updatedPitch });
     }
 
     if (action === 'mark_launched') {

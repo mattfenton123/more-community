@@ -1,6 +1,6 @@
 "use server";
 
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { encodeChannelType, parseChannel, isCommunityMemberGroupsAllowed } from './channelMeta';
 import {
@@ -761,7 +761,7 @@ export async function proposeEventAction(eventData, token) {
 
   // Resolve proposer's display name
   const { data: profile } = await supabaseAdmin
-    .from('profiles')
+    .from('users')
     .select('name')
     .eq('id', user.id)
     .maybeSingle();
@@ -5080,3 +5080,707 @@ export async function getEventEmergencyContactsAction(eventId, token) {
 }
 
 
+
+// =============================================================================
+// PERMISSIONS (PROPOSER DELETE, CONTENT REMOVAL) & MULTI-CHAPTER HQ ACTIONS
+// =============================================================================
+
+function parseCommunitySettingsRow(commRow) {
+  const rawTags = Array.isArray(commRow?.tags) ? commRow.tags : [];
+  const rawLinks = Array.isArray(commRow?.external_links) ? commRow.external_links : [];
+  const cfgTag = rawTags.find((t) => typeof t === 'string' && t.startsWith('__cfg:'));
+  const tagObj = {};
+  if (cfgTag) {
+    cfgTag.replace('__cfg:', '').split(',').forEach((pair) => {
+      const [k, v] = pair.split('=');
+      if (k === 'chapters') tagObj.allow_chapters = v === '1' || v === 'true';
+      if (k === 'pitches') tagObj.accepts_pitches = v === '1' || v === 'true';
+      if (k === 'carpool') tagObj.allow_carpool = v === '1' || v === 'true';
+      if (k === 'guests') tagObj.allow_guests = v === '1' || v === 'true';
+      if (k === 'member_groups') tagObj.allow_member_groups = v === '1' || v === 'true';
+      if (k === 'parent') tagObj.parent_community_id = v || null;
+      if (k === 'status') tagObj.chapter_status = v;
+      if (k === 'royalty') tagObj.chapter_royalty = Number(v);
+      if (k === 'umbrella_pli') tagObj.umbrella_pli_covers_chapters = v === '1' || v === 'true';
+    });
+  }
+  const linkObj = rawLinks.find((item) => item && item.__type === 'community_settings') || {};
+  return { ...linkObj, ...tagObj };
+}
+
+function packCommunitySettingsRow(commRow, patch = {}) {
+  const current = parseCommunitySettingsRow(commRow);
+  const next = {
+    __type: 'community_settings',
+    allow_chapters: patch.allow_chapters ?? current.allow_chapters ?? true,
+    accepts_pitches: patch.accepts_pitches ?? current.accepts_pitches ?? true,
+    allow_carpool: patch.allow_carpool ?? current.allow_carpool ?? true,
+    allow_guests: patch.allow_guests ?? current.allow_guests ?? true,
+    allow_member_groups: patch.allow_member_groups ?? current.allow_member_groups ?? true,
+    parent_community_id: patch.parent_community_id !== undefined ? patch.parent_community_id : (current.parent_community_id || null),
+    chapter_status: patch.chapter_status !== undefined ? patch.chapter_status : (current.chapter_status || 'approved'),
+    chapter_royalty: patch.chapter_royalty !== undefined ? Number(patch.chapter_royalty) : (current.chapter_royalty !== undefined ? Number(current.chapter_royalty) : 5),
+    umbrella_pli_covers_chapters: patch.umbrella_pli_covers_chapters !== undefined ? Boolean(patch.umbrella_pli_covers_chapters) : Boolean(current.umbrella_pli_covers_chapters),
+    ...(current.cover_brand_kit ? { cover_brand_kit: current.cover_brand_kit } : {}),
+  };
+
+  const baseTags = (Array.isArray(commRow?.tags) ? commRow.tags : []).filter(
+    (t) => !(typeof t === 'string' && t.startsWith('__cfg:'))
+  );
+  const cfgParts = [
+    `chapters=${next.allow_chapters ? 1 : 0}`,
+    `pitches=${next.accepts_pitches ? 1 : 0}`,
+    `carpool=${next.allow_carpool ? 1 : 0}`,
+    `guests=${next.allow_guests ? 1 : 0}`,
+    `member_groups=${next.allow_member_groups ? 1 : 0}`,
+    `royalty=${next.chapter_royalty}`,
+    `umbrella_pli=${next.umbrella_pli_covers_chapters ? 1 : 0}`,
+  ];
+  if (next.parent_community_id) {
+    cfgParts.push(`parent=${next.parent_community_id}`);
+    cfgParts.push(`status=${next.chapter_status}`);
+  }
+  const nextTags = [...baseTags, `__cfg:${cfgParts.join(',')}`];
+
+  const baseLinks = (Array.isArray(commRow?.external_links) ? commRow.external_links : []).filter(
+    (item) => !item || item.__type !== 'community_settings'
+  );
+  const nextExternalLinks = [...baseLinks, next];
+
+  return { tags: nextTags, external_links: nextExternalLinks, settings: next };
+}
+
+/**
+ * Allows the member who proposed an event (or a community Leader / Co-Leader / Admin)
+ * to withdraw and permanently delete a pending proposed event before it is published.
+ */
+export async function deleteProposedEventAction(eventId, token) {
+  const user = await verifyUser(token);
+  if (!eventId) throw new Error('Missing event ID');
+
+  const { data: ev, error: fetchErr } = await supabaseAdmin
+    .from('events')
+    .select('id, community_id, title, status, description')
+    .eq('id', eventId)
+    .maybeSingle();
+
+  if (fetchErr || !ev) throw new Error('Proposed event not found');
+  if (ev.status !== 'proposed') {
+    throw new Error('Only pending proposed events can be withdrawn here.');
+  }
+
+  const proposerMatch = String(ev.description || '').match(/\[ProposedByUid:([^\]]+)\]/);
+  const isProposer = Boolean(proposerMatch?.[1] && proposerMatch[1] === user.id);
+  const isAdmin = isAdminUser(user);
+
+  let isManager = isAdmin;
+  if (!isManager && !isProposer && ev.community_id) {
+    const { data: comm } = await supabaseAdmin
+      .from('communities')
+      .select('leader_id')
+      .eq('id', ev.community_id)
+      .maybeSingle();
+    if (comm?.leader_id === user.id) {
+      isManager = true;
+    } else {
+      const { data: mem } = await supabaseAdmin
+        .from('community_memberships')
+        .select('role')
+        .match({ community_id: ev.community_id, user_id: user.id })
+        .maybeSingle();
+      if (mem?.role === 'Leader' || mem?.role === 'Co-Leader') isManager = true;
+    }
+  }
+
+  if (!isProposer && !isManager) {
+    throw new Error('Only the proposer or a community leader can delete this proposal.');
+  }
+
+  const { error: delErr } = await supabaseAdmin.from('events').delete().eq('id', eventId);
+  if (delErr) throw new Error(delErr.message);
+
+  return { deleted: true, id: eventId };
+}
+
+/**
+ * Permanently deletes an event (only allowed when 0 paid tickets have been sold).
+ * Protects paid events from accidental orphaning (those must be cancelled + refunded).
+ */
+export async function deleteEventAction(eventId, token) {
+  if (!eventId) throw new Error('Missing event ID');
+
+  const { data: ev, error: fetchErr } = await supabaseAdmin
+    .from('events')
+    .select('id, community_id, title, status, ticket_price, cohost_community_ids')
+    .eq('id', eventId)
+    .maybeSingle();
+
+  if (fetchErr || !ev) throw new Error('Event not found');
+
+  await verifyEventManager(token, ev, { allowCoHost: false });
+
+  // Safety check: block hard-delete if any paid ticket exists
+  const { data: paidRsvps } = await supabaseAdmin
+    .from('event_rsvps')
+    .select('id')
+    .eq('event_id', eventId)
+    .eq('payment_status', 'paid')
+    .limit(1);
+
+  if (Array.isArray(paidRsvps) && paidRsvps.length > 0) {
+    throw new Error('This event has paid ticket holders. Use Cancel Event (with refunds) instead of permanently deleting.');
+  }
+
+  await supabaseAdmin.from('event_rsvps').delete().eq('event_id', eventId);
+  await supabaseAdmin.from('event_comments').delete().eq('event_id', eventId);
+  await supabaseAdmin.from('event_carpools').delete().eq('event_id', eventId);
+
+  const { error: delErr } = await supabaseAdmin.from('events').delete().eq('id', eventId);
+  if (delErr) throw new Error(delErr.message);
+
+  return { deleted: true, id: eventId };
+}
+
+/**
+ * Bulk updates, cancels, or deletes all future occurrences in the same recurring series
+ * (same community + normalized title + time, date >= target event date).
+ */
+export async function bulkUpdateEventSeriesAction(eventId, updates = {}, mode = 'update_future', token) {
+  if (!eventId) throw new Error('Missing event ID');
+
+  const { data: anchor, error: anchorErr } = await supabaseAdmin
+    .from('events')
+    .select('id, community_id, title, date, time, status, cohost_community_ids')
+    .eq('id', eventId)
+    .maybeSingle();
+
+  if (anchorErr || !anchor) throw new Error('Event not found');
+  await verifyEventManager(token, anchor, { allowCoHost: false });
+
+  const normTitle = (t) => {
+    const s = String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    return /^weekly\b/.test(s) ? '__weekly__' : s;
+  };
+  const anchorTitleKey = normTitle(anchor.title);
+  const anchorTimeKey = String(anchor.time || '').trim().slice(0, 5);
+
+  const { data: candidates, error: listErr } = await supabaseAdmin
+    .from('events')
+    .select('id, title, date, time, status')
+    .eq('community_id', anchor.community_id)
+    .gte('date', anchor.date);
+
+  if (listErr) throw new Error(listErr.message);
+
+  const matching = (candidates || []).filter(
+    (c) =>
+      c.status !== 'cancelled' &&
+      normTitle(c.title) === anchorTitleKey &&
+      String(c.time || '').trim().slice(0, 5) === anchorTimeKey
+  );
+
+  const matchIds = matching.map((m) => m.id);
+  if (matchIds.length === 0) return { affectedIds: [], skippedPaidIds: [] };
+
+  if (mode === 'cancel_future') {
+    const { error } = await supabaseAdmin
+      .from('events')
+      .update({ status: 'cancelled' })
+      .in('id', matchIds);
+    if (error) throw new Error(error.message);
+    return { affectedIds: matchIds, skippedPaidIds: [] };
+  }
+
+  if (mode === 'delete_future') {
+    const { data: paidRows } = await supabaseAdmin
+      .from('event_rsvps')
+      .select('event_id')
+      .in('event_id', matchIds)
+      .eq('payment_status', 'paid');
+    const paidSet = new Set((paidRows || []).map((r) => r.event_id));
+    const deletable = matchIds.filter((id) => !paidSet.has(id));
+    if (deletable.length > 0) {
+      await supabaseAdmin.from('event_rsvps').delete().in('event_id', deletable);
+      await supabaseAdmin.from('event_comments').delete().in('event_id', deletable);
+      await supabaseAdmin.from('event_carpools').delete().in('event_id', deletable);
+      const { error } = await supabaseAdmin.from('events').delete().in('id', deletable);
+      if (error) throw new Error(error.message);
+    }
+    return { affectedIds: deletable, skippedPaidIds: Array.from(paidSet) };
+  }
+
+  // Default: update_future (apply shared fields like title, time, location, description, max_capacity, image)
+  const dbUpdates = {};
+  if (updates.title !== undefined) dbUpdates.title = updates.title;
+  if (updates.time !== undefined) dbUpdates.time = updates.time;
+  if (updates.location !== undefined) dbUpdates.location = updates.location;
+  if (updates.description !== undefined) dbUpdates.description = updates.description;
+  if (updates.image !== undefined) dbUpdates.image = updates.image;
+  if (updates.maxCapacity !== undefined) dbUpdates.max_capacity = updates.maxCapacity;
+  if (updates.ticketPrice !== undefined) dbUpdates.ticket_price = Number(updates.ticketPrice);
+  if (updates.requireEmergencyContact !== undefined) {
+    dbUpdates.require_emergency_contact = Boolean(updates.requireEmergencyContact);
+  }
+
+  if (Object.keys(dbUpdates).length > 0) {
+    const { error } = await supabaseAdmin
+      .from('events')
+      .update(dbUpdates)
+      .in('id', matchIds);
+    if (error) throw new Error(error.message);
+  }
+
+  return { affectedIds: matchIds, skippedPaidIds: [] };
+}
+
+/**
+ * Allows the review author or a Platform Admin to delete a community review.
+ */
+export async function deleteReviewAction(reviewId, token) {
+  const user = await verifyUser(token);
+  if (!reviewId) throw new Error('Missing review ID');
+
+  const { data: review, error: fetchErr } = await supabaseAdmin
+    .from('reviews')
+    .select('id, user_id')
+    .eq('id', reviewId)
+    .maybeSingle();
+
+  if (fetchErr || !review) throw new Error('Review not found');
+  if (review.user_id !== user.id && !isAdminUser(user)) {
+    throw new Error('Only the reviewer or an admin can delete this review.');
+  }
+
+  const { error: delErr } = await supabaseAdmin.from('reviews').delete().eq('id', reviewId);
+  if (delErr) throw new Error(delErr.message);
+  return { deleted: true, id: reviewId };
+}
+
+/**
+ * Removes an event gallery photo (allowed for community Leader, Co-Leader, Admin, or uploader).
+ */
+export async function deleteEventPhotoAction(eventId, photoUrl, token) {
+  const user = await verifyUser(token);
+  if (!eventId || !photoUrl) throw new Error('Missing event ID or photo URL');
+
+  const { data: ev, error: fetchErr } = await supabaseAdmin
+    .from('events')
+    .select('id, community_id, gallery_images, cohost_community_ids')
+    .eq('id', eventId)
+    .maybeSingle();
+
+  if (fetchErr || !ev) throw new Error('Event not found');
+
+  const gallery = Array.isArray(ev.gallery_images) ? ev.gallery_images : [];
+  const matchedEntry = gallery.find((g) => (typeof g === 'string' ? g === photoUrl : g?.url === photoUrl));
+  const isUploader = Boolean(matchedEntry && typeof matchedEntry === 'object' && matchedEntry.uploadedBy === user.id);
+
+  if (!isUploader) {
+    await verifyEventManager(token, ev, { allowCoHost: true });
+  }
+
+  const nextGallery = gallery.filter((g) => (typeof g === 'string' ? g !== photoUrl : g?.url !== photoUrl));
+  const { error: updErr } = await supabaseAdmin
+    .from('events')
+    .update({ gallery_images: nextGallery })
+    .eq('id', eventId);
+
+  if (updErr) throw new Error(updErr.message);
+  return { galleryImages: nextGallery };
+}
+
+/**
+ * Deletes a community chat channel / sub-group (Leaders, Co-Leaders, or Admins only; #general is protected).
+ */
+export async function deleteChannelAction(channelId, token) {
+  const user = await verifyUser(token);
+  if (!channelId) throw new Error('Missing channel ID');
+
+  const { data: ch, error: fetchErr } = await supabaseAdmin
+    .from('channels')
+    .select('*')
+    .eq('id', channelId)
+    .maybeSingle();
+
+  if (fetchErr || !ch) throw new Error('Channel not found');
+  if (String(ch.name || '').trim().toLowerCase() === 'general') {
+    throw new Error('The #general channel cannot be deleted.');
+  }
+
+  const isAdmin = isAdminUser(user);
+  const parsed = parseChannel(ch);
+  const isCreator = Boolean(parsed?.creatorId && parsed.creatorId === user.id);
+
+  let isLeader = isAdmin || isCreator;
+  if (!isLeader && ch.community_id) {
+    const { data: comm } = await supabaseAdmin
+      .from('communities')
+      .select('leader_id')
+      .eq('id', ch.community_id)
+      .maybeSingle();
+    if (comm?.leader_id === user.id) {
+      isLeader = true;
+    } else {
+      const { data: mem } = await supabaseAdmin
+        .from('community_memberships')
+        .select('role')
+        .match({ community_id: ch.community_id, user_id: user.id })
+        .maybeSingle();
+      if (mem?.role === 'Leader' || mem?.role === 'Co-Leader') isLeader = true;
+    }
+  }
+
+  if (!isLeader) {
+    throw new Error('Only community leaders or the group creator can delete this channel.');
+  }
+
+  await supabaseAdmin.from('messages').delete().eq('channel_id', channelId);
+  const { error: delErr } = await supabaseAdmin.from('channels').delete().eq('id', channelId);
+  if (delErr) throw new Error(delErr.message);
+
+  return { deleted: true, id: channelId };
+}
+
+/**
+ * Unlinks a child chapter from its parent network (Brand protection for Founding HQ,
+ * or opt-out for the chapter leader) without deleting the community or its members.
+ */
+export async function unlinkChapterAction(chapterId, token) {
+  const user = await verifyUser(token);
+  if (!chapterId) throw new Error('Missing chapter ID');
+
+  const { data: chapter, error: chErr } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id, tags, external_links')
+    .eq('id', chapterId)
+    .maybeSingle();
+
+  if (chErr || !chapter) throw new Error('Chapter not found');
+
+  const settings = parseCommunitySettingsRow(chapter);
+  const parentId = settings.parent_community_id;
+  if (!parentId) {
+    return { unlinked: true, id: chapterId };
+  }
+
+  const { data: parent } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id')
+    .eq('id', parentId)
+    .maybeSingle();
+
+  const isAuthorized =
+    isAdminUser(user) ||
+    chapter.leader_id === user.id ||
+    parent?.leader_id === user.id;
+
+  if (!isAuthorized) {
+    throw new Error('Only the Founding Network Leader or the Chapter Leader can unlink this chapter.');
+  }
+
+  const packed = packCommunitySettingsRow(chapter, {
+    parent_community_id: null,
+    chapter_status: 'approved',
+    chapter_royalty: 0,
+  });
+
+  const { error: updErr } = await supabaseAdmin
+    .from('communities')
+    .update({ tags: packed.tags, external_links: packed.external_links })
+    .eq('id', chapterId);
+
+  if (updErr) throw new Error(updErr.message);
+
+  // Notify chapter leader if parent HQ initiated the unlink
+  if (chapter.leader_id && chapter.leader_id !== user.id) {
+    await supabaseAdmin.from('notifications').insert({
+      user_id: chapter.leader_id,
+      type: 'chapter',
+      title: 'Chapter Network Status Updated',
+      message: `"${chapter.name}" has been unlinked from ${parent?.name || 'the founding network'} and now operates as an independent community.`,
+      link: `/dashboard?community=${chapterId}`,
+      is_read: false,
+    }).catch(() => {});
+  }
+
+  return { unlinked: true, id: chapterId, tags: packed.tags, external_links: packed.external_links };
+}
+
+/**
+ * Transfers chapter leadership cleanly to another member (supported for current Leader,
+ * Founding Parent Leader emergency succession, or Platform Admin).
+ */
+export async function transferChapterLeadershipAction(chapterId, newLeaderUserId, token) {
+  const user = await verifyUser(token);
+  if (!chapterId || !newLeaderUserId) throw new Error('Missing chapter ID or target user');
+
+  const { data: chapter, error: chErr } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id, tags, external_links')
+    .eq('id', chapterId)
+    .maybeSingle();
+
+  if (chErr || !chapter) throw new Error('Chapter not found');
+
+  const settings = parseCommunitySettingsRow(chapter);
+  let isParentLeader = false;
+  if (settings.parent_community_id) {
+    const { data: parent } = await supabaseAdmin
+      .from('communities')
+      .select('leader_id')
+      .eq('id', settings.parent_community_id)
+      .maybeSingle();
+    isParentLeader = Boolean(parent?.leader_id && parent.leader_id === user.id);
+  }
+
+  if (!isAdminUser(user) && chapter.leader_id !== user.id && !isParentLeader) {
+    throw new Error('Only the current leader or founding network leader can transfer chapter ownership.');
+  }
+
+  const { error: updErr } = await supabaseAdmin
+    .from('communities')
+    .update({ leader_id: newLeaderUserId })
+    .eq('id', chapterId);
+  if (updErr) throw new Error(updErr.message);
+
+  // Promote new leader in memberships & keep previous leader as Co-Leader if different
+  await supabaseAdmin
+    .from('community_memberships')
+    .upsert([{ community_id: chapterId, user_id: newLeaderUserId, role: 'Leader' }], {
+      onConflict: 'community_id,user_id',
+    });
+
+  if (chapter.leader_id && chapter.leader_id !== newLeaderUserId) {
+    await supabaseAdmin
+      .from('community_memberships')
+      .update({ role: 'Co-Leader' })
+      .match({ community_id: chapterId, user_id: chapter.leader_id });
+  }
+
+  await supabaseAdmin.from('notifications').insert({
+    user_id: newLeaderUserId,
+    type: 'chapter',
+    title: `👑 You now lead ${chapter.name}!`,
+    message: `Leadership of "${chapter.name}" has been handed over to you. Open your Leader Dashboard to manage local events and members.`,
+    link: `/dashboard?community=${chapterId}`,
+    is_read: false,
+  }).catch(() => {});
+
+  return { transferred: true, chapterId, newLeaderUserId };
+}
+
+/**
+ * Generates a secure single-use 1-click Ownership Handover link (works for both standalone
+ * communities set up on a leader's behalf AND multi-town chapters).
+ * Stores ONLY the SHA-256 hash in external_links so private member invite_code is never touched
+ * and the raw handover token can never be read from public community rows.
+ */
+export async function generateChapterHandoverCodeAction(chapterId, token, options = {}) {
+  const user = await verifyUser(token);
+  if (!chapterId) throw new Error('Missing community ID');
+
+  const { data: chapter, error: chErr } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id, tags, external_links')
+    .eq('id', chapterId)
+    .maybeSingle();
+
+  if (chErr || !chapter) throw new Error('Community not found');
+
+  const settings = parseCommunitySettingsRow(chapter);
+  let isParentLeader = false;
+  if (settings.parent_community_id) {
+    const { data: parent } = await supabaseAdmin
+      .from('communities')
+      .select('leader_id')
+      .eq('id', settings.parent_community_id)
+      .maybeSingle();
+    isParentLeader = Boolean(parent?.leader_id && parent.leader_id === user.id);
+  }
+
+  if (!isAdminUser(user) && chapter.leader_id !== user.id && !isParentLeader) {
+    throw new Error('Only the current leader, founding network leader, or platform admin can create a handover link.');
+  }
+
+  const keepAsCoLeader = options?.keepAsCoLeader !== false;
+  const handoverCode = `HO-${randomBytes(12).toString('hex').toUpperCase()}`;
+  const tokenHash = createHash('sha256').update(handoverCode).digest('hex');
+
+  const existingLinks = Array.isArray(chapter.external_links) ? chapter.external_links : [];
+  const nextExternalLinks = [
+    ...existingLinks.filter((item) => !item || item.__type !== 'handover_invite'),
+    {
+      __type: 'handover_invite',
+      token_hash: tokenHash,
+      prev_role: keepAsCoLeader ? 'Co-Leader' : 'remove',
+      created_by: user.id,
+      created_at: new Date().toISOString(),
+    },
+  ];
+
+  const { error: updErr } = await supabaseAdmin
+    .from('communities')
+    .update({ external_links: nextExternalLinks })
+    .eq('id', chapterId);
+  if (updErr) throw new Error(updErr.message);
+
+  return { chapterId, code: handoverCode, keepAsCoLeader };
+}
+
+/**
+ * Claims community or chapter leadership via a valid single-use 1-click Handover link
+ * (/invite?handover=<communityId>&code=HO-...).
+ */
+export async function claimChapterHandoverAction(chapterId, code, token) {
+  const user = await verifyUser(token);
+  if (!chapterId || !code) throw new Error('Invalid handover link');
+
+  const { data: chapter, error: chErr } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id, external_links, invite_code')
+    .eq('id', chapterId)
+    .maybeSingle();
+
+  if (chErr || !chapter) throw new Error('Community not found');
+
+  const existingLinks = Array.isArray(chapter.external_links) ? chapter.external_links : [];
+  const handoverEntry = existingLinks.find((item) => item && item.__type === 'handover_invite');
+  let isValid = false;
+  let prevRole = 'Co-Leader';
+
+  if (handoverEntry?.token_hash && String(code).startsWith('HO-')) {
+    const providedHash = createHash('sha256').update(String(code)).digest('hex');
+    const a = Buffer.from(String(handoverEntry.token_hash), 'utf8');
+    const b = Buffer.from(providedHash, 'utf8');
+    if (a.length === b.length && timingSafeEqual(a, b)) {
+      isValid = true;
+      prevRole = handoverEntry.prev_role === 'remove' ? 'remove' : 'Co-Leader';
+    }
+  } else if (chapter.invite_code && String(chapter.invite_code).startsWith('HO-') && chapter.invite_code === code) {
+    // Legacy fallback if an earlier code was generated in invite_code
+    isValid = true;
+  }
+
+  if (!isValid) {
+    throw new Error('This handover link has expired or already been claimed.');
+  }
+
+  const prevLeaderId = chapter.leader_id;
+  const cleanedLinks = existingLinks.filter((item) => !item || item.__type !== 'handover_invite');
+  const updatePayload = {
+    leader_id: user.id,
+    external_links: cleanedLinks,
+  };
+  if (chapter.invite_code && String(chapter.invite_code).startsWith('HO-')) {
+    updatePayload.invite_code = null;
+  }
+
+  // Clear handover token immediately so the link is strictly single-use
+  const { error: updErr } = await supabaseAdmin
+    .from('communities')
+    .update(updatePayload)
+    .eq('id', chapterId);
+  if (updErr) throw new Error(updErr.message);
+
+  await supabaseAdmin
+    .from('community_memberships')
+    .upsert([{ community_id: chapterId, user_id: user.id, role: 'Leader' }], {
+      onConflict: 'community_id,user_id',
+    });
+
+  if (prevLeaderId && prevLeaderId !== user.id) {
+    if (prevRole === 'remove') {
+      await supabaseAdmin
+        .from('community_memberships')
+        .delete()
+        .match({ community_id: chapterId, user_id: prevLeaderId });
+    } else {
+      await supabaseAdmin
+        .from('community_memberships')
+        .update({ role: 'Co-Leader' })
+        .match({ community_id: chapterId, user_id: prevLeaderId });
+    }
+
+    await supabaseAdmin.from('notifications').insert({
+      user_id: prevLeaderId,
+      type: 'chapter',
+      title: `🤝 ${chapter.name} Handover Complete`,
+      message:
+        prevRole === 'remove'
+          ? `The new leader has claimed ownership of "${chapter.name}" and you have been stepped off as requested.`
+          : `The new leader has claimed ownership of "${chapter.name}". You remain connected as Co-Leader for support.`,
+      link: `/dashboard?community=${chapterId}`,
+      is_read: false,
+    }).catch(() => {});
+  }
+
+  return { claimed: true, chapterId, chapterName: chapter.name };
+}
+
+/**
+ * Posts one network-wide HQ announcement across the founding chapter and all approved sister chapters,
+ * plus sends in-app notifications to all members across the network.
+ */
+export async function broadcastToChaptersAction(parentCommunityId, { title, message, postToFeed = true }, token) {
+  const user = await verifyUser(token);
+  if (!parentCommunityId || !String(message || '').trim()) {
+    throw new Error('Message is required');
+  }
+
+  const { data: allComms, error: cErr } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id, tags, external_links');
+  if (cErr) throw new Error(cErr.message);
+
+  const parent = (allComms || []).find((c) => c.id === parentCommunityId);
+  if (!parent) throw new Error('Founding community not found');
+  if (!isAdminUser(user) && parent.leader_id !== user.id) {
+    throw new Error('Only the Founding Network Leader can broadcast to all chapters.');
+  }
+
+  const approvedChapters = (allComms || []).filter((c) => {
+    if (c.id === parentCommunityId) return true;
+    const s = parseCommunitySettingsRow(c);
+    return s.parent_community_id === parentCommunityId && s.chapter_status === 'approved';
+  });
+
+  const targetIds = approvedChapters.map((c) => c.id);
+  const cleanTitle = String(title || `${parent.name} Network Update`).trim();
+  const cleanMsg = String(message || '').trim();
+
+  if (postToFeed && targetIds.length > 0) {
+    const feedRows = targetIds.map((cid) => ({
+      id: crypto.randomUUID(),
+      community_id: cid,
+      author_id: user.id,
+      text: `🏛️ **${cleanTitle}**\n\n${cleanMsg}`,
+      is_announcement: true,
+      is_pinned: false,
+    }));
+    await supabaseAdmin.from('feed_posts').insert(feedRows);
+  }
+
+  const { data: members } = await supabaseAdmin
+    .from('community_memberships')
+    .select('user_id')
+    .in('community_id', targetIds)
+    .neq('role', 'Pending');
+
+  const uniqueUserIds = Array.from(
+    new Set((members || []).map((m) => m.user_id).filter((uid) => uid && uid !== user.id))
+  );
+
+  if (uniqueUserIds.length > 0) {
+    const notifRows = uniqueUserIds.map((uid) => ({
+      user_id: uid,
+      type: 'announcement',
+      title: `🏛️ ${cleanTitle}`,
+      message: cleanMsg.slice(0, 180),
+      link: `/community/${parentCommunityId}`,
+      is_read: false,
+    }));
+    await supabaseAdmin.from('notifications').insert(notifRows);
+  }
+
+  return { chaptersReached: targetIds.length, membersNotified: uniqueUserIds.length };
+}

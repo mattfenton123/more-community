@@ -336,7 +336,7 @@ function EventLocationMap({ location, event, isLocationShielded = false }) {
 
 export default function EventClient({ id }) {
   const router = useRouter();
-  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData, isLoading: isAppLoading } = useAppContext();
+  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, deleteEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData, isLoading: isAppLoading } = useAppContext();
   const { toast } = useToast();
   const { confirm, confirmDialogProps } = useConfirmDialog();
   const [event, setEvent] = useState(null);
@@ -1882,7 +1882,7 @@ export default function EventClient({ id }) {
                 ) : (
                   <img src={mediaUrl} alt={`Event memory ${pIdx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 )}
-                {isLeader && (
+                {(isLeader || user?.isAdmin) && (
                   <button
                     type="button"
                     onClick={async (e) => {
@@ -1894,9 +1894,13 @@ export default function EventClient({ id }) {
                         tone: 'danger',
                       });
                       if (!confirmed) return;
-                      const next = event.galleryImages.filter((_, idx) => idx !== pIdx);
                       try {
-                        await updateEvent(event.id, { galleryImages: next });
+                        if (typeof deleteEventPhoto === 'function') {
+                          await deleteEventPhoto(event.id, mediaUrl);
+                        } else {
+                          const next = event.galleryImages.filter((_, idx) => idx !== pIdx);
+                          await updateEvent(event.id, { galleryImages: next });
+                        }
                         toast.success(isVid ? 'Video Removed' : 'Photo Removed', 'Removed from event memories.');
                       } catch (err) {
                         toast.error('Remove Failed', err?.message || 'Could not remove media.');

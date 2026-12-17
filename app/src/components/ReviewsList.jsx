@@ -1,9 +1,26 @@
-import React, { useState } from 'react';
-import { Star, ChatCircle as MessageCircle, DotsThreeVertical as MoreVertical } from '@phosphor-icons/react';
+import { useState } from 'react';
+import { Star, Trash as Trash2 } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
+import { useToast } from './Toast';
 
 export default function ReviewsList({ communityId, onAddReview }) {
-  const { reviews, users } = useAppContext();
+  const { reviews, users, user, deleteReview } = useAppContext();
+  const { toast } = useToast();
+  const [deletingId, setDeletingId] = useState(null);
+
+  const handleDeleteReview = async (reviewId) => {
+    if (typeof deleteReview !== 'function') return;
+    if (typeof window !== 'undefined' && !window.confirm('Delete this review permanently?')) return;
+    setDeletingId(reviewId);
+    try {
+      await deleteReview(reviewId);
+      toast.success('Review Deleted', 'The review has been removed.');
+    } catch (err) {
+      toast.error('Could not delete review', err?.message || 'Please try again.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
   
   // Filter and sort reviews
   const communityReviews = reviews
@@ -87,10 +104,36 @@ export default function ReviewsList({ communityId, onAddReview }) {
                     </div>
                   </div>
                 </div>
-                <div style={{ display: 'flex', gap: '2px', color: 'var(--teal-400)' }}>
-                  {[1, 2, 3, 4, 5].map(i => (
-                    <Star key={i} size={14} weight={i <= review.rating ? 'fill' : 'duotone'} />
-                  ))}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <div style={{ display: 'flex', gap: '2px', color: 'var(--teal-400)' }}>
+                    {[1, 2, 3, 4, 5].map(i => (
+                      <Star key={i} size={14} weight={i <= review.rating ? 'fill' : 'duotone'} />
+                    ))}
+                  </div>
+                  {(user?.id === review.user_id || user?.isAdmin) && (
+                    <button
+                      type="button"
+                      disabled={deletingId === review.id}
+                      onClick={() => handleDeleteReview(review.id)}
+                      aria-label="Delete review"
+                      title="Delete review"
+                      style={{
+                        background: 'rgba(239,68,68,0.1)',
+                        border: '1px solid rgba(239,68,68,0.28)',
+                        color: '#f87171',
+                        borderRadius: '8px',
+                        padding: '4px 7px',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                      }}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
                 </div>
               </div>
               <p style={{ color: 'var(--slate-200)', fontSize: '0.95rem', lineHeight: 1.6, margin: 0 }}>

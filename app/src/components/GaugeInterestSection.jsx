@@ -1,7 +1,7 @@
 "use client";
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { Flame, Sparkle as Sparkles, Check, ShareNetwork as Share2, RocketLaunch as Rocket, MapPin, CalendarBlank as Calendar, Plus, ArrowRight } from '@phosphor-icons/react';
+import { Flame, Sparkle as Sparkles, Check, ShareNetwork as Share2, RocketLaunch as Rocket, MapPin, CalendarBlank as Calendar, Plus, ArrowRight, Trash as Trash2 } from '@phosphor-icons/react';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
@@ -13,14 +13,40 @@ import MoreIcon, { MoreBadgeIcon } from './ui/MoreIcon';
 
 export default function GaugeInterestSection({ selectedTown = 'All', compact = false }) {
   const router = useRouter();
-  const { user, theme } = useAppContext();
+  const { user, theme, areaFilter } = useAppContext();
   const { toast } = useToast();
   const isLight = theme === 'light';
 
   const [pitches, setPitches] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [togglingId, setTogglingId] = useState(null);
+  const [archivingId, setArchivingId] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
+
+  const handleArchivePitch = async (pitch) => {
+    if (!pitch?.id) return;
+    if (typeof window !== 'undefined' && !window.confirm(`Remove the idea "${pitch.title}"?`)) return;
+    setArchivingId(pitch.id);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch('/api/pitches', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
+        body: JSON.stringify({ pitchId: pitch.id, action: 'archive' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || 'Could not remove idea');
+      setPitches((prev) => prev.filter((p) => p.id !== pitch.id));
+      toast.success('Idea Removed', `"${pitch.title}" has been archived.`);
+    } catch (err) {
+      toast.error('Remove Failed', err?.message || 'Please try again.');
+    } finally {
+      setArchivingId(null);
+    }
+  };
   const [selectedCategoryDraft, setSelectedCategoryDraft] = useState(null);
 
   const loadPitches = useCallback(async () => {
@@ -621,6 +647,32 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
                     >
                       <Share2 size={16} />
                     </button>
+
+                    {(pitch.isCreator || user?.isAdmin) && (
+                      <button
+                        type="button"
+                        disabled={archivingId === pitch.id}
+                        onClick={() => handleArchivePitch(pitch)}
+                        aria-label={`Remove ${pitch.title}`}
+                        title="Remove this idea"
+                        className="interactive-press"
+                        style={{
+                          width: '44px',
+                          height: '44px',
+                          borderRadius: '12px',
+                          border: '1px solid rgba(239, 68, 68, 0.35)',
+                          background: 'rgba(239, 68, 68, 0.1)',
+                          color: '#f87171',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: archivingId === pitch.id ? 'wait' : 'pointer',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </div>
                 </div>
               </article>
@@ -635,7 +687,13 @@ export default function GaugeInterestSection({ selectedTown = 'All', compact = f
           setModalOpen(false);
           setSelectedCategoryDraft(null);
         }}
-        defaultTown={selectedTown === 'All' ? 'Tunbridge Wells' : selectedTown}
+        defaultTown={
+          selectedTown !== 'All'
+            ? selectedTown
+            : areaFilter?.label && areaFilter.label !== 'All UK' && areaFilter.label !== 'Near You'
+              ? areaFilter.label
+              : ''
+        }
         initialCategory={selectedCategoryDraft}
         onCreated={() => loadPitches()}
         toast={toast}

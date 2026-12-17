@@ -19,15 +19,23 @@ function InvitePage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const code = searchParams.get('code');
+  const handoverChapterId = searchParams.get('handover');
   const { toast } = useToast();
 
-  const { user, prescribingLinks, communities, joinCommunity } = useAppContext();
+  const { user, prescribingLinks, communities, joinCommunity, claimChapterHandover } = useAppContext();
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
   const [prescription, setPrescription] = useState(null);
   const [community, setCommunity] = useState(null);
+  const isHandoverInvite = Boolean(handoverChapterId && code && String(code).startsWith('HO-'));
 
   useEffect(() => {
+    if (isHandoverInvite) {
+      const target = (communities || []).find((c) => c.id === handoverChapterId) || null;
+      setCommunity(target);
+      setLoading(false);
+      return;
+    }
     if (!code) {
       setLoading(false);
       return;
@@ -43,7 +51,25 @@ function InvitePage() {
       setCommunity(foundCommunity);
     }
     setLoading(false);
-  }, [code, prescribingLinks, communities]);
+  }, [code, handoverChapterId, isHandoverInvite, prescribingLinks, communities]);
+
+  const handleClaimHandover = async () => {
+    const returnUrl = `/invite?handover=${encodeURIComponent(handoverChapterId)}&code=${encodeURIComponent(code)}`;
+    if (!user?.id) {
+      router.push(`/login?mode=signup&redirect=${encodeURIComponent(returnUrl)}`);
+      return;
+    }
+    setJoining(true);
+    try {
+      const res = await claimChapterHandover(handoverChapterId, code);
+      toast.success(`You now lead ${res?.chapterName || community?.name || 'this chapter'}!`, 'Opening your Leader Dashboard...');
+      router.push(`/dashboard?community=${encodeURIComponent(handoverChapterId)}`);
+    } catch (err) {
+      toast.error('Handover Failed', err?.message || 'This handover link may have expired or already been claimed.');
+    } finally {
+      setJoining(false);
+    }
+  };
 
   const handleClaimAndJoin = async () => {
     if (!community) {
@@ -74,6 +100,44 @@ function InvitePage() {
     return (
       <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--surface-canvas)' }}>
         <div style={{ color: 'var(--brand-accent)', fontWeight: 600 }}>Loading invite details...</div>
+      </div>
+    );
+  }
+
+  if (isHandoverInvite) {
+    const isChildChapter = Boolean(community?.parent_community_id || community?.parentCommunityId);
+    const entityLabel = isChildChapter ? 'chapter' : 'community';
+    const entityLabelCap = isChildChapter ? 'Chapter' : 'Community';
+    const locationLabel = community ? (getCommunityLocation(community) || (isChildChapter ? 'Local Town' : 'Local Area')) : (isChildChapter ? 'Local Chapter' : 'Local Community');
+    return (
+      <div style={{ minHeight: '100dvh', background: 'var(--surface-canvas)', color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
+        <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '24px', padding: '36px 28px', width: '100%', maxWidth: '540px', textAlign: 'center', boxShadow: '0 16px 40px rgba(0,0,0,0.18)' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'var(--brand-accent-soft)', border: '1px solid rgba(235, 87, 56, 0.35)', padding: '6px 14px', borderRadius: '20px', color: 'var(--brand-accent)', fontSize: '0.82rem', fontWeight: 700, marginBottom: '18px' }}>
+            {isChildChapter ? '🏛️ Official Chapter Leadership Handover' : '🤝 Community Leadership Handover'}
+          </div>
+          <h1 style={{ fontSize: '1.8rem', fontFamily: 'var(--font-heading)', fontWeight: 800, margin: '0 0 12px', lineHeight: 1.2 }}>
+            Lead <span style={{ color: 'var(--brand-accent)' }}>{community?.name || `Your Local ${entityLabelCap}`}</span>
+          </h1>
+          <p style={{ color: 'var(--ink-secondary)', fontSize: '0.95rem', lineHeight: 1.6, marginBottom: '22px' }}>
+            {isChildChapter
+              ? `You’ve been invited to take over leadership of this chapter (${locationLabel}) — with its page, weekly calendar, and founding chapter network already set up for you. Free forever.`
+              : `Your community page (${locationLabel}) — including branding, bio, and events — has been set up and is ready for you to take over. Claim ownership below to open your Leader Dashboard.`}
+          </p>
+          <button
+            type="button"
+            disabled={joining}
+            onClick={handleClaimHandover}
+            className="btn btn-primary interactive-press"
+            style={{ width: '100%', padding: '15px', fontSize: '1rem', fontWeight: 800, borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', color: '#FFFFFF' }}
+          >
+            {joining ? 'Transferring Leadership...' : user?.id ? `Accept & Lead This ${entityLabelCap}` : `Sign Up & Claim ${entityLabelCap}`} <ArrowRight size={18} />
+          </button>
+          <p style={{ color: 'var(--ink-muted)', fontSize: '0.76rem', marginTop: '12px' }}>
+            {isChildChapter
+              ? 'Single-use secure handover link. Founding HQ remains linked as your parent network.'
+              : `Single-use secure handover link — once claimed, you become the primary Leader of this ${entityLabel}.`}
+          </p>
+        </div>
       </div>
     );
   }

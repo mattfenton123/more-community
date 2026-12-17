@@ -16,7 +16,7 @@ import { resolveUserAvatar } from '../../../src/lib/avatar';
 import { getEventPath } from '../../../src/lib/eventLinks';
 import { findCommunityByParam, getCommunitySlug } from '../../../src/lib/communityLinks';
 import { isCommunityPendingChapter, isCommunityDeclinedChapter, canViewPendingChapter, isFoundingLeaderOfChapter, getCommunityVisibility, isCommunityInviteOnly, canViewCommunityContent } from '../../../src/lib/communityVisibility';
-import { hasValidRecordedInsurance } from '../../../src/lib/insurance';
+import { hasValidRecordedInsurance, getEffectiveInsurance } from '../../../src/lib/insurance';
 
 const VideoUploader = dynamic(() => import('../../../src/components/VideoUploader'), { ssr: false });
 const EmojiPicker = dynamic(() => import('emoji-picker-react'), { ssr: false });
@@ -1056,23 +1056,30 @@ export default function CommunityProfile() {
                 {community.category || (community.tags && community.tags[0]) || 'Community'}
               </span>
 
-              {hasValidRecordedInsurance(community) && (
-                <div style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  background: 'rgba(38, 94, 79, 0.90)',
-                  backdropFilter: 'blur(8px)',
-                  color: '#F4F1EA',
-                  padding: '5px 11px',
-                  borderRadius: '99px',
-                  fontSize: '0.72rem',
-                  fontWeight: 700,
-                  border: '1px solid rgba(244, 241, 234, 0.2)'
-                }}>
-                  <Shield size={12} color="#F4F1EA" /> Insured Host (PLI)
-                </div>
-              )}
+              {(() => {
+                const effIns = getEffectiveInsurance(community, communities);
+                if (!effIns.insured) return null;
+                return (
+                  <div style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    background: 'rgba(38, 94, 79, 0.90)',
+                    backdropFilter: 'blur(8px)',
+                    color: '#F4F1EA',
+                    padding: '5px 11px',
+                    borderRadius: '99px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    border: '1px solid rgba(244, 241, 234, 0.2)'
+                  }}>
+                    <Shield size={12} color="#F4F1EA" />{' '}
+                    {effIns.source === 'parent_umbrella'
+                      ? `Insured via ${effIns.parentName || 'Parent Network'} PLI`
+                      : 'Insured Host (PLI)'}
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>

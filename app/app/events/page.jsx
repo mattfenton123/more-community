@@ -22,6 +22,7 @@ import {
   List,
   MapTrifold as MapIcon,
   Repeat,
+  Trash as Trash2,
 } from '@phosphor-icons/react';
 import dynamic from 'next/dynamic';
 import { useAppContext } from '../../src/context/AppContext';
@@ -114,6 +115,7 @@ export default function EventsHub() {
     users = [],
     eventRsvps,
     proposeEvent,
+    deleteProposedEvent,
     isLoading,
     saveItem,
     getAffinityScore,
@@ -149,6 +151,7 @@ export default function EventsHub() {
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'map'
   const [collapseSeries, setCollapseSeries] = useState(true);
   const [expandedNetworkIds, setExpandedNetworkIds] = useState({});
+  const [deletingProposalId, setDeletingProposalId] = useState(null);
   const filtersHydratedRef = useRef(false);
 
   // Restore Events filters & tab from URL on mount so browser Back preserves the user's state
@@ -598,6 +601,35 @@ export default function EventsHub() {
       ),
     [eventRsvps, user?.id]
   );
+
+  // Pending event proposals submitted by the signed-in user (so proposers can view & withdraw/delete them!)
+  const myPendingProposals = useMemo(() => {
+    if (!user?.id) return [];
+    const marker = `[ProposedByUid:${user.id}]`;
+    return (events || [])
+      .filter((e) => e.status === 'proposed' && String(e.description || '').includes(marker))
+      .sort(
+        (a, b) =>
+          (parseEventDateTime(a.date, a.time)?.getTime() || 0) -
+          (parseEventDateTime(b.date, b.time)?.getTime() || 0)
+      );
+  }, [events, user?.id]);
+
+  const handleDeleteOwnProposal = async (proposal) => {
+    if (!proposal?.id || typeof deleteProposedEvent !== 'function') return;
+    if (typeof window !== 'undefined' && !window.confirm(`Delete your proposed event "${proposal.title}"? This removes it from the leader's pending review list.`)) {
+      return;
+    }
+    setDeletingProposalId(proposal.id);
+    try {
+      await deleteProposedEvent(proposal.id);
+      toast.success('Proposal Deleted', `"${proposal.title}" has been withdrawn and removed.`);
+    } catch (err) {
+      toast.error('Could not delete proposal', err?.message || 'Please try again.');
+    } finally {
+      setDeletingProposalId(null);
+    }
+  };
 
   // My Schedule: events the user RSVPed to OR hosted by communities they joined (always shown regardless of radius)
   const myScheduleEvents = useMemo(() => {
@@ -2314,6 +2346,97 @@ export default function EventsHub() {
           </div>
         ) : activeTab === 'My Schedule' ? (
           <>
+            {myPendingProposals.length > 0 && (
+              <div
+                style={{
+                  marginBottom: '22px',
+                  padding: '16px',
+                  borderRadius: '16px',
+                  background: 'rgba(56, 189, 248, 0.07)',
+                  border: '1px solid rgba(56, 189, 248, 0.3)',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    marginBottom: '10px',
+                  }}
+                >
+                  <div style={{ fontSize: '0.82rem', fontWeight: 800, color: 'var(--teal-300)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Lightbulb size={15} color="var(--brand-accent)" />
+                    <span>Your Pending Event Proposals ({myPendingProposals.length})</span>
+                  </div>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>Awaiting leader approval</span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {myPendingProposals.map((pe) => {
+                    const comm = (communities || []).find((c) => c.id === pe.communityId);
+                    const cleanDesc = String(pe.description || '')
+                      .replace(/\s*Proposed by [^\n[]+\s*\[ProposedByUid:[^\]]+\]/gi, '')
+                      .replace(/\s*\[ProposedByUid:[^\]]+\]/g, '')
+                      .trim();
+                    return (
+                      <div
+                        key={pe.id}
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: '12px',
+                          background: 'var(--surface-card)',
+                          border: '1px solid var(--hairline-border)',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                          gap: '10px',
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: '1 1 220px' }}>
+                          <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--brand-accent)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                            {comm?.name || 'Community'} · Pending Review
+                          </div>
+                          <div style={{ fontSize: '0.94rem', fontWeight: 700, color: 'var(--ink-primary)', marginTop: '2px' }}>
+                            {pe.title}
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '3px' }}>
+                            📅 {formatReadableDate(pe.date, pe.time)}{pe.time ? ` · ${pe.time}` : ''} · 📍 {cleanLocationName(pe.location) || 'Local Area'}
+                          </div>
+                          {cleanDesc && (
+                            <div style={{ fontSize: '0.76rem', color: 'var(--ink-muted)', marginTop: '4px' }}>
+                              {cleanDesc}
+                            </div>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={deletingProposalId === pe.id}
+                          onClick={() => handleDeleteOwnProposal(pe)}
+                          className="interactive-press"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            padding: '8px 13px',
+                            borderRadius: '10px',
+                            background: 'rgba(239, 68, 68, 0.12)',
+                            border: '1px solid rgba(239, 68, 68, 0.35)',
+                            color: '#f87171',
+                            fontSize: '0.78rem',
+                            fontWeight: 700,
+                            cursor: deletingProposalId === pe.id ? 'wait' : 'pointer',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          <Trash2 size={14} /> {deletingProposalId === pe.id ? 'Deleting...' : 'Delete Proposal'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div
               style={{
                 fontSize: '0.75rem',

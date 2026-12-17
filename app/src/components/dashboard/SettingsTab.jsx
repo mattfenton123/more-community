@@ -1,4 +1,5 @@
 "use client";
+import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
   BookOpen,
@@ -63,10 +64,50 @@ export default function SettingsTab({
   setWaConfig,
   toast,
   updateCommunity,
+  generateChapterHandoverCode,
   userName = 'Leader',
   whatsappSettings
 }) {
   const { confirm, confirmDialogProps } = useConfirmDialog();
+  const [handoverKeepCoLeader, setHandoverKeepCoLeader] = useState(true);
+  const [handoverLink, setHandoverLink] = useState('');
+  const [isGeneratingHandover, setIsGeneratingHandover] = useState(false);
+
+  const isRootCommunity = !(community?.parent_community_id || community?.parentCommunityId);
+  const currentRoyalty = Number.isFinite(Number(community?.chapter_royalty))
+    ? Math.min(25, Math.max(0, Math.round(Number(community.chapter_royalty))))
+    : 5;
+  const chapterKeepsPct = 95 - currentRoyalty;
+
+  const handleSaveRoyalty = (nextRate) => {
+    const clamped = Math.min(25, Math.max(0, Math.round(Number(nextRate) || 0)));
+    updateCommunity(community.id, { chapter_royalty: clamped });
+    toast.success(
+      `Network Royalty Set to ${clamped}%`,
+      clamped === 0
+        ? 'New chapters keep 95% of paid tickets (0% parent royalty; More 5%). Free events remain 100% free.'
+        : `New chapters keep ${95 - clamped}% · Founding HQ receives ${clamped}% · More 5%. Existing chapters stay grandfathered.`
+    );
+  };
+
+  const handleGenerateHandoverLink = async () => {
+    if (!community?.id || typeof generateChapterHandoverCode !== 'function') return;
+    setIsGeneratingHandover(true);
+    try {
+      const res = await generateChapterHandoverCode(community.id, { keepAsCoLeader: handoverKeepCoLeader });
+      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.morecommunity.app';
+      const url = `${origin}/invite?handover=${encodeURIComponent(community.id)}&code=${encodeURIComponent(res.code)}`;
+      setHandoverLink(url);
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url).catch(() => {});
+      }
+      toast.success('Handover Link Copied! 🤝', 'Send this single-use link to the new leader to transfer ownership.');
+    } catch (err) {
+      toast.error('Handover Link Failed', err?.message || 'Could not generate handover link.');
+    } finally {
+      setIsGeneratingHandover(false);
+    }
+  };
   return (
             <div style={{ padding: '0 20px', display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '50px' }}>
               {/* Header Title */}
@@ -823,43 +864,168 @@ export default function SettingsTab({
                 </button>
               </div>
 
-              {/* Chapter Management Callout */}
+              {/* Chapter Management Callout + Flexible Royalty & Umbrella PLI Controls */}
               {(community.allow_chapters ?? community.allowChapters ?? true) && (
                 <div style={{
                   marginTop: '-4px',
                   marginBottom: '6px',
-                  padding: '12px 16px',
+                  padding: '14px 16px',
                   borderRadius: '12px',
                   background: pendingChapterApplications.length > 0 ? 'rgba(239, 68, 68, 0.08)' : 'rgba(56, 189, 248, 0.05)',
                   border: pendingChapterApplications.length > 0 ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid rgba(56, 189, 248, 0.15)',
                   display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '10px'
+                  flexDirection: 'column',
+                  gap: '12px'
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ fontSize: '1.05rem' }}>🏛️</span>
-                    <div>
-                      <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                        {pendingChapterApplications.length > 0 
-                          ? `${pendingChapterApplications.length} Chapter Application${pendingChapterApplications.length > 1 ? 's' : ''} Awaiting Review` 
-                          : `${activeSisterChapters.length} Active Sister Chapter${activeSisterChapters.length === 1 ? '' : 's'}`}
-                      </div>
-                      <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
-                        Review applications, payment splits, and network governance
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{ fontSize: '1.05rem' }}>🏛️</span>
+                      <div>
+                        <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                          {pendingChapterApplications.length > 0 
+                            ? `${pendingChapterApplications.length} Chapter Application${pendingChapterApplications.length > 1 ? 's' : ''} Awaiting Review` 
+                            : `${activeSisterChapters.length} Active Sister Chapter${activeSisterChapters.length === 1 ? '' : 's'}`}
+                        </div>
+                        <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
+                          Network HQ roll-up, chapter handovers, broadcasts &amp; applications
+                        </div>
                       </div>
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setModalType('chapter-info')}
+                      className="btn btn-outline interactive-press"
+                      style={{ padding: '6px 12px', fontSize: '0.78rem', borderRadius: '8px', color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.4)' }}
+                    >
+                      Open Multi-Chapter HQ →
+                    </button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setModalType('chapter-info')}
-                    className="btn btn-outline interactive-press"
-                    style={{ padding: '6px 12px', fontSize: '0.78rem', borderRadius: '8px', color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.4)' }}
-                  >
-                    Manage Chapters & Applications →
-                  </button>
+                  {/* Flexible Parent/Child Royalty Selector (Root/Parent Communities Only) */}
+                  {isRootCommunity && (
+                    <div style={{
+                      padding: '12px 14px',
+                      borderRadius: '10px',
+                      background: 'var(--surface-card)',
+                      border: '1px solid var(--hairline-border)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                        <div>
+                          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                            Default Paid Ticket Royalty for New Chapters
+                          </div>
+                          <div style={{ fontSize: '0.73rem', color: 'var(--ink-secondary)' }}>
+                            Choose 0% for free/grassroots networks or up to 25% for paid licensed chapters
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <input
+                            type="number"
+                            min={0}
+                            max={25}
+                            step={1}
+                            value={currentRoyalty}
+                            onChange={(e) => handleSaveRoyalty(e.target.value)}
+                            aria-label="Chapter royalty percentage"
+                            style={{
+                              width: '58px',
+                              padding: '5px 8px',
+                              borderRadius: '8px',
+                              border: '1px solid var(--hairline-border-strong)',
+                              background: 'var(--surface-elevated)',
+                              color: 'var(--ink-primary)',
+                              fontSize: '0.82rem',
+                              fontWeight: 700,
+                              textAlign: 'center'
+                            }}
+                          />
+                          <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>%</span>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        {[0, 5, 10, 15, 20, 25].map((pct) => (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => handleSaveRoyalty(pct)}
+                            className="interactive-press"
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: '99px',
+                              fontSize: '0.74rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              border: currentRoyalty === pct ? '1px solid var(--brand-accent)' : '1px solid var(--hairline-border)',
+                              background: currentRoyalty === pct ? 'var(--brand-accent-soft)' : 'var(--surface-elevated)',
+                              color: currentRoyalty === pct ? 'var(--brand-accent)' : 'var(--ink-secondary)'
+                            }}
+                          >
+                            {pct === 0 ? '0% (Grassroots)' : `${pct}%`}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div style={{ fontSize: '0.74rem', color: 'var(--ink-secondary)', lineHeight: 1.45, paddingTop: '2px' }}>
+                        <strong style={{ color: 'var(--ink-primary)' }}>Paid Ticket Split:</strong>{' '}
+                        Local Chapter keeps <strong style={{ color: '#10b981' }}>{chapterKeepsPct}%</strong> · Founding HQ receives <strong style={{ color: '#38bdf8' }}>{currentRoyalty}%</strong> · More Platform <strong>5%</strong>. Free events always keep 100% (£0 fees). Existing chapters stay grandfathered at their locked rate.
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Umbrella PLI Coverage Toggle (Root/Parent Communities Only) */}
+                  {isRootCommunity && (
+                    <div style={{
+                      padding: '10px 14px',
+                      borderRadius: '10px',
+                      background: 'var(--surface-card)',
+                      border: '1px solid var(--hairline-border)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '12px'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '9px', minWidth: 0 }}>
+                        <Shield size={17} color="#10b981" style={{ flexShrink: 0, marginTop: '2px' }} />
+                        <div>
+                          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                            Umbrella PLI Covers Official Chapters
+                          </div>
+                          <div style={{ fontSize: '0.73rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+                            Display your verified Public Liability Insurance badge across all approved sister chapters (only enable if your insurer covers chapter leaders).
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextVal = !Boolean(community.umbrella_pli_covers_chapters);
+                          updateCommunity(community.id, { umbrella_pli_covers_chapters: nextVal });
+                          toast.info(
+                            nextVal ? 'Umbrella PLI Enabled' : 'Umbrella PLI Disabled',
+                            nextVal
+                              ? 'Approved chapters now show coverage under your recorded parent PLI policy.'
+                              : 'Each chapter must record its own independent PLI policy.'
+                          );
+                        }}
+                        style={{
+                          width: '44px', height: '24px', borderRadius: '99px',
+                          border: community.umbrella_pli_covers_chapters ? 'none' : '1px solid var(--hairline-border-strong)',
+                          background: community.umbrella_pli_covers_chapters ? '#10b981' : 'var(--surface-elevated)',
+                          position: 'relative', cursor: 'pointer', transition: 'background 0.2s', flexShrink: 0
+                        }}
+                      >
+                        <div style={{
+                          width: '20px', height: '20px', borderRadius: '50%', background: 'white', position: 'absolute', top: '2px',
+                          left: community.umbrella_pli_covers_chapters ? '22px' : '2px', transition: 'left 0.2s'
+                        }} />
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1018,6 +1184,57 @@ export default function SettingsTab({
                 </div>
                 <ChevronRight size={18} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
               </button>
+
+              {/* Hand Over Community Ownership (Works for standalone communities & chapters) */}
+              {typeof generateChapterHandoverCode === 'function' && (
+                <div style={{ marginTop: '6px', padding: '16px 18px', background: 'rgba(56, 189, 248, 0.05)', border: '1px solid rgba(56, 189, 248, 0.25)', borderRadius: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Link2 size={16} color="#38bdf8" />
+                    <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.94rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                      Hand Over Community Ownership
+                    </div>
+                  </div>
+                  <p style={{ margin: 0, fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+                    Built this page, branding, and events on someone&apos;s behalf — or ready to pass the baton? Generate a single-use handover link so the new leader can sign up and claim full ownership in one click.
+                  </p>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--ink-primary)', cursor: 'pointer' }}>
+                    <input
+                      type="checkbox"
+                      checked={handoverKeepCoLeader}
+                      onChange={(e) => setHandoverKeepCoLeader(e.target.checked)}
+                    />
+                    <span>Keep me on as Co-Leader after handover (uncheck to step off completely once claimed)</span>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={isGeneratingHandover}
+                    onClick={handleGenerateHandoverLink}
+                    className="btn btn-outline interactive-press"
+                    style={{ width: '100%', padding: '11px 14px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontWeight: 700, fontSize: '0.84rem', color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.4)' }}
+                  >
+                    <Copy size={15} /> {isGeneratingHandover ? 'Generating Secure Link...' : 'Generate & Copy 1-Click Handover Link'}
+                  </button>
+                  {handoverLink && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', borderRadius: '8px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>
+                      <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontFamily: 'monospace' }}>
+                        {handoverLink}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                            navigator.clipboard.writeText(handoverLink);
+                            toast.success('Copied!', 'Handover link copied to clipboard.');
+                          }
+                        }}
+                        style={{ padding: '4px 8px', borderRadius: '6px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                      >
+                        Copy
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Danger Zone */}
               <div style={{ marginTop: '8px', padding: '18px 20px', background: 'rgba(239,68,68,0.03)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: '14px' }}>

@@ -69,6 +69,43 @@ export function isInsuranceExpiringSoon(community, days = 30) {
   return diffDays >= 0 && diffDays <= days;
 }
 
+/**
+ * Resolves effective PLI cover for a community or official chapter.
+ * Supports Umbrella PLI when a founding parent organisation has a valid in-date policy
+ * AND has enabled "Umbrella PLI covers official chapters".
+ */
+export function getEffectiveInsurance(community, allCommunities = []) {
+  if (!community) return { insured: false, source: null };
+  if (hasValidRecordedInsurance(community)) {
+    return {
+      insured: true,
+      source: 'self',
+      provider: community.insurance_tier,
+      policyNumber: community.insurance_policy_number,
+      expiresAt: community.insurance_expires_at,
+    };
+  }
+  const parentId = community.parent_community_id || community.parentCommunityId;
+  const isApprovedChapter =
+    parentId &&
+    community.chapter_status !== 'pending_approval' &&
+    community.chapter_status !== 'declined';
+  if (isApprovedChapter && Array.isArray(allCommunities) && allCommunities.length > 0) {
+    const parent = allCommunities.find((c) => c.id === parentId);
+    if (parent && parent.umbrella_pli_covers_chapters && hasValidRecordedInsurance(parent)) {
+      return {
+        insured: true,
+        source: 'parent_umbrella',
+        parentName: parent.name,
+        provider: parent.insurance_tier,
+        policyNumber: parent.insurance_policy_number,
+        expiresAt: parent.insurance_expires_at,
+      };
+    }
+  }
+  return { insured: false, source: null };
+}
+
 // Backwards-compatible config export (free safety tools, no £16.50/mo software paywall)
 export const LEADER_PRO_CONFIG = {
   monthlyPrice: 0,

@@ -25,6 +25,7 @@ import {
   MagnifyingGlass as Search,
   Shield,
   Star,
+  Trash as Trash2,
   UploadSimple as Upload,
   UserCheck,
   UserPlus,
@@ -40,11 +41,13 @@ import {
   annotateAttendeeDisambiguation,
 } from '../../lib/attendeeDisplay';
 import { parseDateParts, formatDisplayDate } from './DashboardShared';
+import ConfirmDialog, { useConfirmDialog } from '../ui/ConfirmDialog';
 
 const LeaderEventsCalendar = dynamic(() => import('../LeaderEventsCalendar'), { ssr: false });
 
 export default function EventsTab({
   activeCommunityId,
+  bulkUpdateEventSeries,
   cancelConfirmId,
   cancelEvent,
   checkInMember,
@@ -53,6 +56,7 @@ export default function EventsTab({
   communityEvents,
   communityIdLed,
   dashboardEventFilter,
+  deleteEvent,
   eventPhotoInputRef,
   eventRsvps,
   events,
@@ -96,6 +100,65 @@ export default function EventsTab({
   user,
   users
 }) {
+  const { confirm, confirmDialogProps } = useConfirmDialog();
+
+  const getFutureSeriesCount = (ev) => {
+    const normTitle = String(ev?.title || '').trim().toLowerCase();
+    const normTime = String(ev?.time || '').trim().toLowerCase();
+    const baseTs = parseEventDateTime(ev?.date, ev?.time)?.getTime() ?? 0;
+    return (communityEvents || []).filter((e) => {
+      if (e.status === 'cancelled' || e.status === 'proposed') return false;
+      if (String(e.title || '').trim().toLowerCase() !== normTitle) return false;
+      if (normTime && String(e.time || '').trim().toLowerCase() !== normTime) return false;
+      const ts = parseEventDateTime(e.date, e.time)?.getTime() ?? 0;
+      return ts >= baseTs;
+    }).length;
+  };
+
+  const handlePermanentDeleteEvent = async (ev) => {
+    if (typeof deleteEvent !== 'function') return;
+    const ok = await confirm({
+      title: `Permanently delete "${ev.title}"?`,
+      description: 'This permanently deletes the event and its free RSVPs. Events with paid Stripe tickets cannot be deleted (cancel & refund them instead).',
+      confirmLabel: 'Delete Permanently',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    try {
+      await deleteEvent(ev.id);
+      toast.success('Event Deleted', `"${ev.title}" has been permanently removed.`);
+    } catch (err) {
+      toast.error('Cannot Delete Event', err?.message || 'Could not delete this event.');
+    }
+  };
+
+  const handleBulkSeriesAction = async (ev, mode, count) => {
+    if (typeof bulkUpdateEventSeries !== 'function') return;
+    const isDelete = mode === 'delete_future';
+    const ok = await confirm({
+      title: isDelete ? `Delete all ${count} future dates?` : `Cancel all ${count} future dates?`,
+      description: isDelete
+        ? `Permanently deletes this date and ${count - 1} future occurrence(s) of "${ev.title}". Any dates with paid tickets will be kept untouched.`
+        : `Marks this date and ${count - 1} future occurrence(s) of "${ev.title}" as cancelled and hides them from upcoming schedules.`,
+      confirmLabel: isDelete ? `Delete ${count} Dates` : `Cancel ${count} Dates`,
+      tone: 'danger',
+    });
+    if (!ok) return;
+    try {
+      const res = await bulkUpdateEventSeries(ev.id, {}, mode);
+      const affected = res?.affectedCount ?? count;
+      const skipped = res?.skippedPaidCount ?? 0;
+      toast.success(
+        isDelete ? `Deleted ${affected} Future Date${affected === 1 ? '' : 's'}` : `Cancelled ${affected} Future Date${affected === 1 ? '' : 's'}`,
+        skipped > 0
+          ? `${skipped} date(s) with paid tickets were kept safe — cancel & refund them individually.`
+          : `Updated your recurring series for "${ev.title}".`
+      );
+    } catch (err) {
+      toast.error('Series Action Failed', err?.message || 'Could not update recurring series.');
+    }
+  };
+
   return (
             <div style={{ padding: '0 20px', marginBottom: '24px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', gap: '10px', flexWrap: 'wrap' }}>
@@ -650,6 +713,17 @@ export default function EventsTab({
                                             { label: 'Risk Assessment (PDF)', icon: Shield, onClick: async () => { setOpenEventMenuId(null); const { generateRamsPdf } = await import('../../lib/insurance'); generateRamsPdf({ community, event, leaderName: user?.name, policyNumber: community.insurance_policy_number }); } },
                                             { label: 'Duplicate Event', icon: Copy, onClick: () => { setOpenEventMenuId(null); handleDuplicateEvent(event); } },
                                             { label: 'Cancel Event', icon: Ban, danger: true, onClick: () => { setOpenEventMenuId(null); setCancelConfirmId(event.id); } },
+                                            ...(typeof deleteEvent === 'function'
+                                              ? [{ label: 'Delete Permanently', icon: Trash2, danger: true, onClick: () => { setOpenEventMenuId(null); handlePermanentDeleteEvent(event); } }]
+                                              : []),
+                                            ...(() => {
+                                              const seriesCount = getFutureSeriesCount(event);
+                                              if (seriesCount < 2 || typeof bulkUpdateEventSeries !== 'function') return [];
+                                              return [
+                                                { label: `Cancel All Future (${seriesCount})`, icon: Ban, danger: true, onClick: () => { setOpenEventMenuId(null); handleBulkSeriesAction(event, 'cancel_future', seriesCount); } },
+                                                { label: `Delete All Future (${seriesCount})`, icon: Trash2, danger: true, onClick: () => { setOpenEventMenuId(null); handleBulkSeriesAction(event, 'delete_future', seriesCount); } },
+                                              ];
+                                            })(),
                                           ].map(act => (
                                             <button
                                               key={act.label}
@@ -727,6 +801,9 @@ export default function EventsTab({
                                             { label: 'Open Event Chat', icon: MessageCircle, onClick: () => { setOpenEventMenuId(null); router.push(`/chat/event/${encodeURIComponent(event.id)}`); } },
                                             { label: 'Edit Event', icon: Edit3, onClick: () => { setOpenEventMenuId(null); handleEditEvent(event); } },
                                             { label: 'Flyer & Poster', icon: Printer, onClick: () => { setOpenEventMenuId(null); setFlyerEvent(event); } },
+                                            ...(typeof deleteEvent === 'function'
+                                              ? [{ label: 'Delete Permanently', icon: Trash2, danger: true, onClick: () => { setOpenEventMenuId(null); handlePermanentDeleteEvent(event); } }]
+                                              : []),
                                           ].map(act => (
                                             <button
                                               key={act.label}
@@ -735,12 +812,12 @@ export default function EventsTab({
                                               style={{
                                                 width: '100%', textAlign: 'left', padding: '8px 10px', borderRadius: '8px',
                                                 border: 'none', background: 'transparent', cursor: 'pointer',
-                                                color: 'var(--ink-primary)',
-                                                fontSize: '0.8rem', fontWeight: 500,
+                                                color: act.danger ? '#dc2626' : 'var(--ink-primary)',
+                                                fontSize: '0.8rem', fontWeight: act.danger ? 700 : 500,
                                                 display: 'flex', alignItems: 'center', gap: '8px'
                                               }}
                                             >
-                                              <act.icon size={13} color="var(--brand-accent)" />
+                                              <act.icon size={13} color={act.danger ? '#dc2626' : 'var(--brand-accent)'} />
                                               <span>{act.label}</span>
                                             </button>
                                           ))}
@@ -1220,6 +1297,7 @@ export default function EventsTab({
                   </div>
                 </div>
               )}
+              <ConfirmDialog {...confirmDialogProps} />
             </div>
   );
 }

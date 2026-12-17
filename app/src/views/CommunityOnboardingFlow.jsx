@@ -121,7 +121,17 @@ function StepBasics({ name, setName, description, setDescription, parentCommunit
                 💰 2. Payment & Revenue Split
               </div>
               <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
-                <strong>You keep 90%</strong> of local ticket revenue (before standard Stripe card fees of 1.5% + 20p): 5% supports the founding network and 5% is the More platform fee (£0 added for buyers).
+                {(() => {
+                  const r = parentCommunity?.chapter_royalty !== undefined ? Math.min(25, Math.max(0, Number(parentCommunity.chapter_royalty))) : 5;
+                  const keeps = 95 - r;
+                  return (
+                    <>
+                      <strong>You keep {keeps}%</strong> of local paid ticket revenue (before standard Stripe card fees of 1.5% + 20p):{' '}
+                      {r > 0 ? `${r}% supports the founding network and ` : '0% founding network royalty and '}
+                      5% is the More platform fee (£0 added for buyers; £0 on free events).
+                    </>
+                  );
+                })()}
               </div>
             </div>
 

@@ -197,6 +197,67 @@ export async function POST(req) {
 
         const { error } = await supabaseAdmin.from('event_rsvps').upsert([rsvpPayload], { onConflict: 'event_id,user_id' });
         if (error) throw new Error(`Failed to save paid event RSVP: ${error.message}`);
+
+        // Execute automated 3-way chapter split payouts (Child Chapter + Founding Parent Royalty) via Stripe Transfers
+        const meta = session.metadata || {};
+        if (
+          !isConnectEvent &&
+          meta.splitMode === 'separate_charges_transfers' &&
+          meta.childStripeAccountId &&
+          meta.parentStripeAccountId &&
+          session.payment_intent
+        ) {
+          try {
+            const piId = typeof session.payment_intent === 'string'
+              ? session.payment_intent
+              : session.payment_intent.id;
+            const pi = await stripe.paymentIntents.retrieve(piId, { expand: ['latest_charge'] });
+            const chargeId = typeof pi.latest_charge === 'string' ? pi.latest_charge : pi.latest_charge?.id;
+            const grossPence = Number(pi.amount_received || session.amount_total || 0);
+            const parentPct = Math.min(25, Math.max(0, Number(meta.parentRoyaltyPct || 0)));
+            const childPct = Math.max(0, Math.min(95, Number(meta.childSharePct || (95 - parentPct))));
+
+            if (chargeId && grossPence > 0) {
+              const parentPence = Math.round(grossPence * (parentPct / 100));
+              const childPence = Math.round(grossPence * (childPct / 100));
+              const group = meta.transferGroup || `mc_split_${session.id}`;
+
+              if (childPence > 0) {
+                await stripe.transfers.create(
+                  {
+                    amount: childPence,
+                    currency: 'gbp',
+                    destination: meta.childStripeAccountId,
+                    source_transaction: chargeId,
+                    transfer_group: group,
+                    metadata: { eventId, communityId: evRow.community_id, role: 'child_chapter' },
+                  },
+                  { idempotencyKey: `split_child_${session.id}` }
+                );
+              }
+              if (parentPence > 0) {
+                await stripe.transfers.create(
+                  {
+                    amount: parentPence,
+                    currency: 'gbp',
+                    destination: meta.parentStripeAccountId,
+                    source_transaction: chargeId,
+                    transfer_group: group,
+                    metadata: { eventId, communityId: evRow.community_id, role: 'founding_parent_royalty', royaltyPct: String(parentPct) },
+                  },
+                  { idempotencyKey: `split_parent_${session.id}` }
+                );
+              }
+            }
+          } catch (splitErr) {
+            console.error('Chapter 3-way Stripe split transfer error:', splitErr);
+            await logServerError({
+              source: 'stripe_webhook_chapter_split',
+              message: splitErr?.message || 'Chapter 3-way split transfer failed',
+              context: { sessionId: session.id, eventId },
+            });
+          }
+        }
       }
     }
 

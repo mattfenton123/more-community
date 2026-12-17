@@ -3,7 +3,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from './AuthContext';
 import { initialExperiences } from '../lib/constants';
-import { createEventAction, proposeEventAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, checkInAttendeeAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
+import { createEventAction, proposeEventAction, deleteProposedEventAction, deleteEventAction, bulkUpdateEventSeriesAction, deleteReviewAction, deleteEventPhotoAction, deleteChannelAction, unlinkChapterAction, transferChapterLeadershipAction, generateChapterHandoverCodeAction, claimChapterHandoverAction, broadcastToChaptersAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, checkInAttendeeAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
 import { Capacitor } from '@capacitor/core';
 import { cleanLocationName, resolveLocationStringCoords, DEFAULT_RADIUS_MILES } from '../lib/location';
 import { resolveUserAvatar, getDefaultAvatar, isPlaceholderAvatar } from '../lib/avatar';
@@ -897,6 +897,7 @@ export function AppProvider({ children }) {
             if (k === 'parent') tagSettingsObj.parent_community_id = v;
             if (k === 'status') tagSettingsObj.chapter_status = v;
             if (k === 'royalty') tagSettingsObj.chapter_royalty = Number(v);
+            if (k === 'umbrella_pli') tagSettingsObj.umbrella_pli_covers_chapters = v === '1' || v === 'true';
           });
         }
 
@@ -946,7 +947,8 @@ export function AppProvider({ children }) {
           allowMemberGroups: allowMemberGroupsVal,
           parent_community_id: mergedSettings.parent_community_id || c.parent_community_id || null,
           chapter_status: mergedSettings.chapter_status || (mergedSettings.parent_community_id || c.parent_community_id ? 'pending_approval' : 'approved'),
-          chapter_royalty: mergedSettings.chapter_royalty !== undefined ? mergedSettings.chapter_royalty : 5,
+          chapter_royalty: mergedSettings.chapter_royalty !== undefined && !Number.isNaN(Number(mergedSettings.chapter_royalty)) ? Number(mergedSettings.chapter_royalty) : 5,
+          umbrella_pli_covers_chapters: Boolean(mergedSettings.umbrella_pli_covers_chapters),
           cover_brand_kit: mergedSettings.cover_brand_kit || c.cover_brand_kit || null,
           members: count,
           memberCount: count,
@@ -2848,8 +2850,12 @@ export function AppProvider({ children }) {
     const rawParentId = communityData.parent_community_id || null;
     const rawParentComm = rawParentId ? communities.find(c => c.id === rawParentId) : null;
     const parentId = rawParentComm?.parent_community_id || rawParentId;
+    const rootParentComm = parentId ? communities.find(c => c.id === parentId) : null;
     const chapterStatus = parentId ? (communityData.chapter_status || 'pending_approval') : 'approved';
-    const royaltyPercent = communityData.chapter_royalty !== undefined ? Number(communityData.chapter_royalty) : 5;
+    const inheritedRoyalty = rootParentComm?.chapter_royalty !== undefined ? Number(rootParentComm.chapter_royalty) : 5;
+    const royaltyPercent = communityData.chapter_royalty !== undefined
+      ? Math.min(25, Math.max(0, Number(communityData.chapter_royalty)))
+      : (parentId ? inheritedRoyalty : (communityData.cost === 'Free' ? 0 : 5));
 
     const initialSettings = {
       __type: "community_settings",
@@ -2860,7 +2866,8 @@ export function AppProvider({ children }) {
       allow_member_groups: communityData.allow_member_groups !== undefined ? Boolean(communityData.allow_member_groups) : true,
       parent_community_id: parentId,
       chapter_status: chapterStatus,
-      chapter_royalty: royaltyPercent
+      chapter_royalty: royaltyPercent,
+      umbrella_pli_covers_chapters: Boolean(communityData.umbrella_pli_covers_chapters)
     };
     if (typeof window !== "undefined") {
       try {
@@ -2901,7 +2908,7 @@ export function AppProvider({ children }) {
         description: communityData.description,
         tags: [
           ...(Array.isArray(communityData.tags) ? communityData.tags.filter(t => !(typeof t === 'string' && t.startsWith('__cfg:'))) : []),
-          `__cfg:chapters=${initialSettings.allow_chapters ? 1 : 0},pitches=${initialSettings.accepts_pitches ? 1 : 0},carpool=${initialSettings.allow_carpool ? 1 : 0},guests=${initialSettings.allow_guests ? 1 : 0},member_groups=${initialSettings.allow_member_groups ? 1 : 0}${parentId ? `,parent=${parentId},status=${chapterStatus},royalty=${royaltyPercent}` : ''}`
+          `__cfg:chapters=${initialSettings.allow_chapters ? 1 : 0},pitches=${initialSettings.accepts_pitches ? 1 : 0},carpool=${initialSettings.allow_carpool ? 1 : 0},guests=${initialSettings.allow_guests ? 1 : 0},member_groups=${initialSettings.allow_member_groups ? 1 : 0},royalty=${royaltyPercent},umbrella_pli=${initialSettings.umbrella_pli_covers_chapters ? 1 : 0}${parentId ? `,parent=${parentId},status=${chapterStatus}` : ''}`
         ],
         cover_image: communityData.image || communityData.cover_image || null,
         creatorId: user.id,
@@ -3376,11 +3383,19 @@ export function AppProvider({ children }) {
         updates.allowGuests !== undefined ||
         updates.allow_member_groups !== undefined ||
         updates.allowMemberGroups !== undefined ||
+        updates.parent_community_id !== undefined ||
+        updates.chapter_status !== undefined ||
+        updates.chapter_royalty !== undefined ||
+        updates.umbrella_pli_covers_chapters !== undefined ||
         updates.cover_brand_kit !== undefined;
 
       const parentId = updates.parent_community_id !== undefined ? updates.parent_community_id : (targetComm.parent_community_id || null);
       const chapterStatus = updates.chapter_status !== undefined ? updates.chapter_status : (targetComm.chapter_status || (parentId ? 'pending_approval' : 'approved'));
-      const chapterRoyalty = updates.chapter_royalty !== undefined ? Number(updates.chapter_royalty) : (targetComm.chapter_royalty !== undefined ? Number(targetComm.chapter_royalty) : 5);
+      const rawRoyalty = updates.chapter_royalty !== undefined ? Number(updates.chapter_royalty) : (targetComm.chapter_royalty !== undefined ? Number(targetComm.chapter_royalty) : 5);
+      const chapterRoyalty = Number.isFinite(rawRoyalty) ? Math.min(25, Math.max(0, Math.round(rawRoyalty))) : 5;
+      const umbrellaPli = updates.umbrella_pli_covers_chapters !== undefined
+        ? Boolean(updates.umbrella_pli_covers_chapters)
+        : Boolean(targetComm.umbrella_pli_covers_chapters);
       const nextCoverBrandKit = updates.cover_brand_kit !== undefined ? updates.cover_brand_kit : (targetComm.cover_brand_kit || null);
 
       const nextSettings = {
@@ -3393,6 +3408,7 @@ export function AppProvider({ children }) {
         parent_community_id: parentId,
         chapter_status: chapterStatus,
         chapter_royalty: chapterRoyalty,
+        umbrella_pli_covers_chapters: umbrellaPli,
         ...(nextCoverBrandKit ? { cover_brand_kit: nextCoverBrandKit } : {})
       };
 
@@ -3406,7 +3422,7 @@ export function AppProvider({ children }) {
         const baseTags = Array.isArray(updates.tags !== undefined ? updates.tags : targetComm.tags)
           ? (updates.tags !== undefined ? updates.tags : targetComm.tags).filter(t => !(typeof t === 'string' && t.startsWith('__cfg:')))
           : [];
-        const cfgStr = `__cfg:chapters=${nextSettings.allow_chapters ? 1 : 0},pitches=${nextSettings.accepts_pitches ? 1 : 0},carpool=${nextSettings.allow_carpool ? 1 : 0},guests=${nextSettings.allow_guests ? 1 : 0},member_groups=${nextSettings.allow_member_groups ? 1 : 0}${parentId ? `,parent=${parentId},status=${chapterStatus},royalty=${chapterRoyalty}` : ''}`;
+        const cfgStr = `__cfg:chapters=${nextSettings.allow_chapters ? 1 : 0},pitches=${nextSettings.accepts_pitches ? 1 : 0},carpool=${nextSettings.allow_carpool ? 1 : 0},guests=${nextSettings.allow_guests ? 1 : 0},member_groups=${nextSettings.allow_member_groups ? 1 : 0},royalty=${chapterRoyalty},umbrella_pli=${umbrellaPli ? 1 : 0}${parentId ? `,parent=${parentId},status=${chapterStatus}` : ''}`;
         dbUpdates.tags = [...baseTags, cfgStr];
       }
 
@@ -3431,6 +3447,7 @@ export function AppProvider({ children }) {
       delete dbUpdates.parent_community_id;
       delete dbUpdates.chapter_status;
       delete dbUpdates.chapter_royalty;
+      delete dbUpdates.umbrella_pli_covers_chapters;
       delete dbUpdates.cover_brand_kit;
       delete dbUpdates.autoWelcomeEnabled;
       delete dbUpdates.autoRemindersEnabled;
@@ -3652,6 +3669,48 @@ export function AppProvider({ children }) {
       toggleEventCoHost,
       respondCoHostInvite,
       cancelEvent,
+      deleteProposedEvent: async (eventId) => {
+        const token = await getActiveToken();
+        const res = await deleteProposedEventAction(eventId, token);
+        setEvents(prev => prev.filter(e => e.id !== eventId));
+        return res;
+      },
+      deleteEvent: async (eventId) => {
+        const token = await getActiveToken();
+        const res = await deleteEventAction(eventId, token);
+        setEvents(prev => prev.filter(e => e.id !== eventId));
+        return res;
+      },
+      bulkUpdateEventSeries: async (eventId, updates, mode = 'update_future') => {
+        const token = await getActiveToken();
+        const res = await bulkUpdateEventSeriesAction(eventId, updates, mode, token);
+        await refreshData();
+        return res;
+      },
+      deleteReview: async (reviewId) => {
+        const token = await getActiveToken();
+        const res = await deleteReviewAction(reviewId, token);
+        setReviews(prev => prev.filter(r => r.id !== reviewId));
+        return res;
+      },
+      deleteEventPhoto: async (eventId, photoUrl) => {
+        const token = await getActiveToken();
+        const res = await deleteEventPhotoAction(eventId, photoUrl, token);
+        setEvents(prev =>
+          prev.map(e =>
+            e.id === eventId
+              ? { ...e, galleryImages: res.galleryImages, gallery_images: res.galleryImages }
+              : e
+          )
+        );
+        return res;
+      },
+      deleteChannel: async (channelId) => {
+        const token = await getActiveToken();
+        const res = await deleteChannelAction(channelId, token);
+        setChannels(prev => prev.filter(ch => ch.id !== channelId));
+        return res;
+      },
       rsvpToEvent,
       updateAttendeeStatus,
       addEventPhoto,
@@ -3664,21 +3723,61 @@ export function AppProvider({ children }) {
       adminDeleteUser,
       updateCommunity,
       deleteCommunity,
-      approveChapter: async (chapterId) => {
-        await updateCommunity(chapterId, { chapter_status: 'approved' });
+      approveChapter: async (chapterId, overrideRoyalty) => {
         const targetComm = communities.find(c => c.id === chapterId);
+        const parentComm = targetComm?.parent_community_id
+          ? communities.find(c => c.id === targetComm.parent_community_id)
+          : null;
+        const lockedRoyalty = overrideRoyalty !== undefined
+          ? Math.min(25, Math.max(0, Math.round(Number(overrideRoyalty))))
+          : (targetComm?.chapter_royalty !== undefined
+              ? Number(targetComm.chapter_royalty)
+              : (parentComm?.chapter_royalty !== undefined ? Number(parentComm.chapter_royalty) : 5));
+        await updateCommunity(chapterId, { chapter_status: 'approved', chapter_royalty: lockedRoyalty });
         if (targetComm?.leader_id) {
           try {
             const token = await getActiveToken();
             await broadcastNotificationAction([{
               user_id: targetComm.leader_id,
               title: 'Chapter Approved! 🎉',
-              message: `Your chapter "${targetComm.name}" has been approved by the founding leader and is now active across the network!`,
+              message: `Your chapter "${targetComm.name}" has been approved by the founding leader (agreed network royalty: ${lockedRoyalty}%) and is now active!`,
               type: 'chapter',
               link: `/dashboard?tab=overview&community=${chapterId}`
             }], token, chapterId).catch(() => {});
           } catch (e) {}
         }
+      },
+      unlinkChapter: async (chapterId) => {
+        const token = await getActiveToken();
+        const res = await unlinkChapterAction(chapterId, token);
+        setCommunities(prev =>
+          prev.map(c =>
+            c.id === chapterId
+              ? { ...c, parent_community_id: null, chapter_status: 'approved', chapter_royalty: 0 }
+              : c
+          )
+        );
+        return res;
+      },
+      transferChapterLeadership: async (chapterId, newLeaderUserId) => {
+        const token = await getActiveToken();
+        const res = await transferChapterLeadershipAction(chapterId, newLeaderUserId, token);
+        await refreshData();
+        return res;
+      },
+      generateChapterHandoverCode: async (chapterId, options = {}) => {
+        const token = await getActiveToken();
+        return await generateChapterHandoverCodeAction(chapterId, token, options);
+      },
+      claimChapterHandover: async (chapterId, code) => {
+        const token = await getActiveToken();
+        const res = await claimChapterHandoverAction(chapterId, code, token);
+        await refreshData();
+        return res;
+      },
+      broadcastToChapters: async (parentCommunityId, payload) => {
+        const token = await getActiveToken();
+        return await broadcastToChaptersAction(parentCommunityId, payload, token);
       },
       declineChapter: async (chapterId) => {
         await updateCommunity(chapterId, { chapter_status: 'declined' });

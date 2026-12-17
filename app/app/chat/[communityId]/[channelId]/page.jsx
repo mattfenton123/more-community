@@ -66,6 +66,7 @@ export default function Chat() {
     uploadImage,
     channels,
     leaveChannel,
+    deleteChannel,
     events = [],
     eventRsvps = {},
     isLoading,
@@ -525,33 +526,79 @@ export default function Chat() {
           </div>
 
           {!isDirectMessage && (
-            <button
-              type="button"
-              onClick={() => {
-                setConfirmLeaveGroup(false);
-                setShowMembersModal(true);
-              }}
-              aria-label="View group members"
-              className="interactive-press"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '7px 11px',
-                borderRadius: '999px',
-                background: 'var(--surface-elevated)',
-                border: '1px solid var(--hairline-border-strong)',
-                color: 'var(--ink-primary)',
-                fontSize: '0.76rem',
-                fontWeight: 700,
-                cursor: 'pointer',
-                flexShrink: 0,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              <Users size={14} color={isPrivateGroup ? 'var(--teal-300)' : 'var(--brand-accent)'} />
-              <span>{roomParticipants.length}</span>
-            </button>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+              {currentChannelObj &&
+                currentChannelObj.id !== 'general' &&
+                String(currentChannelObj.name || '').toLowerCase() !== 'general' &&
+                (user?.isAdmin ||
+                  canManageCommunityChat(user, community, communityMemberships) ||
+                  (currentChannelObj.createdBy && currentChannelObj.createdBy === user?.id)) && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: `Delete #${currentChannelObj.name}?`,
+                        description:
+                          'This permanently deletes this channel and its chat history. The main #general club chat is unaffected.',
+                        confirmLabel: 'Delete Channel',
+                        tone: 'danger',
+                      });
+                      if (!ok) return;
+                      try {
+                        await deleteChannel(currentChannelObj.id);
+                        toast.success('Channel Deleted', `#${currentChannelObj.name} has been removed.`);
+                        navigate.push('/chat');
+                      } catch (err) {
+                        toast.error('Delete Failed', err?.message || 'Could not delete channel.');
+                      }
+                    }}
+                    title="Delete channel"
+                    aria-label={`Delete ${currentChannelObj.name} channel`}
+                    className="interactive-press"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: '32px',
+                      height: '32px',
+                      borderRadius: '999px',
+                      background: 'rgba(239, 68, 68, 0.1)',
+                      border: '1px solid rgba(239, 68, 68, 0.3)',
+                      color: '#ef4444',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmLeaveGroup(false);
+                  setShowMembersModal(true);
+                }}
+                aria-label="View group members"
+                className="interactive-press"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '7px 11px',
+                  borderRadius: '999px',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--hairline-border-strong)',
+                  color: 'var(--ink-primary)',
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                <Users size={14} color={isPrivateGroup ? 'var(--teal-300)' : 'var(--brand-accent)'} />
+                <span>{roomParticipants.length}</span>
+              </button>
+            </div>
           )}
         </div>
       </header>

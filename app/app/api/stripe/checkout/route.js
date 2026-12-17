@@ -33,6 +33,27 @@ const ADMIN_EMAILS = [
 
 const isPlatformAdminEmail = (email) => Boolean(email && ADMIN_EMAILS.includes(String(email).toLowerCase()));
 
+function extractChapterRoyaltyConfig(commRow) {
+  if (!commRow) return { parentId: null, royaltyPct: 0 };
+  const rawTags = Array.isArray(commRow.tags) ? commRow.tags : [];
+  const rawLinks = Array.isArray(commRow.external_links) ? commRow.external_links : [];
+  const linkObj = rawLinks.find((item) => item && item.__type === 'community_settings') || {};
+  const cfgTag = rawTags.find((t) => typeof t === 'string' && t.startsWith('__cfg:'));
+  const tagObj = {};
+  if (cfgTag) {
+    cfgTag.replace('__cfg:', '').split(',').forEach((pair) => {
+      const [k, v] = pair.split('=');
+      if (k === 'parent') tagObj.parent_community_id = v || null;
+      if (k === 'royalty') tagObj.chapter_royalty = Number(v);
+    });
+  }
+  const merged = { ...linkObj, ...tagObj };
+  const parentId = merged.parent_community_id || null;
+  const rawRoyalty = merged.chapter_royalty !== undefined ? Number(merged.chapter_royalty) : 0;
+  const royaltyPct = parentId && Number.isFinite(rawRoyalty) ? Math.min(25, Math.max(0, Math.round(rawRoyalty))) : 0;
+  return { parentId, royaltyPct };
+}
+
 export async function POST(req) {
   try {
     // 1. Rate limiting guard
@@ -89,6 +110,8 @@ export async function POST(req) {
     let verifiedTitle = '';
     let communityId = incomingCommunityId || '';
     let leaderStripeAccountId = null;
+    let parentStripeAccountId = null;
+    let parentRoyaltyPct = 0;
     let isSubscription = false;
     let recurringInterval = 'month';
     let feePercent = 5; // Default 5% standard platform fee
@@ -215,11 +238,11 @@ export async function POST(req) {
       communityId = eventData.community_id;
       isSubscription = false;
 
-      // Look up community leader's Stripe Connect account, visibility & Pro status from database
+      // Look up community leader's Stripe Connect account, chapter royalty & visibility from database
       if (communityId) {
         const { data: commData } = await supabase
           .from('communities')
-          .select('stripe_account_id, is_insured, insurance_tier, visibility, is_private, is_banned')
+          .select('stripe_account_id, is_insured, insurance_tier, visibility, is_private, is_banned, tags, external_links')
           .eq('id', communityId)
           .maybeSingle();
 
@@ -244,7 +267,24 @@ export async function POST(req) {
           if (commData.stripe_account_id && !commData.stripe_account_id.startsWith('acct_express_demo')) {
             leaderStripeAccountId = commData.stripe_account_id;
           }
-          // Flat 5% platform fee on paid event tickets (£0 added for buyers)
+          // Check if this is a child chapter with an active Founding Network Royalty (0-25%)
+          const { parentId, royaltyPct } = extractChapterRoyaltyConfig(commData);
+          if (parentId && royaltyPct > 0) {
+            const { data: parentComm } = await supabase
+              .from('communities')
+              .select('stripe_account_id')
+              .eq('id', parentId)
+              .maybeSingle();
+            if (
+              parentComm?.stripe_account_id &&
+              !parentComm.stripe_account_id.startsWith('acct_express_demo') &&
+              parentComm.stripe_account_id !== leaderStripeAccountId
+            ) {
+              parentStripeAccountId = parentComm.stripe_account_id;
+              parentRoyaltyPct = royaltyPct;
+            }
+          }
+          // Flat 5% More platform fee on paid event tickets (£0 added for buyers)
           feePercent = 5;
         }
       }
@@ -325,6 +365,21 @@ export async function POST(req) {
       return `${baseUrl}/events/${eventId}?checkout=cancelled`;
     };
 
+    // Verify Parent Chapter Connect account when 3-way chapter royalty split applies (> 0%)
+    let useThreeWaySplit = false;
+    let transferGroup = '';
+    if (hasConnectedLeader && type === 'event' && parentStripeAccountId && parentRoyaltyPct > 0) {
+      try {
+        const pAcct = await stripe.accounts.retrieve(parentStripeAccountId);
+        if (pAcct && !pAcct.deleted && pAcct.charges_enabled) {
+          useThreeWaySplit = true;
+          transferGroup = `mc_split_${eventId}_${Date.now()}`;
+        }
+      } catch (parentAcctErr) {
+        console.warn('Parent Connect account lookup failed; falling back to direct child payout:', parentAcctErr?.message);
+      }
+    }
+
     const sessionMetadata = {
       type,
       eventId: eventId || '',
@@ -335,6 +390,16 @@ export async function POST(req) {
       quantity: String(ticketQuantity),
       guestName: String(guestName || '').slice(0, 100),
       guestEmail: String(guestEmail || '').slice(0, 120),
+      ...(useThreeWaySplit
+        ? {
+            splitMode: 'separate_charges_transfers',
+            transferGroup,
+            childStripeAccountId: leaderStripeAccountId,
+            parentStripeAccountId,
+            parentRoyaltyPct: String(parentRoyaltyPct),
+            childSharePct: String(95 - parentRoyaltyPct),
+          }
+        : {}),
     };
 
     const useEmbedded = Boolean(embedded !== false && hasPublishableKey);
@@ -386,13 +451,19 @@ export async function POST(req) {
           application_fee_percent: feePercent,
         } : {})
       };
+    } else if (useThreeWaySplit) {
+      // 3-way chapter split via Stripe Separate Charges & Transfers (Child + Founding Parent + More 5%)
+      sessionConfig.payment_intent_data = {
+        transfer_group: transferGroup,
+        metadata: sessionMetadata,
+      };
     } else if (hasConnectedLeader && feePercent > 0) {
       sessionConfig.payment_intent_data = {
         application_fee_amount: Math.round(unitAmountPence * ticketQuantity * (feePercent / 100)),
       };
     }
 
-    const session = hasConnectedLeader
+    const session = hasConnectedLeader && !useThreeWaySplit
       ? await stripe.checkout.sessions.create(sessionConfig, { stripeAccount: leaderStripeAccountId })
       : await stripe.checkout.sessions.create(sessionConfig);
 
@@ -410,7 +481,7 @@ export async function POST(req) {
     return NextResponse.json({
       sessionId: session.id,
       clientSecret: session.client_secret || null,
-      stripeAccount: hasConnectedLeader ? leaderStripeAccountId : null,
+      stripeAccount: hasConnectedLeader && !useThreeWaySplit ? leaderStripeAccountId : null,
       returnUrl: resolvedReturnUrl,
       url: session.url || null,
       embedded: Boolean(useEmbedded && session.client_secret),
