@@ -350,7 +350,7 @@ if (heroContent && heroMesh) {
     function hydrateHero(events, totalComms) {
         var statusEl = document.getElementById('liveNetworkStatus');
         if (statusEl && totalComms) {
-            statusEl.textContent = totalComms + ' Local Communities Powered Free for Leaders';
+            statusEl.textContent = totalComms + ' UK Communities Powered Free for Leaders';
         }
         if (!heroCard) return;
         if (!events || events.length === 0) {

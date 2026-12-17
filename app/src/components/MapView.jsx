@@ -155,7 +155,7 @@ export default function MapView({
   const markersLayerRef = useRef(null);
   const hoverCircleRef = useRef(null);
   const hasInitializedBoundsRef = useRef(false);
-  const programmaticMoveRef = useRef(false);
+  const ignoreMoveUntilRef = useRef(Date.now() + 1200);
 
   const [filterType, setFilterType] = useState(initialFilterType); // 'all' | 'communities' | 'events'
   const [mapZoom, setMapZoom] = useState(DEFAULT_UK_ZOOM);
@@ -322,11 +322,10 @@ export default function MapView({
     const handleMoveOrZoomEnd = () => {
       setMapZoom(map.getZoom());
       setViewportBounds(map.getBounds());
-      if (programmaticMoveRef.current) {
-        programmaticMoveRef.current = false;
-      } else {
-        setShowSearchAreaBtn(true);
+      if (Date.now() < ignoreMoveUntilRef.current) {
+        return;
       }
+      setShowSearchAreaBtn(true);
     };
 
     map.on('moveend', handleMoveOrZoomEnd);
@@ -349,22 +348,18 @@ export default function MapView({
     };
   }, []);
 
-  // Swap crisp CartoDB Dark Matter / Voyager tiles dynamically on theme change
+  // Use zero-API-key OpenStreetMap tiles (native crisp light mode + clean dark filter in dark mode)
   useEffect(() => {
     const map = leafletMapRef.current;
     if (!map) return;
     if (tileLayerRef.current) {
       map.removeLayer(tileLayerRef.current);
     }
-    const tileUrl = isLight
-      ? 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
-      : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-    tileLayerRef.current = L.tileLayer(tileUrl, {
-      subdomains: 'abcd',
+    tileLayerRef.current = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(map);
-  }, [isLight]);
+  }, []);
 
   // Respond cleanly when global AreaFilterBar changes (e.g. user picks Bath 20 mi or Scotland)
   useEffect(() => {
@@ -372,7 +367,7 @@ export default function MapView({
     if (!map) return;
 
     if (areaFilter?.lat != null && areaFilter?.lng != null && areaFilter?.radiusMiles !== 'all') {
-      programmaticMoveRef.current = true;
+      ignoreMoveUntilRef.current = Date.now() + 1000;
       const z = getZoomForRadiusMiles(areaFilter.radiusMiles);
       map.flyTo([areaFilter.lat, areaFilter.lng], z, { duration: 0.7 });
       setActiveRegionJump('Custom');
@@ -385,7 +380,7 @@ export default function MapView({
     if (areaFilter?.region) {
       const reg = UK_NATIONS_AND_REGIONS.find((r) => r.id === areaFilter.region);
       if (reg) {
-        programmaticMoveRef.current = true;
+        ignoreMoveUntilRef.current = Date.now() + 1000;
         map.flyToBounds(reg.bounds, { padding: [30, 30], maxZoom: 11, duration: 0.7 });
         setActiveRegionJump(reg.id);
         setSearchedBounds(null);
@@ -398,7 +393,7 @@ export default function MapView({
     // Initial UK fit once when points load
     if (!hasInitializedBoundsRef.current && typeFilteredPoints.length > 0) {
       hasInitializedBoundsRef.current = true;
-      programmaticMoveRef.current = true;
+      ignoreMoveUntilRef.current = Date.now() + 1000;
       const coords = typeFilteredPoints.map((p) => [p.lat, p.lng]);
       try {
         map.fitBounds(L.latLngBounds(coords), { padding: [46, 46], maxZoom: 12 });
@@ -562,7 +557,7 @@ export default function MapView({
               // Same venue — zoom straight in & open multi-item list
               marker.bindPopup(buildMultiPinPopup(cl.points), { closeButton: false, className: 'custom-leaflet-popup' }).openPopup();
             } else {
-              programmaticMoveRef.current = false;
+              ignoreMoveUntilRef.current = 0;
               map.flyToBounds(bounds, { padding: [55, 55], maxZoom: 14, duration: 0.55 });
             }
           });
@@ -674,7 +669,7 @@ export default function MapView({
     if (!map) return;
     const lat = Number(place.lat);
     const lng = Number(place.lon);
-    programmaticMoveRef.current = true;
+    ignoreMoveUntilRef.current = Date.now() + 1000;
     map.flyTo([lat, lng], 10, { duration: 0.7 });
     setTimeout(() => {
       if (leafletMapRef.current) {
@@ -692,7 +687,7 @@ export default function MapView({
   const handleRegionJump = (regionObj) => {
     const map = leafletMapRef.current;
     if (!map) return;
-    programmaticMoveRef.current = true;
+    ignoreMoveUntilRef.current = Date.now() + 1000;
     if (!regionObj) {
       // All UK
       setActiveRegionJump('All UK');
@@ -769,6 +764,9 @@ export default function MapView({
         .custom-leaflet-popup .leaflet-popup-tip {
           background: #18181B !important;
           border: 1px solid rgba(255,255,255,0.15) !important;
+        }
+        .more-map-dark .leaflet-tile-pane {
+          filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%) saturate(85%);
         }
       `}</style>
 
@@ -938,13 +936,16 @@ export default function MapView({
         )}
       </div>
 
-      {/* Interactive Leaflet Map Frame */}
+      {/* Interactive Leaflet Map Frame (isolated stacking context so sticky navbar stays on top!) */}
       <div
+        className={isLight ? 'more-map-light' : 'more-map-dark'}
         style={{
           width: '100%',
           height: 'min(520px, 60dvh)',
           minHeight: '360px',
           position: 'relative',
+          isolation: 'isolate',
+          zIndex: 0,
           borderRadius: '20px',
           overflow: 'hidden',
           border: '1px solid var(--hairline-border-strong)',

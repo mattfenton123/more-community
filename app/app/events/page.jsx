@@ -2110,8 +2110,7 @@ export default function EventsHub() {
               </div>
 
               <div
-                className="hide-scrollbar"
-                style={{ display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto' }}
+                style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}
               >
                 <span
                   style={{
