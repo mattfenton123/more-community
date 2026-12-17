@@ -23,7 +23,12 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
-import { cleanLocationName, matchCommunityLocation } from '../lib/location';
+import {
+  cleanLocationName,
+  matchCommunityLocation,
+  getUkRegionForEntity,
+  UK_NATIONS_AND_REGIONS,
+} from '../lib/location';
 import { getCommunityPath } from '../lib/communityLinks';
 import { useToast } from '../components/Toast';
 import AppHeader from '../components/AppHeader';
@@ -266,7 +271,39 @@ export default function PartnerHub() {
     );
   }, [communities]);
 
+  const partnerRegionPills = useMemo(() => {
+    const counts = new Map();
+    let networkCount = 0;
+    const parentIds = new Set(
+      availableCommunities.map((c) => c.parent_community_id).filter(Boolean)
+    );
+
+    availableCommunities.forEach((c) => {
+      const reg = getUkRegionForEntity(c);
+      if (reg && reg !== 'United Kingdom') {
+        counts.set(reg, (counts.get(reg) || 0) + 1);
+      }
+      if (c.parent_community_id || parentIds.has(c.id)) {
+        networkCount += 1;
+      }
+    });
+
+    const pills = [{ id: 'All Regions', label: 'All UK', count: availableCommunities.length }];
+    if (networkCount > 1) {
+      pills.push({ id: 'Multi-Town Networks', label: '🏛️ Multi-Town Networks', count: networkCount });
+    }
+    UK_NATIONS_AND_REGIONS.forEach((r) => {
+      if (counts.has(r.id)) {
+        pills.push({ id: r.id, label: r.label, count: counts.get(r.id) });
+      }
+    });
+    return pills;
+  }, [availableCommunities]);
+
   const filteredCommunities = useMemo(() => {
+    const parentIds = new Set(
+      availableCommunities.map((c) => c.parent_community_id).filter(Boolean)
+    );
     return availableCommunities.filter((comm) => {
       if (selectedNiche !== 'All') {
         const nicheDef = NICHE_CATEGORIES.find((n) => n.id === selectedNiche);
@@ -277,9 +314,13 @@ export default function PartnerHub() {
           }
         }
       }
-      if (selectedRegion !== 'All Regions') {
-        const regionQuery = selectedRegion === 'South East (All)' ? 'south east' : selectedRegion;
-        if (!matchCommunityLocation(comm, regionQuery)) return false;
+      if (selectedRegion === 'Multi-Town Networks') {
+        if (!comm.parent_community_id && !parentIds.has(comm.id)) return false;
+      } else if (selectedRegion !== 'All Regions') {
+        const commRegion = getUkRegionForEntity(comm);
+        if (commRegion !== selectedRegion && !matchCommunityLocation(comm, selectedRegion)) {
+          return false;
+        }
       }
       if (locationSearch.trim() && !matchCommunityLocation(comm, locationSearch.trim())) {
         return false;
@@ -862,7 +903,7 @@ export default function PartnerHub() {
                   name="partnerLocationSearch"
                   type="text"
                   aria-label="Search clubs by town or county"
-                  placeholder="Search by town (e.g. Tunbridge Wells, Sevenoaks, Brighton) or county..."
+                  placeholder="Search by UK town, county, or network (e.g. Bath, Brighton, Bristol, Scotland)..."
                   value={locationSearch}
                   onChange={(e) => setLocationSearch(e.target.value)}
                   style={{
@@ -879,21 +920,15 @@ export default function PartnerHub() {
               </div>
             </div>
 
-            {/* Regional Filter Chips */}
+            {/* Dynamic UK Regional Filter Chips */}
             <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '8px', marginBottom: '10px' }} className="no-scrollbar">
-              {['All Regions', 'South East (All)', 'Kent', 'East Sussex', 'London'].map((reg) => {
-                const isSelected = selectedRegion === reg;
-                const matchCount =
-                  reg === 'All Regions'
-                    ? availableCommunities.length
-                    : availableCommunities.filter((c) =>
-                        matchCommunityLocation(c, reg === 'South East (All)' ? 'south east' : reg)
-                      ).length;
+              {partnerRegionPills.map((reg) => {
+                const isSelected = selectedRegion === reg.id;
                 return (
                   <button
-                    key={reg}
+                    key={reg.id}
                     type="button"
-                    onClick={() => setSelectedRegion(reg)}
+                    onClick={() => setSelectedRegion(reg.id)}
                     style={{
                       padding: '5px 12px',
                       borderRadius: '99px',
@@ -909,9 +944,9 @@ export default function PartnerHub() {
                       gap: '5px',
                     }}
                   >
-                    <span>{reg}</span>
+                    <span>{reg.label}</span>
                     <span style={{ fontSize: '0.7rem', opacity: 0.85, background: 'var(--surface-elevated)', padding: '1px 6px', borderRadius: '10px' }}>
-                      {matchCount}
+                      {reg.count}
                     </span>
                   </button>
                 );

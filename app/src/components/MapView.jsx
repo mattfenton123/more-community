@@ -3,507 +3,760 @@ import { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useRouter as useNavigate } from 'next/navigation';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { isEventUpcoming } from '../lib/calendar';
-import { cleanLocationName, formatShareLocation, findKnownLocation, parseLocationCoords, parseLocationRadius } from '../lib/location';
+import {
+  MagnifyingGlass as Search,
+  Crosshair,
+  MapPin,
+  CalendarBlank as Calendar,
+  Users,
+  X,
+  ArrowRight,
+  Compass,
+} from '@phosphor-icons/react';
+import { useAppContext } from '../context/AppContext';
+import { isEventUpcoming, parseEventDateTime } from '../lib/calendar';
+import {
+  cleanLocationName,
+  parseLocationRadius,
+  resolveEntityCoords,
+  getUkRegionForCoords,
+  UK_NATIONS_AND_REGIONS,
+  DEFAULT_UK_CENTER,
+  DEFAULT_UK_ZOOM,
+  haversineMiles,
+  formatDistanceMiles,
+} from '../lib/location';
+import { collapseRecurringEvents } from '../lib/eventSeries';
 import { getCommunityPath } from '../lib/communityLinks';
 import { getEventPath } from '../lib/eventLinks';
 
-// Regional anchor center: High Weald / Kent & East Sussex border
-const REGION_CENTER = [51.0800, 0.3000];
-
-// Verified geographic coordinates for all known communities and event venues
-const KNOWN_LOCATIONS = [
-  // Heathfield & Cuckoo Trail (More Shades of Golden, Mankind & walks)
-  { name: 'cuckoo trail car park', lat: 50.9685, lng: 0.2520 },
-  { name: 'cuckoo trail', lat: 50.9685, lng: 0.2520 },
-  { name: 'heathfield community hub', lat: 50.9680, lng: 0.2530 },
-  { name: 'community hub heathfield', lat: 50.9680, lng: 0.2530 },
-  { name: 'high st, heathfield', lat: 50.9680, lng: 0.2530 },
-  { name: 'heathfield', lat: 50.9680, lng: 0.2530 },
-  
-  // Bewl Water (More Community Walks - Visitor Centre & Main Car Park)
-  { name: 'bewl water car park', lat: 51.0793, lng: 0.3914 },
-  { name: 'bewl car park', lat: 51.0793, lng: 0.3914 },
-  { name: 'bewl visitor centre', lat: 51.0793, lng: 0.3914 },
-  { name: 'bewl water reservoir', lat: 51.0793, lng: 0.3914 },
-  { name: 'bewl reservoir', lat: 51.0793, lng: 0.3914 },
-  { name: 'bewl water', lat: 51.0793, lng: 0.3914 },
-  { name: 'bewl', lat: 51.0793, lng: 0.3914 },
-  { name: 'lamberhurst', lat: 51.0990, lng: 0.3950 },
-
-  // St Leonards-on-Sea & Hastings Coast (Ruth Breathes)
-  { name: 'st leonards-on-sea', lat: 50.8560, lng: 0.5560 },
-  { name: 'st leonards on sea', lat: 50.8560, lng: 0.5560 },
-  { name: 'st leonards', lat: 50.8560, lng: 0.5560 },
-  { name: 'hastings', lat: 50.8540, lng: 0.5730 },
-  { name: 'beachy head', lat: 50.7357, lng: 0.2412 },
-  { name: 'eastbourne', lat: 50.7684, lng: 0.2905 },
-
-  // Tunbridge Wells landmarks & spots (synced with verified location coordinates)
-  { name: 'pantiles bandstand', lat: 51.1257, lng: 0.2573 },
-  { name: 'pantiles', lat: 51.1263, lng: 0.2577 },
-  { name: 'calverley grounds', lat: 51.1305, lng: 0.2663 },
-  { name: 'calverley', lat: 51.1305, lng: 0.2663 },
-  { name: 'dunorlan park', lat: 51.1313, lng: 0.2867 },
-  { name: 'dunorlan', lat: 51.1313, lng: 0.2867 },
-  { name: 'camden road', lat: 51.1330, lng: 0.2630 },
-  { name: 'camden', lat: 51.1330, lng: 0.2630 },
-  { name: 'tw common', lat: 51.1302, lng: 0.2541 },
-  { name: 'tunbridge wells common', lat: 51.1302, lng: 0.2541 },
-  { name: 'the forum', lat: 51.1310, lng: 0.2650 },
-  { name: 'forum', lat: 51.1310, lng: 0.2650 },
-  { name: 'trinity theatre', lat: 51.1315, lng: 0.2640 },
-  { name: 'trinity', lat: 51.1315, lng: 0.2640 },
-  { name: 'assembly hall', lat: 51.1340, lng: 0.2625 },
-  { name: 'grosvenor', lat: 51.1280, lng: 0.2680 },
-  { name: 'st johns', lat: 51.1370, lng: 0.2560 },
-  { name: 'high street', lat: 51.1295, lng: 0.2615 },
-  { name: 'hawkenbury', lat: 51.1400, lng: 0.2770 },
-  { name: 'rusthall', lat: 51.1380, lng: 0.2350 },
-  { name: 'southborough', lat: 51.1550, lng: 0.2580 },
-  { name: 'tunbridge wells', lat: 51.1322, lng: 0.2637 },
-
-  // Surrounding Kent & East Sussex towns and nature spots
-  { name: 'bedgebury national pinetum', lat: 51.0827, lng: 0.4578 },
-  { name: 'bedgebury', lat: 51.0827, lng: 0.4578 },
-  { name: 'wadhurst', lat: 51.0620, lng: 0.3400 },
-  { name: 'crowborough', lat: 51.0550, lng: 0.1600 },
-  { name: 'mayfield', lat: 51.0200, lng: 0.2600 },
-  { name: 'eridge rocks', lat: 51.1039, lng: 0.2078 },
-  { name: 'eridge', lat: 51.1039, lng: 0.2078 },
-  { name: 'groombridge place', lat: 51.1189, lng: 0.1878 },
-  { name: 'groombridge', lat: 51.1189, lng: 0.1878 },
-  { name: 'penshurst place', lat: 51.1744, lng: 0.1828 },
-  { name: 'penshurst', lat: 51.1744, lng: 0.1828 },
-  { name: 'haysden country park', lat: 51.1895, lng: 0.2520 },
-  { name: 'tonbridge castle', lat: 51.1965, lng: 0.2740 },
-  { name: 'tonbridge', lat: 51.1965, lng: 0.2740 },
-  { name: 'sevenoaks', lat: 51.2720, lng: 0.1880 },
-  { name: 'ashdown forest', lat: 51.0667, lng: 0.0667 },
-  { name: 'ashdown', lat: 51.0667, lng: 0.0667 },
-  { name: 'uckfield', lat: 50.9700, lng: 0.0900 },
-  { name: 'kent & east sussex', lat: 51.0800, lng: 0.3300 },
-];
-
-// Direct accurate coordinates for our active platform communities
-const COMMUNITY_COORDS_MAP = {
-  'more-shades-of-golden-0rhnh': [50.9680, 0.2530],       // Heathfield, East Sussex
-  'mankind-heathfield-ymow0': [50.9680, 0.2530],          // Heathfield, East Sussex
-  'more-community-walks-qubcx': [51.0763, 0.3875],        // Bewl Water Car Park / High Weald
-  'more-performance-bresthing-6i2uv': [51.1322, 0.2637],   // Tunbridge Wells, Kent
-  'ruth-breathes-acut8': [50.8560, 0.5560],                // St Leonards-on-Sea
-};
-
-/**
- * Resolves reliable coordinates for a community.
- */
-function resolveCommunityCoords(comm, index) {
-  if (comm.lat && comm.lng && !isNaN(Number(comm.lat)) && !isNaN(Number(comm.lng))) {
-    return [Number(comm.lat), Number(comm.lng)];
-  }
-
-  const parsed = parseLocationCoords(comm.location_name);
-  if (parsed) {
-    return [parsed.lat, parsed.lng];
-  }
-
-  if (comm.id && COMMUNITY_COORDS_MAP[comm.id]) {
-    return COMMUNITY_COORDS_MAP[comm.id];
-  }
-
-  const textToScan = `${comm.location_name || ''} ${comm.description || ''} ${comm.name || ''}`.toLowerCase();
-  for (const loc of KNOWN_LOCATIONS) {
-    if (textToScan.includes(loc.name)) {
-      return [loc.lat, loc.lng];
-    }
-  }
-
-  // Stable pseudo-random fallback around regional center
-  let hash = 0;
-  const seed = String(comm.id || comm.name || index);
-  for (let i = 0; i < seed.length; i++) {
-    hash = ((hash << 5) - hash) + seed.charCodeAt(i);
-    hash |= 0;
-  }
-  const angle = ((Math.abs(hash) % 360) * Math.PI) / 180;
-  const radius = 0.005 + ((Math.abs(hash >> 3) % 100) / 100) * 0.015;
-  const lat = 51.1322 + radius * Math.cos(angle);
-  const lng = 0.2637 + radius * Math.sin(angle) * 1.5;
-
-  return [lat, lng];
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
-/**
- * Resolves reliable coordinates for an event.
- */
-function resolveEventCoords(event, index) {
-  if (event.lat && event.lng && !isNaN(Number(event.lat)) && !isNaN(Number(event.lng))) {
-    return [Number(event.lat), Number(event.lng)];
-  }
-
-  const parsed = parseLocationCoords(event.location);
-  if (parsed) {
-    return [parsed.lat, parsed.lng];
-  }
-
-  const known = findKnownLocation(event.location || '') || findKnownLocation(event.title || '');
-  if (known) {
-    return [known.lat, known.lng];
-  }
-
-  const textToScan = `${cleanLocationName(event.location) || ''} ${event.title || ''} ${event.description || ''}`.toLowerCase();
-  for (const loc of KNOWN_LOCATIONS) {
-    if (textToScan.includes(loc.name)) {
-      return [loc.lat, loc.lng];
-    }
-  }
-
-  if (event.communityId && COMMUNITY_COORDS_MAP[event.communityId]) {
-    const [cLat, cLng] = COMMUNITY_COORDS_MAP[event.communityId];
-    return [cLat + 0.0008, cLng + 0.0008];
-  }
-
-  return [51.1322, 0.2637];
+function getZoomForRadiusMiles(miles) {
+  const m = Number(miles);
+  if (!m || Number.isNaN(m)) return DEFAULT_UK_ZOOM;
+  if (m <= 5) return 12;
+  if (m <= 10) return 11;
+  if (m <= 20) return 10;
+  if (m <= 50) return 9;
+  return 7;
 }
 
 function createCommunityIcon(emoji) {
   return L.divIcon({
     html: `<div style="
-      width: 44px; height: 44px; border-radius: 14px;
-      background: rgba(27, 27, 27, 0.95);
-      backdrop-filter: blur(8px);
-      border: 2px solid rgba(235, 87, 56, 0.85);
+      width: 40px; height: 40px; border-radius: 13px;
+      background: rgba(24, 24, 27, 0.94);
+      border: 2px solid #EB5738;
       display: flex; align-items: center; justify-content: center;
-      font-size: 1.35rem;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.6), 0 0 14px rgba(235, 87, 56,0.35);
+      font-size: 1.2rem;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.45);
       cursor: pointer;
       position: relative;
-      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-    " onmouseover="this.style.transform='scale(1.15)'" onmouseout="this.style.transform='scale(1)'">
+      transition: transform 0.16s ease;
+    " onmouseover="this.style.transform='scale(1.12)'" onmouseout="this.style.transform='scale(1)'">
       ${emoji || '📍'}
-      <div style="position: absolute; bottom: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: #EB5738; border: 2px solid #1B1B1B;"></div>
+      <div style="position: absolute; bottom: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: #EB5738; border: 2px solid #18181B;"></div>
     </div>`,
-    iconSize: [44, 44],
-    iconAnchor: [22, 22],
-    popupAnchor: [0, -24],
+    iconSize: [40, 40],
+    iconAnchor: [20, 20],
+    popupAnchor: [0, -22],
     className: '',
   });
 }
 
-function createEventIcon(emoji = '📅') {
+function createEventIcon(emoji = '📅', seriesCount = 1) {
+  const badge =
+    seriesCount > 1
+      ? `<div style="position: absolute; top: -6px; right: -7px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 99px; background: #9333ea; color: #fff; font-size: 0.62rem; font-weight: 800; display: flex; align-items: center; justify-content: center; border: 1.5px solid #18181B;">${seriesCount}</div>`
+      : `<div style="position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: #f43f5e; border: 2px solid #18181B;"></div>`;
   return L.divIcon({
     html: `<div style="
-      width: 44px; height: 44px; border-radius: 14px;
-      background: rgba(27, 27, 27, 0.95);
-      backdrop-filter: blur(8px);
+      width: 38px; height: 38px; border-radius: 12px;
+      background: rgba(24, 24, 27, 0.94);
       border: 2px solid #a855f7;
       display: flex; align-items: center; justify-content: center;
-      font-size: 1.3rem;
-      box-shadow: 0 4px 20px rgba(0,0,0,0.6), 0 0 16px rgba(168,85,247,0.45);
+      font-size: 1.15rem;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.45);
       cursor: pointer;
       position: relative;
-      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-    " onmouseover="this.style.transform='scale(1.15)'" onmouseout="this.style.transform='scale(1)'">
+      transition: transform 0.16s ease;
+    " onmouseover="this.style.transform='scale(1.12)'" onmouseout="this.style.transform='scale(1)'">
       ${emoji}
-      <div style="position: absolute; top: -3px; right: -3px; width: 11px; height: 11px; border-radius: 50%; background: #f43f5e; border: 2px solid #1B1B1B;"></div>
+      ${badge}
     </div>`,
-    iconSize: [44, 44],
-    iconAnchor: [22, 22],
-    popupAnchor: [0, -24],
+    iconSize: [38, 38],
+    iconAnchor: [19, 19],
+    popupAnchor: [0, -22],
     className: '',
   });
 }
 
-export default function MapView({ communities = [], events = [], onSelect }) {
+function createClusterIcon(count, hasCommunities, hasEvents) {
+  const bg =
+    hasCommunities && hasEvents
+      ? 'linear-gradient(135deg, #EB5738 0%, #9333ea 100%)'
+      : hasEvents
+        ? 'linear-gradient(135deg, #9333ea 0%, #7e22ce 100%)'
+        : 'linear-gradient(135deg, #EB5738 0%, #c93d20 100%)';
+  const size = count >= 20 ? 48 : count >= 8 ? 44 : 40;
+  return L.divIcon({
+    html: `<div style="
+      width: ${size}px; height: ${size}px; border-radius: 999px;
+      background: ${bg};
+      border: 2.5px solid rgba(255,255,255,0.92);
+      color: #FFFFFF;
+      font-size: 0.85rem;
+      font-weight: 800;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 6px 22px rgba(0,0,0,0.45);
+      cursor: pointer;
+      transition: transform 0.16s ease;
+    " onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'">
+      ${count}
+    </div>`,
+    iconSize: [size, size],
+    iconAnchor: [size / 2, size / 2],
+    className: '',
+  });
+}
+
+function formatShortDate(dateStr, timeStr) {
+  const dt = parseEventDateTime(dateStr, timeStr);
+  if (dt && !Number.isNaN(dt.getTime())) {
+    return dt.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+  return dateStr || 'Upcoming';
+}
+
+export default function MapView({
+  communities = [],
+  events = [],
+  initialFilterType = 'all',
+  onSelect,
+}) {
+  const { theme, areaFilter, setAreaFilter } = useAppContext();
+  const isLight =
+    theme === 'light' ||
+    (theme === 'system' &&
+      typeof document !== 'undefined' &&
+      document.documentElement.getAttribute('data-theme') === 'light');
+
   const mapRef = useRef(null);
   const leafletMapRef = useRef(null);
+  const tileLayerRef = useRef(null);
   const markersLayerRef = useRef(null);
-  const [filterType, setFilterType] = useState('all'); // 'all' | 'communities' | 'events'
+  const hoverCircleRef = useRef(null);
+  const hasInitializedBoundsRef = useRef(false);
+  const programmaticMoveRef = useRef(false);
+
+  const [filterType, setFilterType] = useState(initialFilterType); // 'all' | 'communities' | 'events'
+  const [mapZoom, setMapZoom] = useState(DEFAULT_UK_ZOOM);
+  const [viewportBounds, setViewportBounds] = useState(null); // live map bounds
+  const [searchedBounds, setSearchedBounds] = useState(null); // bounds locked by "Search this area"
+  const [showSearchAreaBtn, setShowSearchAreaBtn] = useState(false);
+  const [activeRegionJump, setActiveRegionJump] = useState('All UK');
+  const [mapQuery, setMapQuery] = useState('');
+  const [mapSearchResults, setMapSearchResults] = useState([]);
+  const [isLocating, setIsLocating] = useState(false);
+
   const navigate = useNavigate();
   const communitiesRef = useRef(communities);
   communitiesRef.current = communities;
   const eventsRef = useRef(events);
   eventsRef.current = events;
 
-  // Make navigation globally callable from marker popup buttons
+  // Navigation bridges for Leaflet popup buttons
   useEffect(() => {
     window.__moreNavigateCommunity = (id) => {
-      const matched = (communitiesRef.current || []).find(c => c.id === id);
+      const matched = (communitiesRef.current || []).find((c) => c.id === id);
+      if (onSelect && matched) {
+        onSelect({ type: 'community', item: matched });
+        return;
+      }
       navigate.push(matched ? getCommunityPath(matched, communitiesRef.current) : `/community/${id}`);
     };
     window.__moreNavigateEvent = (id) => {
-      const matched = (eventsRef.current || []).find(e => e.id === id);
+      const matched = (eventsRef.current || []).find((e) => e.id === id);
+      if (onSelect && matched) {
+        onSelect({ type: 'event', item: matched });
+        return;
+      }
       navigate.push(matched ? getEventPath(matched, eventsRef.current) : `/events/${id}`);
     };
     return () => {
       delete window.__moreNavigateCommunity;
       delete window.__moreNavigateEvent;
     };
-  }, [navigate]);
+  }, [navigate, onSelect]);
 
-  // Filter out global or non-physical items from local map
-  const activeCommunities = useMemo(() => {
-    return (communities || []).filter(c => c.id !== 'more-leaders-network' && c.location_name !== 'Global');
+  // Resolve coordinates accurately for all communities (never dropping unknown items onto TW)
+  const mappedCommunities = useMemo(() => {
+    return (communities || [])
+      .filter((c) => c.id !== 'more-leaders-network' && c.location_name !== 'Global')
+      .map((c) => {
+        const coords = resolveEntityCoords(c);
+        if (!coords) return null;
+        return {
+          type: 'community',
+          id: `comm_${c.id}`,
+          item: c,
+          lat: coords.lat,
+          lng: coords.lng,
+          region: getUkRegionForCoords(coords.lat, coords.lng),
+        };
+      })
+      .filter(Boolean);
   }, [communities]);
 
-  const activeEvents = useMemo(() => {
-    return (events || []).filter(e => e.status !== 'cancelled' && isEventUpcoming(e));
-  }, [events]);
+  const commById = useMemo(
+    () => new Map((communities || []).map((c) => [c.id, c])),
+    [communities]
+  );
 
-  // Render or Update Leaflet Map
-  const renderLeaflet = useCallback(() => {
-    if (!mapRef.current) return;
+  // Deduplicate recurring events so each weekly series renders ONE crisp pin (showing next date + count)
+  const mappedEvents = useMemo(() => {
+    const upcoming = (events || []).filter((e) => e.status !== 'cancelled' && e.status !== 'proposed' && isEventUpcoming(e));
+    const collapsed = collapseRecurringEvents(upcoming);
+    return collapsed
+      .map((ev) => {
+        const comm = commById.get(ev.communityId || ev.community_id);
+        const coords = resolveEntityCoords(ev, comm);
+        if (!coords) return null;
+        return {
+          type: 'event',
+          id: `ev_${ev.id}`,
+          item: ev,
+          community: comm || null,
+          lat: coords.lat,
+          lng: coords.lng,
+          region: getUkRegionForCoords(coords.lat, coords.lng),
+        };
+      })
+      .filter(Boolean);
+  }, [events, commById]);
 
-    // 1. Initialize map if not yet created
-    if (!leafletMapRef.current) {
-      if (mapRef.current._leaflet_id) {
-        delete mapRef.current._leaflet_id;
+  // Dynamic UK regions present across mapped items
+  const availableRegions = useMemo(() => {
+    const counts = new Map();
+    [...mappedCommunities, ...mappedEvents].forEach((p) => {
+      if (p.region && p.region !== 'United Kingdom') {
+        counts.set(p.region, (counts.get(p.region) || 0) + 1);
       }
+    });
+    return UK_NATIONS_AND_REGIONS.filter((r) => counts.has(r.id)).map((r) => ({
+      ...r,
+      count: counts.get(r.id),
+    }));
+  }, [mappedCommunities, mappedEvents]);
 
-      const map = L.map(mapRef.current, {
-        center: REGION_CENTER,
-        zoom: 12,
-        zoomControl: false,
-        attributionControl: false,
+  // Points matching current type toggle
+  const typeFilteredPoints = useMemo(() => {
+    const list = [];
+    if (filterType === 'all' || filterType === 'communities') list.push(...mappedCommunities);
+    if (filterType === 'all' || filterType === 'events') list.push(...mappedEvents);
+    return list;
+  }, [filterType, mappedCommunities, mappedEvents]);
+
+  // Points currently inside the live viewport (for the "Search this area (X)" counter)
+  const pointsInLiveViewport = useMemo(() => {
+    if (!viewportBounds) return typeFilteredPoints;
+    return typeFilteredPoints.filter((p) => viewportBounds.contains([p.lat, p.lng]));
+  }, [typeFilteredPoints, viewportBounds]);
+
+  // Points displayed in the synced results list below the map:
+  // If user clicked "Search this area" (or zoomed/panned to a region), restrict list to those bounds!
+  const visibleListPoints = useMemo(() => {
+    const activeBounds = searchedBounds || viewportBounds;
+    const base = activeBounds
+      ? typeFilteredPoints.filter((p) => activeBounds.contains([p.lat, p.lng]))
+      : typeFilteredPoints;
+
+    if (areaFilter?.lat != null && areaFilter?.lng != null) {
+      return [...base].sort((a, b) => {
+        const dA = haversineMiles(areaFilter.lat, areaFilter.lng, a.lat, a.lng) ?? 9999;
+        const dB = haversineMiles(areaFilter.lat, areaFilter.lng, b.lat, b.lng) ?? 9999;
+        return dA - dB;
       });
+    }
+    return base;
+  }, [typeFilteredPoints, searchedBounds, viewportBounds, areaFilter?.lat, areaFilter?.lng]);
 
-      // OpenStreetMap tile layer (zero API key dependency, unlimited access)
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map);
-
-      L.control.zoom({ position: 'topright' }).addTo(map);
-
-      const markersGroup = L.layerGroup().addTo(map);
-      markersLayerRef.current = markersGroup;
-      leafletMapRef.current = map;
-
-      setTimeout(() => map.invalidateSize(), 100);
-      setTimeout(() => map.invalidateSize(), 350);
+  // Initialize Leaflet map once
+  useEffect(() => {
+    if (!mapRef.current || leafletMapRef.current) return;
+    if (mapRef.current._leaflet_id) {
+      delete mapRef.current._leaflet_id;
     }
 
+    const startCenter =
+      areaFilter?.lat != null && areaFilter?.lng != null
+        ? [areaFilter.lat, areaFilter.lng]
+        : DEFAULT_UK_CENTER;
+    const startZoom =
+      areaFilter?.lat != null && areaFilter?.lng != null
+        ? getZoomForRadiusMiles(areaFilter.radiusMiles)
+        : DEFAULT_UK_ZOOM;
+
+    const map = L.map(mapRef.current, {
+      center: startCenter,
+      zoom: startZoom,
+      zoomControl: false,
+      attributionControl: false,
+      minZoom: 5,
+      maxZoom: 18,
+    });
+
+    L.control.zoom({ position: 'topright' }).addTo(map);
+    const markersGroup = L.layerGroup().addTo(map);
+    markersLayerRef.current = markersGroup;
+    leafletMapRef.current = map;
+
+    const handleMoveOrZoomEnd = () => {
+      setMapZoom(map.getZoom());
+      setViewportBounds(map.getBounds());
+      if (programmaticMoveRef.current) {
+        programmaticMoveRef.current = false;
+      } else {
+        setShowSearchAreaBtn(true);
+      }
+    };
+
+    map.on('moveend', handleMoveOrZoomEnd);
+    map.on('zoomend', handleMoveOrZoomEnd);
+
+    setTimeout(() => {
+      map.invalidateSize();
+      setViewportBounds(map.getBounds());
+    }, 120);
+
+    return () => {
+      map.off('moveend', handleMoveOrZoomEnd);
+      map.off('zoomend', handleMoveOrZoomEnd);
+      map.remove();
+      leafletMapRef.current = null;
+      markersLayerRef.current = null;
+      tileLayerRef.current = null;
+      hoverCircleRef.current = null;
+      hasInitializedBoundsRef.current = false;
+    };
+  }, []);
+
+  // Swap crisp CartoDB Dark Matter / Voyager tiles dynamically on theme change
+  useEffect(() => {
+    const map = leafletMapRef.current;
+    if (!map) return;
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+    }
+    const tileUrl = isLight
+      ? 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png'
+      : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+    tileLayerRef.current = L.tileLayer(tileUrl, {
+      subdomains: 'abcd',
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+    }).addTo(map);
+  }, [isLight]);
+
+  // Respond cleanly when global AreaFilterBar changes (e.g. user picks Bath 20 mi or Scotland)
+  useEffect(() => {
+    const map = leafletMapRef.current;
+    if (!map) return;
+
+    if (areaFilter?.lat != null && areaFilter?.lng != null && areaFilter?.radiusMiles !== 'all') {
+      programmaticMoveRef.current = true;
+      const z = getZoomForRadiusMiles(areaFilter.radiusMiles);
+      map.flyTo([areaFilter.lat, areaFilter.lng], z, { duration: 0.7 });
+      setActiveRegionJump('Custom');
+      setSearchedBounds(null);
+      setShowSearchAreaBtn(false);
+      hasInitializedBoundsRef.current = true;
+      return;
+    }
+
+    if (areaFilter?.region) {
+      const reg = UK_NATIONS_AND_REGIONS.find((r) => r.id === areaFilter.region);
+      if (reg) {
+        programmaticMoveRef.current = true;
+        map.flyToBounds(reg.bounds, { padding: [30, 30], maxZoom: 11, duration: 0.7 });
+        setActiveRegionJump(reg.id);
+        setSearchedBounds(null);
+        setShowSearchAreaBtn(false);
+        hasInitializedBoundsRef.current = true;
+        return;
+      }
+    }
+
+    // Initial UK fit once when points load
+    if (!hasInitializedBoundsRef.current && typeFilteredPoints.length > 0) {
+      hasInitializedBoundsRef.current = true;
+      programmaticMoveRef.current = true;
+      const coords = typeFilteredPoints.map((p) => [p.lat, p.lng]);
+      try {
+        map.fitBounds(L.latLngBounds(coords), { padding: [46, 46], maxZoom: 12 });
+      } catch {
+        map.setView(DEFAULT_UK_CENTER, DEFAULT_UK_ZOOM);
+      }
+    }
+  }, [areaFilter?.lat, areaFilter?.lng, areaFilter?.radiusMiles, areaFilter?.region, typeFilteredPoints.length]);
+
+  // Render clustered markers based on current zoom level (zero overlapping pins!)
+  const renderMarkers = useCallback(() => {
     const map = leafletMapRef.current;
     const markersGroup = markersLayerRef.current;
     if (!map || !markersGroup) return;
 
     markersGroup.clearLayers();
+    if (hoverCircleRef.current) {
+      map.removeLayer(hoverCircleRef.current);
+      hoverCircleRef.current = null;
+    }
 
-    const allCoords = [];
+    // If "Search this area" is locked, show only markers inside searchedBounds
+    const activePoints = searchedBounds
+      ? typeFilteredPoints.filter((p) => searchedBounds.contains([p.lat, p.lng]))
+      : typeFilteredPoints;
 
-    // 2. Add Community Markers & Regional Coverage Circles
-    if (filterType === 'all' || filterType === 'communities') {
-      activeCommunities.forEach((comm, idx) => {
-        const [lat, lng] = resolveCommunityCoords(comm, idx);
-        allCoords.push([lat, lng]);
+    // Lightweight screen-pixel clustering (groups pins within 48px at zoom < 14)
+    const shouldCluster = mapZoom < 14;
+    const clusterPixelRadius = mapZoom <= 7 ? 52 : mapZoom <= 10 ? 44 : 38;
+    const clusters = [];
 
-        const radiusKm = parseLocationRadius(comm.location_name) || 5;
+    for (const pt of activePoints) {
+      const screenPt = map.latLngToLayerPoint([pt.lat, pt.lng]);
+      let matchedCluster = null;
 
-        // Render soft semi-transparent glowing coverage circle for the group's region
-        const circle = L.circle([lat, lng], {
-          radius: radiusKm * 1000,
-          color: '#D94628',
-          fillColor: '#EB5738',
-          fillOpacity: 0.15,
-          weight: 1.8,
-          dashArray: '6, 6'
+      if (shouldCluster) {
+        for (const cl of clusters) {
+          const dx = cl.px.x - screenPt.x;
+          const dy = cl.px.y - screenPt.y;
+          if (Math.hypot(dx, dy) <= clusterPixelRadius) {
+            matchedCluster = cl;
+            break;
+          }
+        }
+      } else {
+        // Even at high zoom, combine pins sharing exact identical venue coords (< 10px)
+        for (const cl of clusters) {
+          const dx = cl.px.x - screenPt.x;
+          const dy = cl.px.y - screenPt.y;
+          if (Math.hypot(dx, dy) <= 10) {
+            matchedCluster = cl;
+            break;
+          }
+        }
+      }
+
+      if (matchedCluster) {
+        matchedCluster.points.push(pt);
+        const n = matchedCluster.points.length;
+        matchedCluster.lat = (matchedCluster.lat * (n - 1) + pt.lat) / n;
+        matchedCluster.lng = (matchedCluster.lng * (n - 1) + pt.lng) / n;
+      } else {
+        clusters.push({
+          px: screenPt,
+          lat: pt.lat,
+          lng: pt.lng,
+          points: [pt],
+        });
+      }
+    }
+
+    const buildCommunityPopup = (comm) => {
+      const memberCount = comm.memberCount || comm.metrics?.members || comm.members || 1;
+      const costBadge = comm.cost || comm.metrics?.cost || 'Free';
+      const locText = cleanLocationName(comm.location_name || comm.location) || 'United Kingdom';
+      const emoji =
+        comm.category?.split(' ')[0] ||
+        (comm.name?.toLowerCase().includes('ice') ? '🧊' : comm.name?.toLowerCase().includes('golden') ? '🐶' : '📍');
+      return `
+        <div style="background:#18181B;border:1px solid rgba(235,87,56,0.45);border-radius:14px;padding:14px 15px;min-width:225px;max-width:270px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#fff;box-shadow:0 12px 30px rgba(0,0,0,0.55);">
+          <div style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;background:rgba(235,87,56,0.16);color:#F27257;font-size:0.68rem;font-weight:700;text-transform:uppercase;margin-bottom:7px;">
+            Community Group
+          </div>
+          <div style="display:flex;align-items:center;gap:7px;margin-bottom:5px;">
+            <span style="font-size:1.15rem;">${emoji}</span>
+            <div style="font-weight:700;font-size:0.93rem;line-height:1.25;">${escapeHtml(comm.name)}</div>
+          </div>
+          <div style="color:#94a3b8;font-size:0.76rem;margin-bottom:5px;">📍 ${escapeHtml(locText)}</div>
+          <div style="color:#cbd5e1;font-size:0.76rem;margin-bottom:11px;">
+            👥 ${memberCount} member${memberCount !== 1 ? 's' : ''} · <span style="color:#F27257;font-weight:600;">${escapeHtml(costBadge)}</span>
+          </div>
+          <button onclick="window.__moreNavigateCommunity('${escapeHtml(comm.id)}')" style="width:100%;background:linear-gradient(135deg,#EB5738,#C93D20);color:#fff;padding:8px 12px;border:none;border-radius:9px;font-size:0.8rem;font-weight:700;cursor:pointer;">
+            View Community →
+          </button>
+        </div>
+      `;
+    };
+
+    const buildEventPopup = (ev, comm) => {
+      const dateLabel = formatShortDate(ev.date, ev.time);
+      const timeLabel = ev.time ? ` · ${ev.time}` : '';
+      const locText = cleanLocationName(ev.location) || cleanLocationName(comm?.location_name) || 'Local Venue';
+      const seriesNote =
+        ev._seriesCount > 1
+          ? `<div style="color:#c084fc;font-size:0.72rem;font-weight:600;margin-bottom:6px;">🔁 ${escapeHtml(ev._cadenceLabel || 'Recurring')} · +${ev._moreDatesCount} more dates</div>`
+          : '';
+      return `
+        <div style="background:#18181B;border:1px solid rgba(168,85,247,0.45);border-radius:14px;padding:14px 15px;min-width:225px;max-width:270px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#fff;box-shadow:0 12px 30px rgba(0,0,0,0.55);">
+          <div style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;background:rgba(168,85,247,0.16);color:#d8b4fe;font-size:0.68rem;font-weight:700;text-transform:uppercase;margin-bottom:7px;">
+            Next Upcoming Event
+          </div>
+          <div style="font-weight:700;font-size:0.93rem;line-height:1.25;margin-bottom:4px;">${escapeHtml(ev.title)}</div>
+          ${comm ? `<div style="color:#F27257;font-size:0.74rem;font-weight:600;margin-bottom:4px;">${escapeHtml(comm.name)}</div>` : ''}
+          <div style="color:#fbbf24;font-size:0.76rem;font-weight:600;margin-bottom:4px;">🗓️ ${escapeHtml(dateLabel + timeLabel)}</div>
+          ${seriesNote}
+          <div style="color:#94a3b8;font-size:0.75rem;margin-bottom:11px;">📍 ${escapeHtml(locText)}</div>
+          <button onclick="window.__moreNavigateEvent('${escapeHtml(ev.id)}')" style="width:100%;background:linear-gradient(135deg,#9333ea,#7e22ce);color:#fff;padding:8px 12px;border:none;border-radius:9px;font-size:0.8rem;font-weight:700;cursor:pointer;">
+            View Event →
+          </button>
+        </div>
+      `;
+    };
+
+    const buildMultiPinPopup = (points) => {
+      const rows = points
+        .slice(0, 6)
+        .map((p) => {
+          if (p.type === 'community') {
+            return `<button onclick="window.__moreNavigateCommunity('${escapeHtml(p.item.id)}')" style="width:100%;text-align:left;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:9px;padding:8px 10px;color:#fff;cursor:pointer;margin-bottom:5px;display:block;">
+              <div style="font-size:0.66rem;color:#F27257;font-weight:700;text-transform:uppercase;">Group</div>
+              <div style="font-size:0.82rem;font-weight:700;">${escapeHtml(p.item.name)}</div>
+            </button>`;
+          }
+          return `<button onclick="window.__moreNavigateEvent('${escapeHtml(p.item.id)}')" style="width:100%;text-align:left;background:rgba(168,85,247,0.12);border:1px solid rgba(168,85,247,0.28);border-radius:9px;padding:8px 10px;color:#fff;cursor:pointer;margin-bottom:5px;display:block;">
+            <div style="font-size:0.66rem;color:#d8b4fe;font-weight:700;text-transform:uppercase;">Event · ${escapeHtml(formatShortDate(p.item.date, p.item.time))}</div>
+            <div style="font-size:0.82rem;font-weight:700;">${escapeHtml(p.item.title)}${p.community ? ` (${escapeHtml(p.community.name)})` : ''}</div>
+          </button>`;
+        })
+        .join('');
+      return `
+        <div style="background:#18181B;border:1px solid rgba(255,255,255,0.18);border-radius:14px;padding:12px;min-width:235px;max-width:280px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#fff;box-shadow:0 12px 30px rgba(0,0,0,0.6);">
+          <div style="font-size:0.75rem;font-weight:700;color:#94a3b8;margin-bottom:8px;">${points.length} items at this spot</div>
+          ${rows}
+        </div>
+      `;
+    };
+
+    clusters.forEach((cl) => {
+      if (cl.points.length > 1) {
+        const hasCommunities = cl.points.some((p) => p.type === 'community');
+        const hasEvents = cl.points.some((p) => p.type === 'event');
+        const marker = L.marker([cl.lat, cl.lng], {
+          icon: createClusterIcon(cl.points.length, hasCommunities, hasEvents),
         }).addTo(markersGroup);
 
-        circle.on('mouseover', () => {
-          circle.setStyle({ fillOpacity: 0.28, weight: 2.5, color: '#F27257' });
-        });
-        circle.on('mouseout', () => {
-          circle.setStyle({ fillOpacity: 0.15, weight: 1.8, color: '#D94628' });
-        });
+        if (shouldCluster) {
+          marker.on('click', () => {
+            const bounds = L.latLngBounds(cl.points.map((p) => [p.lat, p.lng]));
+            const span = bounds.getNorthEast().distanceTo(bounds.getSouthWest());
+            if (span < 250) {
+              // Same venue — zoom straight in & open multi-item list
+              marker.bindPopup(buildMultiPinPopup(cl.points), { closeButton: false, className: 'custom-leaflet-popup' }).openPopup();
+            } else {
+              programmaticMoveRef.current = false;
+              map.flyToBounds(bounds, { padding: [55, 55], maxZoom: 14, duration: 0.55 });
+            }
+          });
+        } else {
+          marker.bindPopup(buildMultiPinPopup(cl.points), {
+            closeButton: false,
+            className: 'custom-leaflet-popup',
+            offset: [0, -8],
+          });
+        }
+        return;
+      }
 
-        const emoji = comm.category?.split(' ')[0] || comm.tags?.[0]?.split(' ')[0] || (comm.name?.toLowerCase().includes('golden') ? '🐶' : comm.name?.toLowerCase().includes('walk') ? '🚶' : '🧘');
-        const marker = L.marker([lat, lng], {
+      const pt = cl.points[0];
+      if (pt.type === 'community') {
+        const comm = pt.item;
+        const emoji =
+          comm.name?.toLowerCase().includes('ice')
+            ? '🧊'
+            : comm.name?.toLowerCase().includes('golden')
+              ? '🐶'
+              : comm.name?.toLowerCase().includes('walk')
+                ? '🚶'
+                : comm.name?.toLowerCase().includes('breath')
+                  ? '🌬️'
+                  : '👥';
+        const marker = L.marker([pt.lat, pt.lng], {
           icon: createCommunityIcon(emoji),
         }).addTo(markersGroup);
 
-        circle.on('click', () => {
-          marker.openPopup();
+        // Show coverage radius ONLY on hover (prevents cluttered red spiderwebs)
+        marker.on('mouseover', () => {
+          const radiusKm = parseLocationRadius(comm.location_name) || 8;
+          if (hoverCircleRef.current) map.removeLayer(hoverCircleRef.current);
+          hoverCircleRef.current = L.circle([pt.lat, pt.lng], {
+            radius: radiusKm * 1000,
+            color: '#EB5738',
+            fillColor: '#EB5738',
+            fillOpacity: 0.12,
+            weight: 1.5,
+            dashArray: '5, 5',
+            interactive: false,
+          }).addTo(map);
+        });
+        marker.on('mouseout', () => {
+          if (hoverCircleRef.current) {
+            map.removeLayer(hoverCircleRef.current);
+            hoverCircleRef.current = null;
+          }
         });
 
-        const memberCount = comm.memberCount || comm.metrics?.members || comm.members || 1;
-        const costBadge = comm.cost || comm.metrics?.cost || 'Free';
-        const locationText = cleanLocationName(comm.location_name) || (comm.id === 'more-shades-of-golden-0rhnh' ? 'Heathfield, East Sussex' : comm.id === 'more-community-walks-qubcx' ? 'Bewl Water, Kent & East Sussex' : 'Tunbridge Wells, Kent');
-
-        const popupHtml = `
-          <div style="
-            background: #1B1B1B;
-            border: 1px solid rgba(235, 87, 56,0.35);
-            border-radius: 14px;
-            padding: 14px 16px;
-            min-width: 220px;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            color: white;
-            box-shadow: 0 12px 30px rgba(0,0,0,0.6);
-          ">
-            <div style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; background: rgba(235, 87, 56,0.15); color: #F27257; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; margin-bottom: 8px;">
-              <span>Community Area • ~${radiusKm}km radius</span>
-            </div>
-            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
-              <span style="font-size: 1.25rem;">${emoji}</span>
-              <div style="font-weight: 700; color: white; font-size: 0.95rem; line-height: 1.2;">
-                ${comm.name}
-              </div>
-            </div>
-            <div style="color: #94a3b8; font-size: 0.78rem; margin-bottom: 6px;">
-              📍 ${locationText}
-            </div>
-            <div style="color: #cbd5e1; font-size: 0.78rem; margin-bottom: 12px;">
-              👥 ${memberCount} member${memberCount !== 1 ? 's' : ''} • <span style="color: #F27257; font-weight: 600;">${costBadge}</span>
-            </div>
-            <button 
-              onclick="window.__moreNavigateCommunity('${comm.id}')"
-              style="
-                width: 100%;
-                background: linear-gradient(135deg, #D94628 0%, #B83D22 100%);
-                color: white;
-                padding: 9px 12px;
-                border: none;
-                border-radius: 8px;
-                font-size: 0.8rem;
-                font-weight: 600;
-                cursor: pointer;
-                transition: transform 0.15s;
-              "
-              onmouseover="this.style.opacity='0.9'"
-              onmouseout="this.style.opacity='1'"
-            >
-              View Community →
-            </button>
-          </div>
-        `;
-
-        marker.bindPopup(popupHtml, {
+        marker.bindPopup(buildCommunityPopup(comm), {
           closeButton: false,
           className: 'custom-leaflet-popup',
           offset: [0, -8],
         });
-      });
-    }
-
-    // 3. Add Event Markers
-    if (filterType === 'all' || filterType === 'events') {
-      activeEvents.forEach((ev, idx) => {
-        const [lat, lng] = resolveEventCoords(ev, idx);
-        allCoords.push([lat, lng]);
-
-        const evEmoji = ev.title?.toLowerCase().includes('walk') ? '🚶' : ev.title?.toLowerCase().includes('dog') ? '🐶' : '📅';
-        const marker = L.marker([lat, lng], {
-          icon: createEventIcon(evEmoji),
+      } else {
+        const ev = pt.item;
+        const evEmoji = ev.title?.toLowerCase().includes('dip')
+          ? '🧊'
+          : ev.title?.toLowerCase().includes('walk')
+            ? '🚶'
+            : ev.title?.toLowerCase().includes('dog')
+              ? '🐶'
+              : '📅';
+        const marker = L.marker([pt.lat, pt.lng], {
+          icon: createEventIcon(evEmoji, ev._seriesCount || 1),
         }).addTo(markersGroup);
 
-        const dateStr = ev.date ? new Date(ev.date + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : 'Upcoming';
-        const timeStr = ev.time ? ` • ${ev.time}` : '';
-        const attendeeCount = ev.attendees || 0;
-
-        const popupHtml = `
-          <div style="
-            background: #1B1B1B;
-            border: 1px solid rgba(168,85,247,0.35);
-            border-radius: 14px;
-            padding: 14px 16px;
-            min-width: 230px;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            color: white;
-            box-shadow: 0 12px 30px rgba(0,0,0,0.6);
-          ">
-            <div style="display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; background: rgba(168,85,247,0.15); color: #c084fc; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; margin-bottom: 8px;">
-              <span>Upcoming Event</span>
-            </div>
-            <div style="font-weight: 700; color: white; font-size: 0.95rem; line-height: 1.25; margin-bottom: 6px;">
-              ${ev.title}
-            </div>
-            <div style="color: #f59e0b; font-size: 0.78rem; font-weight: 600; margin-bottom: 4px;">
-              🗓️ ${dateStr}${timeStr}
-            </div>
-            <div style="color: #94a3b8; font-size: 0.78rem; margin-bottom: 6px;">
-              📍 ${cleanLocationName(ev.location) || 'See event details'}
-            </div>
-            <div style="color: #cbd5e1; font-size: 0.78rem; margin-bottom: 12px;">
-              👥 ${attendeeCount} attending
-            </div>
-            <button 
-              onclick="window.__moreNavigateEvent('${ev.id}')"
-              style="
-                width: 100%;
-                background: linear-gradient(135deg, #9333ea 0%, #7e22ce 100%);
-                color: white;
-                padding: 9px 12px;
-                border: none;
-                border-radius: 8px;
-                font-size: 0.8rem;
-                font-weight: 600;
-                cursor: pointer;
-              "
-              onmouseover="this.style.opacity='0.9'"
-              onmouseout="this.style.opacity='1'"
-            >
-              View Event Details →
-            </button>
-          </div>
-        `;
-
-        marker.bindPopup(popupHtml, {
+        marker.bindPopup(buildEventPopup(ev, pt.community), {
           closeButton: false,
           className: 'custom-leaflet-popup',
           offset: [0, -8],
         });
-      });
-    }
+      }
+    });
+  }, [typeFilteredPoints, mapZoom, searchedBounds]);
 
-    // 4. Smoothly fit bounds to show all points across Tunbridge Wells, Bewl Water, and Heathfield
-    if (allCoords.length > 0) {
+  useEffect(() => {
+    renderMarkers();
+  }, [renderMarkers]);
+
+  // In-map UK town/postcode search
+  useEffect(() => {
+    const q = mapQuery.trim();
+    if (q.length < 2) {
+      setMapSearchResults([]);
+      return;
+    }
+    let cancelled = false;
+    const t = setTimeout(async () => {
       try {
-        const bounds = L.latLngBounds(allCoords);
-        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
-      } catch (e) {
-        map.setView(REGION_CENTER, 11);
+        const res = await fetch(`/api/places/search?q=${encodeURIComponent(q)}`);
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (!cancelled) {
+          setMapSearchResults((data?.results || []).filter((r) => r.lat != null && r.lon != null).slice(0, 5));
+        }
+      } catch {}
+    }, 260);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
+  }, [mapQuery]);
+
+  const handleFlyToPlace = (place) => {
+    const map = leafletMapRef.current;
+    if (!map) return;
+    const lat = Number(place.lat);
+    const lng = Number(place.lon);
+    programmaticMoveRef.current = true;
+    map.flyTo([lat, lng], 10, { duration: 0.7 });
+    setTimeout(() => {
+      if (leafletMapRef.current) {
+        const b = leafletMapRef.current.getBounds();
+        setViewportBounds(b);
+        setSearchedBounds(b);
       }
-    } else {
-      map.setView(REGION_CENTER, 11);
+    }, 760);
+    setMapQuery('');
+    setMapSearchResults([]);
+    setActiveRegionJump('Custom');
+    setShowSearchAreaBtn(false);
+  };
+
+  const handleRegionJump = (regionObj) => {
+    const map = leafletMapRef.current;
+    if (!map) return;
+    programmaticMoveRef.current = true;
+    if (!regionObj) {
+      // All UK
+      setActiveRegionJump('All UK');
+      setSearchedBounds(null);
+      setShowSearchAreaBtn(false);
+      if (typeFilteredPoints.length > 0) {
+        map.flyToBounds(L.latLngBounds(typeFilteredPoints.map((p) => [p.lat, p.lng])), {
+          padding: [45, 45],
+          maxZoom: 11,
+          duration: 0.65,
+        });
+      } else {
+        map.flyTo(DEFAULT_UK_CENTER, DEFAULT_UK_ZOOM, { duration: 0.65 });
+      }
+      return;
     }
-
-    map.invalidateSize();
-  }, [activeCommunities, activeEvents, filterType]);
-
-  // Main effect to drive map rendering
-  useEffect(() => {
-    renderLeaflet();
-
-    const handleResize = () => {
+    setActiveRegionJump(regionObj.id);
+    map.flyToBounds(regionObj.bounds, { padding: [26, 26], maxZoom: 11, duration: 0.65 });
+    setTimeout(() => {
       if (leafletMapRef.current) {
-        leafletMapRef.current.invalidateSize();
+        const b = leafletMapRef.current.getBounds();
+        setViewportBounds(b);
+        setSearchedBounds(b);
       }
-    };
-    window.addEventListener('resize', handleResize);
+    }, 700);
+    setShowSearchAreaBtn(false);
+  };
 
-    return () => {
-      window.removeEventListener('resize', handleResize);
-    };
-  }, [renderLeaflet]);
+  const handleSearchThisArea = () => {
+    const map = leafletMapRef.current;
+    if (!map) return;
+    const b = map.getBounds();
+    setViewportBounds(b);
+    setSearchedBounds(b);
+    setShowSearchAreaBtn(false);
+    setActiveRegionJump('This Area');
+  };
 
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (leafletMapRef.current) {
-        leafletMapRef.current.remove();
-        leafletMapRef.current = null;
-        markersLayerRef.current = null;
-      }
-      if (mapRef.current && mapRef.current._leaflet_id) {
-        delete mapRef.current._leaflet_id;
-      }
-    };
-  }, []);
+  const handleNearMe = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude, longitude } = pos.coords;
+        setAreaFilter({
+          label: 'Near You',
+          lat: latitude,
+          lng: longitude,
+          radiusMiles: 20,
+          region: null,
+          isUserSet: true,
+        });
+        setIsLocating(false);
+      },
+      () => setIsLocating(false),
+      { enableHighAccuracy: false, timeout: 8000 }
+    );
+  };
 
-  const totalPoints = activeCommunities.length + activeEvents.length;
+  const visibleCommunitiesCount = visibleListPoints.filter((p) => p.type === 'community').length;
+  const visibleEventsCount = visibleListPoints.filter((p) => p.type === 'event').length;
 
   return (
-    <div style={{ width: '100%', height: '100%', position: 'relative' }}>
+    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '12px' }}>
       <style>{`
         .custom-leaflet-popup .leaflet-popup-content-wrapper {
           background: transparent !important;
@@ -512,95 +765,469 @@ export default function MapView({ communities = [], events = [], onSelect }) {
           padding: 0 !important;
           border-radius: 14px !important;
         }
-        .custom-leaflet-popup .leaflet-popup-content {
-          margin: 0 !important;
-        }
+        .custom-leaflet-popup .leaflet-popup-content { margin: 0 !important; }
         .custom-leaflet-popup .leaflet-popup-tip {
-          background: #1B1B1B !important;
+          background: #18181B !important;
           border: 1px solid rgba(255,255,255,0.15) !important;
         }
       `}</style>
 
-      {/* Floating Filter Bar */}
-      <div style={{
-        position: 'absolute',
-        top: '16px',
-        left: '16px',
-        zIndex: 1000,
-        display: 'flex',
-        gap: '6px',
-        background: 'rgba(27, 27, 27, 0.85)',
-        backdropFilter: 'blur(12px)',
-        padding: '5px',
-        borderRadius: '12px',
-        border: '1px solid rgba(255, 255, 255, 0.12)',
-        boxShadow: '0 8px 24px rgba(0,0,0,0.5)'
-      }}>
-        <button
-          onClick={() => setFilterType('all')}
-          className="interactive-press"
-          style={{
-            background: filterType === 'all' ? 'rgba(235, 87, 56,0.2)' : 'transparent',
-            border: filterType === 'all' ? '1px solid rgba(235, 87, 56,0.4)' : '1px solid transparent',
-            color: filterType === 'all' ? '#F27257' : 'var(--slate-400)',
-            padding: '6px 12px',
-            borderRadius: '8px',
-            fontSize: '0.75rem',
-            fontWeight: 600,
-            cursor: 'pointer'
-          }}
-        >
-          All ({totalPoints})
-        </button>
-        <button
-          onClick={() => setFilterType('communities')}
-          className="interactive-press"
-          style={{
-            background: filterType === 'communities' ? 'rgba(235, 87, 56,0.2)' : 'transparent',
-            border: filterType === 'communities' ? '1px solid rgba(235, 87, 56,0.4)' : '1px solid transparent',
-            color: filterType === 'communities' ? '#F27257' : 'var(--slate-400)',
-            padding: '6px 12px',
-            borderRadius: '8px',
-            fontSize: '0.75rem',
-            fontWeight: 600,
-            cursor: 'pointer'
-          }}
-        >
-          👥 Groups ({activeCommunities.length})
-        </button>
-        <button
-          onClick={() => setFilterType('events')}
-          className="interactive-press"
-          style={{
-            background: filterType === 'events' ? 'rgba(168,85,247,0.2)' : 'transparent',
-            border: filterType === 'events' ? '1px solid rgba(168,85,247,0.4)' : '1px solid transparent',
-            color: filterType === 'events' ? '#c084fc' : 'var(--slate-400)',
-            padding: '6px 12px',
-            borderRadius: '8px',
-            fontSize: '0.75rem',
-            fontWeight: 600,
-            cursor: 'pointer'
-          }}
-        >
-          📅 Events ({activeEvents.length})
-        </button>
+      {/* Top Controls: UK Map Search + Region Quick-Jumps */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          {/* In-map UK Town/Postcode Search */}
+          <div style={{ position: 'relative', flex: '1 1 240px', minWidth: 0 }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                padding: '8px 12px',
+                borderRadius: '12px',
+                background: 'var(--surface-card)',
+                border: '1px solid var(--hairline-border-strong)',
+              }}
+            >
+              <Search size={15} color="var(--ink-muted)" />
+              <input
+                type="text"
+                placeholder="Fly to UK town or postcode (e.g. Bath, Brighton, IV36)..."
+                value={mapQuery}
+                onChange={(e) => setMapQuery(e.target.value)}
+                style={{
+                  flex: 1,
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--ink-primary)',
+                  fontSize: '0.84rem',
+                  outline: 'none',
+                  minWidth: 0,
+                }}
+              />
+              {mapQuery && (
+                <button
+                  type="button"
+                  onClick={() => { setMapQuery(''); setMapSearchResults([]); }}
+                  aria-label="Clear map search"
+                  style={{ background: 'none', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer', display: 'flex' }}
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+
+            {mapSearchResults.length > 0 && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 6px)',
+                  left: 0,
+                  right: 0,
+                  background: 'var(--surface-card)',
+                  border: '1px solid var(--hairline-border-strong)',
+                  borderRadius: '12px',
+                  padding: '6px',
+                  zIndex: 1200,
+                  boxShadow: '0 14px 36px rgba(0,0,0,0.35)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '4px',
+                }}
+              >
+                {mapSearchResults.map((r, i) => (
+                  <button
+                    key={r.id || i}
+                    type="button"
+                    onClick={() => handleFlyToPlace(r)}
+                    style={{
+                      textAlign: 'left',
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      background: 'var(--surface-elevated)',
+                      border: 'none',
+                      color: 'var(--ink-primary)',
+                      fontSize: '0.82rem',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '7px',
+                    }}
+                  >
+                    <MapPin size={13} color="var(--brand-accent)" />
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {r.name || r.address} {r.area ? `· ${r.area}` : ''}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleNearMe}
+            disabled={isLocating}
+            className="interactive-press"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '8px 13px',
+              borderRadius: '12px',
+              background: 'var(--surface-card)',
+              border: '1px solid var(--hairline-border-strong)',
+              color: 'var(--ink-primary)',
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              cursor: isLocating ? 'wait' : 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <Crosshair size={14} color="var(--brand-accent)" />
+            <span>{isLocating ? 'Locating...' : 'Near Me'}</span>
+          </button>
+        </div>
+
+        {/* UK Region Quick-Jump Strip */}
+        {availableRegions.length > 0 && (
+          <div className="hide-scrollbar" style={{ display: 'flex', gap: '6px', overflowX: 'auto', alignItems: 'center', paddingBottom: '2px' }}>
+            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>
+              Zoom to Region:
+            </span>
+            <button
+              type="button"
+              onClick={() => handleRegionJump(null)}
+              style={{
+                padding: '5px 11px',
+                borderRadius: '999px',
+                fontSize: '0.75rem',
+                fontWeight: activeRegionJump === 'All UK' ? 700 : 600,
+                background: activeRegionJump === 'All UK' ? 'var(--ink-primary)' : 'var(--surface-card)',
+                color: activeRegionJump === 'All UK' ? 'var(--surface-canvas)' : 'var(--ink-secondary)',
+                border: activeRegionJump === 'All UK' ? '1px solid var(--ink-primary)' : '1px solid var(--hairline-border)',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              All UK
+            </button>
+            {availableRegions.map((reg) => {
+              const active = activeRegionJump === reg.id;
+              return (
+                <button
+                  key={reg.id}
+                  type="button"
+                  onClick={() => handleRegionJump(reg)}
+                  style={{
+                    padding: '5px 11px',
+                    borderRadius: '999px',
+                    fontSize: '0.75rem',
+                    fontWeight: active ? 700 : 600,
+                    background: active ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
+                    color: active ? 'var(--teal-300)' : 'var(--ink-secondary)',
+                    border: active ? '1px solid var(--brand-accent)' : '1px solid var(--hairline-border)',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {reg.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* Map DOM Element */}
+      {/* Interactive Leaflet Map Frame */}
       <div
-        ref={mapRef}
         style={{
           width: '100%',
-          height: '100%',
-          minHeight: '350px',
-          backgroundColor: '#121212'
+          height: 'min(520px, 60dvh)',
+          minHeight: '360px',
+          position: 'relative',
+          borderRadius: '20px',
+          overflow: 'hidden',
+          border: '1px solid var(--hairline-border-strong)',
+          boxShadow: '0 10px 30px rgba(0,0,0,0.2)',
         }}
-      />
-      <style>{`
-        .leaflet-tile-pane {
-          filter: brightness(0.65) invert(1) contrast(2.2) hue-rotate(185deg) saturate(0.28);
-        }
-      `}</style>
+      >
+        {/* Top-Left Layer Toggle */}
+        <div
+          style={{
+            position: 'absolute',
+            top: '12px',
+            left: '12px',
+            zIndex: 1000,
+            display: 'flex',
+            gap: '4px',
+            background: isLight ? 'rgba(255,255,255,0.92)' : 'rgba(24, 24, 27, 0.90)',
+            backdropFilter: 'blur(10px)',
+            padding: '4px',
+            borderRadius: '12px',
+            border: '1px solid var(--hairline-border-strong)',
+            boxShadow: '0 6px 20px rgba(0,0,0,0.25)',
+          }}
+        >
+          {[
+            { id: 'all', label: `All (${mappedCommunities.length + mappedEvents.length})` },
+            { id: 'communities', label: `Groups (${mappedCommunities.length})` },
+            { id: 'events', label: `Events (${mappedEvents.length})` },
+          ].map((tab) => {
+            const active = filterType === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilterType(tab.id)}
+                className="interactive-press"
+                style={{
+                  background: active ? 'var(--brand-accent)' : 'transparent',
+                  border: 'none',
+                  color: active ? '#FFFFFF' : 'var(--ink-secondary)',
+                  padding: '5px 10px',
+                  borderRadius: '8px',
+                  fontSize: '0.73rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Floating "Search this area" Pill triggered on Pan / Zoom */}
+        {showSearchAreaBtn && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '18px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 1000,
+            }}
+          >
+            <button
+              type="button"
+              onClick={handleSearchThisArea}
+              className="interactive-press"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px',
+                padding: '10px 18px',
+                borderRadius: '999px',
+                background: '#EB5738',
+                color: '#FFFFFF',
+                border: '2px solid rgba(255,255,255,0.9)',
+                fontSize: '0.82rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                boxShadow: '0 10px 28px rgba(0,0,0,0.4)',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <Search size={14} weight="bold" />
+              <span>Search this area ({pointsInLiveViewport.length})</span>
+            </button>
+          </div>
+        )}
+
+        {/* Active Viewport Lock Pill */}
+        {searchedBounds && !showSearchAreaBtn && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '16px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 1000,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => handleRegionJump(null)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '7px 14px',
+                borderRadius: '999px',
+                background: 'rgba(24, 24, 27, 0.92)',
+                color: '#FFFFFF',
+                border: '1px solid rgba(255,255,255,0.2)',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                boxShadow: '0 6px 20px rgba(0,0,0,0.35)',
+              }}
+            >
+              <X size={13} /> Clear map area filter
+            </button>
+          </div>
+        )}
+
+        <div
+          ref={mapRef}
+          style={{
+            width: '100%',
+            height: '100%',
+            backgroundColor: isLight ? '#e8ecef' : '#121212',
+          }}
+        />
+      </div>
+
+      {/* Synced Viewport Results Strip — updates as you zoom/search regions */}
+      <div
+        style={{
+          background: 'var(--surface-card)',
+          border: '1px solid var(--hairline-border-strong)',
+          borderRadius: '18px',
+          padding: '14px 16px',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '8px',
+            marginBottom: visibleListPoints.length > 0 ? '12px' : '4px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '0.86rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+            <Compass size={16} color="var(--brand-accent)" />
+            <span>
+              In this map area: {visibleCommunitiesCount} {visibleCommunitiesCount === 1 ? 'group' : 'groups'}
+              {filterType !== 'communities' ? ` · ${visibleEventsCount} upcoming ${visibleEventsCount === 1 ? 'event series' : 'event series'}` : ''}
+            </span>
+          </div>
+          <span style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
+            Pan or zoom the map, then tap “Search this area”
+          </span>
+        </div>
+
+        {visibleListPoints.length === 0 ? (
+          <div style={{ padding: '14px 4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+            <span style={{ fontSize: '0.84rem', color: 'var(--ink-secondary)' }}>
+              No groups or events in this exact view yet — zoom out or start the first club here!
+            </span>
+            <button
+              type="button"
+              onClick={() => navigate.push('/create-community')}
+              className="btn btn-primary interactive-press"
+              style={{ padding: '7px 14px', borderRadius: '999px', fontSize: '0.78rem', fontWeight: 700, color: '#fff' }}
+            >
+              Start a Community Here →
+            </button>
+          </div>
+        ) : (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+              gap: '10px',
+              maxHeight: '300px',
+              overflowY: 'auto',
+              paddingRight: '2px',
+            }}
+          >
+            {visibleListPoints.slice(0, 24).map((pt) => {
+              const dist =
+                areaFilter?.lat != null && areaFilter?.lng != null
+                  ? haversineMiles(areaFilter.lat, areaFilter.lng, pt.lat, pt.lng)
+                  : null;
+              if (pt.type === 'community') {
+                const c = pt.item;
+                return (
+                  <button
+                    key={pt.id}
+                    type="button"
+                    onClick={() => navigate.push(getCommunityPath(c, communities))}
+                    className="interactive-press"
+                    style={{
+                      textAlign: 'left',
+                      padding: '10px 12px',
+                      borderRadius: '12px',
+                      background: 'var(--surface-elevated)',
+                      border: '1px solid var(--hairline-border)',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '4px',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontSize: '0.67rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--brand-accent)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <Users size={11} /> Group
+                      </span>
+                      {dist != null && (
+                        <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--ink-muted)' }}>
+                          {formatDistanceMiles(dist)}
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--ink-primary)', lineHeight: 1.25 }}>
+                      {c.name}
+                    </div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {cleanLocationName(c.location_name || c.location) || pt.region}
+                      </span>
+                      <ArrowRight size={12} style={{ flexShrink: 0 }} />
+                    </div>
+                  </button>
+                );
+              }
+
+              const ev = pt.item;
+              return (
+                <button
+                  key={pt.id}
+                  type="button"
+                  onClick={() => navigate.push(getEventPath(ev, events))}
+                  className="interactive-press"
+                  style={{
+                    textAlign: 'left',
+                    padding: '10px 12px',
+                    borderRadius: '12px',
+                    background: 'var(--surface-elevated)',
+                    border: '1px solid var(--hairline-border)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '4px',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ fontSize: '0.67rem', fontWeight: 700, textTransform: 'uppercase', color: '#c084fc', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                      <Calendar size={11} /> {formatShortDate(ev.date, ev.time)}
+                      {ev._seriesCount > 1 ? ` · ${ev._cadenceLabel || 'Weekly'}` : ''}
+                    </span>
+                    {dist != null && (
+                      <span style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--ink-muted)' }}>
+                        {formatDistanceMiles(dist)}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--ink-primary)', lineHeight: 1.25 }}>
+                    {ev.title}
+                  </div>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {pt.community?.name || cleanLocationName(ev.location)}
+                    </span>
+                    <ArrowRight size={12} style={{ flexShrink: 0 }} />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

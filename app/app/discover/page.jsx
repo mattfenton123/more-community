@@ -20,11 +20,12 @@ import Link from 'next/link';
 import { useRouter as useNavigate } from 'next/navigation';
 import { useAppContext } from '../../src/context/AppContext';
 import { useChat } from '../../src/context/ChatContext';
-import { FALLBACK_IMAGES, LAUNCH_LOCATION_DISPLAY } from '../../src/lib/constants';
+import { FALLBACK_IMAGES } from '../../src/lib/constants';
 import { SkeletonList, SkeletonCard } from '../../src/components/SkeletonCard';
 import { useToast } from '../../src/components/Toast';
 import dynamic from 'next/dynamic';
 import AppHeader from '../../src/components/AppHeader';
+import AreaFilterBar from '../../src/components/AreaFilterBar';
 import MoreIcon from '../../src/components/ui/MoreIcon';
 import TownAlertCard from '../../src/components/TownAlertCard';
 import SwipeDiscovery from '../../src/components/SwipeDiscovery';
@@ -36,6 +37,10 @@ import {
   getCommunitySearchText,
   getLocationSearchRank,
   stripUkPostcode,
+  resolveEntityCoords,
+  haversineMiles,
+  formatDistanceMiles,
+  getUkRegionForEntity,
 } from '../../src/lib/location';
 import { getCommunitySlug } from '../../src/lib/communityLinks';
 import { scoreCommunitySearch } from '../../src/lib/smartSearch';
@@ -47,42 +52,19 @@ import {
 } from '../../src/lib/audienceFilter';
 import { isCommunityPubliclyListed } from '../../src/lib/communityVisibility';
 import { getEventPath } from '../../src/lib/eventLinks';
+import { ACTIVITY_CATEGORIES, matchesActivityCategory } from '../../src/lib/categories';
 
 const MapView = dynamic(() => import('../../src/components/MapView'), { ssr: false });
 
-const CATEGORY_PILLS = [
-  { id: 'All', label: 'All', iconName: 'grid', tone: 'accent' },
+const VIEW_SCOPE_TABS = [
+  { id: 'All', label: 'All Groups', iconName: 'grid', tone: 'accent' },
   { id: 'For You', label: 'For You', iconName: 'sparkles', tone: 'amber' },
   { id: 'Saved', label: 'Saved', iconName: 'heart', tone: 'accent' },
-  { id: 'Nearby', label: 'Nearby', iconName: 'pin', tone: 'accent' },
-  { id: 'Walking', label: 'Walking', iconName: 'walk', tone: 'spruce', keywords: ['walk', 'walking', 'hik', 'trail', 'ramble', 'stroll'] },
-  { id: 'Dog Walking', label: 'Dog Walking', iconName: 'paw', tone: 'amber', keywords: ['dog', 'pup', 'golden'] },
-  { id: 'Running', label: 'Running', iconName: 'run', tone: 'accent', keywords: ['run', 'jog', 'track', 'marathon', '5k'] },
-  {
-    id: 'Wellness',
-    label: 'Wellness',
-    iconName: 'wellness',
-    tone: 'spruce',
-    keywords: [
-      'well',
-      'wellbeing',
-      'wellness',
-      'mindful',
-      'meditat',
-      'breath',
-      'yoga',
-      'pilates',
-      'mental health',
-      'peer support',
-      'talking group',
-      'chill',
-      'calm',
-    ],
-  },
-  { id: 'Adventure', label: 'Adventure', iconName: 'trail', tone: 'spruce', keywords: ['adventure', 'hik', 'climb', 'camp', 'wild swim', 'outdoor', 'nature', 'ecology'] },
-  { id: 'Volunteering', label: 'Volunteering', iconName: 'volunteering', tone: 'accent', keywords: ['volunteer', 'charity', 'community support', 'ambassador', 'cic'] },
-  { id: 'Creative', label: 'Creative', iconName: 'palette', tone: 'amber', keywords: ['creative', 'art', 'craft', 'photo', 'music', 'book', 'theatre', 'write', 'pottery', 'dance'] },
-  { id: 'Business', label: 'Business', iconName: 'briefcase', tone: 'spruce', keywords: ['business', 'network', 'startup', 'founder', 'career', 'finance', 'leader'] },
+];
+
+const CATEGORY_PILLS = [
+  { id: 'All', label: 'All Activities', iconName: 'grid', tone: 'accent' },
+  ...ACTIVITY_CATEGORIES,
 ];
 
 const EXCLUDED_TOWN_PATTERNS = [
@@ -171,7 +153,8 @@ function formatEventDateShort(dateStr, timeStr) {
 }
 
 export default function Discover() {
-  const [activePill, setActivePill] = useState('All');
+  const [viewScope, setViewScope] = useState('All'); // 'All' | 'For You' | 'Saved'
+  const [activePill, setActivePill] = useState('All'); // Activity category pill (combinable with Area & ViewScope!)
   const [selectedTown, setSelectedTown] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState('list'); // 'list' or 'map'
@@ -191,6 +174,9 @@ export default function Discover() {
     unsaveItem,
     sponsors,
     sponsorshipAssignments,
+    areaFilter,
+    setAreaFilter,
+    clearAreaFilter,
   } = useAppContext();
   const { messages } = useChat();
   const { toast } = useToast();
@@ -282,45 +268,63 @@ export default function Discover() {
     };
   }, [searchQuery]);
 
-  // Publicly listed communities enriched with member, event & activity stats
+  // Publicly listed communities enriched with member, event, distance & chapter network stats
   const enrichedCommunities = useMemo(() => {
-    return (communities || [])
-      .filter(
-        (c) =>
-          isCommunityPubliclyListed(c) &&
-          (c.id !== 'more-leaders-network' || isAdmin || isLeader)
-      )
-      .map((c) => {
-        const fromMap = (communityMemberships?.[c.id] || []).length;
-        const members =
-          fromMap > 0
-            ? fromMap
-            : typeof c.members === 'number' && c.members > 0
-              ? c.members
-              : typeof c.memberCount === 'number' && c.memberCount > 0
-                ? c.memberCount
-                : 1;
-        const cEvents = (events || []).filter(
-          (e) => e.communityId === c.id && e.status !== 'cancelled'
-        ).length;
-        const upcomingEvents = (events || []).filter(
-          (e) => e.communityId === c.id && e.status !== 'cancelled' && isEventUpcoming(e)
-        ).length;
-        const cMessages = (messages || []).filter((m) => m.communityId === c.id).length;
-        const activityScore = members * 2 + cEvents * 10 + cMessages;
-        const activityLevel = activityScore >= 30 ? 'active' : activityScore >= 10 ? 'growing' : 'new';
-        const town = extractTownFromCommunity(c);
-        return {
-          ...c,
-          memberCount: members,
-          cEvents,
-          upcomingEvents,
-          activityScore,
-          activityLevel,
-          extractedTown: town,
-        };
-      });
-  }, [communities, communityMemberships, events, messages, isAdmin, isLeader]);
+    const publicList = (communities || []).filter(
+      (c) =>
+        isCommunityPubliclyListed(c) &&
+        (c.id !== 'more-leaders-network' || isAdmin || isLeader)
+    );
+
+    // Count chapters per network root so cards can display "8 UK Chapters"
+    const networkCounts = new Map();
+    publicList.forEach((c) => {
+      const rootId = c.parent_community_id || c.id;
+      networkCounts.set(rootId, (networkCounts.get(rootId) || 0) + 1);
+    });
+
+    return publicList.map((c) => {
+      const fromMap = (communityMemberships?.[c.id] || []).length;
+      const members =
+        fromMap > 0
+          ? fromMap
+          : typeof c.members === 'number' && c.members > 0
+            ? c.members
+            : typeof c.memberCount === 'number' && c.memberCount > 0
+              ? c.memberCount
+              : 1;
+      const cEvents = (events || []).filter(
+        (e) => e.communityId === c.id && e.status !== 'cancelled'
+      ).length;
+      const upcomingEvents = (events || []).filter(
+        (e) => e.communityId === c.id && e.status !== 'cancelled' && isEventUpcoming(e)
+      ).length;
+      const cMessages = (messages || []).filter((m) => m.communityId === c.id).length;
+      const activityScore = members * 2 + Math.min(cEvents, 12) * 10 + cMessages;
+      const activityLevel = activityScore >= 30 ? 'active' : activityScore >= 10 ? 'growing' : 'new';
+      const town = extractTownFromCommunity(c);
+      const coords = resolveEntityCoords(c);
+      const distanceMiles =
+        coords && areaFilter?.lat != null && areaFilter?.lng != null
+          ? haversineMiles(areaFilter.lat, areaFilter.lng, coords.lat, coords.lng)
+          : null;
+      const rootId = c.parent_community_id || c.id;
+      const networkChapterCount = networkCounts.get(rootId) || 1;
+
+      return {
+        ...c,
+        memberCount: members,
+        cEvents,
+        upcomingEvents,
+        activityScore,
+        activityLevel,
+        extractedTown: town,
+        distanceMiles,
+        ukRegion: getUkRegionForEntity(c),
+        networkChapterCount,
+      };
+    });
+  }, [communities, communityMemberships, events, messages, isAdmin, isLeader, areaFilter?.lat, areaFilter?.lng]);
 
   // Publicly listed upcoming events (never leak pending/declined chapter events into Map or Swipe)
   const publicCommunityIdSet = useMemo(
@@ -335,32 +339,6 @@ export default function Discover() {
       ),
     [events, publicCommunityIdSet]
   );
-
-  // Dynamic Town Filter Pills derived from live public communities (never hardcoded, never Bewl Water)
-  const availableTowns = useMemo(() => {
-    const counts = new Map();
-    const displayNames = new Map();
-    enrichedCommunities.forEach((c) => {
-      if (!c.extractedTown) return;
-      const key = c.extractedTown.toLowerCase();
-      counts.set(key, (counts.get(key) || 0) + 1);
-      if (!displayNames.has(key)) displayNames.set(key, c.extractedTown);
-    });
-    return Array.from(counts.entries())
-      .sort((a, b) => b[1] - a[1] || displayNames.get(a[0]).localeCompare(displayNames.get(b[0])))
-      .map(([key]) => displayNames.get(key));
-  }, [enrichedCommunities]);
-
-  const calculateDistance = (loc1, loc2) => {
-    if (!loc1 || !loc2) return 50;
-    const l1 = loc1.toLowerCase().trim();
-    const l2 = loc2.toLowerCase().trim();
-    if (!l1 || !l2) return 50;
-    if (l1 === l2) return 0;
-    if (l1.includes(l2) || l2.includes(l1)) return 5;
-    if (l1.split(',')[0]?.trim() === l2.split(',')[0]?.trim()) return 8;
-    return 20;
-  };
 
   // Recommendation Engine (operates on enrichedCommunities so stats & activity badges stay intact)
   const recommendedCommunities = useMemo(() => {
@@ -394,8 +372,9 @@ export default function Discover() {
       ).length;
       score += similarUsersJoined;
 
-      const dist = calculateDistance(user.location, getCommunityLocation(c));
-      if (dist < 10) score += 4;
+      if (typeof c.distanceMiles === 'number' && c.distanceMiles <= 20) {
+        score += c.distanceMiles <= 10 ? 5 : 3;
+      }
 
       if (user.bio) {
         const firstWord = user.bio.toLowerCase().trim().split(/\s+/)[0];
@@ -411,27 +390,17 @@ export default function Discover() {
     return positive.length > 0 ? positive : [...enrichedCommunities].sort((a, b) => b.activityScore - a.activityScore);
   }, [enrichedCommunities, user, users, communityMemberships]);
 
+  const isAreaScoped = Boolean(
+    (areaFilter?.lat != null && areaFilter?.lng != null && areaFilter?.radiusMiles !== 'all') ||
+      areaFilter?.region
+  );
+
   const filteredCommunities = useMemo(() => {
     let list;
-    if (activePill === 'For You') {
+    // 1. View Scope ('All' | 'For You' | 'Saved')
+    if (viewScope === 'For You') {
       list = [...recommendedCommunities];
-    } else if (activePill === 'Nearby') {
-      const userLoc = (user?.location || '').toLowerCase().trim();
-      const userTown = userLoc.split(',')[0]?.trim();
-      if (!userTown) {
-        list = [...enrichedCommunities];
-      } else {
-        list = enrichedCommunities.filter((c) => {
-          const commLoc = getCommunityLocation(c).toLowerCase();
-          const commTown = (c.extractedTown || '').toLowerCase();
-          return (
-            commLoc.includes(userTown) ||
-            userLoc.includes(commTown) ||
-            (commTown && commTown === userTown)
-          );
-        });
-      }
-    } else if (activePill === 'Saved') {
+    } else if (viewScope === 'Saved') {
       list = enrichedCommunities.filter(
         (c) =>
           (savedItems || []).includes(c.id) ||
@@ -439,39 +408,45 @@ export default function Discover() {
             (id) => (events || []).find((e) => e.id === id)?.communityId === c.id
           )
       );
-    } else if (activePill === 'All') {
-      list = [...enrichedCommunities];
     } else {
-      const pillConfig = CATEGORY_PILLS.find((p) => p.id === activePill);
-      const keywords = pillConfig?.keywords || [activePill.toLowerCase()];
-      list = enrichedCommunities.filter((c) => {
-        const searchable = [
-          stripEmojiAndNormalize(c.category),
-          ...(c.tags || []).map(stripEmojiAndNormalize),
-          (c.name || '').toLowerCase(),
-          (c.description || '').toLowerCase(),
-        ].join(' ');
-        return keywords.some((kw) => searchable.includes(kw));
-      });
+      list = [...enrichedCommunities];
     }
 
-    // Town / Region pill filter
+    // 2. Global UK Area / 20-mile Haversine Radius or UK Region filter (never hides Saved items)
+    if (viewScope !== 'Saved') {
+      if (areaFilter?.lat != null && areaFilter?.lng != null && areaFilter?.radiusMiles !== 'all') {
+        const maxMiles = Number(areaFilter.radiusMiles) || 20;
+        list = list.filter((c) => typeof c.distanceMiles === 'number' && c.distanceMiles <= maxMiles);
+      } else if (areaFilter?.region) {
+        list = list.filter((c) => c.ukRegion === areaFilter.region);
+      }
+    }
+
+    // 3. Activity Category Pill filter (combinable with Area & View Scope!)
+    if (activePill !== 'All') {
+      list = list.filter((c) =>
+        matchesActivityCategory(activePill, {
+          tags: c.tags || [],
+          category: c.category || '',
+          name: c.name || '',
+          description: c.description || '',
+        })
+      );
+    }
+
+    // Optional URL ?town= deep-link compatibility
     if (selectedTown !== 'All') {
       const targetTown = selectedTown.toLowerCase();
-      const isBroadRegionPill = /^(kent|sussex|east sussex|west sussex|kent\s*(?:&|and)\s*(?:east\s*)?sussex|high weald|south east)$/.test(targetTown);
       list = list.filter((c) => {
         const commLoc = getCommunityLocation(c).toLowerCase();
         const commTown = (c.extractedTown || '').toLowerCase();
         if (commTown === targetTown || commLoc.includes(targetTown)) return true;
-        if (isBroadRegionPill) {
-          const corpus = `${getCommunityLocation(c)} ${getCommunitySearchText(c)}`;
-          return getLocationSearchRank(corpus, targetTown) > 0;
-        }
-        return false;
+        const corpus = `${getCommunityLocation(c)} ${getCommunitySearchText(c)}`;
+        return getLocationSearchRank(corpus, targetTown) > 0;
       });
     }
 
-    // Semantic smart search (Tier 1 instant fuzzy/synonym/regional + Tier 2 pgvector AI fallback)
+    // 4. Semantic smart search (Tier 1 instant fuzzy/synonym/regional + Tier 2 pgvector AI fallback)
     const searchRankById = new Map();
     if (searchQuery.trim()) {
       const q = searchQuery.trim();
@@ -501,14 +476,17 @@ export default function Discover() {
       return baseCompare(a, b);
     };
 
-    // Preserve recommendation score order for "For You" unless user changes sort away from default
-    if (activePill === 'For You' && sortBy === 'trending') {
+    if (viewScope === 'For You' && sortBy === 'trending') {
       return searchRankById.size > 0
         ? [...list].sort(compareWithSearchRank(() => 0))
         : list;
     }
 
-    if (sortBy === 'trending') {
+    if (sortBy === 'nearest' && areaFilter?.lat != null && areaFilter?.lng != null) {
+      list = [...list].sort(
+        compareWithSearchRank((a, b) => (a.distanceMiles ?? 9999) - (b.distanceMiles ?? 9999))
+      );
+    } else if (sortBy === 'trending') {
       list = [...list].sort(compareWithSearchRank((a, b) => b.activityScore - a.activityScore));
     } else if (sortBy === 'newest') {
       list = [...list].sort(
@@ -524,8 +502,10 @@ export default function Discover() {
 
     return list;
   }, [
+    viewScope,
     activePill,
     selectedTown,
+    areaFilter,
     enrichedCommunities,
     recommendedCommunities,
     searchQuery,
@@ -545,13 +525,14 @@ export default function Discover() {
   // Featured communities carousel: prioritizes Admin "Featured" picks first (filtered by audience eligibility & dismissals),
   // then fills remaining slots with top unjoined personalized matches (location, interests & live activity)
   const featuredCommunities = useMemo(() => {
-    if (enrichedCommunities.length === 0) return [];
+    const scopedBase = isAreaScoped ? filteredCommunities : enrichedCommunities;
+    if (scopedBase.length === 0) return [];
     const joinedSet = new Set(user?.joinedCommunities || []);
     const dismissedSet = new Set(dismissedFeaturedIds || []);
-    const eligible = enrichedCommunities.filter(
+    const eligible = scopedBase.filter(
       (c) => !dismissedSet.has(c.id) && isCommunityEligibleForUser(c, user, { strictForUnknownGender: true })
     );
-    const fallbackPool = eligible.length > 0 ? eligible : enrichedCommunities.filter((c) => !dismissedSet.has(c.id));
+    const fallbackPool = eligible.length > 0 ? eligible : scopedBase.filter((c) => !dismissedSet.has(c.id));
     if (fallbackPool.length === 0) return [];
 
     const unjoined = fallbackPool.filter((c) => !joinedSet.has(c.id));
@@ -605,7 +586,7 @@ export default function Discover() {
     });
 
     return scored.sort((a, b) => b._featuredScore - a._featuredScore).slice(0, 6);
-  }, [enrichedCommunities, user, dismissedFeaturedIds]);
+  }, [enrichedCommunities, filteredCommunities, isAreaScoped, user, dismissedFeaturedIds]);
 
   const featuredCommunity = featuredCommunities[0] || null;
   const featuredCarouselRef = useRef(null);
@@ -712,6 +693,7 @@ export default function Discover() {
 
   const showFeatured =
     Boolean(featuredCommunity) &&
+    viewScope === 'All' &&
     activePill === 'All' &&
     selectedTown === 'All' &&
     !searchQuery.trim();
@@ -788,7 +770,7 @@ export default function Discover() {
           </div>
         )}
 
-        {/* Editorial Photographic Local Hero */}
+        {/* Editorial Photographic National UK Hero */}
         <div
           style={{
             position: 'relative',
@@ -803,7 +785,7 @@ export default function Discover() {
             gap: '14px',
             minHeight: '148px',
             background:
-              'linear-gradient(110deg, rgba(18, 18, 18, 0.86) 0%, rgba(18, 18, 18, 0.62) 55%, rgba(18, 18, 18, 0.36) 100%), url(/images/tunbridge-wells-opt.jpg) center/cover no-repeat',
+              'linear-gradient(110deg, rgba(18, 18, 18, 0.86) 0%, rgba(18, 18, 18, 0.62) 55%, rgba(18, 18, 18, 0.36) 100%), url(/images/hero-opt.jpg) center/cover no-repeat',
             border: '1px solid var(--hairline-border-strong)',
             boxShadow: '0 12px 30px rgba(0, 0, 0, 0.18)',
           }}
@@ -819,7 +801,7 @@ export default function Discover() {
                 color: '#E5B263',
               }}
             >
-              Real-life local groups around
+              Real-life local communities
             </p>
             <h1
               style={{
@@ -832,18 +814,24 @@ export default function Discover() {
                 lineHeight: 1.15,
               }}
             >
-              {selectedTown !== 'All' ? selectedTown : user?.location || LAUNCH_LOCATION_DISPLAY}
+              {areaFilter?.lat != null && areaFilter?.radiusMiles !== 'all'
+                ? `Within ${areaFilter.radiusMiles} miles of ${areaFilter.label}`
+                : areaFilter?.region
+                  ? `Across ${areaFilter.region}`
+                  : selectedTown !== 'All'
+                    ? selectedTown
+                    : 'Across the UK'}
             </h1>
             <p
               style={{
                 margin: '6px 0 0',
                 fontSize: '0.84rem',
                 color: 'rgba(244, 241, 234, 0.84)',
-                maxWidth: '460px',
+                maxWidth: '480px',
                 lineHeight: 1.45,
               }}
             >
-              Show up solo or with a friend — friendly walks, coffee clubs, runs &amp; creative nights.
+              Show up solo or with a friend — cold water dips, walks, coffee clubs, runs &amp; peer-led groups near you.
             </p>
           </div>
 
@@ -1008,20 +996,68 @@ export default function Discover() {
               }}
             >
               <option value="trending">Sort: Most Active</option>
+              {areaFilter?.lat != null && <option value="nearest">Sort: Nearest First</option>}
               <option value="active">Sort: Most Members</option>
               <option value="newest">Sort: Newest</option>
             </select>
           )}
         </div>
 
-        {/* Category Filter Pills */}
+        {/* Row 1: Unified UK Location & 20-Mile Radius Bar + View Scope Tabs (separated cleanly from Activity Pills!) */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '10px',
+            marginBottom: '12px',
+          }}
+        >
+          <AreaFilterBar communities={enrichedCommunities} />
+
+          <div style={{ display: 'inline-flex', gap: '6px', flexWrap: 'wrap' }}>
+            {VIEW_SCOPE_TABS.map((tab) => {
+              const isActive = viewScope === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setViewScope(tab.id)}
+                  className="interactive-press"
+                  style={{
+                    whiteSpace: 'nowrap',
+                    padding: '6px 13px',
+                    borderRadius: '999px',
+                    border: isActive
+                      ? '1px solid var(--brand-accent)'
+                      : '1px solid var(--hairline-border-strong)',
+                    background: isActive ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
+                    color: isActive ? 'var(--teal-300)' : 'var(--ink-secondary)',
+                    fontWeight: 700,
+                    fontSize: '0.8rem',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                  }}
+                >
+                  <MoreIcon name={tab.iconName} size={14} active={isActive} tone={tab.tone} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Row 2: Unified Activity Category Pills (combinable with 20-mile Area & View Scope) */}
         <div
           className="hide-scrollbar"
           style={{
             display: 'flex',
             gap: '8px',
             overflowX: 'auto',
-            paddingBottom: '10px',
+            paddingBottom: '14px',
             scrollSnapType: 'x mandatory',
           }}
         >
@@ -1072,116 +1108,24 @@ export default function Discover() {
             );
           })}
         </div>
-
-        {/* Dynamic Town Filter Pills (auto-derived from live communities, excludes venues/placeholders) */}
-        {availableTowns.length > 1 && (
-          <div
-            className="hide-scrollbar"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px',
-              overflowX: 'auto',
-              paddingBottom: '16px',
-            }}
-          >
-            <span
-              style={{
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                color: 'var(--ink-muted)',
-                textTransform: 'uppercase',
-                letterSpacing: '0.06em',
-                whiteSpace: 'nowrap',
-                marginRight: '2px',
-              }}
-            >
-              Towns:
-            </span>
-            {['All', ...availableTowns].map((town) => {
-              const isSelected = selectedTown === town;
-              return (
-                <button
-                  key={town}
-                  onClick={() => setSelectedTown(town)}
-                  className="interactive-press"
-                  style={{
-                    whiteSpace: 'nowrap',
-                    padding: '5px 11px',
-                    borderRadius: '999px',
-                    fontSize: '0.76rem',
-                    fontWeight: isSelected ? 700 : 600,
-                    background: isSelected ? 'var(--brand-accent-soft)' : 'var(--surface-elevated)',
-                    color: isSelected ? 'var(--teal-300)' : 'var(--ink-secondary)',
-                    border: isSelected
-                      ? '1px solid var(--brand-accent)'
-                      : '1px solid var(--hairline-border)',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                  }}
-                >
-                  {town !== 'All' && (
-                    <MapPin
-                      size={11}
-                      color={isSelected ? 'var(--teal-300)' : 'var(--ink-muted)'}
-                    />
-                  )}
-                  <span>{town === 'All' ? 'All Towns' : town}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
       </div>
 
-      {/* ================= MAP VIEW ================= */}
+      {/* ================= MAP VIEW (Zoom-Searchable UK Map) ================= */}
       {viewMode === 'map' ? (
         <div
           style={{
             width: '100%',
             maxWidth: '1180px',
             margin: '0 auto',
-            padding: '0 20px 24px',
+            padding: '0 20px 32px',
             boxSizing: 'border-box',
           }}
         >
-          <div
-            style={{
-              width: '100%',
-              height: 'calc(100dvh - 280px)',
-              minHeight: '420px',
-              position: 'relative',
-              borderRadius: '18px',
-              overflow: 'hidden',
-              border: '1px solid var(--hairline-border-strong)',
-            }}
-          >
-            <MapView communities={filteredCommunities} events={publicEvents.filter((e) => isEventUpcoming(e))} />
-            <div
-              style={{
-                position: 'absolute',
-                bottom: '16px',
-                left: '50%',
-                transform: 'translateX(-50%)',
-                background: 'rgba(20, 18, 15, 0.88)',
-                backdropFilter: 'blur(12px)',
-                padding: '8px 16px',
-                borderRadius: '999px',
-                fontSize: '0.8rem',
-                color: '#FFFFFF',
-                fontWeight: 600,
-                border: '1px solid rgba(255,255,255,0.16)',
-                boxShadow: '0 4px 16px rgba(0,0,0,0.3)',
-                zIndex: 1000,
-                whiteSpace: 'nowrap',
-              }}
-            >
-              {filteredCommunities.length} communit{filteredCommunities.length === 1 ? 'y' : 'ies'}{' '}
-              shown
-            </div>
-          </div>
+          <MapView
+            communities={filteredCommunities}
+            events={publicEvents.filter((e) => isEventUpcoming(e))}
+            initialFilterType="all"
+          />
         </div>
       ) : (
         /* ================= LIST VIEW ================= */
@@ -1613,10 +1557,11 @@ export default function Discover() {
                         : 'Explore Communities'}
             </h2>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              {(activePill !== 'All' || selectedTown !== 'All' || searchQuery.trim()) && (
+              {(viewScope !== 'All' || activePill !== 'All' || selectedTown !== 'All' || searchQuery.trim()) && (
                 <button
                   type="button"
                   onClick={() => {
+                    setViewScope('All');
                     setActivePill('All');
                     setSelectedTown('All');
                     setSearchQuery('');
@@ -1643,7 +1588,7 @@ export default function Discover() {
           </div>
 
           {/* For You Context & Swipe Deck */}
-          {activePill === 'For You' && (
+          {viewScope === 'For You' && (
             <div style={{ marginBottom: '20px' }}>
               <div
                 style={{
@@ -1675,7 +1620,7 @@ export default function Discover() {
           )}
 
           {/* Saved Events Sub-section (only rendered when there are saved events, or empty state when nothing is saved at all) */}
-          {activePill === 'Saved' && savedEventsList.length > 0 && (
+          {viewScope === 'Saved' && savedEventsList.length > 0 && (
             <div style={{ marginBottom: '24px' }}>
               <div
                 style={{
@@ -2095,6 +2040,43 @@ export default function Discover() {
                           >
                             <ActivityBadge level={community.activityLevel} />
 
+                            {typeof community.distanceMiles === 'number' && (
+                              <span
+                                style={{
+                                  fontSize: '0.68rem',
+                                  fontWeight: 700,
+                                  padding: '3px 9px',
+                                  borderRadius: '99px',
+                                  background: 'var(--surface-elevated)',
+                                  color: 'var(--ink-secondary)',
+                                  border: '1px solid var(--hairline-border)',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '3px',
+                                  lineHeight: 1.2,
+                                }}
+                              >
+                                <MapPin size={10} /> {formatDistanceMiles(community.distanceMiles)}
+                              </span>
+                            )}
+
+                            {community.networkChapterCount > 1 && (
+                              <span
+                                style={{
+                                  fontSize: '0.68rem',
+                                  fontWeight: 700,
+                                  padding: '3px 9px',
+                                  borderRadius: '99px',
+                                  background: 'var(--brand-accent-soft)',
+                                  color: 'var(--teal-300)',
+                                  border: '1px solid rgba(235, 87, 56, 0.3)',
+                                  lineHeight: 1.2,
+                                }}
+                              >
+                                🏛️ {community.networkChapterCount} UK Chapters
+                              </span>
+                            )}
+
                             {community.upcomingEvents > 0 && (
                               <span
                                 style={{
@@ -2262,51 +2244,110 @@ export default function Discover() {
                               fontSize: '1.2rem',
                             }}
                           >
-                            No groups found
+                            {isAreaScoped
+                              ? `No groups within ${areaFilter.radiusMiles === 'all' ? areaFilter.region : `${areaFilter.radiusMiles} miles of ${areaFilter.label}`} yet`
+                              : 'No groups found'}
                           </h3>
                           <p
                             style={{
                               margin: '0 0 14px',
                               fontSize: '0.86rem',
                               color: 'var(--ink-secondary)',
+                              maxWidth: '440px',
+                              marginLeft: 'auto',
+                              marginRight: 'auto',
+                              lineHeight: 1.5,
                             }}
                           >
-                            No communities currently match your filters.
+                            {isAreaScoped
+                              ? 'Expand your radius to explore nearby UK regions, or launch the first group in your town for free.'
+                              : 'No communities currently match your filters.'}
                           </p>
-                          {(activePill !== 'All' || selectedTown !== 'All' || searchQuery) && (
+                          <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
+                            {areaFilter?.lat != null && areaFilter?.radiusMiles !== 'all' && Number(areaFilter.radiusMiles) < 50 && (
+                              <button
+                                onClick={() => setAreaFilter({ radiusMiles: 50, isUserSet: true })}
+                                className="interactive-press"
+                                style={{
+                                  padding: '8px 15px',
+                                  borderRadius: '999px',
+                                  background: 'var(--surface-elevated)',
+                                  border: '1px solid var(--hairline-border-strong)',
+                                  color: 'var(--ink-primary)',
+                                  fontSize: '0.82rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Expand to 50 miles
+                              </button>
+                            )}
+                            {isAreaScoped && (
+                              <button
+                                onClick={clearAreaFilter}
+                                className="interactive-press"
+                                style={{
+                                  padding: '8px 15px',
+                                  borderRadius: '999px',
+                                  background: 'var(--surface-elevated)',
+                                  border: '1px solid var(--hairline-border-strong)',
+                                  color: 'var(--ink-primary)',
+                                  fontSize: '0.82rem',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Browse All UK
+                              </button>
+                            )}
+                            {(viewScope !== 'All' || activePill !== 'All' || selectedTown !== 'All' || searchQuery) && (
+                              <button
+                                onClick={() => {
+                                  setViewScope('All');
+                                  setActivePill('All');
+                                  setSelectedTown('All');
+                                  setSearchQuery('');
+                                }}
+                                className="interactive-press"
+                                style={{
+                                  padding: '8px 15px',
+                                  borderRadius: '999px',
+                                  background: 'var(--surface-card)',
+                                  border: '1px solid var(--hairline-border-strong)',
+                                  color: 'var(--ink-primary)',
+                                  fontSize: '0.82rem',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                Reset filters
+                              </button>
+                            )}
                             <button
-                              onClick={() => {
-                                setActivePill('All');
-                                setSelectedTown('All');
-                                setSearchQuery('');
-                              }}
-                              className="interactive-press"
+                              onClick={() => navigate.push('/create-community')}
+                              className="btn btn-primary interactive-press"
                               style={{
                                 padding: '8px 16px',
                                 borderRadius: '999px',
-                                background: 'var(--surface-card)',
-                                border: '1px solid var(--hairline-border-strong)',
-                                color: 'var(--ink-primary)',
+                                color: '#FFFFFF',
                                 fontSize: '0.82rem',
-                                fontWeight: 600,
-                                cursor: 'pointer',
-                                marginBottom: '8px',
+                                fontWeight: 700,
                               }}
                             >
-                              Reset filters
+                              Start a Community Here →
                             </button>
-                          )}
+                          </div>
                         </>
                       )}
                     </div>
-                    {activePill !== 'Saved' && (
+                    {viewScope !== 'Saved' && (
                       <TownAlertCard
                         town={
                           searchQuery ||
-                          (selectedTown !== 'All'
-                            ? selectedTown
-                            : activePill !== 'All'
-                              ? activePill
+                          (areaFilter?.label && areaFilter.label !== 'All UK' && areaFilter.label !== 'Near You'
+                            ? areaFilter.label
+                            : selectedTown !== 'All'
+                              ? selectedTown
                               : 'your area')
                         }
                       />
@@ -2316,7 +2357,7 @@ export default function Discover() {
               </div>
 
               {/* Showstopper Gauge Interest / Minimum-to-Run Local Ideas */}
-              {activePill !== 'Saved' && (
+              {viewScope !== 'Saved' && (
                 <GaugeInterestSection selectedTown={selectedTown} />
               )}
 

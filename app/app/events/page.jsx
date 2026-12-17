@@ -19,12 +19,18 @@ import {
   Stack as Layers,
   Copy,
   ArrowSquareOut as ExternalLink,
+  List,
+  MapTrifold as MapIcon,
+  Repeat,
 } from '@phosphor-icons/react';
+import dynamic from 'next/dynamic';
 import { useAppContext } from '../../src/context/AppContext';
 import { SkeletonList, SkeletonEvent } from '../../src/components/SkeletonCard';
 import { useToast } from '../../src/components/Toast';
 import DigitalTicket from '../../src/components/DigitalTicket';
 import AppHeader from '../../src/components/AppHeader';
+import AreaFilterBar from '../../src/components/AreaFilterBar';
+import TownAlertCard from '../../src/components/TownAlertCard';
 import SwipeDiscovery from '../../src/components/SwipeDiscovery';
 import VoiceMicButton from '../../src/components/VoiceMicButton';
 import {
@@ -39,6 +45,10 @@ import {
   getCommunityLocation,
   getCommunitySearchText,
   getLocationSearchRank,
+  resolveEntityCoords,
+  haversineMiles,
+  formatDistanceMiles,
+  getUkRegionForEntity,
 } from '../../src/lib/location';
 import { getEventPath } from '../../src/lib/eventLinks';
 import { isCommunityPubliclyListed, isCommunityEventsPubliclyListed } from '../../src/lib/communityVisibility';
@@ -50,6 +60,10 @@ import {
   saveDismissedFeaturedId,
 } from '../../src/lib/audienceFilter';
 import { getMetInPersonMap, getFamiliarFacesGoing } from '../../src/lib/inPersonGraph';
+import { ACTIVITY_CATEGORIES, matchesActivityCategory } from '../../src/lib/categories';
+import { collapseRecurringEvents, groupNetworkEventsForNationalView } from '../../src/lib/eventSeries';
+
+const MapView = dynamic(() => import('../../src/components/MapView'), { ssr: false });
 
 function stripEmojiAndNormalize(str) {
   return String(str || '')
@@ -91,15 +105,6 @@ function formatReadableDate(dateStr, timeStr) {
   return dateStr || 'Date TBC';
 }
 
-const CATEGORY_KEYWORDS = {
-  Walking: ['walk', 'walking', 'hik', 'trail', 'ramble', 'stroll', 'dog'],
-  Running: ['run', 'jog', 'track', 'marathon', '5k'],
-  Wellness: ['well', 'wellbeing', 'wellness', 'mindful', 'meditat', 'breath', 'yoga', 'pilates', 'mental health', 'calm'],
-  Adventure: ['adventure', 'hik', 'climb', 'camp', 'wild swim', 'outdoor', 'nature'],
-  Creative: ['creative', 'art', 'craft', 'photo', 'music', 'book', 'theatre', 'write', 'dance'],
-  Social: ['social', 'coffee', 'pub', 'chat', 'dinner', 'brunch', 'talking', 'peer'],
-};
-
 export default function EventsHub() {
   const router = useRouter();
   const {
@@ -115,6 +120,9 @@ export default function EventsHub() {
     sponsors,
     sponsorshipAssignments,
     theme,
+    areaFilter,
+    setAreaFilter,
+    clearAreaFilter,
   } = useAppContext();
   const { toast } = useToast();
 
@@ -138,6 +146,9 @@ export default function EventsHub() {
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [showPastEvents, setShowPastEvents] = useState(false);
+  const [viewMode, setViewMode] = useState('list'); // 'list' | 'map'
+  const [collapseSeries, setCollapseSeries] = useState(true);
+  const [expandedNetworkIds, setExpandedNetworkIds] = useState({});
   const filtersHydratedRef = useRef(false);
 
   // Restore Events filters & tab from URL on mount so browser Back preserves the user's state
@@ -429,9 +440,44 @@ export default function EventsHub() {
     }
   };
 
-  // Multi-attribute filters
-  const applyAllFilters = (list) => {
+  // Multi-attribute filters (including true 20-mile UK Haversine radius & UK region filtering)
+  const applyAllFilters = (list, { respectArea = true } = {}) => {
     let result = list;
+
+    // 1. Area / 20-mile radius or UK Region filter
+    const hasCoordRadius =
+      respectArea &&
+      areaFilter?.lat != null &&
+      areaFilter?.lng != null &&
+      areaFilter?.radiusMiles !== 'all';
+    const hasRegionFilter = respectArea && !hasCoordRadius && Boolean(areaFilter?.region);
+
+    if (hasCoordRadius) {
+      const maxMiles = Number(areaFilter.radiusMiles) || 20;
+      const withDist = [];
+      for (const e of result) {
+        const comm = (communities || []).find((c) => c.id === e.communityId);
+        const coords = resolveEntityCoords(e, comm);
+        if (!coords) continue;
+        const miles = haversineMiles(areaFilter.lat, areaFilter.lng, coords.lat, coords.lng);
+        if (miles != null && miles <= maxMiles) {
+          withDist.push({ ...e, _distanceMiles: miles });
+        }
+      }
+      result = withDist;
+    } else if (hasRegionFilter) {
+      result = result.filter((e) => {
+        const comm = (communities || []).find((c) => c.id === e.communityId);
+        return getUkRegionForEntity(e, comm) === areaFilter.region;
+      });
+    } else if (areaFilter?.lat != null && areaFilter?.lng != null) {
+      result = result.map((e) => {
+        const comm = (communities || []).find((c) => c.id === e.communityId);
+        const coords = resolveEntityCoords(e, comm);
+        const miles = coords ? haversineMiles(areaFilter.lat, areaFilter.lng, coords.lat, coords.lng) : null;
+        return miles != null ? { ...e, _distanceMiles: miles } : e;
+      });
+    }
 
     if (searchQuery.trim()) {
       const q = searchQuery.trim();
@@ -482,8 +528,7 @@ export default function EventsHub() {
           }
 
           if (dateFilter === 'this_weekend') {
-            // Upcoming Saturday & Sunday window (if today is Sun, include today; if Sat, include Sat & Sun; otherwise next Sat & Sun)
-            const todayDow = startOfToday.getDay(); // 0=Sun..6=Sat
+            const todayDow = startOfToday.getDay();
             const daysUntilSat = todayDow === 6 ? 0 : todayDow === 0 ? -1 : 6 - todayDow;
             const satStart = new Date(startOfToday);
             satStart.setDate(startOfToday.getDate() + daysUntilSat);
@@ -516,16 +561,15 @@ export default function EventsHub() {
     }
 
     if (categoryFilter !== 'all') {
-      const keywords = CATEGORY_KEYWORDS[categoryFilter] || [categoryFilter.toLowerCase()];
       result = result.filter((e) => {
         const comm = (communities || []).find((c) => c.id === e.communityId);
-        const searchable = [
-          ...(comm?.tags || []).map(stripEmojiAndNormalize),
-          stripEmojiAndNormalize(comm?.category),
-          (e.title || '').toLowerCase(),
-          (e.description || '').toLowerCase(),
-        ].join(' ');
-        return keywords.some((kw) => searchable.includes(kw));
+        return matchesActivityCategory(categoryFilter, {
+          tags: comm?.tags || [],
+          category: comm?.category || '',
+          title: e.title,
+          name: comm?.name || '',
+          description: `${e.description || ''} ${comm?.description || ''}`,
+        });
       });
     }
 
@@ -555,7 +599,7 @@ export default function EventsHub() {
     [eventRsvps, user?.id]
   );
 
-  // My Schedule: events the user RSVPed to OR hosted by communities they joined (non-cancelled, non-proposed)
+  // My Schedule: events the user RSVPed to OR hosted by communities they joined (always shown regardless of radius)
   const myScheduleEvents = useMemo(() => {
     const raw = (events || []).filter((e) => {
       if (e.status === 'cancelled' || e.status === 'proposed') return false;
@@ -564,20 +608,19 @@ export default function EventsHub() {
       const inCollab = e.collabCommunityIds?.some((id) => user?.joinedCommunities?.includes(id));
       return inRsvp || inJoined || inCollab;
     });
-    return applyAllFilters(raw);
-  }, [events, myRsvpEventIds, user?.joinedCommunities, searchQuery, dateFilter, priceFilter, timeOfDayFilter, categoryFilter, communities]);
+    return applyAllFilters(raw, { respectArea: false });
+  }, [events, myRsvpEventIds, user?.joinedCommunities, searchQuery, dateFilter, priceFilter, timeOfDayFilter, categoryFilter, communities, areaFilter]);
 
-  const upcomingUserEvents = useMemo(
-    () =>
-      myScheduleEvents
-        .filter((e) => isEventUpcoming(e))
-        .sort(
-          (a, b) =>
-            (parseEventDateTime(a.date, a.time)?.getTime() || 0) -
-            (parseEventDateTime(b.date, b.time)?.getTime() || 0)
-        ),
-    [myScheduleEvents]
-  );
+  const upcomingUserEvents = useMemo(() => {
+    const sorted = myScheduleEvents
+      .filter((e) => isEventUpcoming(e))
+      .sort(
+        (a, b) =>
+          (parseEventDateTime(a.date, a.time)?.getTime() || 0) -
+          (parseEventDateTime(b.date, b.time)?.getTime() || 0)
+      );
+    return collapseSeries ? collapseRecurringEvents(sorted) : sorted;
+  }, [myScheduleEvents, collapseSeries]);
 
   const pastUserEvents = useMemo(
     () =>
@@ -591,23 +634,34 @@ export default function EventsHub() {
     [myScheduleEvents]
   );
 
-  // All Upcoming: ALL public events (never empty just because a user joined their local communities)
+  // All Upcoming: public events scoped by user's Area / 20-mile filter (or All UK)
   const filteredPublicEvents = useMemo(
-    () => applyAllFilters(validPublicEvents),
-    [validPublicEvents, searchQuery, dateFilter, priceFilter, timeOfDayFilter, categoryFilter, communities]
+    () => applyAllFilters(validPublicEvents, { respectArea: true }),
+    [validPublicEvents, searchQuery, dateFilter, priceFilter, timeOfDayFilter, categoryFilter, communities, areaFilter]
   );
 
-  const upcomingAllEvents = useMemo(
-    () =>
-      filteredPublicEvents
-        .filter((e) => isEventUpcoming(e))
-        .sort(
-          (a, b) =>
-            (parseEventDateTime(a.date, a.time)?.getTime() || 0) -
-            (parseEventDateTime(b.date, b.time)?.getTime() || 0)
-        ),
-    [filteredPublicEvents]
+  const isAreaScoped = Boolean(
+    (areaFilter?.lat != null && areaFilter?.lng != null && areaFilter?.radiusMiles !== 'all') ||
+      areaFilter?.region
   );
+
+  const upcomingAllEvents = useMemo(() => {
+    const sorted = filteredPublicEvents
+      .filter((e) => isEventUpcoming(e))
+      .sort(
+        (a, b) =>
+          (parseEventDateTime(a.date, a.time)?.getTime() || 0) -
+          (parseEventDateTime(b.date, b.time)?.getTime() || 0)
+      );
+    if (!collapseSeries) return sorted;
+    const collapsed = collapseRecurringEvents(sorted);
+    // In broad "All UK" browsing (no area radius & no search), collapse multi-chapter sister networks
+    // (e.g. 8 Ice Breakers UK chapters) into one expandable network card so one brand never saturates the list.
+    if (!isAreaScoped && !searchQuery.trim()) {
+      return groupNetworkEventsForNationalView(collapsed, communities);
+    }
+    return collapsed;
+  }, [filteredPublicEvents, collapseSeries, isAreaScoped, searchQuery, communities]);
 
   const pastAllEvents = useMemo(
     () =>
@@ -948,7 +1002,7 @@ export default function EventsHub() {
               marginTop: 'auto',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600, flexWrap: 'wrap' }}>
               <CalIcon size={13} color="var(--brand-accent)" style={{ flexShrink: 0 }} />
               <span>{displayDate}</span>
               {event.time && (
@@ -958,7 +1012,107 @@ export default function EventsHub() {
                   <span>{event.time}</span>
                 </>
               )}
+              {event._moreDatesCount > 0 && (
+                <span
+                  style={{
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    padding: '2px 7px',
+                    borderRadius: '999px',
+                    background: 'var(--brand-accent-soft)',
+                    border: '1px solid rgba(235, 87, 56, 0.35)',
+                    color: 'var(--teal-300)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '3px',
+                  }}
+                >
+                  <Repeat size={11} /> {event._cadenceLabel || 'Recurring'} · +{event._moreDatesCount} dates
+                </span>
+              )}
+              {event._distanceMiles != null && (
+                <span
+                  style={{
+                    fontSize: '0.68rem',
+                    fontWeight: 700,
+                    padding: '2px 7px',
+                    borderRadius: '999px',
+                    background: 'var(--surface-elevated)',
+                    border: '1px solid var(--hairline-border)',
+                    color: 'var(--ink-secondary)',
+                  }}
+                >
+                  {formatDistanceMiles(event._distanceMiles)} away
+                </span>
+              )}
             </div>
+
+            {Array.isArray(event._networkChapters) && event._networkChapters.length > 1 && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                style={{
+                  marginTop: '6px',
+                  padding: '8px 10px',
+                  borderRadius: '10px',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--hairline-border-strong)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedNetworkIds((prev) => ({
+                      ...prev,
+                      [event._networkRootId]: !prev[event._networkRootId],
+                    }))
+                  }
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    cursor: 'pointer',
+                    color: 'var(--ink-primary)',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  <span>🏛️ Running across {event._networkChapters.length} UK chapters</span>
+                  <span style={{ color: 'var(--brand-accent)', fontSize: '0.72rem' }}>
+                    {expandedNetworkIds[event._networkRootId] ? 'Hide' : 'Pick town ▾'}
+                  </span>
+                </button>
+                {expandedNetworkIds[event._networkRootId] && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', marginTop: '8px' }}>
+                    {event._networkChapters.map((ch) => (
+                      <button
+                        key={ch.eventId}
+                        type="button"
+                        onClick={() => {
+                          const targetEv = (events || []).find((x) => x.id === ch.eventId);
+                          router.push(targetEv ? getEventPath(targetEv, events) : `/events/${ch.eventId}`);
+                        }}
+                        style={{
+                          padding: '4px 9px',
+                          borderRadius: '999px',
+                          background: 'var(--surface-card)',
+                          border: '1px solid var(--hairline-border-strong)',
+                          color: 'var(--ink-primary)',
+                          fontSize: '0.72rem',
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {ch.communityName.replace(/^Ice Breakers\s*-\s*/i, '').replace(/\s*Chapter$/i, '')}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {familiarFaces.length > 0 && (
               <div
@@ -1192,6 +1346,102 @@ export default function EventsHub() {
             >
               <Layers size={14} /> Swipe Events
             </button>
+          </div>
+        </div>
+
+        {/* Global UK Area / 20-Mile Radius Bar + List / Map Toggle */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '10px',
+            marginBottom: '12px',
+          }}
+        >
+          <AreaFilterBar communities={publicCommunities} />
+
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setCollapseSeries((v) => !v)}
+              title="Collapse repeating weekly sessions to next upcoming date"
+              className="interactive-press"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                padding: '7px 11px',
+                borderRadius: '999px',
+                background: collapseSeries ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
+                border: collapseSeries
+                  ? '1px solid var(--brand-accent)'
+                  : '1px solid var(--hairline-border-strong)',
+                color: collapseSeries ? 'var(--teal-300)' : 'var(--ink-secondary)',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <Repeat size={13} />
+              <span>{collapseSeries ? 'Next date only' : 'All repeating dates'}</span>
+            </button>
+
+            <div
+              role="group"
+              aria-label="Events view mode"
+              style={{
+                display: 'inline-flex',
+                background: 'var(--surface-card)',
+                border: '1px solid var(--hairline-border-strong)',
+                borderRadius: '12px',
+                padding: '3px',
+                gap: '2px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className="interactive-press"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '6px 11px',
+                  borderRadius: '9px',
+                  border: 'none',
+                  background: viewMode === 'list' ? 'var(--brand-accent)' : 'transparent',
+                  color: viewMode === 'list' ? '#FFFFFF' : 'var(--ink-secondary)',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <List size={14} /> List
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('map')}
+                className="interactive-press"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '6px 11px',
+                  borderRadius: '9px',
+                  border: 'none',
+                  background: viewMode === 'map' ? 'var(--brand-accent)' : 'transparent',
+                  color: viewMode === 'map' ? '#FFFFFF' : 'var(--ink-secondary)',
+                  fontSize: '0.8rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <MapIcon size={14} /> Map
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1875,7 +2125,7 @@ export default function EventsHub() {
                 >
                   Category:
                 </span>
-                {['all', 'Walking', 'Running', 'Wellness', 'Adventure', 'Creative', 'Social'].map(
+                {['all', ...ACTIVITY_CATEGORIES.map((c) => c.id)].map(
                   (cat) => {
                     const active = categoryFilter === cat;
                     return (
@@ -2055,7 +2305,15 @@ export default function EventsHub() {
         })()}
 
         {/* ================= TAB CONTENT ================= */}
-        {activeTab === 'My Schedule' ? (
+        {viewMode === 'map' ? (
+          <div style={{ marginBottom: '28px' }}>
+            <MapView
+              communities={publicCommunities}
+              events={filteredPublicEvents}
+              initialFilterType="events"
+            />
+          </div>
+        ) : activeTab === 'My Schedule' ? (
           <>
             <div
               style={{
@@ -2405,21 +2663,86 @@ export default function EventsHub() {
               <div
                 style={{
                   textAlign: 'center',
-                  padding: '44px 20px',
+                  padding: '40px 20px',
                   background: 'var(--surface-card)',
                   borderRadius: '18px',
                   border: '1px dashed var(--hairline-border-strong)',
                   color: 'var(--ink-secondary)',
                 }}
               >
-                <div style={{ fontSize: '0.94rem', marginBottom: hasActiveFilters ? '14px' : 0 }}>
-                  {hasActiveFilters
-                    ? 'No upcoming events match your active filters.'
-                    : 'No upcoming events scheduled right now.'}
+                <div style={{ fontSize: '1.02rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '6px' }}>
+                  {isAreaScoped
+                    ? `No upcoming events within ${areaFilter.radiusMiles === 'all' ? areaFilter.region : `${areaFilter.radiusMiles} miles of ${areaFilter.label}`} yet`
+                    : hasActiveFilters
+                      ? 'No upcoming events match your active filters.'
+                      : 'No upcoming events scheduled right now.'}
                 </div>
-                {hasActiveFilters && (
+                <p style={{ fontSize: '0.86rem', color: 'var(--ink-secondary)', maxWidth: '460px', margin: '0 auto 18px', lineHeight: 1.5 }}>
+                  {isAreaScoped
+                    ? 'More Community is expanding across the UK — widen your radius to see nearby regions, or start the very first local group in your town for free.'
+                    : 'Try clearing a filter or broadening your search.'}
+                </p>
+                <div style={{ display: 'flex', justifyContent: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: isAreaScoped && areaFilter.label !== 'All UK' ? '18px' : 0 }}>
+                  {areaFilter?.lat != null && areaFilter?.radiusMiles !== 'all' && Number(areaFilter.radiusMiles) < 50 && (
+                    <button
+                      type="button"
+                      onClick={() => setAreaFilter({ radiusMiles: 50, isUserSet: true })}
+                      className="interactive-press"
+                      style={{
+                        padding: '9px 16px',
+                        borderRadius: '999px',
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        background: 'var(--surface-elevated)',
+                        border: '1px solid var(--hairline-border-strong)',
+                        color: 'var(--ink-primary)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Expand to 50 miles
+                    </button>
+                  )}
+                  {isAreaScoped && (
+                    <button
+                      type="button"
+                      onClick={clearAreaFilter}
+                      className="interactive-press"
+                      style={{
+                        padding: '9px 16px',
+                        borderRadius: '999px',
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        background: 'var(--surface-elevated)',
+                        border: '1px solid var(--hairline-border-strong)',
+                        color: 'var(--ink-primary)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Browse All UK
+                    </button>
+                  )}
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={resetAllFilters}
+                      className="interactive-press"
+                      style={{
+                        padding: '9px 16px',
+                        borderRadius: '999px',
+                        fontSize: '0.82rem',
+                        fontWeight: 700,
+                        background: 'var(--surface-elevated)',
+                        border: '1px solid var(--hairline-border-strong)',
+                        color: 'var(--ink-primary)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Reset Filters
+                    </button>
+                  )}
                   <button
-                    onClick={resetAllFilters}
+                    type="button"
+                    onClick={() => router.push('/create-community')}
                     className="btn btn-primary interactive-press"
                     style={{
                       padding: '9px 18px',
@@ -2429,8 +2752,13 @@ export default function EventsHub() {
                       color: '#FFFFFF',
                     }}
                   >
-                    Reset Filters
+                    Start a Community Here →
                   </button>
+                </div>
+                {isAreaScoped && areaFilter.label && areaFilter.label !== 'All UK' && areaFilter.label !== 'Near You' && (
+                  <div style={{ maxWidth: '520px', margin: '0 auto', textAlign: 'left' }}>
+                    <TownAlertCard town={areaFilter.label} />
+                  </div>
                 )}
               </div>
             )}

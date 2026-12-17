@@ -369,10 +369,10 @@ export function normalizeCoords(coords) {
 export function stripUkPostcode(str) {
   if (!str || typeof str !== 'string') return '';
   return str
-    // Full UK postcodes (e.g. TN19 7AG, TN197AG, BN1 1AA, SW1A 1AA)
+    // Full UK postcodes (e.g. TN19 7AG, BA2 7BH, IV36 2QL, NW5 1LT, SW1A 1AA)
     .replace(/\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/gi, '')
-    // Standalone or trailing outward UK postcode prefixes (e.g. TN19, BN21, ME14)
-    .replace(/(?:^|[\s,])(?:TN|BN|ME|CT|RH|DA|BR|CR|GU|KT|PO|SM|SE|SW|NW|EC|WC)\d{1,2}[A-Z]?(?=$|[\s,])/gi, ' ')
+    // Standalone or trailing outward UK postcode prefixes nationwide
+    .replace(/(?:^|[\s,])(?:AB|AL|B|BA|BB|BD|BH|BL|BN|BR|BS|BT|CA|CB|CF|CH|CM|CO|CR|CT|CV|CW|DA|DD|DE|DG|DH|DL|DN|DT|DY|E|EC|EH|EN|EX|FK|FY|G|GL|GU|HA|HD|HG|HP|HR|HS|HU|HX|IG|IP|IV|KA|KT|KW|KY|L|LA|LD|LE|LL|LN|LS|LU|M|ME|MK|ML|N|NE|NG|NN|NP|NR|NW|OL|OX|PA|PE|PH|PL|PO|PR|RG|RH|RM|S|SA|SE|SG|SK|SL|SM|SN|SO|SP|SR|SS|ST|SW|SY|TA|TD|TF|TN|TQ|TR|TS|TW|UB|W|WA|WC|WD|WF|WN|WR|WS|WV|YO|ZE)\d{1,2}[A-Z]?(?=$|[\s,])/gi, ' ')
     .replace(/\s*,\s*,\s*/g, ', ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -430,7 +430,7 @@ export function encodeLocationWithCoords(name, lat, lng, radius = null) {
  * Resolves a clear, human-friendly location display text for a community.
  */
 export function getCommunityLocation(comm) {
-  if (!comm) return 'Kent & East Sussex';
+  if (!comm) return 'United Kingdom';
   const raw = comm.location_name || comm.location || '';
   const cleaned = cleanLocationName(raw);
   const lower = cleaned.toLowerCase();
@@ -442,8 +442,8 @@ export function getCommunityLocation(comm) {
   if (comm.id === 'more-shades-of-golden-0rhnh') return 'Heathfield & Cuckoo Trail';
   if (comm.id === 'more-community-walks-qubcx') return 'Bewl Water, Kent & East Sussex';
   if (comm.id === 'more-performance-bresthing-6i2uv') return 'Tunbridge Wells, Kent';
-  if (comm.id === 'more-leaders-network') return 'Kent & East Sussex (Regional)';
-  return cleaned || 'Tunbridge Wells & surrounding';
+  if (comm.id === 'more-leaders-network') return 'UK Community Leaders Network';
+  return cleaned || 'United Kingdom';
 }
 
 /**
@@ -558,7 +558,7 @@ export async function geocodeLocation(query, options = {}) {
 
   for (const cand of candidates) {
     try {
-      const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(cand)}&viewbox=-0.3,51.45,0.8,50.85&bounded=0&limit=1`;
+      const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(cand)}&countrycodes=gb&limit=1`;
       const res = await fetch(url, {
         headers: { 'Accept': 'application/json' },
         signal: options.signal
@@ -578,7 +578,11 @@ export async function geocodeLocation(query, options = {}) {
     }
   }
 
-  // 5. Fallback to Tunbridge Wells center
+  if (options.allowFallback === false) {
+    return null;
+  }
+
+  // 5. Fallback to UK/regional center only when explicitly permitted
   const fallback = { lat: DEFAULT_TW_CENTER[0], lng: DEFAULT_TW_CENTER[1] };
   geocodeCache.set(cacheKey, fallback);
   return fallback;
@@ -651,7 +655,7 @@ export const UK_REGIONAL_CATCHMENTS = {
   'south east': [
     ...KENT_AND_SUSSEX_TERMS,
     ...SURROUNDING_AREA_CATCHMENTS.surrey,
-    ...SURROUNDING_AREA_CATCHMENTS.london,
+    'oxford', 'oxfordshire', 'port meadow', 'reading', 'berkshire', 'hampshire', 'southampton', 'portsmouth', 'winchester', 'buckinghamshire', 'milton keynes', 'isle of wight',
     'regional'
   ],
   'se': [
@@ -664,7 +668,41 @@ export const UK_REGIONAL_CATCHMENTS = {
   'sussex': ['sussex', ...EAST_SUSSEX_TERMS, ...WEST_SUSSEX_TERMS],
   'west sussex': WEST_SUSSEX_TERMS,
   'surrey': SURROUNDING_AREA_CATCHMENTS.surrey,
-  'london': SURROUNDING_AREA_CATCHMENTS.london
+  'london': [
+    ...SURROUNDING_AREA_CATCHMENTS.london,
+    'hampstead', 'hampstead heath', 'parliament hill', 'highgate', 'camden', 'islington', 'hackney', 'brixton', 'shoreditch', 'kensington', 'chelsea', 'fulham', 'wandsworth', 'stratford', 'nw5', 'sw', 'se', 'e1', 'n1',
+  ],
+  'south west': [
+    'south west', 'bath', 'claverton', 'warleigh weir', 'bristol', 'conham', 'frome', 'oakhill', 'somerset',
+    'bude', 'cornwall', 'summerleaze', 'devon', 'exeter', 'plymouth', 'torquay', 'dorset', 'bournemouth', 'poole',
+    'wiltshire', 'salisbury', 'swindon', 'gloucester', 'cheltenham', 'gloucestershire', 'cotswolds', 'taunton', 'stroud',
+  ],
+  'east of england': [
+    'east of england', 'cambridge', 'cambridgeshire', 'norwich', 'norfolk', 'ipswich', 'suffolk', 'essex', 'chelmsford', 'colchester', 'southend', 'hertfordshire', 'st albans', 'watford', 'bedford', 'luton', 'peterborough',
+  ],
+  'midlands': [
+    'midlands', 'west midlands', 'east midlands', 'birmingham', 'coventry', 'wolverhampton', 'warwick', 'leamington', 'stratford',
+    'nottingham', 'nottinghamshire', 'leicester', 'leicestershire', 'derby', 'derbyshire', 'peak district', 'lincoln', 'northampton', 'worcester', 'shrewsbury', 'stoke', 'stafford',
+  ],
+  'north west': [
+    'north west', 'manchester', 'greater manchester', 'salford', 'liverpool', 'merseyside', 'chester', 'cheshire', 'lancaster', 'preston', 'lancashire', 'lake district', 'cumbria', 'windermere', 'keswick', 'kendal', 'blackpool', 'bolton', 'stockport', 'wirral',
+  ],
+  'yorkshire': [
+    'yorkshire', 'york', 'leeds', 'sheffield', 'bradford', 'hull', 'harrogate', 'scarborough', 'whitby', 'huddersfield', 'wakefield', 'doncaster', 'yorkshire dales', 'north york moors',
+  ],
+  'north east': [
+    'north east', 'newcastle', 'tyne', 'gateshead', 'durham', 'sunderland', 'middlesbrough', 'northumberland', 'alnwick', 'tynemouth',
+  ],
+  'wales': [
+    'wales', 'cardiff', 'swansea', 'newport', 'bangor', 'aberytwyth', 'aberystwyth', 'snowdonia', 'eryri', 'pembrokeshire', 'brecon', 'gower', 'tenby', 'wrexham', 'conwy',
+  ],
+  'scotland': [
+    'scotland', 'scottish highlands', 'highlands', 'moray', 'forres', 'river findhorn', 'findhorn', 'sluie', 'inverness', 'nairn', 'elgin', 'aviemore', 'cairngorms',
+    'edinburgh', 'glasgow', 'aberdeen', 'dundee', 'stirling', 'perth', 'st andrews', 'fort william', 'oban', 'skye', 'fife', 'lothian',
+  ],
+  'northern ireland': [
+    'northern ireland', 'belfast', 'derry', 'londonderry', 'lisburn', 'newry', 'bangor', 'antrim', 'causeway',
+  ],
 };
 
 /**
@@ -843,4 +881,253 @@ export function matchCommunityLocation(comm, query) {
   }
 
   return false;
+}
+
+
+// =============================================================================
+// NATIONAL UK GEOGRAPHIC UTILITIES (Haversine Miles, UK Cities & UK Regions)
+// =============================================================================
+
+export const DEFAULT_UK_CENTER = [54.2, -2.4];
+export const DEFAULT_UK_ZOOM = 6;
+export const DEFAULT_RADIUS_MILES = 20;
+
+export const RADIUS_MILES_OPTIONS = [
+  { value: 5, label: '5 miles' },
+  { value: 10, label: '10 miles' },
+  { value: 20, label: '20 miles' },
+  { value: 50, label: '50 miles' },
+  { value: 'all', label: 'All UK' },
+];
+
+/**
+ * Great-circle Haversine distance in statute miles between two lat/lng pairs.
+ */
+export function haversineMiles(lat1, lng1, lat2, lng2) {
+  const a1 = Number(lat1);
+  const o1 = Number(lng1);
+  const a2 = Number(lat2);
+  const o2 = Number(lng2);
+  if ([a1, o1, a2, o2].some((v) => Number.isNaN(v))) return null;
+
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 3958.7613; // Earth mean radius in miles
+  const dLat = toRad(a2 - a1);
+  const dLng = toRad(o2 - o1);
+  const sinDLat = Math.sin(dLat / 2);
+  const sinDLng = Math.sin(dLng / 2);
+  const h =
+    sinDLat * sinDLat +
+    Math.cos(toRad(a1)) * Math.cos(toRad(a2)) * sinDLng * sinDLng;
+  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+export function formatDistanceMiles(miles) {
+  if (miles == null || Number.isNaN(Number(miles))) return '';
+  const m = Number(miles);
+  if (m < 0.8) return '< 1 mi';
+  if (m < 10) return `${m.toFixed(1)} mi`;
+  return `${Math.round(m)} mi`;
+}
+
+/**
+ * Fast synchronous coordinate lookup for major UK cities, towns & active hubs
+ * so signed-in user locations and search queries resolve without waiting on a network call.
+ */
+export const UK_TOWN_COORDS = [
+  // Active & South East hubs
+  { name: 'Tunbridge Wells', lat: 51.1322, lng: 0.2637, region: 'South East', aliases: ['royal tunbridge wells', 'tw', 'southborough', 'rusthall', 'pembury'] },
+  { name: 'Tonbridge', lat: 51.1965, lng: 0.2740, region: 'South East', aliases: ['hildenborough'] },
+  { name: 'Sevenoaks', lat: 51.2720, lng: 0.1880, region: 'South East', aliases: [] },
+  { name: 'Heathfield', lat: 50.9680, lng: 0.2530, region: 'South East', aliases: ['cuckoo trail', 'horam', 'mayfield'] },
+  { name: 'Brighton & Hove', lat: 50.8225, lng: -0.1372, region: 'South East', aliases: ['brighton', 'hove', 'aldrington', 'portslade'] },
+  { name: 'Hastings', lat: 50.8540, lng: 0.5730, region: 'South East', aliases: ['st leonards', 'st leonards-on-sea', 'bexhill'] },
+  { name: 'Eastbourne', lat: 50.7684, lng: 0.2905, region: 'South East', aliases: ['beachy head', 'seaford'] },
+  { name: 'Lewes', lat: 50.8738, lng: 0.0088, region: 'South East', aliases: [] },
+  { name: 'Crowborough', lat: 51.0550, lng: 0.1600, region: 'South East', aliases: ['uckfield', 'ashdown forest'] },
+  { name: 'Robertsbridge', lat: 50.9854, lng: 0.4715, region: 'South East', aliases: ['battle', 'etchingham', 'wadhurst', 'lamberhurst', 'bewl water'] },
+  { name: 'Canterbury', lat: 51.2802, lng: 1.0789, region: 'South East', aliases: ['whitstable', 'herne bay', 'faversham'] },
+  { name: 'Maidstone', lat: 51.2720, lng: 0.5290, region: 'South East', aliases: ['ashford', 'medway', 'rochester'] },
+  { name: 'Guildford', lat: 51.2362, lng: -0.5704, region: 'South East', aliases: ['surrey', 'reigate', 'dorking', 'farnham', 'woking'] },
+  { name: 'Oxford', lat: 51.7520, lng: -1.2577, region: 'South East', aliases: ['port meadow', 'oxfordshire', 'abingdon', 'witney'] },
+  { name: 'Reading', lat: 51.4543, lng: -0.9781, region: 'South East', aliases: ['berkshire', 'henley', 'maidenhead', 'windsor'] },
+  { name: 'Southampton', lat: 50.9097, lng: -1.4044, region: 'South East', aliases: ['winchester', 'new forest', 'hampshire'] },
+  { name: 'Portsmouth', lat: 50.8198, lng: -1.0880, region: 'South East', aliases: ['southsea', 'chichester'] },
+  { name: 'Milton Keynes', lat: 52.0406, lng: -0.7594, region: 'South East', aliases: ['buckinghamshire'] },
+  // London
+  { name: 'London', lat: 51.5074, lng: -0.1278, region: 'London', aliases: ['greater london', 'central london', 'south london', 'east london', 'west london'] },
+  { name: 'North London', lat: 51.5563, lng: -0.1514, region: 'London', aliases: ['hampstead', 'hampstead heath', 'parliament hill', 'highgate', 'camden', 'islington', 'crouch end', 'muswell hill'] },
+  { name: 'Richmond', lat: 51.4613, lng: -0.3037, region: 'London', aliases: ['kingston', 'wimbledon', 'putney', 'clapham'] },
+  // South West
+  { name: 'Bath', lat: 51.3758, lng: -2.3599, region: 'South West', aliases: ['claverton', 'warleigh weir', 'bathampton', 'keynsham'] },
+  { name: 'Bristol', lat: 51.4545, lng: -2.5879, region: 'South West', aliases: ['conham', 'conham river park', 'clifton', 'bedminster'] },
+  { name: 'Frome', lat: 51.2308, lng: -2.3201, region: 'South West', aliases: ['oakhill', 'oakhill ponds', 'somerset', 'glastonbury', 'wells', 'bruton'] },
+  { name: 'Bude', lat: 50.8266, lng: -4.5446, region: 'South West', aliases: ['bude sea pool', 'summerleaze', 'cornwall', 'widemouth'] },
+  { name: 'Exeter', lat: 50.7184, lng: -3.5339, region: 'South West', aliases: ['devon', 'exmouth', 'topsham'] },
+  { name: 'Plymouth', lat: 50.3755, lng: -4.1427, region: 'South West', aliases: ['dartmoor', 'totnes', 'salcombe'] },
+  { name: 'Newquay', lat: 50.4155, lng: -5.0737, region: 'South West', aliases: ['st ives', 'falmouth', 'truro', 'penzance', 'padstow'] },
+  { name: 'Bournemouth', lat: 50.7192, lng: -1.8808, region: 'South West', aliases: ['poole', 'dorset', 'christchurch', 'weymouth'] },
+  { name: 'Cheltenham', lat: 51.8994, lng: -2.0783, region: 'South West', aliases: ['gloucester', 'stroud', 'cotswolds', 'cirencester'] },
+  { name: 'Salisbury', lat: 51.0688, lng: -1.7945, region: 'South West', aliases: ['wiltshire', 'swindon', 'marlborough'] },
+  // East of England
+  { name: 'Cambridge', lat: 52.2053, lng: 0.1218, region: 'East of England', aliases: ['cambridgeshire', 'ely'] },
+  { name: 'Norwich', lat: 52.6309, lng: 1.2974, region: 'East of England', aliases: ['norfolk', 'cromer'] },
+  { name: 'Ipswich', lat: 52.0567, lng: 1.1482, region: 'East of England', aliases: ['suffolk', 'aldeburgh', 'southwold', 'bury st edmunds'] },
+  { name: 'Chelmsford', lat: 51.7356, lng: 0.4685, region: 'East of England', aliases: ['essex', 'colchester', 'southend', 'leigh-on-sea'] },
+  { name: 'St Albans', lat: 51.7520, lng: -0.3360, region: 'East of England', aliases: ['hertfordshire', 'watford', 'hitchin'] },
+  // Midlands
+  { name: 'Birmingham', lat: 52.4862, lng: -1.8904, region: 'Midlands', aliases: ['west midlands', 'solihull', 'sutton coldfield', 'coventry'] },
+  { name: 'Nottingham', lat: 52.9548, lng: -1.1581, region: 'Midlands', aliases: ['east midlands', 'nottinghamshire'] },
+  { name: 'Leicester', lat: 52.6369, lng: -1.1398, region: 'Midlands', aliases: ['leicestershire'] },
+  { name: 'Derby', lat: 52.9225, lng: -1.4746, region: 'Midlands', aliases: ['derbyshire', 'peak district', 'buxton', 'matlock'] },
+  { name: 'Warwick', lat: 52.2823, lng: -1.5849, region: 'Midlands', aliases: ['leamington spa', 'stratford-upon-avon'] },
+  { name: 'Worcester', lat: 52.1936, lng: -2.2216, region: 'Midlands', aliases: ['malvern', 'hereford', 'shrewsbury'] },
+  // North West
+  { name: 'Manchester', lat: 53.4808, lng: -2.2426, region: 'North West', aliases: ['greater manchester', 'salford', 'stockport', 'altrincham', 'didsbury'] },
+  { name: 'Liverpool', lat: 53.4084, lng: -2.9916, region: 'North West', aliases: ['merseyside', 'wirral'] },
+  { name: 'Chester', lat: 53.1930, lng: -2.8931, region: 'North West', aliases: ['cheshire', 'knutsford', 'macclesfield'] },
+  { name: 'Lake District', lat: 54.4609, lng: -3.0886, region: 'North West', aliases: ['windermere', 'keswick', 'ambleside', 'kendal', 'cumbria', 'lancaster'] },
+  // Yorkshire
+  { name: 'Leeds', lat: 53.8008, lng: -1.5491, region: 'Yorkshire', aliases: ['west yorkshire', 'ilkley', 'otley'] },
+  { name: 'Sheffield', lat: 53.3811, lng: -1.4701, region: 'Yorkshire', aliases: ['south yorkshire'] },
+  { name: 'York', lat: 53.9591, lng: -1.0815, region: 'Yorkshire', aliases: ['north yorkshire', 'harrogate', 'scarborough', 'whitby'] },
+  // North East
+  { name: 'Newcastle', lat: 54.9783, lng: -1.6178, region: 'North East', aliases: ['newcastle upon tyne', 'tynemouth', 'whitley bay', 'gateshead', 'durham', 'northumberland'] },
+  // Wales
+  { name: 'Cardiff', lat: 51.4816, lng: -3.1791, region: 'Wales', aliases: ['penarth', 'south wales', 'newport'] },
+  { name: 'Swansea', lat: 51.6214, lng: -3.9436, region: 'Wales', aliases: ['gower', 'mumbles', 'pembrokeshire', 'tenby'] },
+  { name: 'Snowdonia', lat: 53.0685, lng: -4.0763, region: 'Wales', aliases: ['eryri', 'bangor', 'conwy', 'north wales', 'aberystwyth', 'brecon'] },
+  // Scotland
+  { name: 'River Findhorn', lat: 57.5425, lng: -3.6435, region: 'Scotland', aliases: ['forres', 'sluie', 'sluie walks', 'findhorn', 'moray', 'nairn', 'elgin'] },
+  { name: 'Inverness', lat: 57.4778, lng: -4.2247, region: 'Scotland', aliases: ['highlands', 'scottish highlands', 'aviemore', 'cairngorms'] },
+  { name: 'Edinburgh', lat: 55.9533, lng: -3.1883, region: 'Scotland', aliases: ['portobello', 'leith', 'lothian', 'north berwick'] },
+  { name: 'Glasgow', lat: 55.8642, lng: -4.2518, region: 'Scotland', aliases: ['loch lomond', 'stirling'] },
+  { name: 'Aberdeen', lat: 57.1497, lng: -2.0943, region: 'Scotland', aliases: ['stonehaven', 'dundee', 'st andrews', 'perth'] },
+  // Northern Ireland
+  { name: 'Belfast', lat: 54.5973, lng: -5.9301, region: 'Northern Ireland', aliases: ['northern ireland', 'derry', 'antrim', 'portrush'] },
+];
+
+export const UK_NATIONS_AND_REGIONS = [
+  { id: 'South East', label: 'South East', center: [51.15, 0.15], zoom: 9, bounds: [[50.65, -1.65], [51.95, 1.50]] },
+  { id: 'London', label: 'London', center: [51.5074, -0.1278], zoom: 11, bounds: [[51.28, -0.52], [51.70, 0.30]] },
+  { id: 'South West', label: 'South West', center: [51.10, -3.10], zoom: 8, bounds: [[49.95, -5.75], [52.05, -1.60]] },
+  { id: 'East of England', label: 'East of England', center: [52.20, 0.55], zoom: 8, bounds: [[51.45, -0.55], [53.00, 1.80]] },
+  { id: 'Midlands', label: 'Midlands', center: [52.65, -1.55], zoom: 8, bounds: [[51.95, -3.05], [53.45, -0.10]] },
+  { id: 'North West', label: 'North West', center: [53.75, -2.65], zoom: 8, bounds: [[53.00, -3.65], [55.15, -1.95]] },
+  { id: 'Yorkshire', label: 'Yorkshire', center: [53.85, -1.25], zoom: 8, bounds: [[53.30, -2.35], [54.55, 0.15]] },
+  { id: 'North East', label: 'North East', center: [54.95, -1.70], zoom: 8, bounds: [[54.45, -2.70], [55.82, -1.00]] },
+  { id: 'Wales', label: 'Wales', center: [52.30, -3.75], zoom: 8, bounds: [[51.35, -5.45], [53.45, -2.65]] },
+  { id: 'Scotland', label: 'Scotland', center: [56.75, -4.10], zoom: 7, bounds: [[54.65, -7.65], [58.75, -1.65]] },
+  { id: 'Northern Ireland', label: 'Northern Ireland', center: [54.65, -6.70], zoom: 8, bounds: [[54.00, -8.25], [55.35, -5.40]] },
+];
+
+/**
+ * Synchronously resolves a free-text UK location string (e.g. "Tunbridge Wells", "Bath", "North London")
+ * into { lat, lng, name, region } if matched in our embedded coords, known spots, or UK towns registry.
+ */
+export function resolveLocationStringCoords(locationStr) {
+  if (!locationStr || typeof locationStr !== 'string') return null;
+
+  const embedded = parseLocationCoords(locationStr);
+  if (embedded) {
+    return { lat: embedded.lat, lng: embedded.lng, name: cleanLocationName(locationStr), region: getUkRegionForCoords(embedded.lat, embedded.lng) };
+  }
+
+  const cleaned = cleanLocationName(locationStr).toLowerCase().trim();
+  if (!cleaned) return null;
+
+  // Check exact / alias match in UK_TOWN_COORDS (prefer longest match)
+  let bestTown = null;
+  let bestLen = 0;
+  for (const t of UK_TOWN_COORDS) {
+    const candidates = [t.name.toLowerCase(), ...(t.aliases || [])];
+    for (const cand of candidates) {
+      if (cleaned === cand || (cand.length >= 4 && cleaned.includes(cand))) {
+        if (cand.length > bestLen) {
+          bestTown = t;
+          bestLen = cand.length;
+        }
+      }
+    }
+  }
+  if (bestTown) {
+    return { lat: bestTown.lat, lng: bestTown.lng, name: bestTown.name, region: bestTown.region };
+  }
+
+  const localSpot = findKnownLocation(cleaned);
+  if (localSpot) {
+    return { lat: localSpot.lat, lng: localSpot.lng, name: localSpot.name, region: 'South East' };
+  }
+
+  return null;
+}
+
+/**
+ * Accurately resolves { lat, lng } for any community or event without faking Tunbridge Wells coords.
+ * Returns null if no reliable coordinates exist.
+ */
+export function resolveEntityCoords(entity, fallbackCommunity = null) {
+  if (!entity) return fallbackCommunity ? resolveEntityCoords(fallbackCommunity, null) : null;
+
+  if (entity.lat != null && entity.lng != null && !Number.isNaN(Number(entity.lat)) && !Number.isNaN(Number(entity.lng))) {
+    const lat = Number(entity.lat);
+    const lng = Number(entity.lng);
+    if (lat !== 0 || lng !== 0) return { lat, lng };
+  }
+
+  const rawLoc = entity.location_name || entity.location || '';
+  const parsed = parseLocationCoords(rawLoc);
+  if (parsed) return parsed;
+
+  const fromStr = resolveLocationStringCoords(rawLoc) || resolveLocationStringCoords(entity.name || entity.title || '');
+  if (fromStr) return { lat: fromStr.lat, lng: fromStr.lng };
+
+  if (fallbackCommunity && fallbackCommunity !== entity) {
+    return resolveEntityCoords(fallbackCommunity, null);
+  }
+
+  return null;
+}
+
+/**
+ * Classifies a UK lat/lng coordinate into one of the standard UK Nations & Regions.
+ */
+export function getUkRegionForCoords(lat, lng) {
+  const la = Number(lat);
+  const lo = Number(lng);
+  if (Number.isNaN(la) || Number.isNaN(lo)) return 'United Kingdom';
+
+  if (la >= 55.15) return 'Scotland';
+  if (lo <= -5.35 && la >= 53.95 && la <= 55.45) return 'Northern Ireland';
+  // Greater London core
+  if (la >= 51.30 && la <= 51.69 && lo >= -0.49 && lo <= 0.25) return 'London';
+  // Wales
+  if (lo <= -2.75 && la >= 51.35 && la <= 53.45) return 'Wales';
+  // South West (Bath, Bristol, Frome, Bude, Devon, Cornwall, Dorset, Somerset, Glos)
+  if (la < 52.05 && lo <= -1.65) return 'South West';
+  // South East (Kent, Sussex, Surrey, Hants, Oxon, Berks, Bucks)
+  if (la < 52.05 && lo > -1.65) return 'South East';
+  // North East
+  if (la >= 54.45 && lo > -2.30) return 'North East';
+  // North West
+  if (la >= 53.05 && lo <= -1.95) return 'North West';
+  // Yorkshire
+  if (la >= 53.30 && la < 54.55 && lo > -1.95) return 'Yorkshire';
+  // East of England
+  if (la >= 51.65 && la < 53.05 && lo >= -0.30) return 'East of England';
+  // Midlands
+  if (la >= 52.00 && la < 53.35) return 'Midlands';
+
+  return 'United Kingdom';
+}
+
+export function getUkRegionForEntity(entity, fallbackCommunity = null) {
+  const coords = resolveEntityCoords(entity, fallbackCommunity);
+  if (coords) return getUkRegionForCoords(coords.lat, coords.lng);
+  const text = `${entity?.location_name || entity?.location || ''} ${entity?.name || ''}`.toLowerCase();
+  for (const reg of UK_NATIONS_AND_REGIONS) {
+    const terms = UK_REGIONAL_CATCHMENTS[reg.id.toLowerCase()] || [];
+    if (terms.some((t) => t.length >= 4 && text.includes(t))) return reg.id;
+  }
+  return 'United Kingdom';
 }

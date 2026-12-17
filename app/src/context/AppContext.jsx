@@ -5,7 +5,7 @@ import { useAuth } from './AuthContext';
 import { initialExperiences } from '../lib/constants';
 import { createEventAction, proposeEventAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, checkInAttendeeAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
 import { Capacitor } from '@capacitor/core';
-import { cleanLocationName } from '../lib/location';
+import { cleanLocationName, resolveLocationStringCoords, DEFAULT_RADIUS_MILES } from '../lib/location';
 import { resolveUserAvatar, getDefaultAvatar, isPlaceholderAvatar } from '../lib/avatar';
 import { buildCarpoolsByEvent } from '../lib/carpool';
 import { buildEventCommentsByEvent } from '../lib/eventCollaboration';
@@ -19,6 +19,9 @@ const PUBLIC_USER_COLUMNS =
 
 const PUBLIC_COMMUNITY_COLUMNS =
   'id, name, description, tags, cover_image, lat, lng, created_at, image, leader_id, activity_level, instagram, website, cost, members, verified, instagram_handle, whatsapp_group, subscription_price, category, is_private, target_audience, location_name, gallery_photos, guidelines, highlights, welcome_video_url, visibility, require_approval, external_links, is_flagged, flag_reason, is_banned, is_insured, insurance_tier, insurance_expires_at, featured';
+
+const PUBLIC_EVENT_COLUMNS =
+  'id, community_id, title, date, time, location, image, attendees, created_at, description, status, max_capacity, ticket_price, cohost_community_ids, gallery_images, pending_cohost_community_ids, require_emergency_contact';
 
 const PUBLIC_SPONSOR_COLUMNS =
   'id, name, logo, url, tier, created_at, tagline, bio, perk, category, location, hero_image, community_support_statement, cta_text, cta_url, status, owner_user_id, proposal_id';
@@ -60,6 +63,9 @@ function unpackUserWithProfileMeta(u) {
     _guestEmail: internalEmail || undefined,
     headline: u.headline ?? meta.headline ?? '',
     location: u.location ?? meta.location ?? '',
+    homeLat: u.homeLat ?? meta.homeLat ?? null,
+    homeLng: u.homeLng ?? meta.homeLng ?? null,
+    homeRadiusMiles: u.homeRadiusMiles ?? meta.homeRadiusMiles ?? DEFAULT_RADIUS_MILES,
     banner: u.banner || meta.banner || '',
     vibes: Array.isArray(u.vibes) ? u.vibes : (Array.isArray(meta.vibes) ? meta.vibes : []),
     instagram: u.instagram ?? meta.instagram ?? '',
@@ -462,6 +468,132 @@ export function AppProvider({ children }) {
       };
     }
   }
+
+  // Shared National UK Area & Radius Filter (synced across /discover, /events, /app, MapView)
+  // First-time guests default to All UK with a clear "Set your town (20 mi)" prompt;
+  // signed-in users with a profile location automatically default to 20 miles around home.
+  const [areaFilter, setAreaFilterState] = useState({
+    label: 'All UK',
+    lat: null,
+    lng: null,
+    radiusMiles: 'all',
+    region: null,
+    isUserSet: false,
+  });
+  const areaHydratedRef = useRef(false);
+
+  const setAreaFilter = useCallback((next) => {
+    setAreaFilterState((prev) => {
+      const resolved = typeof next === 'function' ? next(prev) : { ...prev, ...next };
+      const clean = {
+        label: resolved.label || (resolved.region || 'All UK'),
+        lat: resolved.lat != null && !Number.isNaN(Number(resolved.lat)) ? Number(resolved.lat) : null,
+        lng: resolved.lng != null && !Number.isNaN(Number(resolved.lng)) ? Number(resolved.lng) : null,
+        radiusMiles: resolved.radiusMiles === 'all' ? 'all' : (Number(resolved.radiusMiles) || DEFAULT_RADIUS_MILES),
+        region: resolved.region || null,
+        isUserSet: resolved.isUserSet !== false,
+      };
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem('more_area_filter_v1', JSON.stringify(clean));
+        } catch {}
+      }
+      return clean;
+    });
+  }, []);
+
+  const clearAreaFilter = useCallback(() => {
+    setAreaFilter({
+      label: 'All UK',
+      lat: null,
+      lng: null,
+      radiusMiles: 'all',
+      region: null,
+      isUserSet: true,
+    });
+  }, [setAreaFilter]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || areaHydratedRef.current) return;
+    areaHydratedRef.current = true;
+    try {
+      const saved = localStorage.getItem('more_area_filter_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') {
+          setAreaFilterState({
+            label: parsed.label || 'All UK',
+            lat: parsed.lat != null ? Number(parsed.lat) : null,
+            lng: parsed.lng != null ? Number(parsed.lng) : null,
+            radiusMiles: parsed.radiusMiles === 'all' ? 'all' : (Number(parsed.radiusMiles) || DEFAULT_RADIUS_MILES),
+            region: parsed.region || null,
+            isUserSet: Boolean(parsed.isUserSet),
+          });
+        }
+      }
+    } catch {}
+  }, []);
+
+  // Auto-default signed-in user to 20 miles around their profile home town if they haven't explicitly picked another area
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (areaFilter.isUserSet) return;
+    if (!effectiveUser?.id) return;
+
+    const rawLoc = cleanLocationName(effectiveUser.location || '');
+    if (effectiveUser.homeLat != null && effectiveUser.homeLng != null) {
+      setAreaFilterState({
+        label: rawLoc || 'Near You',
+        lat: Number(effectiveUser.homeLat),
+        lng: Number(effectiveUser.homeLng),
+        radiusMiles: effectiveUser.homeRadiusMiles === 'all' ? 'all' : (Number(effectiveUser.homeRadiusMiles) || DEFAULT_RADIUS_MILES),
+        region: null,
+        isUserSet: false,
+      });
+      return;
+    }
+
+    if (!rawLoc) return;
+
+    const syncMatch = resolveLocationStringCoords(rawLoc);
+    if (syncMatch) {
+      setAreaFilterState({
+        label: syncMatch.name || rawLoc,
+        lat: syncMatch.lat,
+        lng: syncMatch.lng,
+        radiusMiles: DEFAULT_RADIUS_MILES,
+        region: null,
+        isUserSet: false,
+      });
+      return;
+    }
+
+    let cancelled = false;
+    fetch(`/api/places/search?q=${encodeURIComponent(rawLoc)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        const hit = data?.results?.[0];
+        if (hit && hit.lat != null && hit.lon != null) {
+          setAreaFilterState((prev) =>
+            prev.isUserSet
+              ? prev
+              : {
+                  label: rawLoc.split(',')[0].trim() || hit.name || rawLoc,
+                  lat: Number(hit.lat),
+                  lng: Number(hit.lon),
+                  radiusMiles: DEFAULT_RADIUS_MILES,
+                  region: null,
+                  isUserSet: false,
+                }
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveUser?.id, effectiveUser?.location, effectiveUser?.homeLat, effectiveUser?.homeLng, effectiveUser?.homeRadiusMiles, areaFilter.isUserSet]);
 
   // Track daily user login / active session for investor analytics
   useEffect(() => {
@@ -970,7 +1102,7 @@ export function AppProvider({ children }) {
           supabase.from('users').select(PUBLIC_USER_COLUMNS),
           supabase.from('communities').select(PUBLIC_COMMUNITY_COLUMNS),
           supabase.from('channels').select('*'),
-          supabase.from('events').select('*'),
+          supabase.from('events').select(PUBLIC_EVENT_COLUMNS),
           supabase.from('event_rsvps').select('*'),
           supabase.from('community_memberships').select('*'),
         ]);
@@ -1266,7 +1398,7 @@ export function AppProvider({ children }) {
         if (domains.has('events')) {
           tasks.push(
             Promise.all([
-              supabase.from('events').select('*'),
+              supabase.from('events').select(PUBLIC_EVENT_COLUMNS),
               supabase.from('event_rsvps').select('*'),
             ]).then(([evRes, rsvpRes]) => {
               if (!isMounted) return;
@@ -3625,6 +3757,7 @@ export function AppProvider({ children }) {
       textScale, setTextScale,
       reduceMotion, setReduceMotion,
       extraHints, setExtraHints,
+      areaFilter, setAreaFilter, clearAreaFilter,
       getAffinityScore: (community) => {
         if (!user?.affinityProfile && !user?.interests) return 0;
 

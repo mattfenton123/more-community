@@ -44,7 +44,15 @@ import { useToast } from '../../src/components/Toast';
 import { supabase } from '../../src/lib/supabaseClient';
 import { reportMemberAction } from '../../src/lib/actions';
 import { isEventUpcoming, isEventPast, isEventToday, parseEventDateTime } from '../../src/lib/calendar';
-import { cleanLocationName, getCommunityLocation, parseLocationCoords } from '../../src/lib/location';
+import {
+  cleanLocationName,
+  getCommunityLocation,
+  parseLocationCoords,
+  resolveEntityCoords,
+  haversineMiles,
+  getUkRegionForEntity,
+} from '../../src/lib/location';
+import { collapseRecurringEvents, groupNetworkEventsForNationalView } from '../../src/lib/eventSeries';
 import { isCommunityPubliclyListed } from '../../src/lib/communityVisibility';
 import { isEventEligibleForUser } from '../../src/lib/audienceFilter';
 import { getEventPath } from '../../src/lib/eventLinks';
@@ -116,6 +124,7 @@ export default function HomeFeed() {
     pollVotes,
     votePoll,
     uploadImage,
+    areaFilter,
   } = useAppContext();
   const { feedPosts, createFeedPost, likeFeedPost, deleteFeedPost } = useFeed();
   const router = useRouter();
@@ -343,42 +352,70 @@ export default function HomeFeed() {
   }, [communities, isAdmin, isLeader]);
 
   // Curated local clubs for Sidebar & Mobile preview:
-  // Prioritize unjoined communities matching the user's town/location, then other unjoined public communities.
+  // Prioritize unjoined communities within the user's 20-mile area first (real Haversine miles), then highest activity.
   const suggestedCommunities = useMemo(() => {
-    const userLoc = (user?.location || '').toLowerCase().trim();
-    const userTown = userLoc.split(',')[0]?.trim();
     const unjoined = platformCommunities.filter((c) => !user?.joinedCommunities?.includes(c.id));
     const pool = unjoined.length > 0 ? unjoined : platformCommunities;
+    const hasCoords = areaFilter?.lat != null && areaFilter?.lng != null;
+    const maxMiles = areaFilter?.radiusMiles === 'all' ? 20 : Number(areaFilter?.radiusMiles) || 20;
 
-    const scored = [...pool].sort((a, b) => {
-      const locA = getCommunityLocation(a).toLowerCase();
-      const locB = getCommunityLocation(b).toLowerCase();
-      const matchA = userTown && (locA.includes(userTown) || userLoc.includes(locA)) ? 1 : 0;
-      const matchB = userTown && (locB.includes(userTown) || userLoc.includes(locB)) ? 1 : 0;
-      if (matchA !== matchB) return matchB - matchA;
-      return getMemberCount(b) - getMemberCount(a);
-    });
-
-    return scored.slice(0, 4);
-  }, [platformCommunities, user?.joinedCommunities, user?.location, communityMemberships]);
-
-  // Chronological upcoming eligible public meetups for Sidebar & Home suggestions
-  const upcomingSidebarEvents = useMemo(() => {
-    return (events || [])
-      .filter((e) => {
-        if (!isEventUpcoming(e) || e.status === 'cancelled' || e.status === 'proposed') return false;
-        const comm = (communities || []).find((c) => c.id === e.communityId);
-        if (comm && !isCommunityPubliclyListed(comm)) return false;
-        if (!isEventEligibleForUser(e, comm, user)) return false;
-        return true;
+    const scored = [...pool]
+      .map((c) => {
+        const coords = resolveEntityCoords(c);
+        const dist = hasCoords && coords ? haversineMiles(areaFilter.lat, areaFilter.lng, coords.lat, coords.lng) : null;
+        return { comm: c, dist };
       })
       .sort((a, b) => {
-        const dtA = parseEventDateTime(a.date, a.time)?.getTime() || Number.MAX_SAFE_INTEGER;
-        const dtB = parseEventDateTime(b.date, b.time)?.getTime() || Number.MAX_SAFE_INTEGER;
-        return dtA - dtB;
-      })
-      .slice(0, 3);
-  }, [events, communities, user]);
+        const nearA = a.dist != null && a.dist <= maxMiles ? 1 : 0;
+        const nearB = b.dist != null && b.dist <= maxMiles ? 1 : 0;
+        if (nearA !== nearB) return nearB - nearA;
+        if (nearA && nearB && a.dist !== b.dist) return a.dist - b.dist;
+        return getMemberCount(b.comm) - getMemberCount(a.comm);
+      });
+
+    return scored.slice(0, 4).map((x) => x.comm);
+  }, [platformCommunities, user?.joinedCommunities, areaFilter, communityMemberships]);
+
+  // Chronological upcoming eligible public meetups for Sidebar & Home suggestions:
+  // Scoped to user's 20-mile area (or joined clubs) & deduplicated so recurring weekly events never saturate the sidebar!
+  const upcomingSidebarEvents = useMemo(() => {
+    const hasCoordRadius =
+      areaFilter?.lat != null && areaFilter?.lng != null && areaFilter?.radiusMiles !== 'all';
+    const maxMiles = Number(areaFilter?.radiusMiles) || 20;
+    const joinedSet = new Set(user?.joinedCommunities || []);
+
+    const eligible = (events || []).filter((e) => {
+      if (!isEventUpcoming(e) || e.status === 'cancelled' || e.status === 'proposed') return false;
+      const comm = (communities || []).find((c) => c.id === e.communityId);
+      if (comm && !isCommunityPubliclyListed(comm)) return false;
+      if (!isEventEligibleForUser(e, comm, user)) return false;
+
+      if (joinedSet.has(e.communityId)) return true;
+      if (hasCoordRadius) {
+        const coords = resolveEntityCoords(e, comm);
+        if (!coords) return false;
+        const miles = haversineMiles(areaFilter.lat, areaFilter.lng, coords.lat, coords.lng);
+        return miles != null && miles <= maxMiles;
+      }
+      if (areaFilter?.region) {
+        return getUkRegionForEntity(e, comm) === areaFilter.region;
+      }
+      return true;
+    });
+
+    eligible.sort((a, b) => {
+      const dtA = parseEventDateTime(a.date, a.time)?.getTime() || Number.MAX_SAFE_INTEGER;
+      const dtB = parseEventDateTime(b.date, b.time)?.getTime() || Number.MAX_SAFE_INTEGER;
+      return dtA - dtB;
+    });
+
+    const collapsed = collapseRecurringEvents(eligible);
+    const deduped = !hasCoordRadius && !areaFilter?.region
+      ? groupNetworkEventsForNationalView(collapsed, communities)
+      : collapsed;
+
+    return deduped.slice(0, 3);
+  }, [events, communities, user, areaFilter]);
 
   // Accurate Daily Briefing: check actual event date (not createdAt)
   const todayEvents = useMemo(() => {

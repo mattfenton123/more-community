@@ -850,10 +850,10 @@ export default function OnboardingFlow({ onComplete }) {
 
       <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
         <div style={{ flex: '1 1 150px', minWidth: '140px' }}>
-          <label style={{ display: 'block', marginBottom: '8px', color: 'var(--slate-300)', fontSize: '0.85rem', fontWeight: 500 }}>Location</label>
+          <label style={{ display: 'block', marginBottom: '8px', color: 'var(--slate-300)', fontSize: '0.85rem', fontWeight: 500 }}>Your UK Town or Postcode</label>
           <input
             type="text"
-            placeholder="e.g. Tunbridge Wells"
+            placeholder="e.g. Bath, Brighton, or BS1"
             value={location}
             onChange={e => setLocation(e.target.value)}
             style={{
@@ -865,6 +865,9 @@ export default function OnboardingFlow({ onComplete }) {
             onFocus={e => e.target.style.borderColor = 'rgba(235, 87, 56,0.4)'}
             onBlur={e => e.target.style.borderColor = 'var(--slate-700)'}
           />
+          <div style={{ fontSize: '0.74rem', color: 'var(--slate-400)', marginTop: '5px' }}>
+            Used to show local clubs &amp; events within 20 miles.
+          </div>
         </div>
         <div style={{ flex: '1 1 150px', minWidth: '140px' }}>
           <label style={{ display: 'block', marginBottom: '8px', color: 'var(--slate-300)', fontSize: '0.85rem', fontWeight: 500 }}>Date of Birth</label>

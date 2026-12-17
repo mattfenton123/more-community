@@ -1,6 +1,7 @@
 import { supabase } from '../src/lib/supabaseClient';
 import { SITE_ORIGIN, getEventPath } from '../src/lib/eventLinks';
 import { getCommunityPath } from '../src/lib/communityLinks';
+import { collapseRecurringEvents } from '../src/lib/eventSeries';
 
 export const revalidate = 3600;
 
@@ -56,8 +57,10 @@ export default async function sitemap() {
           .limit(500),
         supabase
           .from('events')
-          .select('id, title, date, status, community_id, created_at')
-          .limit(1000),
+          .select('id, title, date, time, location, status, community_id, created_at')
+          .gte('date', new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10))
+          .order('date', { ascending: true })
+          .limit(2000),
       ]),
       new Promise((resolve) => setTimeout(() => resolve(null), 4000)),
     ]);
@@ -96,10 +99,14 @@ export default async function sitemap() {
     return true;
   });
 
+  const canonicalEvents = collapseRecurringEvents(
+    publicEvents.map((ev) => ({ ...ev, communityId: ev.community_id }))
+  );
+
   const seenEventUrls = new Set();
   const eventEntries = [];
-  for (const ev of publicEvents) {
-    const url = `${baseUrl}${getEventPath(ev, publicEvents)}`;
+  for (const ev of canonicalEvents) {
+    const url = `${baseUrl}${getEventPath(ev, canonicalEvents)}`;
     if (seenEventUrls.has(url)) continue;
     seenEventUrls.add(url);
     eventEntries.push({

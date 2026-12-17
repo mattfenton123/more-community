@@ -18,20 +18,21 @@ import {
 import { loadGoogleMaps, getPlacePredictions, getPlaceDetails, onGoogleAuthError, hasGoogleAuthError, createDraggablePinMarker, GOOGLE_MAPS_MAP_ID } from '../lib/googleMaps';
 
 const REGIONAL_HUB_PRESETS = [
-  { name: 'Tunbridge Wells', query: 'Tunbridge Wells, Kent', lat: 51.1322, lng: 0.2637, defaultRadius: 5 },
-  { name: 'Bewl Water & High Weald', query: 'Bewl Water Car Park & Visitor Centre', lat: 51.0793, lng: 0.3914, defaultRadius: 8 },
-  { name: 'Heathfield', query: 'Heathfield, East Sussex', lat: 50.9680, lng: 0.2530, defaultRadius: 6 },
-  { name: 'Tonbridge', query: 'Tonbridge, Kent', lat: 51.1965, lng: 0.2740, defaultRadius: 5 },
-  { name: 'St Leonards & Coast', query: 'St Leonards-on-Sea', lat: 50.8560, lng: 0.5560, defaultRadius: 7 },
-  { name: 'Crowborough & Ashdown', query: 'Crowborough, East Sussex', lat: 51.0550, lng: 0.1600, defaultRadius: 8 },
-  { name: 'Sevenoaks', query: 'Sevenoaks, Kent', lat: 51.2720, lng: 0.1880, defaultRadius: 6 }
+  { name: 'London', query: 'London, UK', lat: 51.5074, lng: -0.1278, defaultRadius: 8 },
+  { name: 'Bath', query: 'Bath, Somerset', lat: 51.3758, lng: -2.3599, defaultRadius: 10 },
+  { name: 'Bristol', query: 'Bristol, UK', lat: 51.4545, lng: -2.5879, defaultRadius: 10 },
+  { name: 'Brighton & Hove', query: 'Brighton, East Sussex', lat: 50.8225, lng: -0.1372, defaultRadius: 10 },
+  { name: 'Tunbridge Wells', query: 'Tunbridge Wells, Kent', lat: 51.1322, lng: 0.2637, defaultRadius: 8 },
+  { name: 'Oxford', query: 'Oxford, Oxfordshire', lat: 51.7520, lng: -1.2577, defaultRadius: 10 },
+  { name: 'Manchester', query: 'Manchester, UK', lat: 53.4808, lng: -2.2426, defaultRadius: 10 },
+  { name: 'Edinburgh', query: 'Edinburgh, Scotland', lat: 55.9533, lng: -3.1883, defaultRadius: 10 },
 ];
 
 const RADIUS_OPTIONS = [
-  { km: 2, label: '2 km', desc: 'Walking / Town Center' },
+  { km: 2, label: '2 km', desc: 'Walking / Neighbourhood' },
   { km: 5, label: '5 km', desc: 'Town & Surrounds (Recommended)' },
-  { km: 8, label: '8 km', desc: 'District & Country Parks' },
-  { km: 15, label: '15 km', desc: 'Wide High Weald Region' }
+  { km: 10, label: '10 km', desc: 'District & Nearby Towns' },
+  { km: 20, label: '20 km', desc: 'Wide Local Catchment (~12 mi)' }
 ];
 
 function createRegionCenterIcon() {

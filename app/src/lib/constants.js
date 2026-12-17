@@ -1,5 +1,5 @@
 export const LAUNCH_CITY = 'Tunbridge Wells';
-export const LAUNCH_LOCATION_DISPLAY = 'Tunbridge Wells, UK';
+export const LAUNCH_LOCATION_DISPLAY = 'United Kingdom';
 
 export const FALLBACK_IMAGES = {
   community: 'https://images.unsplash.com/photo-1543269865-cbf427effbad?w=800&q=80',

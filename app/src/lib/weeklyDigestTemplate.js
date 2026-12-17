@@ -112,7 +112,7 @@ export function buildWeeklyDigestEmailContent({
     const hasSecretLoc = String(ev.description || '').includes('[Host Approval Required]');
     const locLabel = hasSecretLoc
       ? 'Revealed on RSVP approval'
-      : cleanLocationName(ev.location) || 'Tunbridge Wells';
+      : cleanLocationName(ev.location) || 'Local venue — see event page';
     const priceNum = Number(ev.ticket_price ?? ev.ticketPrice ?? 0);
     const priceLabel = Number.isFinite(priceNum) && priceNum > 0
       ? `£${priceNum.toFixed(priceNum % 1 === 0 ? 0 : 2)}`
