@@ -1,6 +1,5 @@
 // Service Worker for More Community PWA
-const CACHE_NAME = 'more-community-v6';
-const TILE_CACHE_NAME = 'more-community-tiles-v1';
+const CACHE_NAME = 'more-community-v7';
 const OFFLINE_URL = '/';
 
 // Private/authenticated route prefixes that must NEVER be written to the shared SW cache
@@ -48,7 +47,7 @@ self.addEventListener('install', (event) => {
 
 // Activate event - clean old caches immediately
 self.addEventListener('activate', (event) => {
-  const allowedCaches = [CACHE_NAME, TILE_CACHE_NAME];
+  const allowedCaches = [CACHE_NAME];
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
@@ -68,26 +67,6 @@ self.addEventListener('fetch', (event) => {
 
   // Never intercept during local development
   if (self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1') return;
-
-  // Cache-first for OpenStreetMap tiles (vital for zero-signal outdoor trails)
-  if (event.request.url.includes('tile.openstreetmap.org')) {
-    event.respondWith(
-      caches.open(TILE_CACHE_NAME).then((tileCache) => {
-        return tileCache.match(event.request).then((cachedTile) => {
-          if (cachedTile) return cachedTile;
-          return fetch(event.request)
-            .then((networkRes) => {
-              if (networkRes && networkRes.status === 200) {
-                tileCache.put(event.request, networkRes.clone());
-              }
-              return networkRes;
-            })
-            .catch(() => cachedTile || new Response('', { status: 408, statusText: 'Tile Offline' }));
-        });
-      })
-    );
-    return;
-  }
 
   // Navigation requests: network-first; only cache public pages, never private/authenticated routes
   if (event.request.mode === 'navigate') {

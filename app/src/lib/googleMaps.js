@@ -46,20 +46,76 @@ export function loadGoogleMaps(apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_
   if (googleMapsPromise) return googleMapsPromise;
 
   googleMapsPromise = new Promise((resolve, reject) => {
-    const existing = document.querySelector('script[data-google-maps="true"]');
-    if (existing) {
+    const hydrateAndResolve = async () => {
+      if (googleAuthFailed) {
+        googleMapsPromise = null;
+        reject(new Error('Google Maps authentication failed'));
+        return;
+      }
+      const gm = window.google?.maps;
+      if (!gm) {
+        googleMapsPromise = null;
+        reject(new Error('Google Maps did not finish initializing'));
+        return;
+      }
+      if (typeof gm.importLibrary === 'function') {
+        try {
+          await Promise.all([
+            gm.importLibrary('maps'),
+            gm.importLibrary('places'),
+            gm.importLibrary('marker'),
+          ]);
+        } catch {}
+      }
+      if (googleAuthFailed) {
+        googleMapsPromise = null;
+        reject(new Error('Google Maps authentication failed'));
+        return;
+      }
+      if (window.google?.maps?.Map) {
+        resolve(window.google.maps);
+      } else {
+        googleMapsPromise = null;
+        reject(new Error('Google Maps did not finish initializing'));
+      }
+    };
+
+    const waitForMapsBootstrap = () => {
+      let settled = false;
       const check = setInterval(() => {
+        if (settled) return;
         if (googleAuthFailed) {
+          settled = true;
           clearInterval(check);
+          googleMapsPromise = null;
           reject(new Error('Google Maps authentication failed'));
           return;
         }
-        if (window.google?.maps?.places && window.google?.maps?.Map) {
+        if (
+          typeof window.google?.maps?.importLibrary === 'function' ||
+          (window.google?.maps?.places && window.google?.maps?.Map)
+        ) {
+          settled = true;
           clearInterval(check);
-          resolve(window.google.maps);
+          hydrateAndResolve();
         }
-      }, 50);
-      setTimeout(() => { clearInterval(check); reject(new Error('Timeout loading Google Maps')); }, 10000);
+      }, 40);
+      setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        clearInterval(check);
+        if (window.google?.maps) {
+          hydrateAndResolve();
+        } else {
+          googleMapsPromise = null;
+          reject(new Error('Timeout loading Google Maps'));
+        }
+      }, 10000);
+    };
+
+    const existing = document.querySelector('script[data-google-maps="true"]');
+    if (existing) {
+      waitForMapsBootstrap();
       return;
     }
 
@@ -69,22 +125,7 @@ export function loadGoogleMaps(apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_
     script.defer = true;
     script.dataset.googleMaps = 'true';
     script.onload = () => {
-      const check = setInterval(() => {
-        if (googleAuthFailed) {
-          clearInterval(check);
-          reject(new Error('Google Maps authentication failed'));
-          return;
-        }
-        if (window.google?.maps?.places && window.google?.maps?.Map) {
-          clearInterval(check);
-          resolve(window.google.maps);
-        }
-      }, 50);
-      setTimeout(() => {
-        clearInterval(check);
-        if (window.google?.maps?.Map) resolve(window.google.maps);
-        else reject(new Error('Google Maps did not finish initializing'));
-      }, 5000);
+      waitForMapsBootstrap();
     };
     script.onerror = (err) => {
       googleMapsPromise = null;

@@ -6,13 +6,13 @@ const __dirname = path.dirname(__filename);
 
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com https://connect-js.stripe.com https://maps.googleapis.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
+  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com https://connect-js.stripe.com https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://maps.gstatic.com",
+  "font-src 'self' data: https://fonts.gstatic.com https://maps.gstatic.com",
   "img-src 'self' data: blob: https:",
   "media-src 'self' data: blob: https:",
   "worker-src 'self' blob:",
-  "connect-src 'self' https://xasaxxjxxkdruuqbrcmf.supabase.co wss://xasaxxjxxkdruuqbrcmf.supabase.co https://cuionlopmtbjokejnzkj.supabase.co wss://cuionlopmtbjokejnzkj.supabase.co https://api.pwnedpasswords.com https://nominatim.openstreetmap.org https://router.project-osrm.org https://api.stripe.com https://connect-js.stripe.com https://r.stripe.com https://m.stripe.network https://maps.googleapis.com https://fonts.googleapis.com https://fonts.gstatic.com https://*.tile.openstreetmap.org https://api.open-meteo.com https://photon.komoot.io",
+  "connect-src 'self' data: blob: https://xasaxxjxxkdruuqbrcmf.supabase.co wss://xasaxxjxxkdruuqbrcmf.supabase.co https://cuionlopmtbjokejnzkj.supabase.co wss://cuionlopmtbjokejnzkj.supabase.co https://api.pwnedpasswords.com https://nominatim.openstreetmap.org https://router.project-osrm.org https://api.stripe.com https://connect-js.stripe.com https://r.stripe.com https://m.stripe.network https://maps.googleapis.com https://*.googleapis.com https://maps.gstatic.com https://*.gstatic.com https://fonts.googleapis.com https://fonts.gstatic.com https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://api.open-meteo.com https://photon.komoot.io",
   "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://checkout.stripe.com https://connect-js.stripe.com https://connect.stripe.com https://m.stripe.network https://www.google.com https://maps.google.com",
   "frame-ancestors 'self'",
   "object-src 'none'",
