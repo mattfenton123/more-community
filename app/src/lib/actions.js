@@ -5128,6 +5128,18 @@ function packCommunitySettingsRow(commRow, patch = {}) {
     organiser_display_label: patch.organiser_display_label !== undefined ? String(patch.organiser_display_label || '').trim().slice(0, 80) : (current.organiser_display_label || ''),
     external_join_url: patch.external_join_url !== undefined ? String(patch.external_join_url || '').trim().slice(0, 400) : (current.external_join_url || ''),
     directory_click_count: patch.directory_click_count !== undefined ? Math.max(0, Number(patch.directory_click_count) || 0) : Math.max(0, Number(current.directory_click_count) || 0),
+    enabled_modules: Array.isArray(patch.enabled_modules) ? patch.enabled_modules : (Array.isArray(current.enabled_modules) ? current.enabled_modules : []),
+    require_waiver: patch.require_waiver !== undefined ? Boolean(patch.require_waiver) : Boolean(current.require_waiver),
+    waiver_text: patch.waiver_text !== undefined ? String(patch.waiver_text || '').trim().slice(0, 1500) : (current.waiver_text || ''),
+    safeguarding_enabled: patch.safeguarding_enabled !== undefined ? Boolean(patch.safeguarding_enabled) : Boolean(current.safeguarding_enabled),
+    safeguarding_lead_name: patch.safeguarding_lead_name !== undefined ? String(patch.safeguarding_lead_name || '').trim().slice(0, 80) : (current.safeguarding_lead_name || ''),
+    show_helpline_footer: patch.show_helpline_footer !== undefined ? Boolean(patch.show_helpline_footer) : Boolean(current.show_helpline_footer),
+    first_timer_rhythm: Array.isArray(patch.first_timer_rhythm) ? patch.first_timer_rhythm.slice(0, 10) : (Array.isArray(current.first_timer_rhythm) ? current.first_timer_rhythm : []),
+    first_timer_kit: Array.isArray(patch.first_timer_kit) ? patch.first_timer_kit.slice(0, 16) : (Array.isArray(current.first_timer_kit) ? current.first_timer_kit : []),
+    support_enabled: patch.support_enabled !== undefined ? Boolean(patch.support_enabled) : Boolean(current.support_enabled),
+    donate_url: patch.donate_url !== undefined ? String(patch.donate_url || '').trim().slice(0, 400) : (current.donate_url || ''),
+    shop_url: patch.shop_url !== undefined ? String(patch.shop_url || '').trim().slice(0, 400) : (current.shop_url || ''),
+    support_pitch: patch.support_pitch !== undefined ? String(patch.support_pitch || '').trim().slice(0, 260) : (current.support_pitch || ''),
     ...(current.cover_brand_kit ? { cover_brand_kit: current.cover_brand_kit } : {}),
   };
 
@@ -5908,5 +5920,152 @@ export async function requestCommunityClaimOrRemovalAction(
     actionType: cleanType,
     requesterUid,
     communityName: comm.name,
+  };
+}
+
+/**
+ * Records a user's 1-time per-club Digital Waiver signature cleanly in communities.external_links
+ * ({ __type: 'waiver_signatures', byUser: { [userId]: { signed_at, name } } })
+ * so Roll Call & QR Check-In show a verified green ✓ Waiver badge immediately.
+ */
+export async function signCommunityWaiverAction(communityId, token) {
+  const user = await verifyUser(token);
+  if (!communityId) throw new Error('Missing community ID');
+
+  const [{ data: comm, error: commErr }, { data: userRow }] = await Promise.all([
+    supabaseAdmin
+      .from('communities')
+      .select('id, name, external_links')
+      .eq('id', communityId)
+      .maybeSingle(),
+    supabaseAdmin
+      .from('users')
+      .select('name')
+      .eq('id', user.id)
+      .maybeSingle(),
+  ]);
+
+  if (commErr || !comm) throw new Error('Community not found');
+
+  const existingLinks = Array.isArray(comm.external_links) ? comm.external_links : [];
+  const sigEntry = existingLinks.find((item) => item && item.__type === 'waiver_signatures') || {
+    __type: 'waiver_signatures',
+    byUser: {},
+  };
+  const signedAt = new Date().toISOString();
+  const nextByUser = {
+    ...(sigEntry.byUser && typeof sigEntry.byUser === 'object' ? sigEntry.byUser : {}),
+    [user.id]: {
+      signed_at: signedAt,
+      name: userRow?.name || user.user_metadata?.full_name || 'Member',
+    },
+  };
+
+  const nextExternalLinks = [
+    ...existingLinks.filter((item) => !item || item.__type !== 'waiver_signatures'),
+    { __type: 'waiver_signatures', byUser: nextByUser },
+  ];
+
+  const { error: updErr } = await supabaseAdmin
+    .from('communities')
+    .update({ external_links: nextExternalLinks })
+    .eq('id', communityId);
+  if (updErr) throw new Error(updErr.message);
+
+  return { signed: true, communityId, userId: user.id, signedAt };
+}
+
+/**
+ * Posts or clears a 1-Tap Live Weather / Venue Swap Alert on an event (Outdoor Logistics module)
+ * and sends an immediate in-app notification to all confirmed attendees.
+ */
+export async function sendVenueWeatherAlertAction(
+  eventId,
+  { alertText = '', newLocation = '', clearAlert = false } = {},
+  token
+) {
+  const user = await verifyUser(token);
+  if (!eventId) throw new Error('Missing event ID');
+
+  const { data: ev, error: evErr } = await supabaseAdmin
+    .from('events')
+    .select('id, title, community_id, description, location')
+    .eq('id', eventId)
+    .maybeSingle();
+  if (evErr || !ev) throw new Error('Event not found');
+
+  let canManage = isAdminUser(user);
+  if (!canManage) {
+    const [{ data: commRow }, { data: memRow }] = await Promise.all([
+      supabaseAdmin.from('communities').select('leader_id').eq('id', ev.community_id).maybeSingle(),
+      supabaseAdmin
+        .from('community_memberships')
+        .select('role')
+        .match({ community_id: ev.community_id, user_id: user.id })
+        .maybeSingle(),
+    ]);
+    canManage =
+      commRow?.leader_id === user.id ||
+      memRow?.role === 'Leader' ||
+      memRow?.role === 'Co-Leader';
+  }
+  if (!canManage) throw new Error('Only community leaders can post a venue or weather alert.');
+
+  const baseDesc = String(ev.description || '')
+    .replace(/\s*\[VenueAlert:\s*[^\]]+\]/gi, '')
+    .replace(/\s*\[VenueAlertAt:\s*[^\]]+\]/gi, '')
+    .trim();
+
+  const cleanAlert = String(alertText || '').replace(/[[\]\r\n]+/g, ' ').trim().slice(0, 240);
+  const cleanLoc = String(newLocation || '').trim().slice(0, 180);
+  const nowIso = new Date().toISOString();
+
+  const nextDesc =
+    clearAlert || !cleanAlert
+      ? baseDesc
+      : `${baseDesc ? `${baseDesc}\n` : ''}[VenueAlert: ${cleanAlert}]\n[VenueAlertAt: ${nowIso}]`;
+
+  const updateFields = { description: nextDesc };
+  if (!clearAlert && cleanLoc) {
+    updateFields.location = cleanLoc;
+  }
+
+  const { error: updErr } = await supabaseAdmin
+    .from('events')
+    .update(updateFields)
+    .eq('id', eventId);
+  if (updErr) throw new Error(updErr.message);
+
+  let notifiedCount = 0;
+  if (!clearAlert && cleanAlert) {
+    const { data: rsvps } = await supabaseAdmin
+      .from('event_rsvps')
+      .select('user_id')
+      .eq('event_id', eventId)
+      .in('status', ['going', 'checked_in']);
+
+    const uids = Array.from(
+      new Set((rsvps || []).map((r) => r.user_id).filter((uid) => uid && uid !== user.id && !String(uid).startsWith('guest_')))
+    );
+    if (uids.length > 0) {
+      const notifRows = uids.map((uid) => ({
+        user_id: uid,
+        type: 'event',
+        title: `⚠️ Venue / Weather Alert: ${ev.title}`,
+        message: cleanAlert.slice(0, 220),
+        link: `/events/${eventId}`,
+        is_read: false,
+      }));
+      await supabaseAdmin.from('notifications').insert(notifRows).catch(() => {});
+      notifiedCount = uids.length;
+    }
+  }
+
+  return {
+    updated: true,
+    eventId,
+    notifiedCount,
+    description: nextDesc,
+    location: updateFields.location || ev.location,
   };
 }

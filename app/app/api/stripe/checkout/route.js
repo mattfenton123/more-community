@@ -85,6 +85,8 @@ export async function POST(req) {
       quantity: incomingQuantity = 1,
       guestName = '',
       guestEmail = '',
+      donationAmount: incomingDonationAmount = 0,
+      tipAmount: incomingTipAmount = 0,
       embedded = true,
     } = await req.json();
 
@@ -99,7 +101,7 @@ export async function POST(req) {
 
     if (
       (type === 'event' && !eventId) ||
-      ((type === 'subscription' || type === 'leader_pro') && !incomingCommunityId) ||
+      ((type === 'subscription' || type === 'leader_pro' || type === 'club_donation') && !incomingCommunityId) ||
       (type === 'sponsor_subscription' && !proposalId)
     ) {
       return NextResponse.json({ error: 'Missing required parameters' }, { status: 400 });
@@ -107,6 +109,7 @@ export async function POST(req) {
 
     const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app';
     let verifiedPrice = 0;
+    let verifiedTipPence = 0;
     let verifiedTitle = '';
     let communityId = incomingCommunityId || '';
     let leaderStripeAccountId = null;
@@ -152,6 +155,37 @@ export async function POST(req) {
 
       // Flat 5% platform fee on paid memberships (£0 added for members)
       feePercent = 5;
+    } else if (type === 'club_donation') {
+      // Stage 1 Native Club Donation: 0% platform fee taken from the club's donation + optional donor tip to More
+      const { data: commData, error: commErr } = await supabase
+        .from('communities')
+        .select('id, name, stripe_account_id')
+        .eq('id', communityId)
+        .maybeSingle();
+
+      if (commErr || !commData) {
+        return NextResponse.json({ error: 'Community not found' }, { status: 404 });
+      }
+      if (!commData.stripe_account_id || commData.stripe_account_id.startsWith('acct_express_demo')) {
+        return NextResponse.json(
+          { error: 'This club has not connected a Stripe payout account yet.' },
+          { status: 400 }
+        );
+      }
+
+      const rawDonation = Number(incomingDonationAmount || 0);
+      if (!Number.isFinite(rawDonation) || rawDonation < 2 || rawDonation > 500) {
+        return NextResponse.json({ error: 'Please enter a donation between £2 and £500.' }, { status: 400 });
+      }
+      const rawTip = Number(incomingTipAmount || 0);
+      const safeTip = Number.isFinite(rawTip) && rawTip > 0 ? Math.min(100, Math.round(rawTip * 100) / 100) : 0;
+
+      verifiedPrice = Math.round(rawDonation * 100) / 100;
+      verifiedTipPence = Math.round(safeTip * 100);
+      verifiedTitle = `Support ${commData.name}`;
+      leaderStripeAccountId = commData.stripe_account_id;
+      isSubscription = false;
+      feePercent = 0; // 0% platform fee on club donations — ONLY the donor's optional tip routes to More
     } else if (type === 'sponsor_subscription') {
       const { data: propRow, error: propErr } = await supabase
         .from('partner_proposals')
@@ -311,7 +345,7 @@ export async function POST(req) {
     let hasConnectedLeader = false;
 
     // For Direct Charges, verify the leader's connected account has charges_enabled before creating Checkout
-    if (leaderStripeAccountId && (type === 'event' || type === 'subscription' || type === 'sponsor_subscription')) {
+    if (leaderStripeAccountId && (type === 'event' || type === 'subscription' || type === 'sponsor_subscription' || type === 'club_donation')) {
       try {
         const acct = await stripe.accounts.retrieve(leaderStripeAccountId);
         if (acct && !acct.deleted && acct.charges_enabled) {
@@ -356,6 +390,9 @@ export async function POST(req) {
       if (type === 'subscription') {
         return `${baseUrl}/community/${communityId}?checkout=success&session_id={CHECKOUT_SESSION_ID}`;
       }
+      if (type === 'club_donation') {
+        return `${baseUrl}/community/${communityId}?donation=success&session_id={CHECKOUT_SESSION_ID}`;
+      }
       return `${baseUrl}/events/${eventId}?checkout=success&session_id={CHECKOUT_SESSION_ID}`;
     };
 
@@ -366,7 +403,7 @@ export async function POST(req) {
       if (type === 'sponsor_subscription') {
         return `${baseUrl}/partner?mode=tracking&sponsor_checkout=cancelled`;
       }
-      if (type === 'subscription') {
+      if (type === 'subscription' || type === 'club_donation') {
         return `${baseUrl}/community/${communityId}?checkout=cancelled`;
       }
       return `${baseUrl}/events/${eventId}?checkout=cancelled`;
@@ -413,24 +450,53 @@ export async function POST(req) {
     const successUrlTemplate = getSuccessUrl();
 
     const sessionConfig = {
-      line_items: [
-        {
-          price_data: {
-            currency: 'gbp',
-            product_data: {
-              name: isSubscription ? verifiedTitle : `Ticket: ${verifiedTitle}`,
-              description: type === 'sponsor_subscription'
-                ? (feePercent === 0
-                    ? 'Commercial town-wide platform placement on More Community (cancel anytime)'
-                    : 'Commercial local club sponsorship & brand placement — 80% to club, 20% platform service fee (cancel anytime)')
-                : (isSubscription ? 'Monthly community membership' : (ticketQuantity === 2 ? 'Community event ticket (You + 1 Guest)' : 'Community event ticket')),
+      line_items: type === 'club_donation'
+        ? [
+            {
+              price_data: {
+                currency: 'gbp',
+                product_data: {
+                  name: verifiedTitle,
+                  description: 'Direct community contribution (0% More platform fee)',
+                },
+                unit_amount: unitAmountPence,
+              },
+              quantity: 1,
             },
-            unit_amount: unitAmountPence,
-            ...(isSubscription ? { recurring: { interval: recurringInterval } } : {}),
-          },
-          quantity: ticketQuantity,
-        },
-      ],
+            ...(verifiedTipPence > 0
+              ? [
+                  {
+                    price_data: {
+                      currency: 'gbp',
+                      product_data: {
+                        name: 'Optional Tip to Keep More Community Free',
+                        description: 'Supports platform hosting & tools for grassroots clubs',
+                      },
+                      unit_amount: verifiedTipPence,
+                    },
+                    quantity: 1,
+                  },
+                ]
+              : []),
+          ]
+        : [
+            {
+              price_data: {
+                currency: 'gbp',
+                product_data: {
+                  name: isSubscription ? verifiedTitle : `Ticket: ${verifiedTitle}`,
+                  description: type === 'sponsor_subscription'
+                    ? (feePercent === 0
+                        ? 'Commercial town-wide platform placement on More Community (cancel anytime)'
+                        : 'Commercial local club sponsorship & brand placement — 80% to club, 20% platform service fee (cancel anytime)')
+                    : (isSubscription ? 'Monthly community membership' : (ticketQuantity === 2 ? 'Community event ticket (You + 1 Guest)' : 'Community event ticket')),
+                },
+                unit_amount: unitAmountPence,
+                ...(isSubscription ? { recurring: { interval: recurringInterval } } : {}),
+              },
+              quantity: ticketQuantity,
+            },
+          ],
       mode: isSubscription ? 'subscription' : 'payment',
       ...(process.env.STRIPE_AUTOMATIC_TAX === 'true' ? {
         automatic_tax: { enabled: true },
@@ -462,6 +528,11 @@ export async function POST(req) {
       // 3-way chapter split via Stripe Separate Charges & Transfers (Child + Founding Parent + More 5%)
       sessionConfig.payment_intent_data = {
         transfer_group: transferGroup,
+        metadata: sessionMetadata,
+      };
+    } else if (type === 'club_donation' && hasConnectedLeader && verifiedTipPence > 0) {
+      sessionConfig.payment_intent_data = {
+        application_fee_amount: verifiedTipPence,
         metadata: sessionMetadata,
       };
     } else if (hasConnectedLeader && feePercent > 0) {

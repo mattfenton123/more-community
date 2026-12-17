@@ -33,6 +33,7 @@ const ReelViewer = dynamic(() => import('../../../src/components/ReelViewer'), {
 const LeaderSetupChecklist = dynamic(() => import('../../../src/components/LeaderSetupChecklist'), { ssr: false });
 const TownCrossPollination = dynamic(() => import('../../../src/components/TownCrossPollination'), { ssr: false });
 const TownChaptersBlueprint = dynamic(() => import('../../../src/components/TownChaptersBlueprint'), { ssr: false });
+const CommunityModulesSection = dynamic(() => import('../../../src/components/CommunityModulesSection'), { ssr: false });
 const CommunityPartnerModal = dynamic(() => import('../../../src/components/CommunityPartnerModal'), { ssr: false });
 const StripeEmbeddedCheckoutModal = dynamic(() => import('../../../src/components/StripeEmbeddedCheckoutModal'), { ssr: false });
 import ConfirmDialog, { useConfirmDialog } from '../../../src/components/ui/ConfirmDialog';
@@ -2838,6 +2839,14 @@ export default function CommunityProfile() {
             {/* Promoted Experiences hidden while multi-supplier catalog is paused */}
 
             {/* 9. Quiet Ecosystem Footer (Partner, Sister Groups & Chapters tucked below hairline divider) */}
+            {/* Optional Activated Community Modules (Waiver, First-Timer Guide, Team, Support/Donate, Safeguarding) */}
+            <CommunityModulesSection
+              community={community}
+              leaderUser={leaderUser}
+              coHostUsers={coHostUsers}
+              onOpenProfile={(uid) => navigate.push(`/profile/${uid}`)}
+            />
+
             <div className="community-ecosystem-section">
               {community.id !== 'more-leaders-network' && (
                 <div style={{ marginBottom: '24px' }}>

@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import BaseModal from './ui/BaseModal';
 import InfoExplainer from './InfoExplainer';
+import { hasCommunityModule } from '../lib/communityExtras';
 import dynamic from 'next/dynamic';
 import {
   X,
@@ -2309,6 +2310,69 @@ export default function EventStudioModal({
                       ))}
                     </div>
                   </div>
+
+                  {/* Optional Outdoor Logistics Module Fields (ONLY shown if Outdoor Logistics module is activated) */}
+                  {hasCommunityModule(community, 'outdoor') && (
+                    <div style={{ padding: '12px 13px', borderRadius: '12px', background: 'rgba(56, 189, 248, 0.06)', border: '1px solid rgba(56, 189, 248, 0.25)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#38bdf8', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        🧭 Outdoor Logistics Module
+                      </div>
+                      <div className="event-studio-two-col">
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <label style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                            what3words (/// exact pin)
+                          </label>
+                          <input
+                            type="text"
+                            value={eventForm?.w3w || ''}
+                            onChange={(e) => setEventForm((prev) => ({ ...prev, w3w: e.target.value }))}
+                            placeholder="e.g. month.chill.soon"
+                            style={fieldStyle}
+                          />
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <label style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                            Bad-Weather Backup Spot
+                          </label>
+                          <input
+                            type="text"
+                            value={eventForm?.backupVenue || ''}
+                            onChange={(e) => setEventForm((prev) => ({ ...prev, backupVenue: e.target.value }))}
+                            placeholder="e.g. Kingston Beach, Shoreham Harbour"
+                            style={fieldStyle}
+                          />
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <label style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                          Parking &amp; Access Notes
+                        </label>
+                        <input
+                          type="text"
+                          value={eventForm?.parking || ''}
+                          onChange={(e) => setEventForm((prev) => ({ ...prev, parking: e.target.value }))}
+                          placeholder="e.g. Free parking at Oakhill GP Surgery (BA3 5HT) — 5 min walk"
+                          style={fieldStyle}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Optional Volunteer Team / Lead on Duty Module Field */}
+                  {hasCommunityModule(community, 'team_rota') && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                      <label style={{ fontSize: '0.74rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
+                        👥 Session Lead on Duty (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={eventForm?.leadOnDuty || ''}
+                        onChange={(e) => setEventForm((prev) => ({ ...prev, leadOnDuty: e.target.value }))}
+                        placeholder="e.g. Rob & Jack (Volunteer Leads)"
+                        style={fieldStyle}
+                      />
+                    </div>
+                  )}
 
                   {/* Event-Specific WhatsApp Link */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>

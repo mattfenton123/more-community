@@ -10,6 +10,7 @@ import { getEventPath, SITE_ORIGIN } from '../../src/lib/eventLinks';
 import { findCommunityByParam, getCommunityPath, getCommunitySlug } from '../../src/lib/communityLinks';
 import { isCommunityPendingChapter, isCommunityDeclinedChapter } from '../../src/lib/communityVisibility';
 import { hasValidRecordedInsurance } from '../../src/lib/insurance';
+import { parseEventExtras, stripEventExtrasTags, applyEventExtrasTags, hasCommunityModule } from '../../src/lib/communityExtras';
 import { useAppContext } from '../../src/context/AppContext';
 import { useChat } from '../../src/context/ChatContext';
 import { useToast } from '../../src/components/Toast';
@@ -66,20 +67,22 @@ const SettingsTab = dynamic(() => import('../../src/components/dashboard/Setting
 const CalmLeaderHome = dynamic(() => import('../../src/components/dashboard/CalmLeaderHome'), { ssr: false });
 
 function stripInternalEventTags(rawDesc) {
-  return String(rawDesc || '')
-    .replace(/\s*\[Host Approval Required\]/g, '')
-    .replace(/\s*\[Emergency Contact Required\]/g, '')
-    .replace(/\s*\[RSVP Question: [^\]]+\]/g, '')
-    .replace(/\s*\[WhatsApp: [^\]]+\]/g, '')
-    .replace(/\s*\[Venue Perk: [^\]]+\]/g, '')
-    .replace(/\s*\[Carpool: disabled\]/g, '')
-    .replace(/\s*\[Guests: disabled\]/g, '')
-    .replace(/\s*\[ProposedByUid:[^\]]+\]/g, '')
-    .trim();
+  return stripEventExtrasTags(
+    String(rawDesc || '')
+      .replace(/\s*\[Host Approval Required\]/g, '')
+      .replace(/\s*\[Emergency Contact Required\]/g, '')
+      .replace(/\s*\[RSVP Question: [^\]]+\]/g, '')
+      .replace(/\s*\[WhatsApp: [^\]]+\]/g, '')
+      .replace(/\s*\[Venue Perk: [^\]]+\]/g, '')
+      .replace(/\s*\[Carpool: disabled\]/g, '')
+      .replace(/\s*\[Guests: disabled\]/g, '')
+      .replace(/\s*\[ProposedByUid:[^\]]+\]/g, '')
+      .trim()
+  );
 }
 
 export default function LeaderDashboard({ initialCommunityId }) {
-  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, unlinkChapter, generateChapterHandoverCode, broadcastToChapters, users, communityMemberships, createEvent, createEventsBatch, updateEvent, toggleEventCoHost, respondCoHostInvite, cancelEvent, deleteEvent, bulkUpdateEventSeries, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, respondCommunityJoinRequest, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus, refreshData, theme, setTheme } = useAppContext();
+  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, unlinkChapter, generateChapterHandoverCode, broadcastToChapters, sendVenueWeatherAlert, users, communityMemberships, createEvent, createEventsBatch, updateEvent, toggleEventCoHost, respondCoHostInvite, cancelEvent, deleteEvent, bulkUpdateEventSeries, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, respondCommunityJoinRequest, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus, refreshData, theme, setTheme } = useAppContext();
     const { messages } = useChat();
   const { toast } = useToast();
   const router = useRouter();
@@ -1326,9 +1329,15 @@ export default function LeaderDashboard({ initialCommunityId }) {
       
       const finalImage = imageUrl || eventForm.image || community?.cover_image || community?.image || null;
       const cleanDesc = stripInternalEventTags(eventForm.description);
-      const descWithPerk = eventForm.venuePerk?.trim()
+      const baseWithPerk = eventForm.venuePerk?.trim()
         ? `${cleanDesc}${cleanDesc ? '\n' : ''}[Venue Perk: ${eventForm.venuePerk.trim()}]`
         : cleanDesc;
+      const descWithPerk = applyEventExtrasTags(baseWithPerk, {
+        w3w: eventForm.w3w,
+        parking: eventForm.parking,
+        backupVenue: eventForm.backupVenue,
+        leadOnDuty: eventForm.leadOnDuty,
+      });
 
       let publishedObj = null;
       if (dates.length === 1) {
@@ -1438,6 +1447,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
       rsvpQuestion: event.rsvpQuestion || (event.description?.match(/\[RSVP Question: ([^\]]+)\]/)?.[1] || ''),
       whatsappGroup: event.whatsappGroup || (event.description?.match(/\[WhatsApp: ([^\]]+)\]/)?.[1] || '') || '',
       venuePerk: event.venuePerk || (event.description?.match(/\[Venue Perk:\s*([^\]]+)\]/i)?.[1] || ''),
+      ...parseEventExtras(event.description),
       image: event.image || '',
       scheduleMode: 'single',
       resolvedDates: nextDate ? [nextDate] : [],
@@ -1499,6 +1509,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
       rsvpQuestion: event.rsvpQuestion || (event.description?.match(/\[RSVP Question: ([^\]]+)\]/)?.[1] || ''),
       whatsappGroup: event.whatsappGroup || (event.description?.match(/\[WhatsApp: ([^\]]+)\]/)?.[1] || '') || '',
       venuePerk: event.venuePerk || (event.description?.match(/\[Venue Perk:\s*([^\]]+)\]/i)?.[1] || ''),
+      ...parseEventExtras(event.description),
       image: event.image || '',
       scheduleMode: 'single',
       resolvedDates: event.date ? [event.date] : [],
@@ -1564,9 +1575,18 @@ export default function LeaderDashboard({ initialCommunityId }) {
       }
 
       const cleanEditDesc = stripInternalEventTags(eventForm.description);
-      const editDescWithPerk = eventForm.venuePerk?.trim()
+      const existingEditExtras = parseEventExtras(events.find((e) => e.id === editingEventId)?.description || '');
+      const baseEditWithPerk = eventForm.venuePerk?.trim()
         ? `${cleanEditDesc}${cleanEditDesc ? '\n' : ''}[Venue Perk: ${eventForm.venuePerk.trim()}]`
         : cleanEditDesc;
+      const editDescWithPerk = applyEventExtrasTags(baseEditWithPerk, {
+        w3w: eventForm.w3w,
+        parking: eventForm.parking,
+        backupVenue: eventForm.backupVenue,
+        leadOnDuty: eventForm.leadOnDuty,
+        venueAlert: existingEditExtras.venueAlert,
+        venueAlertAt: existingEditExtras.venueAlertAt,
+      });
 
       const updates = {
         title: eventForm.title.trim(),
@@ -2339,6 +2359,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               communityIdLed={communityIdLed}
               dashboardEventFilter={dashboardEventFilter}
               deleteEvent={deleteEvent}
+              sendVenueWeatherAlert={hasCommunityModule(community, 'outdoor') ? sendVenueWeatherAlert : undefined}
               eventPhotoInputRef={eventPhotoInputRef}
               eventRsvps={eventRsvps}
               events={events}

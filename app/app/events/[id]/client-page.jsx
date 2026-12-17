@@ -8,6 +8,13 @@ import { useAppContext } from '../../../src/context/AppContext';
 import { useToast } from '../../../src/components/Toast';
 import { hasValidRecordedInsurance, getEffectiveInsurance } from '../../../src/lib/insurance';
 import { isCommunityDirectory } from '../../../src/lib/communityVisibility';
+import {
+  parseEventExtras,
+  stripEventExtrasTags,
+  getWhat3WordsUrl,
+  hasCommunityModule,
+  hasUserSignedClubWaiver,
+} from '../../../src/lib/communityExtras';
 import InfoExplainer from '../../../src/components/InfoExplainer';
 import { isEventPast, isEventUpcoming, isEventToday, parseEventDateTime, getEventCommGuards, downloadIcs, getGoogleCalendarEventUrl, getWhatsAppShareUrl, getCalendarFeedUrls, getUserCalendarFeedUrls } from '../../../src/lib/calendar';
 import { formatEventDate } from '../../../src/lib/recurrence';
@@ -337,7 +344,7 @@ function EventLocationMap({ location, event, isLocationShielded = false }) {
 
 export default function EventClient({ id }) {
   const router = useRouter();
-  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, deleteEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, trackDirectoryClick, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData, isLoading: isAppLoading } = useAppContext();
+  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, deleteEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, trackDirectoryClick, signCommunityWaiver, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData, isLoading: isAppLoading } = useAppContext();
   const { toast } = useToast();
   const { confirm, confirmDialogProps } = useConfirmDialog();
   const [event, setEvent] = useState(null);
@@ -971,11 +978,14 @@ export default function EventClient({ id }) {
         eventId: event.id,
       })
     : '';
+  const eventExtras = parseEventExtras(event?.description);
   const cleanDescription = stripExperienceMeta(
-    (event?.description || '')
-      .replace(/\[Host Approval Required\]/g, '')
-      .replace(/\[Emergency Contact Required\]/g, '')
-      .replace(/\s*\[Venue Perk:\s*[^\]]+\]/gi, '')
+    stripEventExtrasTags(
+      (event?.description || '')
+        .replace(/\[Host Approval Required\]/g, '')
+        .replace(/\[Emergency Contact Required\]/g, '')
+        .replace(/\s*\[Venue Perk:\s*[^\]]+\]/gi, '')
+    )
   );
   const canSeeSecretLocation = !requiresHostApproval || isGoing || isLeader;
   const pendingAttendees = (rsvps || []).filter(r => r.status === 'pending_approval');
@@ -2471,6 +2481,41 @@ export default function EventClient({ id }) {
                 </div>
               );
             })()}
+            {eventExtras.venueAlert && (
+              <div style={{ marginBottom: '14px', padding: '12px 14px', borderRadius: '14px', background: 'rgba(245, 158, 11, 0.14)', border: '1.5px solid rgba(245, 158, 11, 0.5)', display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+                <AlertTriangle size={18} color="#f59e0b" style={{ flexShrink: 0, marginTop: '1px' }} />
+                <div>
+                  <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#f59e0b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Live Weather / Venue Update
+                  </div>
+                  <div style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-primary)', marginTop: '2px', lineHeight: 1.45 }}>
+                    {eventExtras.venueAlert}
+                  </div>
+                </div>
+              </div>
+            )}
+            {hasCommunityModule(community, 'waiver') && user?.id && !hasUserSignedClubWaiver(community, user.id) && (
+              <div style={{ marginBottom: '14px', padding: '11px 14px', borderRadius: '13px', background: 'rgba(235, 87, 56, 0.08)', border: '1px solid rgba(235, 87, 56, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+                <div style={{ fontSize: '0.8rem', color: 'var(--ink-primary)', lineHeight: 1.4 }}>
+                  <strong>🛡️ First-Timer Waiver Required:</strong> Sign the 1-time club waiver so your green <strong>✓ Waiver</strong> badge shows on Roll Call.
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await signCommunityWaiver(community.id);
+                      toast.success('Waiver Signed ✓', 'You are cleared on Roll Call for this club.');
+                    } catch (err) {
+                      toast.error('Could not sign waiver', err?.message || 'Please try again.');
+                    }
+                  }}
+                  className="btn btn-primary interactive-press"
+                  style={{ padding: '6px 12px', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 800, color: '#FFFFFF', flexShrink: 0 }}
+                >
+                  Confirm &amp; Sign Waiver ✓
+                </button>
+              </div>
+            )}
             <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(1.65rem, 4vw, 2rem)', color: 'var(--white)', margin: '0 0 14px 0', lineHeight: 1.1 }}>
               {event.title}
             </h1>
@@ -2492,6 +2537,35 @@ export default function EventClient({ id }) {
                 </div>
                 <div>
                   <div style={{ fontWeight: 600, color: 'var(--white)', fontSize: '0.96rem' }}>{canSeeSecretLocation ? cleanLocationName(event.location) : 'Exact meeting pin shared after approval'}</div>
+                  {canSeeSecretLocation && (eventExtras.w3w || eventExtras.parking || eventExtras.backupVenue || eventExtras.leadOnDuty) && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
+                      {eventExtras.w3w && (
+                        <a
+                          href={getWhat3WordsUrl(eventExtras.w3w)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '99px', background: 'rgba(239, 68, 68, 0.14)', border: '1px solid rgba(239, 68, 68, 0.35)', color: '#f87171', fontSize: '0.72rem', fontWeight: 800, textDecoration: 'none' }}
+                        >
+                          /// {eventExtras.w3w} <ExternalLink size={10} />
+                        </a>
+                      )}
+                      {eventExtras.leadOnDuty && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '99px', background: 'rgba(56, 189, 248, 0.14)', border: '1px solid rgba(56, 189, 248, 0.32)', color: '#38bdf8', fontSize: '0.72rem', fontWeight: 700 }}>
+                          👥 Lead on Duty: {eventExtras.leadOnDuty}
+                        </span>
+                      )}
+                      {eventExtras.parking && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '99px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-secondary)', fontSize: '0.72rem', fontWeight: 600 }}>
+                          🅿️ {eventExtras.parking}
+                        </span>
+                      )}
+                      {eventExtras.backupVenue && (
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '99px', background: 'rgba(245, 158, 11, 0.12)', border: '1px solid rgba(245, 158, 11, 0.3)', color: '#f59e0b', fontSize: '0.72rem', fontWeight: 600 }}>
+                          🌧️ Backup: {eventExtras.backupVenue}
+                        </span>
+                      )}
+                    </div>
+                  )}
                   {canSeeSecretLocation ? (
                     event.meetingPoint ? <div style={{ fontSize: '0.82rem', color: 'var(--slate-400)' }}>Meet: {event.meetingPoint}</div> : null
                   ) : (

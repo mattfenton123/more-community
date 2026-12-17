@@ -3,7 +3,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from './AuthContext';
 import { initialExperiences } from '../lib/constants';
-import { createEventAction, proposeEventAction, deleteProposedEventAction, deleteEventAction, bulkUpdateEventSeriesAction, deleteReviewAction, deleteEventPhotoAction, deleteChannelAction, unlinkChapterAction, transferChapterLeadershipAction, generateChapterHandoverCodeAction, claimChapterHandoverAction, broadcastToChaptersAction, trackDirectoryClickAction, requestCommunityClaimOrRemovalAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, checkInAttendeeAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
+import { createEventAction, proposeEventAction, deleteProposedEventAction, deleteEventAction, bulkUpdateEventSeriesAction, deleteReviewAction, deleteEventPhotoAction, deleteChannelAction, unlinkChapterAction, transferChapterLeadershipAction, generateChapterHandoverCodeAction, claimChapterHandoverAction, broadcastToChaptersAction, trackDirectoryClickAction, requestCommunityClaimOrRemovalAction, signCommunityWaiverAction, sendVenueWeatherAlertAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, checkInAttendeeAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
 import { Capacitor } from '@capacitor/core';
 import { cleanLocationName, resolveLocationStringCoords, DEFAULT_RADIUS_MILES } from '../lib/location';
 import { resolveUserAvatar, getDefaultAvatar, isPlaceholderAvatar } from '../lib/avatar';
@@ -904,7 +904,11 @@ export function AppProvider({ children }) {
 
         const rawLinks = Array.isArray(c.external_links) ? c.external_links : [];
         const dbSettingsObj = rawLinks.find(item => item && item.__type === 'community_settings') || {};
-        const cleanExternalLinks = rawLinks.filter(item => !item || item.__type !== 'community_settings');
+        const waiverSigEntry = rawLinks.find(item => item && item.__type === 'waiver_signatures') || {};
+        const handoverInviteEntry = rawLinks.find(item => item && item.__type === 'handover_invite') || null;
+        const cleanExternalLinks = rawLinks.filter(
+          item => !item || (item.__type !== 'community_settings' && item.__type !== 'waiver_signatures' && item.__type !== 'handover_invite')
+        );
 
         let localSettingsObj = {};
         if (typeof window !== 'undefined') {
@@ -937,6 +941,20 @@ export function AppProvider({ children }) {
           ...c, // pass through public columns from Supabase
           ...(ledCommunitySecretsRef.current[c.id] || {}),
           external_links: cleanExternalLinks,
+          _handover_invite_entry: handoverInviteEntry,
+          waiver_signatures: waiverSigEntry.byUser && typeof waiverSigEntry.byUser === 'object' ? waiverSigEntry.byUser : {},
+          enabled_modules: Array.isArray(mergedSettings.enabled_modules) ? mergedSettings.enabled_modules : [],
+          require_waiver: Boolean(mergedSettings.require_waiver),
+          waiver_text: mergedSettings.waiver_text || '',
+          safeguarding_enabled: Boolean(mergedSettings.safeguarding_enabled),
+          safeguarding_lead_name: mergedSettings.safeguarding_lead_name || '',
+          show_helpline_footer: Boolean(mergedSettings.show_helpline_footer),
+          first_timer_rhythm: Array.isArray(mergedSettings.first_timer_rhythm) ? mergedSettings.first_timer_rhythm : [],
+          first_timer_kit: Array.isArray(mergedSettings.first_timer_kit) ? mergedSettings.first_timer_kit : [],
+          support_enabled: Boolean(mergedSettings.support_enabled),
+          donate_url: mergedSettings.donate_url || '',
+          shop_url: mergedSettings.shop_url || '',
+          support_pitch: mergedSettings.support_pitch || '',
           allow_chapters: allowChaptersVal,
           allowChapters: allowChaptersVal,
           accepts_pitches: acceptsPitchesVal,
@@ -3396,6 +3414,18 @@ export function AppProvider({ children }) {
         updates.organiser_display_label !== undefined ||
         updates.external_join_url !== undefined ||
         updates.directory_click_count !== undefined ||
+        updates.enabled_modules !== undefined ||
+        updates.require_waiver !== undefined ||
+        updates.waiver_text !== undefined ||
+        updates.safeguarding_enabled !== undefined ||
+        updates.safeguarding_lead_name !== undefined ||
+        updates.show_helpline_footer !== undefined ||
+        updates.first_timer_rhythm !== undefined ||
+        updates.first_timer_kit !== undefined ||
+        updates.support_enabled !== undefined ||
+        updates.donate_url !== undefined ||
+        updates.shop_url !== undefined ||
+        updates.support_pitch !== undefined ||
         updates.cover_brand_kit !== undefined;
 
       const parentId = updates.parent_community_id !== undefined ? updates.parent_community_id : (targetComm.parent_community_id || null);
@@ -3433,6 +3463,18 @@ export function AppProvider({ children }) {
         organiser_display_label: organiserDisplayLabel,
         external_join_url: externalJoinUrl,
         directory_click_count: directoryClickCount,
+        enabled_modules: Array.isArray(updates.enabled_modules) ? updates.enabled_modules : (Array.isArray(targetComm.enabled_modules) ? targetComm.enabled_modules : []),
+        require_waiver: updates.require_waiver !== undefined ? Boolean(updates.require_waiver) : Boolean(targetComm.require_waiver),
+        waiver_text: updates.waiver_text !== undefined ? String(updates.waiver_text || '').trim().slice(0, 1500) : (targetComm.waiver_text || ''),
+        safeguarding_enabled: updates.safeguarding_enabled !== undefined ? Boolean(updates.safeguarding_enabled) : Boolean(targetComm.safeguarding_enabled),
+        safeguarding_lead_name: updates.safeguarding_lead_name !== undefined ? String(updates.safeguarding_lead_name || '').trim().slice(0, 80) : (targetComm.safeguarding_lead_name || ''),
+        show_helpline_footer: updates.show_helpline_footer !== undefined ? Boolean(updates.show_helpline_footer) : Boolean(targetComm.show_helpline_footer),
+        first_timer_rhythm: Array.isArray(updates.first_timer_rhythm) ? updates.first_timer_rhythm.slice(0, 10) : (Array.isArray(targetComm.first_timer_rhythm) ? targetComm.first_timer_rhythm : []),
+        first_timer_kit: Array.isArray(updates.first_timer_kit) ? updates.first_timer_kit.slice(0, 16) : (Array.isArray(targetComm.first_timer_kit) ? targetComm.first_timer_kit : []),
+        support_enabled: updates.support_enabled !== undefined ? Boolean(updates.support_enabled) : Boolean(targetComm.support_enabled),
+        donate_url: updates.donate_url !== undefined ? String(updates.donate_url || '').trim().slice(0, 400) : (targetComm.donate_url || ''),
+        shop_url: updates.shop_url !== undefined ? String(updates.shop_url || '').trim().slice(0, 400) : (targetComm.shop_url || ''),
+        support_pitch: updates.support_pitch !== undefined ? String(updates.support_pitch || '').trim().slice(0, 260) : (targetComm.support_pitch || ''),
         ...(nextCoverBrandKit ? { cover_brand_kit: nextCoverBrandKit } : {})
       };
 
@@ -3453,9 +3495,16 @@ export function AppProvider({ children }) {
       if (hasSettingsUpdate || updates.external_links !== undefined) {
         const sourceLinks = updates.external_links !== undefined ? updates.external_links : targetComm.external_links;
         const baseLinks = Array.isArray(sourceLinks)
-          ? sourceLinks.filter(item => !item || item.__type !== 'community_settings')
+          ? sourceLinks.filter(item => !item || (item.__type !== 'community_settings' && item.__type !== 'waiver_signatures' && item.__type !== 'handover_invite'))
           : [];
-        dbUpdates.external_links = [...baseLinks, nextSettings];
+        const preservedMeta = [];
+        if (targetComm.waiver_signatures && Object.keys(targetComm.waiver_signatures).length > 0) {
+          preservedMeta.push({ __type: 'waiver_signatures', byUser: targetComm.waiver_signatures });
+        }
+        if (targetComm._handover_invite_entry) {
+          preservedMeta.push(targetComm._handover_invite_entry);
+        }
+        dbUpdates.external_links = [...baseLinks, ...preservedMeta, nextSettings];
       }
 
       // Prevent throwing error for non-existent mock CRM columns
@@ -3472,6 +3521,20 @@ export function AppProvider({ children }) {
       delete dbUpdates.organiser_display_label;
       delete dbUpdates.external_join_url;
       delete dbUpdates.directory_click_count;
+      delete dbUpdates.enabled_modules;
+      delete dbUpdates.require_waiver;
+      delete dbUpdates.waiver_text;
+      delete dbUpdates.safeguarding_enabled;
+      delete dbUpdates.safeguarding_lead_name;
+      delete dbUpdates.show_helpline_footer;
+      delete dbUpdates.first_timer_rhythm;
+      delete dbUpdates.first_timer_kit;
+      delete dbUpdates.support_enabled;
+      delete dbUpdates.donate_url;
+      delete dbUpdates.shop_url;
+      delete dbUpdates.support_pitch;
+      delete dbUpdates.waiver_signatures;
+      delete dbUpdates._handover_invite_entry;
       delete dbUpdates.chapter_royalty;
       delete dbUpdates.umbrella_pli_covers_chapters;
       delete dbUpdates.parent_community_id;
@@ -3829,6 +3892,44 @@ export function AppProvider({ children }) {
       requestCommunityClaimOrRemoval: async (communityId, payload) => {
         const token = await getActiveToken().catch(() => null);
         return await requestCommunityClaimOrRemovalAction(communityId, payload, token);
+      },
+      signCommunityWaiver: async (communityId) => {
+        const token = await getActiveToken();
+        const res = await signCommunityWaiverAction(communityId, token);
+        if (res?.signed && res?.userId) {
+          setCommunities((prev) =>
+            prev.map((c) =>
+              c.id === communityId
+                ? {
+                    ...c,
+                    waiver_signatures: {
+                      ...(c.waiver_signatures || {}),
+                      [res.userId]: { signed_at: res.signedAt, name: user?.name || 'Member' },
+                    },
+                  }
+                : c
+            )
+          );
+        }
+        return res;
+      },
+      sendVenueWeatherAlert: async (eventId, payload) => {
+        const token = await getActiveToken();
+        const res = await sendVenueWeatherAlertAction(eventId, payload, token);
+        if (res?.updated) {
+          setEvents((prev) =>
+            prev.map((e) =>
+              e.id === eventId
+                ? {
+                    ...e,
+                    description: res.description !== undefined ? res.description : e.description,
+                    location: res.location !== undefined ? res.location : e.location,
+                  }
+                : e
+            )
+          );
+        }
+        return res;
       },
       declineChapter: async (chapterId) => {
         await updateCommunity(chapterId, { chapter_status: 'declined' });

@@ -1,4 +1,5 @@
 "use client";
+import { useState } from 'react';
 import dynamic from 'next/dynamic';
 import {
   Prohibit as Ban,
@@ -41,7 +42,9 @@ import {
   annotateAttendeeDisambiguation,
 } from '../../lib/attendeeDisplay';
 import { parseDateParts, formatDisplayDate } from './DashboardShared';
+import { parseEventExtras } from '../../lib/communityExtras';
 import ConfirmDialog, { useConfirmDialog } from '../ui/ConfirmDialog';
+import BaseModal from '../ui/BaseModal';
 
 const LeaderEventsCalendar = dynamic(() => import('../LeaderEventsCalendar'), { ssr: false });
 
@@ -57,6 +60,7 @@ export default function EventsTab({
   communityIdLed,
   dashboardEventFilter,
   deleteEvent,
+  sendVenueWeatherAlert,
   eventPhotoInputRef,
   eventRsvps,
   events,
@@ -101,6 +105,22 @@ export default function EventsTab({
   users
 }) {
   const { confirm, confirmDialogProps } = useConfirmDialog();
+  const [weatherAlertEvent, setWeatherAlertEvent] = useState(null);
+  const [weatherAlertText, setWeatherAlertText] = useState('');
+  const [weatherNewLoc, setWeatherNewLoc] = useState('');
+  const [isSendingWeatherAlert, setIsSendingWeatherAlert] = useState(false);
+
+  const openWeatherAlertModal = (ev) => {
+    const ex = parseEventExtras(ev.description);
+    setWeatherAlertEvent(ev);
+    setWeatherAlertText(
+      ex.venueAlert ||
+        (ex.backupVenue
+          ? `Weather / conditions update: moving today's session to our backup spot (${ex.backupVenue}).`
+          : '')
+    );
+    setWeatherNewLoc(ex.backupVenue || '');
+  };
 
   const getFutureSeriesCount = (ev) => {
     const normTitle = String(ev?.title || '').trim().toLowerCase();
@@ -717,6 +737,9 @@ export default function EventsTab({
                                             { label: 'Open Event Chat', icon: MessageCircle, onClick: () => { setOpenEventMenuId(null); router.push(`/chat/event/${encodeURIComponent(event.id)}`); } },
                                             { label: 'Scan QR Ticket', icon: QrCode, onClick: () => { setOpenEventMenuId(null); setShowScanner(true); } },
                                             { label: 'Send Reminder', icon: Bell, onClick: () => { setOpenEventMenuId(null); handleOpenReminderModal(event); } },
+                                            ...(typeof sendVenueWeatherAlert === 'function'
+                                              ? [{ label: 'Weather / Venue Alert', icon: Globe, onClick: () => { setOpenEventMenuId(null); openWeatherAlertModal(event); } }]
+                                              : []),
                                             { label: 'Flyer & Poster', icon: Printer, onClick: () => { setOpenEventMenuId(null); setFlyerEvent(event); } },
                                             { label: uploadingPhotoEventId === event.id ? 'Uploading...' : `Add Photo${event.galleryImages?.length ? ` (${event.galleryImages.length})` : ''}`, icon: Camera, onClick: () => { setOpenEventMenuId(null); if (uploadingPhotoEventId) return; setPhotoTargetEventId(event.id); setTimeout(() => eventPhotoInputRef.current?.click(), 0); } },
                                             { label: 'Risk Assessment (PDF)', icon: Shield, onClick: async () => { setOpenEventMenuId(null); const { generateRamsPdf } = await import('../../lib/insurance'); generateRamsPdf({ community, event, leaderName: user?.name, policyNumber: community.insurance_policy_number }); } },
@@ -1307,6 +1330,95 @@ export default function EventsTab({
                 </div>
               )}
               <ConfirmDialog {...confirmDialogProps} />
+              <BaseModal
+                isOpen={Boolean(weatherAlertEvent)}
+                onClose={() => !isSendingWeatherAlert && setWeatherAlertEvent(null)}
+                size="sm"
+                title="🧭 Weather / Venue Swap Alert"
+                subtitle={weatherAlertEvent ? `${weatherAlertEvent.title} · ${weatherAlertEvent.date}` : ''}
+              >
+                {weatherAlertEvent && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                      Post a live amber alert banner on the event page and notify all confirmed attendees immediately.
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '5px' }}>
+                        Alert Message *
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={weatherAlertText}
+                        onChange={(e) => setWeatherAlertText(e.target.value)}
+                        placeholder="e.g. Rough sea forecast — relocating Sunday dip to Kingston Beach, Shoreham Harbour at 8am!"
+                        style={{ width: '100%', padding: '9px 11px', borderRadius: '10px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-elevated)', color: 'var(--ink-primary)', fontSize: '0.84rem', fontFamily: 'inherit', boxSizing: 'border-box' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '5px' }}>
+                        Swap Event Location (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={weatherNewLoc}
+                        onChange={(e) => setWeatherNewLoc(e.target.value)}
+                        placeholder="Leave blank to keep current venue, or enter backup venue"
+                        style={{ width: '100%', padding: '9px 11px', borderRadius: '10px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-elevated)', color: 'var(--ink-primary)', fontSize: '0.84rem', boxSizing: 'border-box' }}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        disabled={isSendingWeatherAlert || !weatherAlertText.trim()}
+                        onClick={async () => {
+                          setIsSendingWeatherAlert(true);
+                          try {
+                            const res = await sendVenueWeatherAlert(weatherAlertEvent.id, {
+                              alertText: weatherAlertText.trim(),
+                              newLocation: weatherNewLoc.trim(),
+                            });
+                            toast.success(
+                              'Alert Posted! 🧭',
+                              `Live on event page and notified ${res?.notifiedCount || 0} confirmed attendee(s).`
+                            );
+                            setWeatherAlertEvent(null);
+                          } catch (err) {
+                            toast.error('Alert Failed', err?.message || 'Could not post alert.');
+                          } finally {
+                            setIsSendingWeatherAlert(false);
+                          }
+                        }}
+                        className="btn btn-primary interactive-press"
+                        style={{ flex: 1, padding: '10px 14px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 800, color: '#FFFFFF' }}
+                      >
+                        {isSendingWeatherAlert ? 'Sending Alert...' : 'Post Alert & Notify Attendees'}
+                      </button>
+                      {parseEventExtras(weatherAlertEvent.description).venueAlert && (
+                        <button
+                          type="button"
+                          disabled={isSendingWeatherAlert}
+                          onClick={async () => {
+                            setIsSendingWeatherAlert(true);
+                            try {
+                              await sendVenueWeatherAlert(weatherAlertEvent.id, { clearAlert: true });
+                              toast.info('Alert Cleared', 'Live alert banner removed from event page.');
+                              setWeatherAlertEvent(null);
+                            } catch (err) {
+                              toast.error('Clear Failed', err?.message || 'Could not clear alert.');
+                            } finally {
+                              setIsSendingWeatherAlert(false);
+                            }
+                          }}
+                          className="btn btn-outline interactive-press"
+                          style={{ padding: '10px 12px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700 }}
+                        >
+                          Clear Alert
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </BaseModal>
             </div>
   );
 }

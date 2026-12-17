@@ -47,6 +47,7 @@ import {
   formatArrivalBeaconComment,
   getEventCheckInCode,
 } from '../lib/inPersonGraph';
+import { hasCommunityModule, hasUserSignedClubWaiver } from '../lib/communityExtras';
 
 const QRScanner = dynamic(() => import('./QRScanner'), { ssr: false });
 
@@ -54,6 +55,7 @@ export default function RollCallModal({ event, onClose }) {
   const {
     user,
     users,
+    communities = [],
     events,
     eventRsvps,
     communityMemberships,
@@ -143,6 +145,11 @@ export default function RollCallModal({ event, onClose }) {
   };
 
   const commGuards = useMemo(() => getEventCommGuards(event), [event]);
+  const eventCommunity = useMemo(
+    () => (communities || []).find((c) => c.id === event?.communityId) || null,
+    [communities, event?.communityId]
+  );
+  const clubRequiresWaiver = hasCommunityModule(eventCommunity, 'waiver');
 
   const handlePingPending = async () => {
     if (!event?.id || isPingingPending) return;
@@ -1148,7 +1155,9 @@ export default function RollCallModal({ event, onClose }) {
                     Boolean(att.guestName) ||
                     att.isGuestAccount ||
                     Boolean(iceContact) ||
-                    eventRequiresIce;
+                    eventRequiresIce ||
+                    clubRequiresWaiver;
+                  const hasSignedWaiver = clubRequiresWaiver && hasUserSignedClubWaiver(eventCommunity, att.userId);
 
                   return (
                   <div
@@ -1343,6 +1352,22 @@ export default function RollCallModal({ event, onClose }) {
                               }}
                             >
                               🌱 First-Timer
+                            </span>
+                          )}
+                          {clubRequiresWaiver && (
+                            <span
+                              title={hasSignedWaiver ? 'Digital participation waiver signed on file' : 'Ask this attendee to confirm waiver before starting'}
+                              style={{
+                                fontSize: '0.68rem',
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                background: hasSignedWaiver ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.14)',
+                                border: hasSignedWaiver ? '1px solid rgba(16, 185, 129, 0.38)' : '1px solid rgba(245, 158, 11, 0.38)',
+                                color: hasSignedWaiver ? '#10b981' : '#d97706',
+                                fontWeight: 800,
+                              }}
+                            >
+                              {hasSignedWaiver ? '✓ Waiver' : '⚠ No Waiver'}
                             </span>
                           )}
                           {isHelper && (
