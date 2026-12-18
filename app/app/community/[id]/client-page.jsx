@@ -3315,7 +3315,7 @@ export default function CommunityProfile() {
                       Local business, venue, or instructor?
                     </div>
                     <div style={{ fontSize: '0.82rem', color: 'var(--ink-muted)', lineHeight: 1.45 }}>
-                      Back {community?.name} as a local sponsor (80% funds the club), reach the whole town, or pitch a guest workshop.
+                      Back {community?.name} as a local partner, offer a member perk, or pitch a guest workshop.
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -3949,7 +3949,7 @@ export default function CommunityProfile() {
                 className="btn btn-primary interactive-press" 
                 style={{ width: '100%', marginTop: '24px', padding: '16px', borderRadius: '14px', fontSize: '1.05rem', fontWeight: 700, display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '8px', boxShadow: '0 8px 24px rgba(235, 87, 56,0.2)' }}
               >
-                <Store size={18} /> Sponsor This Club (£15/mo · 80% to Club)
+                <Store size={18} /> Sponsor This Club
               </button>
             )}
           </>

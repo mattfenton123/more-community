@@ -801,13 +801,13 @@ export default function NetworkBrandClient({ id }) {
         >
           <div style={{ maxWidth: '580px' }}>
             <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#f59e0b', marginBottom: '4px' }}>
-              National Brand Partnership · 80% Funds The Community
+              National Brand Partnership
             </div>
             <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.15rem', fontWeight: 800, margin: '0 0 5px' }}>
               Sponsor {brandName} Across All {networkChapters.length} UK Chapters
             </h3>
             <p style={{ margin: 0, fontSize: '0.83rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-              One HQ approval places your brand and member perk across every chapter page, weekly event, and member roundup — 80% goes straight to supporting the grassroots network.
+              One HQ approval places your brand and member perk across every chapter page, weekly event, and member roundup to directly support the grassroots network.
             </p>
           </div>
           <button
