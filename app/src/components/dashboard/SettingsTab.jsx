@@ -1339,10 +1339,10 @@ export default function SettingsTab({
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 600, color: 'var(--ink-primary)', marginBottom: '2px' }}>
-                    +1 Named Guest Passes (Bring a Friend)
+                    Allow Members to Bring a Friend (+1)
                   </div>
                   <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
-                    Allow members to reserve an extra spot for a friend (+1) on your event pages
+                    Members can reserve 1 extra spot for a friend without them signing up (shown as &ldquo;+1 Name&rdquo; on Roll Call). Turn off if every attendee must sign their own digital waiver.
                   </div>
                 </div>
                 <button

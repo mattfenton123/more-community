@@ -17,17 +17,6 @@ import {
 } from '../lib/location';
 import { loadGoogleMaps, getPlacePredictions, getPlaceDetails, onGoogleAuthError, hasGoogleAuthError, createDraggablePinMarker, GOOGLE_MAPS_MAP_ID } from '../lib/googleMaps';
 
-const REGIONAL_HUB_PRESETS = [
-  { name: 'London', query: 'London, UK', lat: 51.5074, lng: -0.1278, defaultRadius: 8 },
-  { name: 'Bath', query: 'Bath, Somerset', lat: 51.3758, lng: -2.3599, defaultRadius: 10 },
-  { name: 'Bristol', query: 'Bristol, UK', lat: 51.4545, lng: -2.5879, defaultRadius: 10 },
-  { name: 'Brighton & Hove', query: 'Brighton, East Sussex', lat: 50.8225, lng: -0.1372, defaultRadius: 10 },
-  { name: 'Tunbridge Wells', query: 'Tunbridge Wells, Kent', lat: 51.1322, lng: 0.2637, defaultRadius: 8 },
-  { name: 'Oxford', query: 'Oxford, Oxfordshire', lat: 51.7520, lng: -1.2577, defaultRadius: 10 },
-  { name: 'Manchester', query: 'Manchester, UK', lat: 53.4808, lng: -2.2426, defaultRadius: 10 },
-  { name: 'Edinburgh', query: 'Edinburgh, Scotland', lat: 55.9533, lng: -3.1883, defaultRadius: 10 },
-];
-
 const RADIUS_OPTIONS = [
   { km: 2, label: '2 km', desc: 'Walking / Neighbourhood' },
   { km: 5, label: '5 km', desc: 'Town & Surrounds (Recommended)' },
@@ -356,7 +345,7 @@ export default function CommunityRegionPicker({
       <div style={{ display: 'flex', gap: '8px', position: 'relative' }}>
         <input 
           className="form-input" 
-          placeholder="Search town, landmark or area (e.g. Bewl Water, Heathfield, Tunbridge Wells)..." 
+          placeholder="Search town, village, or postcode (e.g. Bath, Brighton, TN1)..." 
           value={searchQuery}
           onChange={(e) => {
             const val = e.target.value;
@@ -436,38 +425,6 @@ export default function CommunityRegionPicker({
           ))}
         </div>
       )}
-
-      {/* Preset Regional Hub Chips */}
-      <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '2px', scrollbarWidth: 'none' }}>
-        {REGIONAL_HUB_PRESETS.map((preset, idx) => (
-          <button
-            key={idx}
-            type="button"
-            onClick={() => {
-              setSearchQuery(preset.name);
-              setCoords([preset.lat, preset.lng]);
-              if (preset.defaultRadius) setRadiusKm(preset.defaultRadius);
-              updateLocationPayload(preset.name, preset.lat, preset.lng, preset.defaultRadius || radiusKm);
-            }}
-            className="interactive-press"
-            style={{
-              padding: '6px 11px',
-              borderRadius: '20px',
-              background: 'var(--surface-card)',
-              border: '1px solid var(--hairline-border-strong)',
-              color: 'var(--slate-300)',
-              fontSize: '0.75rem',
-              whiteSpace: 'nowrap',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px'
-            }}
-          >
-            <span>📍</span> {preset.name}
-          </button>
-        ))}
-      </div>
 
       {/* Coverage Radius Selector */}
       <div style={{

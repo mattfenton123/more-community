@@ -1044,7 +1044,7 @@ export default function PartnerHub() {
                             {net.brandName} UK Network
                           </div>
                           <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                            {net.chapters.length} UK chapters · {net.totalMembers} combined members · £99/mo (80% to network)
+                            {net.chapters.length} UK chapters · {net.totalMembers >= 25 ? `${net.totalMembers}+ members · ` : 'Weekly sessions · '}From £99/mo
                           </div>
                         </div>
                         <span style={{ fontSize: '0.7rem', fontWeight: 800, padding: '3px 8px', borderRadius: '99px', background: 'rgba(56, 189, 248, 0.16)', color: '#38bdf8', whiteSpace: 'nowrap' }}>
@@ -1334,9 +1334,15 @@ export default function PartnerHub() {
                               </span>
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                 <Users size={12} />
-                                {memberCount} members
+                                {memberCount >= 25 ? `${memberCount} members` : (comm.activity_level === 'Very Active' ? 'Weekly sessions' : 'Active local club')}
                               </span>
                             </div>
+
+                            {isSponsorTab && comm.support_pitch && (
+                              <div style={{ marginTop: '6px', fontSize: '0.77rem', fontWeight: 600, color: '#d97706', lineHeight: 1.4 }}>
+                                💛 {comm.support_pitch}
+                              </div>
+                            )}
 
                             {comm.description && (
                               <p

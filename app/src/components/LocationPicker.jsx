@@ -26,16 +26,6 @@ import {
   GOOGLE_MAPS_MAP_ID
 } from '../lib/googleMaps';
 
-const TOP_PRESETS = [
-  { name: 'The Pantiles', query: 'The Pantiles', fullAddress: 'The Pantiles, Royal Tunbridge Wells TN2 5TN', area: 'Royal Tunbridge Wells TN2 5TN', coords: [51.1263, 0.2577] },
-  { name: 'Pantiles Bandstand', query: 'The Pantiles Bandstand', fullAddress: 'The Pantiles Bandstand, Royal Tunbridge Wells TN2 5TN', area: 'The Pantiles, Royal Tunbridge Wells TN2 5TN', coords: [51.1257, 0.2573] },
-  { name: 'Dunorlan Park', query: 'Dunorlan Park (Main Car Park)', fullAddress: 'Dunorlan Park (Main Car Park), Pembury Road, Tunbridge Wells TN2 3QA', area: 'Pembury Road, Royal Tunbridge Wells TN2 3QA', coords: [51.1313, 0.2867] },
-  { name: 'Calverley Grounds', query: 'Calverley Grounds', fullAddress: 'Calverley Grounds, Royal Tunbridge Wells TN1 1BT', area: 'Royal Tunbridge Wells TN1 1BT', coords: [51.1305, 0.2663] },
-  { name: 'TW Common', query: 'Tunbridge Wells Common', fullAddress: 'Tunbridge Wells Common, Wellington Rocks, Royal Tunbridge Wells', area: 'Wellington Rocks, Royal Tunbridge Wells', coords: [51.1302, 0.2541] },
-  { name: 'Bewl Water Car Park', query: 'Bewl Water Car Park & Visitor Centre', fullAddress: 'Bewl Water Car Park & Visitor Centre, Bewlbridge Lane, Lamberhurst TN3 8JH', area: 'Bewlbridge Lane, Lamberhurst TN3 8JH', coords: [51.0793, 0.3914] },
-  { name: 'Cuckoo Trail, Heathfield', query: 'Cuckoo Trail Car Park, Heathfield', fullAddress: 'Cuckoo Trail Car Park, Station Road, Heathfield', area: 'Heathfield, East Sussex', coords: [50.9685, 0.2517] }
-];
-
 function createPinIcon() {
   return L.divIcon({
     html: `<div style="
@@ -539,7 +529,7 @@ export default function LocationPicker({ locationName, setLocationName, coords: 
         <div style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center' }}>
           <input
             className="form-input"
-            placeholder="Search street, venue, postcode or park (e.g. The Pantiles, TN2 5TN)..."
+            placeholder="Search street, venue, postcode or park (e.g. Bath Abbey, BA1 1LT)..."
             value={searchQuery}
             onFocus={() => {
               if (searchResults.length > 0) setShowDropdown(true);
@@ -764,36 +754,6 @@ export default function LocationPicker({ locationName, setLocationName, coords: 
           </button>
         </div>
       )}
-
-      {/* Preset spot quick-chips */}
-      <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', paddingBottom: '2px', scrollbarWidth: 'none' }}>
-        {TOP_PRESETS.map((preset, idx) => (
-          <button
-            key={idx}
-            type="button"
-            onClick={() => {
-              setShowDropdown(false);
-              commitLocation(preset.fullAddress, preset.coords[0], preset.coords[1], false, preset.area, 17);
-            }}
-            className="interactive-press"
-            style={{
-              padding: '5px 10px',
-              borderRadius: '20px',
-              background: 'var(--surface-card)',
-              border: '1px solid var(--hairline-border-strong)',
-              color: 'var(--slate-300)',
-              fontSize: '0.74rem',
-              whiteSpace: 'nowrap',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px'
-            }}
-          >
-            <span>📍</span> {preset.name}
-          </button>
-        ))}
-      </div>
 
       {/* Search Not Found Banner */}
       {searchNotFound && (

@@ -2689,7 +2689,7 @@ export default function EventClient({ id }) {
                   color: 'var(--ink-secondary)',
                   fontSize: '0.76rem', fontWeight: 600,
                 }}>
-                  <Users size={13} color="var(--ink-muted)" /> +1 Guests welcome
+                  <Users size={13} color="var(--ink-muted)" /> Bring a friend (+1)
                 </span>
               )}
               {requiresEmergencyContact && (
@@ -5029,21 +5029,23 @@ export default function EventClient({ id }) {
 
             {/* +1 Guest Pass (Controlled by leader slider) */}
             {(event?.allow_guests !== false && event?.allowGuests !== false && community?.allow_guests !== false && community?.allowGuests !== false) && (
-              <div style={{ marginBottom: '20px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px', padding: '14px' }}>
-                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
+              <div style={{ marginBottom: '20px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px', padding: '14px' }}>
+                <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', cursor: 'pointer' }}>
                   <div>
-                    <div style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--white)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <Users size={16} color="var(--teal-400)" /> Bring a +1 / Guest Pass
+                    <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <Users size={16} color="var(--brand-accent)" /> Bring a friend (+1)
                     </div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--slate-400)', marginTop: '2px' }}>
-                      Reserve a spot for a friend without requiring them to sign up
+                    <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', marginTop: '2px', lineHeight: 1.4 }}>
+                      {Number(event?.ticketPrice ?? event?.ticket_price ?? 0) > 0
+                        ? `Reserves 2 tickets total (£${(Number(event?.ticketPrice ?? event?.ticket_price ?? 0) * 2).toFixed(2).replace(/\.00$/, '')}) — your friend doesn't need an account.`
+                        : "Reserve 1 extra spot for a friend so they don't need to create an account."}
                     </div>
                   </div>
                   <input
                     type="checkbox"
                     checked={rsvpHasGuest}
                     onChange={e => setRsvpHasGuest(e.target.checked)}
-                    style={{ width: '18px', height: '18px', accentColor: 'var(--teal-500)', cursor: 'pointer' }}
+                    style={{ width: '18px', height: '18px', accentColor: 'var(--brand-accent)', cursor: 'pointer', flexShrink: 0 }}
                   />
                 </label>
 
@@ -5051,26 +5053,31 @@ export default function EventClient({ id }) {
                   <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     <input
                       type="text"
-                      placeholder="Friend's first name (e.g. Sarah)..."
+                      placeholder="Friend's full or first name (shown on Roll Call)..."
                       value={rsvpGuestName}
                       onChange={e => setRsvpGuestName(e.target.value)}
                       style={{
                         width: '100%', padding: '10px 14px', borderRadius: '10px',
-                        background: 'var(--surface-elevated)', border: '1px solid rgba(242, 114, 87,0.3)',
-                        color: 'var(--white)', fontSize: '0.88rem', outline: 'none'
+                        background: 'var(--surface-elevated)', border: '1px solid rgba(242, 114, 87,0.35)',
+                        color: 'var(--ink-primary)', fontSize: '0.88rem', outline: 'none', boxSizing: 'border-box'
                       }}
                     />
                     <input
                       type="email"
-                      placeholder="Friend's email (to send meeting point & pass)..."
+                      placeholder="Friend's email (optional — sends them the meeting point)"
                       value={rsvpGuestEmail}
                       onChange={e => setRsvpGuestEmail(e.target.value)}
                       style={{
                         width: '100%', padding: '10px 14px', borderRadius: '10px',
-                        background: 'var(--surface-elevated)', border: '1px solid rgba(242, 114, 87,0.3)',
-                        color: 'var(--white)', fontSize: '0.88rem', outline: 'none'
+                        background: 'var(--surface-elevated)', border: '1px solid rgba(242, 114, 87,0.35)',
+                        color: 'var(--ink-primary)', fontSize: '0.88rem', outline: 'none', boxSizing: 'border-box'
                       }}
                     />
+                    {hasCommunityModule(community, 'waiver') && (
+                      <div style={{ fontSize: '0.73rem', color: '#d97706', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.28)', borderRadius: '9px', padding: '8px 10px', lineHeight: 1.4 }}>
+                        Heads up: Your +1 guest hasn&apos;t signed the digital club waiver yet — please make sure they attend the host&apos;s safety briefing on arrival.
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

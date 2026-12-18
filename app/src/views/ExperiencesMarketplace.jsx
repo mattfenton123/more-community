@@ -313,12 +313,12 @@ export default function ExperiencesMarketplace() {
                 onClick={() => {
                   setSearchQuery('');
                   setActivePill('All');
-                  handleViatorSearch('Tunbridge Wells');
+                  handleViatorSearch('United Kingdom');
                 }}
                 className="btn btn-outline"
                 style={{ fontSize: '0.8rem', padding: '8px 16px' }}
               >
-                Reset to Tunbridge Wells &amp; Kent
+                Reset Search &amp; Filters
               </button>
             </div>
           </div>
