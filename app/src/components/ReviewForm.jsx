@@ -6,6 +6,7 @@ import { useFeed } from '../context/FeedContext';
 import { useToast } from './Toast';
 import { submitReviewAction } from '../lib/actions';
 import { supabase } from '../lib/supabaseClient';
+import { NEWCOMER_REVIEW_TAGS, encodeReviewWithTags } from '../lib/communityExtras';
 import BaseModal from './ui/BaseModal';
 
 export default function ReviewForm({ communityId, onClose }) {
@@ -13,33 +14,42 @@ export default function ReviewForm({ communityId, onClose }) {
   const { createFeedPost } = useFeed();
   const { toast } = useToast();
   const [rating, setRating] = useState(5);
+  const [selectedTags, setSelectedTags] = useState([]);
   const [content, setContent] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
+  const toggleTag = (tag) => {
+    setSelectedTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!content.trim()) {
-      toast.error('Missing feedback', 'Please share some thoughts in your review.');
+    if (!content.trim() && selectedTags.length === 0) {
+      toast.error('Missing feedback', 'Please share a short note or pick a tag.');
       return;
     }
+
+    const encodedReview = encodeReviewWithTags(content.trim(), selectedTags);
 
     setIsSubmitting(true);
     try {
       const sessionResponse = await supabase.auth.getSession();
       const token = sessionResponse.data.session?.access_token;
 
-      const data = await submitReviewAction(user.id, communityId, 'community', rating, content, token);
+      const data = await submitReviewAction(user.id, communityId, 'community', rating, encodedReview, token);
 
       addReview({
         ...data,
         user_id: user.id,
+        content: encodedReview,
+        comment: encodedReview,
         created_at: new Date().toISOString(),
       });
 
-      if (rating === 5) {
+      if (rating === 5 && content.trim()) {
         try {
-          await createFeedPost(communityId, `⭐️⭐️⭐️⭐️⭐️\n\nJust left a 5-star review: "${content}"`);
+          await createFeedPost(communityId, `⭐️⭐️⭐️⭐️⭐️\n\nJust left a 5-star review: "${content.trim()}"`);
         } catch (feedErr) {
           console.warn('Could not auto-post review to feed:', feedErr);
         }
@@ -226,6 +236,38 @@ export default function ReviewForm({ communityId, onClose }) {
           </div>
 
           <div>
+            <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)', marginBottom: '8px' }}>
+              What helps first-timers know what to expect? <span style={{ fontWeight: 400, color: 'var(--ink-muted)' }}>(optional)</span>
+            </label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
+              {NEWCOMER_REVIEW_TAGS.map((tag) => {
+                const active = selectedTags.includes(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => toggleTag(tag)}
+                    className="interactive-press"
+                    style={{
+                      padding: '6px 11px',
+                      borderRadius: '99px',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      border: active ? '1.5px solid var(--brand-accent)' : '1px solid var(--hairline-border-strong)',
+                      background: active ? 'var(--brand-accent-soft)' : 'var(--surface-elevated)',
+                      color: active ? 'var(--brand-accent)' : 'var(--ink-secondary)',
+                    }}
+                  >
+                    {active ? '✓ ' : '+ '}
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
             <label
               htmlFor="review-feedback-textarea"
               style={{ display: 'block', fontSize: '0.84rem', fontWeight: 600, color: 'var(--ink-secondary)', marginBottom: '6px' }}
@@ -237,7 +279,7 @@ export default function ReviewForm({ communityId, onClose }) {
               autoFocus
               value={content}
               onChange={(e) => setContent(e.target.value)}
-              placeholder="What do you love about this community? What could be better?"
+              placeholder="What do you love about this community? Great for nervous newcomers?"
               style={{
                 width: '100%',
                 background: 'var(--surface-elevated)',
@@ -245,13 +287,13 @@ export default function ReviewForm({ communityId, onClose }) {
                 borderRadius: '12px',
                 padding: '14px',
                 color: 'var(--ink-primary)',
-                minHeight: '120px',
+                minHeight: '110px',
                 fontSize: '0.94rem',
                 fontFamily: 'inherit',
                 resize: 'vertical',
                 outline: 'none',
               }}
-              required
+              required={selectedTags.length === 0}
             />
           </div>
         </form>

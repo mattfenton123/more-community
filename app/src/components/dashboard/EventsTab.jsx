@@ -182,6 +182,15 @@ export default function EventsTab({
 
   return (
             <div style={{ padding: '0 20px', marginBottom: '24px' }}>
+              {/* Structured Tab Header */}
+              <div style={{ marginBottom: '14px', paddingTop: '4px' }}>
+                <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.35rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                  Events &amp; Schedule
+                </h2>
+                <p style={{ margin: '4px 0 0', fontFamily: 'var(--font-body)', fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                  Create sessions, manage recurring dates, send weather alerts, and review attendee lists.
+                </p>
+              </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', gap: '10px', flexWrap: 'wrap' }}>
                 <div style={{ display: 'inline-flex', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '12px', padding: '4px', gap: '3px', flexWrap: 'wrap' }}>
                   {[

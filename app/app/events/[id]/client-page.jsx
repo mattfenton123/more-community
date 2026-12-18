@@ -3,7 +3,7 @@ import { supabase } from '../../../src/lib/supabaseClient';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
-import { CaretLeft as ChevronLeft, ShareNetwork as Share2, Car, MapPin, CalendarBlank as Calendar, Clock, Users, CheckCircle as CheckCircle2, Info, List, Pulse as Activity, Check, MapTrifold as Map, Ticket, CurrencyDollar as DollarSign, Copy, ArrowSquareOut as ExternalLink, NavigationArrow as Navigation, VideoCamera as Video, Warning as AlertTriangle, Image as ImageIcon, Scan as ScanLine, Archive, Repeat, ChatCircle as MessageCircle, Money as Banknote, CreditCard, LockSimple as Lock, CaretRight as ChevronRight, X, UserCheck, Shield, CaretDown as ChevronDown, Camera, Question as HelpCircle, ChatText as MessageSquare, Compass, TreeEvergreen as Trees, WifiSlash as WifiOff, Broadcast as Radio, Sparkle as Sparkles, QrCode, Bell, Play, FirstAidKit as HeartPulse } from '@phosphor-icons/react';
+import { CaretLeft as ChevronLeft, ShareNetwork as Share2, Heart, Car, MapPin, CalendarBlank as Calendar, Clock, Users, CheckCircle as CheckCircle2, Info, List, Pulse as Activity, Check, MapTrifold as Map, Ticket, CurrencyDollar as DollarSign, Copy, ArrowSquareOut as ExternalLink, NavigationArrow as Navigation, VideoCamera as Video, Warning as AlertTriangle, Image as ImageIcon, Scan as ScanLine, Archive, Repeat, ChatCircle as MessageCircle, Money as Banknote, CreditCard, LockSimple as Lock, CaretRight as ChevronRight, X, UserCheck, Shield, CaretDown as ChevronDown, Camera, Question as HelpCircle, ChatText as MessageSquare, Compass, TreeEvergreen as Trees, WifiSlash as WifiOff, Broadcast as Radio, Sparkle as Sparkles, QrCode, Bell, Play, FirstAidKit as HeartPulse } from '@phosphor-icons/react';
 import { useAppContext } from '../../../src/context/AppContext';
 import { useToast } from '../../../src/components/Toast';
 import { hasValidRecordedInsurance, getEffectiveInsurance } from '../../../src/lib/insurance';
@@ -345,7 +345,7 @@ function EventLocationMap({ location, event, isLocationShielded = false }) {
 
 export default function EventClient({ id }) {
   const router = useRouter();
-  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, deleteEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, trackDirectoryClick, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData, isLoading: isAppLoading } = useAppContext();
+  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, deleteEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, trackDirectoryClick, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData, savedItems = [], saveItem, unsaveItem, isLoading: isAppLoading } = useAppContext();
   const { toast } = useToast();
   const { confirm, confirmDialogProps } = useConfirmDialog();
   const [event, setEvent] = useState(null);
@@ -2266,6 +2266,44 @@ export default function EventClient({ id }) {
               <ImageIcon size={15} color="#5eead4" />
               <span>Story</span>
             </button>
+            {(() => {
+              const isEvSaved = (savedItems || []).includes(event.id);
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isEvSaved) {
+                      unsaveItem?.(event.id);
+                      toast.info('Removed from Saved', 'Removed from your shortlist.');
+                    } else {
+                      saveItem?.(event.id);
+                      toast.success('Saved to Shortlist ♥', 'You can revisit this anytime from Saved or Home.');
+                    }
+                  }}
+                  aria-label={isEvSaved ? 'Remove from Saved' : 'Save Event'}
+                  className="interactive-press"
+                  style={{
+                    height: '40px',
+                    padding: '0 12px',
+                    borderRadius: '99px',
+                    background: isEvSaved ? 'rgba(220, 38, 38, 0.88)' : 'rgba(27, 27, 27, 0.72)',
+                    backdropFilter: 'blur(12px)',
+                    border: '1px solid rgba(255,255,255,0.22)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    color: '#FFFFFF',
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    boxShadow: '0 4px 14px rgba(0,0,0,0.35)'
+                  }}
+                >
+                  <Heart size={15} weight={isEvSaved ? 'fill' : 'regular'} color="#FFFFFF" />
+                  <span>{isEvSaved ? 'Saved' : 'Save'}</span>
+                </button>
+              );
+            })()}
             <button
               onClick={() => setShowShareModal(true)}
               aria-label="Share Event"

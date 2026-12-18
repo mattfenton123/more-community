@@ -23,6 +23,7 @@ import {
   MapTrifold as MapIcon,
   Repeat,
   Trash as Trash2,
+  Heart,
 } from '@phosphor-icons/react';
 import dynamic from 'next/dynamic';
 import { useAppContext } from '../../src/context/AppContext';
@@ -117,7 +118,9 @@ export default function EventsHub() {
     proposeEvent,
     deleteProposedEvent,
     isLoading,
+    savedItems = [],
     saveItem,
+    unsaveItem,
     getAffinityScore,
     sponsors,
     sponsorshipAssignments,
@@ -165,7 +168,7 @@ export default function EventsHub() {
       const price = params.get('price');
       const tod = params.get('time');
       const cat = params.get('cat');
-      if (tab === 'All Upcoming' || tab === 'My Schedule' || tab === 'Recommended') setActiveTab(tab);
+      if (tab === 'All Upcoming' || tab === 'My Schedule' || tab === 'Recommended' || tab === 'Saved') setActiveTab(tab);
       if (q) setSearchQuery(q);
       if (date) setDateFilter(date);
       if (price === 'free' || price === 'paid') setPriceFilter(price);
@@ -762,6 +765,14 @@ export default function EventsHub() {
       .map((item) => item.event);
   }, [upcomingAllEvents, user, communities, myRsvpEventIds, getAffinityScore]);
 
+  const savedUpcomingEvents = useMemo(() => {
+    const savedSet = new Set(savedItems || []);
+    if (savedSet.size === 0) return [];
+    return validPublicEvents
+      .filter((e) => isEventUpcoming(e) && (savedSet.has(e.id) || savedSet.has(e.communityId)))
+      .sort((a, b) => (parseEventDateTime(a.date, a.time) || 0) - (parseEventDateTime(b.date, b.time) || 0));
+  }, [validPublicEvents, savedItems]);
+
   const isCustomDateActive = !['all', 'today', 'this_week', 'this_weekend'].includes(dateFilter);
 
   const metInPersonMap = useMemo(
@@ -911,6 +922,42 @@ export default function EventsHub() {
               >
                 {price > 0 ? `£${price}` : 'FREE'}
               </span>
+              {!isArchived && (() => {
+                const isEvSaved = (savedItems || []).includes(event.id);
+                return (
+                  <button
+                    type="button"
+                    aria-label={isEvSaved ? 'Remove from saved' : 'Save event'}
+                    title={isEvSaved ? 'Saved — tap to remove' : 'Save for later'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (isEvSaved) {
+                        unsaveItem?.(event.id);
+                        toast.info('Removed from Saved', `"${event.title}" removed from your shortlist.`);
+                      } else {
+                        saveItem?.(event.id);
+                        toast.success('Saved to Shortlist ♥', `We'll surface "${event.title}" on your Home tab when it's coming up.`);
+                      }
+                    }}
+                    className="interactive-press"
+                    style={{
+                      width: '30px',
+                      height: '30px',
+                      borderRadius: '50%',
+                      background: isEvSaved ? 'rgba(220, 38, 38, 0.92)' : 'rgba(20, 18, 15, 0.78)',
+                      backdropFilter: 'blur(6px)',
+                      border: '1px solid rgba(255, 255, 255, 0.24)',
+                      color: '#FFFFFF',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <Heart size={14} weight={isEvSaved ? 'fill' : 'regular'} />
+                  </button>
+                );
+              })()}
             </div>
 
             {hasRsvp && (
@@ -2196,9 +2243,13 @@ export default function EventsHub() {
               ? [
                   { id: 'All Upcoming', label: `All Upcoming (${upcomingAllEvents.length})` },
                   { id: 'My Schedule', label: `My Schedule (${upcomingUserEvents.length})` },
+                  { id: 'Saved', label: `♡ Saved (${savedUpcomingEvents.length})` },
                   { id: 'Recommended', label: 'Recommended' },
                 ]
-              : [{ id: 'All Upcoming', label: `All Upcoming (${upcomingAllEvents.length})` }]
+              : [
+                  { id: 'All Upcoming', label: `All Upcoming (${upcomingAllEvents.length})` },
+                  { id: 'Saved', label: `♡ Saved (${savedUpcomingEvents.length})` },
+                ]
             ).map((tab) => (
               <button
                 key={tab.id}
@@ -2343,6 +2394,35 @@ export default function EventsHub() {
               events={filteredPublicEvents}
               initialFilterType="events"
             />
+          </div>
+        ) : activeTab === 'Saved' ? (
+          <div style={{ marginBottom: '28px' }}>
+            <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)', marginBottom: '12px', fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase' }}>
+              Saved Events &amp; Shortlisted Clubs • Zero Pressure
+            </div>
+            {savedUpcomingEvents.length > 0 ? (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(310px, 100%), 1fr))', gap: '18px' }}>
+                {savedUpcomingEvents.map((e) => renderEventCard(e, false))}
+              </div>
+            ) : (
+              <div style={{ textAlign: 'center', padding: '44px 20px', background: 'var(--surface-card)', borderRadius: '18px', border: '1px dashed var(--hairline-border-strong)' }}>
+                <Heart size={34} color="var(--brand-accent)" style={{ margin: '0 auto 12px' }} />
+                <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--ink-primary)', marginBottom: '6px' }}>
+                  No saved events yet
+                </div>
+                <p style={{ margin: '0 auto 16px', maxWidth: '380px', fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+                  Tap the ♡ heart on any meetup or community to shortlist it here without committing yet.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('All Upcoming')}
+                  className="btn btn-primary interactive-press"
+                  style={{ padding: '9px 18px', borderRadius: '11px', fontSize: '0.84rem', fontWeight: 700, color: '#FFFFFF' }}
+                >
+                  Browse Upcoming Events
+                </button>
+              </div>
+            )}
           </div>
         ) : activeTab === 'My Schedule' ? (
           <>

@@ -35,6 +35,20 @@ export default function PeopleTab({
 
   return (
     <div style={{ paddingBottom: '40px' }} onClick={() => openMemberMenuId && setOpenMemberMenuId(null)}>
+      {/* Structured Tab Header */}
+      <div style={{ padding: '4px 20px 14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.35rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+            People &amp; Co-Leaders
+          </h2>
+          <span style={{ fontSize: '0.72rem', fontWeight: 800, padding: '3px 9px', borderRadius: '99px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-secondary)' }}>
+            {memberList.length} member{memberList.length === 1 ? '' : 's'}
+          </span>
+        </div>
+        <p style={{ margin: '4px 0 0', fontFamily: 'var(--font-body)', fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+          Approve join requests, promote trusted volunteers to Co-Leader, and see who turns up most.
+        </p>
+      </div>
       {/* Sub-tab switcher */}
       <div style={{ padding: '0 20px', marginBottom: '20px' }}>
         <div style={{ display: 'inline-flex', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '12px', padding: '4px', gap: '3px' }}>

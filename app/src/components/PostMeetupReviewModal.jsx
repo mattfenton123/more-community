@@ -8,15 +8,10 @@ import { useToast } from './Toast';
 import { submitReviewAction } from '../lib/actions';
 import { supabase } from '../lib/supabaseClient';
 import { getEventPath } from '../lib/eventLinks';
+import { NEWCOMER_REVIEW_TAGS, encodeReviewWithTags } from '../lib/communityExtras';
 import BaseModal from './ui/BaseModal';
 
-const VIBE_TAGS = [
-  'Welcoming',
-  'Great host',
-  'Met great people',
-  'Well organised',
-  'Would come again',
-];
+const VIBE_TAGS = NEWCOMER_REVIEW_TAGS;
 
 const RATING_LABELS = {
   1: 'Needs work',
@@ -83,11 +78,8 @@ export default function PostMeetupReviewModal({
     }
 
     const trimmedNote = note.trim();
-    const tagsPart = selectedTags.length > 0 ? selectedTags.join(' · ') : '';
-    const finalComment =
-      trimmedNote && tagsPart
-        ? `${trimmedNote} (${tagsPart})`
-        : trimmedNote || tagsPart || `${RATING_LABELS[rating] || 'Great meetup'} at ${event.title}`;
+    const baseBody = trimmedNote || (selectedTags.length === 0 ? `${RATING_LABELS[rating] || 'Great meetup'} at ${event.title}` : '');
+    const finalComment = encodeReviewWithTags(baseBody, selectedTags);
 
     setIsSubmitting(true);
     try {

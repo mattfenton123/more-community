@@ -3848,13 +3848,56 @@ export async function deleteUserAction(userId, token) {
 
 
 export async function submitReviewAction(userId, targetId, targetType, rating, content, token) {
-  await verifyUser(token, userId);
+  const caller = await verifyUser(token, userId);
   
   if (!userId || !targetId || !targetType || !rating) {
     throw new Error("Missing required fields for review");
   }
   if (rating < 1 || rating > 5) {
     throw new Error("Rating must be between 1 and 5");
+  }
+
+  // Airbnb-style Verified Attendance Enforcement:
+  // On hosted communities, ONLY people who checked in or held a confirmed RSVP to a started/past session
+  // (or site admins) can submit a review. Unclaimed public directory listings remain open to signed-in users.
+  if (targetType === 'community' && !isAdminUser(caller)) {
+    const { data: commRow } = await supabaseAdmin
+      .from('communities')
+      .select('id, external_links, tags')
+      .eq('id', targetId)
+      .maybeSingle();
+    const rawLinks = Array.isArray(commRow?.external_links) ? commRow.external_links : [];
+    const settingsObj = rawLinks.find((item) => item && item.__type === 'community_settings') || {};
+    const isDirectory = settingsObj.listing_mode === 'directory';
+
+    if (!isDirectory) {
+      const { data: commEvents } = await supabaseAdmin
+        .from('events')
+        .select('id, date')
+        .eq('community_id', targetId);
+      const eventIds = (commEvents || []).map((e) => e.id).filter(Boolean);
+      const eventDateById = new Map((commEvents || []).map((e) => [e.id, e.date]));
+      const todayIso = new Date().toISOString().split('T')[0];
+
+      let hasAttended = false;
+      if (eventIds.length > 0) {
+        const { data: userRsvps } = await supabaseAdmin
+          .from('event_rsvps')
+          .select('event_id, status, checked_in')
+          .eq('user_id', userId)
+          .in('event_id', eventIds)
+          .neq('status', 'declined');
+        hasAttended = (userRsvps || []).some((r) => {
+          if (r.checked_in || r.status === 'checked_in') return true;
+          const evDate = String(eventDateById.get(r.event_id) || '').slice(0, 10);
+          return Boolean(evDate && evDate <= todayIso);
+        });
+      }
+
+      if (!hasAttended) {
+        throw new Error('Only attendees who have been to a session can leave a review for this community.');
+      }
+    }
   }
 
   const reviewId = crypto.randomUUID();

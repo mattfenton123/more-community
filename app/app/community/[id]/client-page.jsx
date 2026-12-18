@@ -17,6 +17,7 @@ import { getEventPath } from '../../../src/lib/eventLinks';
 import { findCommunityByParam, getCommunitySlug } from '../../../src/lib/communityLinks';
 import { isCommunityPendingChapter, isCommunityDeclinedChapter, canViewPendingChapter, isFoundingLeaderOfChapter, getCommunityVisibility, isCommunityInviteOnly, canViewCommunityContent, isCommunityDraft, isCommunityDirectory, canViewDraftCommunity } from '../../../src/lib/communityVisibility';
 import { hasValidRecordedInsurance, getEffectiveInsurance } from '../../../src/lib/insurance';
+import { parseReviewContent, isVerifiedCommunityAttendee } from '../../../src/lib/communityExtras';
 
 const VideoUploader = dynamic(() => import('../../../src/components/VideoUploader'), { ssr: false });
 const EmojiPicker = dynamic(() => import('emoji-picker-react'), { ssr: false });
@@ -101,7 +102,7 @@ function getGalleryType(tags) {
 export default function CommunityProfile() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, communities, events, communityMemberships, users, eventRsvps, uploadImage, addEventPhoto, joinCommunity, leaveCommunity, experiences, services, updateServiceStatus, reviews, updateCommunity, approveChapter, declineChapter, trackDirectoryClick, requestCommunityClaimOrRemoval, sponsors, sponsorshipAssignments, addCommunityHighlight, polls, pollVotes, votePoll, deletePoll, theme, isLoading: isAppLoading } = useAppContext();
+  const { user, communities, events, communityMemberships, users, eventRsvps, uploadImage, addEventPhoto, joinCommunity, leaveCommunity, experiences, services, updateServiceStatus, reviews, updateCommunity, approveChapter, declineChapter, trackDirectoryClick, requestCommunityClaimOrRemoval, sponsors, sponsorshipAssignments, addCommunityHighlight, polls, pollVotes, votePoll, deletePoll, theme, savedItems = [], saveItem, unsaveItem, isLoading: isAppLoading } = useAppContext();
   const { feedPosts, createFeedPost, likeFeedPost, deleteFeedPost } = useFeed();
   const { toast } = useToast();
   const { confirm, confirmDialogProps } = useConfirmDialog();
@@ -1114,8 +1115,31 @@ export default function CommunityProfile() {
             <img src="/logo.png" className="theme-invert" alt="More Community" style={{ height: '22px', display: 'block', pointerEvents: 'none' }} />
           </button>
 
-          {/* Action buttons (Share, Flag, Leader Panel) */}
+          {/* Action buttons (Save, Share, Leader Panel) */}
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            {(() => {
+              const isCommSaved = (savedItems || []).includes(community.id);
+              return (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isCommSaved) {
+                      unsaveItem?.(community.id);
+                      toast.info('Removed from Saved', `${community.name} removed from your shortlist.`);
+                    } else {
+                      saveItem?.(community.id);
+                      toast.success('Saved to Shortlist ♥', `We'll highlight upcoming ${community.name} meetups on Home & Discover.`);
+                    }
+                  }}
+                  className="interactive-press community-nav-btn"
+                  style={isCommSaved ? { borderColor: '#dc2626', background: 'rgba(220, 38, 38, 0.14)', color: '#dc2626' } : undefined}
+                  title={isCommSaved ? 'Saved — tap to remove' : 'Save Community'}
+                  aria-label={isCommSaved ? 'Remove from Saved' : 'Save Community'}
+                >
+                  <Heart size={17} weight={isCommSaved ? 'fill' : 'regular'} />
+                </button>
+              );
+            })()}
             <button
               onClick={handleShare}
               className="interactive-press community-nav-btn"
@@ -2331,19 +2355,23 @@ export default function CommunityProfile() {
             >
               <ChevronLeft size={14} /> Back to Overview
             </button>
-            <ReviewsList communityId={communityId} onAddReview={() => {
-              if (!user?.id) {
-                toast.info('Please sign in', 'Sign in to leave a review.');
-                navigate.push(`/login?redirect=${encodeURIComponent(window.location.pathname)}`);
-                return;
-              }
-              if (!isMember) {
-                setShowJoinGuidelinesModal(true);
-                toast.info('Join community first', 'Join this group to share your member review.');
-                return;
-              }
-              setShowReviewForm(true);
-            }} />
+            <ReviewsList
+              communityId={communityId}
+              canReview={Boolean(user?.id && (user?.isAdmin || isDirectoryMode || isVerifiedCommunityAttendee(user.id, communityId, events, eventRsvps)))}
+              onAddReview={() => {
+                if (!user?.id) {
+                  toast.info('Please sign in', 'Sign in to leave a review.');
+                  navigate.push(`/login?redirect=${encodeURIComponent(window.location.pathname)}`);
+                  return;
+                }
+                const attended = isDirectoryMode || user?.isAdmin || isVerifiedCommunityAttendee(user.id, communityId, events, eventRsvps);
+                if (!attended) {
+                  toast.info('Verified Attendees Only', 'Attend a session first — this keeps community reviews 100% genuine.');
+                  return;
+                }
+                setShowReviewForm(true);
+              }}
+            />
           </div>
         )}
 
@@ -2652,37 +2680,49 @@ export default function CommunityProfile() {
                   <h3 style={{ fontSize: '1.25rem', fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)', margin: 0 }}>
                     What members say
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!user?.id) {
-                        toast.info('Please sign in', 'Sign in to leave a review.');
-                        navigate.push(`/login?redirect=${encodeURIComponent(window.location.pathname)}`);
-                        return;
-                      }
-                      if (!isMember) {
-                        setShowJoinGuidelinesModal(true);
-                        toast.info('Join community first', 'Join this group to share your member review.');
-                        return;
-                      }
-                      setShowReviewForm(true);
-                    }}
-                    className="btn btn-outline interactive-press"
-                    style={{ padding: '6px 14px', fontSize: '0.8rem', borderRadius: '99px' }}
-                  >
-                    Leave a Review
-                  </button>
+                  {Boolean(user?.id && (user?.isAdmin || isDirectoryMode || isVerifiedCommunityAttendee(user.id, communityId, events, eventRsvps))) ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowReviewForm(true)}
+                      className="btn btn-outline interactive-press"
+                      style={{ padding: '6px 14px', fontSize: '0.8rem', borderRadius: '99px' }}
+                    >
+                      Leave a Review
+                    </button>
+                  ) : (
+                    <span style={{ fontSize: '0.73rem', fontWeight: 700, padding: '5px 10px', borderRadius: '99px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-muted)' }}>
+                      ✓ Attendees only
+                    </span>
+                  )}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                   {topReviews.map((review) => {
-                    const author = users.find(u => u.id === review.user_id) || { name: 'Community Member', avatar: '/images/default-avatar.svg' };
+                    const author = users.find(u => u.id === review.user_id) || { name: 'Community Member' };
+                    const { body, tags } = parseReviewContent(review.comment || review.content || '');
+                    const isVerified = isVerifiedCommunityAttendee(review.user_id, communityId, events, eventRsvps);
                     return (
                       <div key={review.id} className="review-card" style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', padding: '18px' }}>
-                        <p style={{ margin: '0 0 14px 0', color: 'var(--ink-primary)', fontSize: '0.96rem', lineHeight: 1.6, fontFamily: 'var(--font-heading)', fontStyle: 'italic' }}>"{review.content}"</p>
+                        {body && (
+                          <p style={{ margin: '0 0 12px 0', color: 'var(--ink-primary)', fontSize: '0.96rem', lineHeight: 1.6, fontFamily: 'var(--font-heading)', fontStyle: 'italic' }}>&ldquo;{body}&rdquo;</p>
+                        )}
+                        {tags.length > 0 && (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
+                            {tags.map((t) => (
+                              <span key={t} style={{ fontSize: '0.7rem', fontWeight: 700, padding: '3px 8px', borderRadius: '99px', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.25)', color: '#10b981' }}>
+                                ✓ {t}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <img src={author.avatar} alt={author.name} style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover' }} />
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '9px', flexWrap: 'wrap' }}>
+                            <img src={resolveUserAvatar(author, author.name)} alt={author.name} style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover' }} />
                             <span className="review-author-name" style={{ fontWeight: 600, color: 'var(--ink-secondary)', fontSize: '0.84rem' }}>{author.name}</span>
+                            {isVerified && (
+                              <span style={{ fontSize: '0.66rem', fontWeight: 800, padding: '2px 7px', borderRadius: '99px', background: 'rgba(16, 185, 129, 0.14)', color: '#10b981' }}>
+                                ✓ Verified Attendee
+                              </span>
+                            )}
                           </div>
                           <div style={{ display: 'flex', gap: '2px' }}>
                             {Array.from({ length: 5 }).map((_, i) => (
@@ -2700,7 +2740,7 @@ export default function CommunityProfile() {
                   )}
                 </div>
               </div>
-            ) : isMember ? (
+            ) : Boolean(user?.id && (user?.isAdmin || isDirectoryMode || isVerifiedCommunityAttendee(user.id, communityId, events, eventRsvps))) ? (
               <div style={{
                 marginBottom: '28px',
                 padding: '14px 16px',

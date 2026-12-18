@@ -43,6 +43,15 @@ export default function FinanceTab({
 
   return (
     <div style={{ padding: '0 20px', paddingBottom: '40px' }}>
+      {/* Structured Tab Header */}
+      <div style={{ marginBottom: '16px', paddingTop: '4px' }}>
+        <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.35rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+          Club Fund &amp; Payouts
+        </h2>
+        <p style={{ margin: '4px 0 0', fontFamily: 'var(--font-body)', fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+          Connect Stripe for paid tickets, 0%-fee club donations, or 80/20 local sponsorships — always optional for free clubs.
+        </p>
+      </div>
       {/* Bank Payouts — Pinned at Top */}
       <div
         className="glass-panel"

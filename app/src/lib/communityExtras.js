@@ -289,3 +289,57 @@ export function getUserWaiverStatus(community, userId) {
 export function hasUserSignedClubWaiver(community, userId) {
   return getUserWaiverStatus(community, userId).current;
 }
+
+// =============================================================================
+// VERIFIED ATTENDEE REVIEWS & NEWCOMER VIBE TAGS
+// =============================================================================
+
+export const NEWCOMER_REVIEW_TAGS = [
+  'Welcoming to solo newcomers',
+  'Easy to find',
+  'Great post-session coffee',
+  'Zero cliques',
+  'Beginner friendly',
+  'Great host',
+];
+
+export function encodeReviewWithTags(text = '', tags = []) {
+  const cleanBody = String(text || '').trim();
+  const cleanTags = Array.from(
+    new Set((Array.isArray(tags) ? tags : []).map((t) => String(t || '').replace(/[[\]|]+/g, '').trim()).filter(Boolean))
+  ).slice(0, 6);
+  if (cleanTags.length === 0) return cleanBody;
+  const tagBlock = `[Vibes: ${cleanTags.join(' | ')}]`;
+  return cleanBody ? `${cleanBody}\n${tagBlock}` : tagBlock;
+}
+
+export function parseReviewContent(raw = '') {
+  const src = String(raw || '').trim();
+  if (!src) return { body: '', tags: [] };
+  const match = src.match(/\[Vibes:\s*([^\]]+)\]/i);
+  if (match) {
+    const tags = match[1]
+      .split('|')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const body = src.replace(/\s*\[Vibes:\s*[^\]]+\]/gi, '').trim();
+    return { body, tags };
+  }
+  return { body: src, tags: [] };
+}
+
+export function isVerifiedCommunityAttendee(userId, communityId, events = [], eventRsvps = {}) {
+  if (!userId || !communityId) return false;
+  const nowMs = Date.now();
+  return (events || []).some((ev) => {
+    if (!ev || (ev.communityId !== communityId && !(ev.collabCommunityIds || []).includes(communityId))) {
+      return false;
+    }
+    const rsvps = eventRsvps?.[ev.id] || [];
+    const mine = rsvps.find((r) => (r.userId || r.user_id) === userId && r.status !== 'declined');
+    if (!mine) return false;
+    if (mine.checkedIn || mine.checked_in || mine.status === 'checked_in') return true;
+    const evDate = ev.date ? new Date(ev.date).getTime() : NaN;
+    return Number.isFinite(evDate) && evDate <= nowMs;
+  });
+}

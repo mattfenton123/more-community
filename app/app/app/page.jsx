@@ -58,6 +58,8 @@ import { isEventEligibleForUser } from '../../src/lib/audienceFilter';
 import { getEventPath } from '../../src/lib/eventLinks';
 import { getCommunitySlug } from '../../src/lib/communityLinks';
 import { resolveUserAvatar } from '../../src/lib/avatar';
+import { parseEventExtras, getWhat3WordsUrl } from '../../src/lib/communityExtras';
+import { formatArrivalBeaconComment, isCommunityFirstTimer } from '../../src/lib/inPersonGraph';
 
 function formatBadgeDate(dateStr, timeStr) {
   const dt = parseEventDateTime(dateStr, timeStr);
@@ -125,7 +127,10 @@ export default function HomeFeed() {
     votePoll,
     uploadImage,
     areaFilter,
+    savedItems = [],
+    addEventComment,
   } = useAppContext();
+  const [sendingConciergeEta, setSendingConciergeEta] = useState(false);
   const { feedPosts, createFeedPost, likeFeedPost, deleteFeedPost } = useFeed();
   const router = useRouter();
   const { toast } = useToast();
@@ -808,17 +813,46 @@ export default function HomeFeed() {
               </div>
             )}
 
-            {/* Your Next Meetup / Happening Today 1-Tap Hero Card (or "What's On" picks if nothing booked yet) */}
+            {/* Live "Up Next" Concierge Card (Airbnb Trips-style day-of directions, weather alerts, 1-tap ETA & post-session sponsor perk) */}
             {myNextMeetup ? (() => {
               const isTodayMeetup = isEventToday(myNextMeetup);
+              const eventDt = parseEventDateTime(myNextMeetup.date, myNextMeetup.time);
+              const hoursUntil = eventDt ? (eventDt.getTime() - Date.now()) / (1000 * 60 * 60) : 999;
+              const isWithin48h = isTodayMeetup || (hoursUntil >= -3 && hoursUntil <= 48);
               const badge = formatBadgeDate(myNextMeetup.date, myNextMeetup.time);
               const hostComm = (communities || []).find((c) => c.id === myNextMeetup.communityId);
+              const extras = parseEventExtras(myNextMeetup.description);
+              const w3wUrl = extras.w3w ? getWhat3WordsUrl(extras.w3w) : '';
               const coords = parseLocationCoords(myNextMeetup.location);
               const mapsUrl = coords
                 ? `https://www.google.com/maps/dir/?api=1&destination=${coords.lat},${coords.lng}`
                 : myNextMeetup.location
                   ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(cleanLocationName(myNextMeetup.location) + ', UK')}`
                   : null;
+              const nextRsvps = (eventRsvps?.[myNextMeetup.id] || []).filter((r) => r.status === 'going' || r.status === 'checked_in');
+              const firstTimersComing = nextRsvps.filter((r) =>
+                isCommunityFirstTimer(r.userId || r.user_id, myNextMeetup.communityId, myNextMeetup.id, events, eventRsvps)
+              ).length;
+              const commSponsorAssign = (sponsorshipAssignments || []).find(
+                (a) => a.target_type === 'community' && a.target_id === myNextMeetup.communityId
+              );
+              const commSponsor = commSponsorAssign
+                ? (sponsors || []).find((s) => s.id === commSponsorAssign.sponsor_id)
+                : null;
+
+              const handleQuickEtaPing = async (etaText) => {
+                if (!user?.id || !addEventComment || sendingConciergeEta) return;
+                setSendingConciergeEta(true);
+                try {
+                  await addEventComment(myNextMeetup.id, formatArrivalBeaconComment(etaText));
+                  toast.success('Arrival Note Shared ✓', `The host & attendees can now see "${etaText}".`);
+                } catch (err) {
+                  toast.error('Could not send ETA', err?.message || 'Please try again.');
+                } finally {
+                  setSendingConciergeEta(false);
+                }
+              };
+
               return (
                 <div
                   onClick={() => router.push(getEventPath(myNextMeetup, events))}
@@ -826,16 +860,23 @@ export default function HomeFeed() {
                   style={{
                     background: 'var(--surface-card)',
                     border: isTodayMeetup
-                      ? '1.5px solid rgba(22, 163, 74, 0.5)'
+                      ? '1.5px solid rgba(22, 163, 74, 0.55)'
                       : '1.5px solid rgba(235, 87, 56, 0.35)',
-                    borderRadius: '16px',
-                    padding: '14px 16px',
+                    borderRadius: '18px',
+                    padding: '15px 16px',
                     cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '12px',
                   }}
                 >
+                  {/* Live Weather / Venue Swap Alert inside Concierge Card */}
+                  {extras.venueAlert && (
+                    <div style={{ padding: '9px 12px', borderRadius: '11px', background: 'rgba(245, 158, 11, 0.14)', border: '1px solid rgba(245, 158, 11, 0.45)', fontSize: '0.78rem', fontWeight: 700, color: 'var(--ink-primary)', lineHeight: 1.4 }}>
+                      ⚠️ <strong style={{ color: '#d97706' }}>Live Update:</strong> {extras.venueAlert}
+                    </div>
+                  )}
+
                   <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
                     <div
                       style={{
@@ -871,13 +912,17 @@ export default function HomeFeed() {
                           marginBottom: '2px',
                         }}
                       >
-                        {isTodayMeetup ? '● Happening Today · Check In / Ticket' : 'Your Next Meetup'}
+                        {isTodayMeetup
+                          ? '● Happening Today · Live Event Concierge'
+                          : isWithin48h
+                            ? '⏰ Up Next · Starting Soon'
+                            : 'Your Next Meetup'}
                       </div>
                       <div
                         style={{
                           fontFamily: 'var(--font-heading)',
                           fontWeight: 700,
-                          fontSize: '1rem',
+                          fontSize: '1.02rem',
                           color: 'var(--ink-primary)',
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
@@ -891,7 +936,7 @@ export default function HomeFeed() {
                           fontSize: '0.76rem',
                           color: 'var(--ink-secondary)',
                           display: 'flex',
-                          gap: '10px',
+                          gap: '8px 12px',
                           flexWrap: 'wrap',
                           marginTop: '3px',
                         }}
@@ -904,22 +949,24 @@ export default function HomeFeed() {
                             <MapPin size={12} /> {cleanLocationName(myNextMeetup.location)}
                           </span>
                         )}
-                        {hostComm?.name && (
-                          <span style={{ color: 'var(--ink-muted)' }}>{hostComm.name}</span>
+                        {nextRsvps.length > 0 && (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--ink-muted)' }}>
+                            <Users size={12} /> {nextRsvps.length} going{firstTimersComing > 0 ? ` · ${firstTimersComing} first-timer${firstTimersComing === 1 ? '' : 's'}` : ''}
+                          </span>
                         )}
                       </div>
                     </div>
                     <ArrowRight size={17} color={isTodayMeetup ? '#16a34a' : 'var(--brand-accent)'} style={{ flexShrink: 0 }} />
                   </div>
 
-                  {/* Direct 1-tap Event Day shortcuts right on Home */}
-                  {isTodayMeetup && (
+                  {/* Direct 1-tap Concierge Actions (within 48h / Event Day) */}
+                  {isWithin48h && (
                     <div
                       onClick={(e) => e.stopPropagation()}
                       style={{
-                        display: 'grid',
-                        gridTemplateColumns: mapsUrl ? '1fr 1fr' : '1fr',
-                        gap: '8px',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '7px',
                         borderTop: '1px solid var(--hairline-border)',
                         paddingTop: '10px',
                       }}
@@ -929,46 +976,95 @@ export default function HomeFeed() {
                         onClick={() => router.push(getEventPath(myNextMeetup, events))}
                         className="interactive-press"
                         style={{
-                          padding: '9px 12px',
+                          flex: '1 1 120px',
+                          padding: '8px 11px',
                           borderRadius: '10px',
-                          background: 'rgba(22, 163, 74, 0.16)',
-                          border: '1px solid rgba(22, 163, 74, 0.4)',
-                          color: '#16a34a',
-                          fontSize: '0.8rem',
+                          background: isTodayMeetup ? 'rgba(22, 163, 74, 0.16)' : 'var(--brand-accent-soft)',
+                          border: isTodayMeetup ? '1px solid rgba(22, 163, 74, 0.4)' : '1px solid rgba(235, 87, 56, 0.35)',
+                          color: isTodayMeetup ? '#16a34a' : 'var(--brand-accent)',
+                          fontSize: '0.78rem',
                           fontWeight: 800,
                           cursor: 'pointer',
                           display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          gap: '6px',
+                          gap: '5px',
                         }}
                       >
-                        <Navigation size={14} /> Check In / Hub
+                        <Navigation size={13} /> {isTodayMeetup ? 'Check In / Pass' : 'Event Pass'}
                       </button>
-                      {mapsUrl && (
+                      {(w3wUrl || mapsUrl) && (
                         <a
-                          href={mapsUrl}
+                          href={w3wUrl || mapsUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="interactive-press"
                           style={{
-                            padding: '9px 12px',
+                            flex: '1 1 115px',
+                            padding: '8px 11px',
                             borderRadius: '10px',
                             background: 'var(--surface-elevated)',
                             border: '1px solid var(--hairline-border-strong)',
                             color: 'var(--ink-primary)',
-                            fontSize: '0.8rem',
+                            fontSize: '0.78rem',
                             fontWeight: 700,
                             textDecoration: 'none',
                             display: 'inline-flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            gap: '6px',
+                            gap: '5px',
                           }}
                         >
-                          <Navigation size={14} color="var(--teal-400)" /> Directions
+                          <MapPin size={13} color="var(--brand-accent)" /> {w3wUrl ? `/// ${extras.w3w}` : 'Directions'}
                         </a>
                       )}
+                      {isTodayMeetup && user?.id && (
+                        <button
+                          type="button"
+                          disabled={sendingConciergeEta}
+                          onClick={() => handleQuickEtaPing('On my way — ~5 mins away! 👋')}
+                          className="interactive-press"
+                          style={{
+                            flex: '1 1 115px',
+                            padding: '8px 11px',
+                            borderRadius: '10px',
+                            background: 'var(--surface-elevated)',
+                            border: '1px solid var(--hairline-border-strong)',
+                            color: 'var(--ink-secondary)',
+                            fontSize: '0.76rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {sendingConciergeEta ? 'Sending...' : '👋 5 Mins Away'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Post-Session Local Sponsor Perk (Expedia-style contextual local bundle) */}
+                  {commSponsor && (commSponsor.perk || commSponsor.offer) && (
+                    <div
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        router.push(`/sponsors/${commSponsor.id}`);
+                      }}
+                      style={{
+                        padding: '9px 12px',
+                        borderRadius: '11px',
+                        background: 'rgba(245, 158, 11, 0.09)',
+                        border: '1px solid rgba(245, 158, 11, 0.28)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        fontSize: '0.76rem',
+                      }}
+                    >
+                      <span style={{ color: 'var(--ink-primary)', lineHeight: 1.35 }}>
+                        <strong style={{ color: '#d97706' }}>★ Post-session perk:</strong> {commSponsor.perk || commSponsor.offer} at <strong>{commSponsor.name}</strong>
+                      </span>
+                      <span style={{ color: '#d97706', fontWeight: 800, whiteSpace: 'nowrap' }}>Show pass →</span>
                     </div>
                   )}
                 </div>
@@ -1036,6 +1132,91 @@ export default function HomeFeed() {
                 </div>
               </div>
             ) : null}
+
+            {/* Saved & Coming Up — Gentle Airbnb-style Wishlist Nudge */}
+            {(() => {
+              const savedSet = new Set(savedItems || []);
+              if (savedSet.size === 0) return null;
+              const myRsvpIds = new Set(
+                Object.entries(eventRsvps || {})
+                  .filter(([, list]) => (list || []).some((r) => (r.userId || r.user_id) === user?.id && r.status !== 'declined'))
+                  .map(([eid]) => eid)
+              );
+              const savedSoon = (events || [])
+                .filter((e) => {
+                  if (!isEventUpcoming(e) || e.status === 'cancelled' || e.status === 'proposed') return false;
+                  if (myRsvpIds.has(e.id)) return false;
+                  return savedSet.has(e.id) || savedSet.has(e.communityId);
+                })
+                .sort((a, b) => (parseEventDateTime(a.date, a.time) || 0) - (parseEventDateTime(b.date, b.time) || 0))
+                .slice(0, 2);
+              if (savedSoon.length === 0) return null;
+              return (
+                <div
+                  style={{
+                    background: 'var(--surface-card)',
+                    border: '1px solid rgba(220, 38, 38, 0.24)',
+                    borderRadius: '16px',
+                    padding: '13px 15px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '9px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--ink-primary)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <Heart size={14} weight="fill" color="#dc2626" /> Saved &amp; Coming Up
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => router.push('/events?tab=Saved')}
+                      style={{ background: 'none', border: 'none', color: 'var(--brand-accent)', fontSize: '0.73rem', fontWeight: 700, cursor: 'pointer', padding: 0 }}
+                    >
+                      View shortlist →
+                    </button>
+                  </div>
+                  {savedSoon.map((ev) => {
+                    const hostComm = (communities || []).find((c) => c.id === ev.communityId);
+                    const rsvps = (eventRsvps?.[ev.id] || []).filter((r) => r.status === 'going' || r.status === 'checked_in');
+                    const ftCount = rsvps.filter((r) =>
+                      isCommunityFirstTimer(r.userId || r.user_id, ev.communityId, ev.id, events, eventRsvps)
+                    ).length;
+                    return (
+                      <div
+                        key={ev.id}
+                        onClick={() => router.push(getEventPath(ev, events))}
+                        className="interactive-press"
+                        style={{
+                          padding: '9px 11px',
+                          borderRadius: '11px',
+                          background: 'var(--surface-elevated)',
+                          border: '1px solid var(--hairline-border)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {ev.title}
+                          </div>
+                          <div style={{ fontSize: '0.73rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
+                            {formatReadableEventDate(ev.date, ev.time)} · {ev.time || 'TBC'}
+                            {hostComm?.name ? ` · ${hostComm.name}` : ''}
+                            {ftCount > 0 ? ` · ${ftCount} first-timer${ftCount === 1 ? '' : 's'} going` : ''}
+                          </div>
+                        </div>
+                        <span style={{ fontSize: '0.73rem', fontWeight: 800, color: 'var(--brand-accent)', whiteSpace: 'nowrap' }}>
+                          Details →
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
 
             {/* PWA Install Banner */}
             {installPrompt && showInstallBanner && (

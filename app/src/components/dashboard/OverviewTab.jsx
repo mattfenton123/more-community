@@ -325,6 +325,22 @@ export default function OverviewTab({
                 </div>
               )}
 
+              {/* Section 1: Up Next & Priority */}
+              <div style={{ padding: '0 20px', marginBottom: '8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'var(--ink-muted)' }}>
+                  Up Next &amp; Priority
+                </span>
+                {stats.nextEvent && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('events')}
+                    style={{ background: 'none', border: 'none', padding: 0, fontSize: '0.73rem', fontWeight: 700, color: 'var(--brand-accent)', cursor: 'pointer' }}
+                  >
+                    Full schedule →
+                  </button>
+                )}
+              </div>
+
               {/* Priority Action #1: Next Upcoming Event Hero Card (with Meetup Day Mode shortcuts) */}
               {stats.nextEvent ? (() => {
                 const nextEventGoingCount = (eventRsvps?.[stats.nextEvent.id] || []).filter(
@@ -487,8 +503,11 @@ export default function OverviewTab({
                 </div>
               )}
 
-              {/* Priority Action #2: Clean 4-Action Daily Leader Shortcuts (crisp non-clipping labels) */}
+              {/* Section 2: Quick Actions */}
               <div style={{ padding: '0 20px', marginBottom: '20px' }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'var(--ink-muted)', marginBottom: '8px' }}>
+                  Quick Actions
+                </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px' }}>
                   {[
                     { label: 'New Event', icon: Plus, color: '#EB5738', action: () => openEventWizard() },
@@ -521,6 +540,16 @@ export default function OverviewTab({
                     </button>
                   ))}
                 </div>
+              </div>
+
+              {/* Section 3: Club Health & Numbers */}
+              <div style={{ padding: '0 20px', marginBottom: '8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'var(--ink-muted)' }}>
+                  Club Snapshot
+                </span>
+                <span style={{ fontSize: '0.71rem', color: 'var(--ink-muted)' }}>
+                  Tap any card for details
+                </span>
               </div>
 
               {/* Stats Grid - Free-club-smart KPIs (replaces £0 Revenue with Waivers or Upcoming Sessions for free clubs) */}
@@ -941,8 +970,11 @@ export default function OverviewTab({
                 </div>
               </div>
 
-              {/* Completed Setup Checklist & Leader Pro Card (tucked cleanly below core ops) */}
-              <div style={{ padding: '0 20px', marginBottom: '18px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {/* Section 4: Safety & Compliance */}
+              <div style={{ padding: '0 20px', marginBottom: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'var(--ink-muted)' }}>
+                  Safety &amp; Club Vault
+                </div>
                 {!isChecklistIncomplete && setupChecklistBlock}
 
                 {(() => {
