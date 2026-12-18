@@ -620,35 +620,45 @@ export default function HomeFeed() {
             return b.timestamp - a.timestamp;
           });
 
-    const feedSponsorAssignment =
-      sponsorshipAssignments?.find((a) => a.target_type === 'global' || a.target_type === 'region') ||
-      sponsorshipAssignments?.find((a) => a.target_type === 'community' && joinedSet.has(a.target_id));
-    const globalSponsor = feedSponsorAssignment
-      ? sponsors?.find((s) => s.id === feedSponsorAssignment.sponsor_id)
-      : null;
+    const seenFeedSponsorIds = new Set();
+    const feedSponsors = [
+      ...(sponsorshipAssignments || []).filter((a) => a.target_type === 'global' || a.target_type === 'region'),
+      ...(sponsorshipAssignments || []).filter((a) => a.target_type === 'community' && joinedSet.has(a.target_id)),
+    ]
+      .map((a) => (sponsors || []).find((s) => s.id === a.sponsor_id))
+      .filter((s) => {
+        if (!s || s.status === 'cancelled' || seenFeedSponsorIds.has(s.id)) return false;
+        seenFeedSponsorIds.add(s.id);
+        return true;
+      })
+      .slice(0, 2);
 
-    if (globalSponsor && activeFeedTab === 'Feed') {
-      const sponsoredPost = {
-        type: 'sponsored_post',
-        id: `sponsored-${globalSponsor.id}`,
-        data: {
-          text:
-            globalSponsor.perk
-              ? `${globalSponsor.perk}${globalSponsor.bio ? ` — ${globalSponsor.bio}` : ''}`
-              : (globalSponsor.community_support_statement ||
-                globalSponsor.bio ||
-                'We are proud to support More Community and help local communities thrive.'),
-          media: globalSponsor.videoUrl || null,
-        },
-        sponsor: globalSponsor,
-        timestamp: nowMs,
-      };
-
-      if (sortedItems.length > 0) {
-        sortedItems.splice(1, 0, sponsoredPost);
-      } else {
-        sortedItems.push(sponsoredPost);
-      }
+    if (feedSponsors.length > 0 && activeFeedTab === 'Feed') {
+      const insertOffsets = [1, 5];
+      feedSponsors.forEach((sp, idx) => {
+        const sponsoredPost = {
+          type: 'sponsored_post',
+          id: `sponsored-${sp.id}`,
+          data: {
+            text:
+              sp.perk
+                ? `${sp.perk}${sp.bio ? ` — ${sp.bio}` : ''}`
+                : (sp.bio ||
+                  sp.community_support_statement ||
+                  'Discover curated real-world adventures and community experiences.'),
+            media: sp.videoUrl || null,
+            heroImage: sp.heroImage || sp.hero_image || '',
+          },
+          sponsor: sp,
+          timestamp: nowMs,
+        };
+        const targetPos = insertOffsets[idx] ?? sortedItems.length;
+        if (sortedItems.length >= targetPos) {
+          sortedItems.splice(targetPos, 0, sponsoredPost);
+        } else if (idx === 0 || sortedItems.length >= 3) {
+          sortedItems.push(sponsoredPost);
+        }
+      });
     }
 
     return sortedItems;
@@ -1877,102 +1887,161 @@ export default function HomeFeed() {
                             position: 'absolute',
                             top: '14px',
                             right: '14px',
-                            background: '#B45309',
-                            color: '#FFFFFF',
-                            padding: '4px 10px',
-                            borderRadius: '99px',
-                            fontSize: '0.68rem',
-                            fontWeight: 700,
-                            letterSpacing: '0.04em',
-                            textTransform: 'uppercase',
-                            zIndex: 10,
-                          }}
-                        >
-                          Paid Partner · Ad
-                        </div>
-                        <div style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '12px' }}>
-                          <img
-                            src={sponsor.logo}
-                            alt={sponsor.name}
-                            loading="lazy"
-                            style={{
-                              width: '46px',
-                              height: '46px',
-                              borderRadius: '12px',
-                              objectFit: 'contain',
-                              background: '#FFFFFF',
-                              cursor: 'pointer',
-                              border: '1px solid var(--hairline-border)',
-                              padding: '4px',
-                            }}
-                            onClick={() => router.push(`/sponsors/${sponsor.id}`)}
-                          />
-                          <div>
-                            <div
-                              style={{
-                                fontFamily: 'var(--font-heading)',
-                                fontWeight: 700,
-                                color: 'var(--ink-primary)',
-                                fontSize: '1rem',
-                                cursor: 'pointer',
-                              }}
-                              onClick={() => router.push(`/sponsors/${sponsor.id}`)}
-                            >
-                              {sponsor.name}
-                            </div>
-                            <div style={{ fontSize: '0.8rem', color: 'var(--ink-muted)' }}>
-                              Supporting local communities
-                            </div>
-                          </div>
-                        </div>
-                        <div
+                          background: 'rgba(20, 20, 20, 0.78)',
+                          backdropFilter: 'blur(8px)',
+                          border: '1px solid rgba(255,255,255,0.16)',
+                          color: '#FFFFFF',
+                          padding: '4px 10px',
+                          borderRadius: '99px',
+                          fontSize: '0.66rem',
+                          fontWeight: 700,
+                          letterSpacing: '0.04em',
+                          textTransform: 'uppercase',
+                          zIndex: 10,
+                        }}
+                      >
+                        {sponsor.tier === 'Advertiser' ? 'Sponsored · Ad' : 'Paid Partner · Ad'}
+                      </div>
+                      <div style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '12px', paddingRight: '130px' }}>
+                        <img
+                          src={sponsor.logo}
+                          alt={sponsor.name}
+                          loading="lazy"
                           style={{
-                            padding: '0 16px 16px',
-                            color: 'var(--ink-secondary)',
-                            fontSize: '0.94rem',
-                            lineHeight: 1.6,
+                            width: '46px',
+                            height: '46px',
+                            borderRadius: '12px',
+                            objectFit: 'contain',
+                            background: '#FFFFFF',
+                            cursor: 'pointer',
+                            border: '1px solid var(--hairline-border)',
+                            padding: String(sponsor.logo || '').endsWith('.svg') ? '0' : '4px',
+                            flexShrink: 0,
                           }}
-                        >
-                          {post.text}
-                        </div>
-                        {post.media && (
-                          <div style={{ width: '100%', background: '#000000', position: 'relative' }}>
-                            <video
-                              src={post.media}
-                              controls
-                              autoPlay
-                              muted
-                              loop
-                              playsInline
-                              style={{ width: '100%', maxHeight: '400px', objectFit: 'cover', display: 'block' }}
-                            />
-                          </div>
-                        )}
-                        <div
-                          style={{
-                            padding: '14px 16px',
-                            borderTop: '1px solid var(--hairline-border)',
+                          onClick={() => {
+                            const externalUrl = sponsor.ctaUrl || sponsor.cta_url || sponsor.url || '';
+                            const isDirect = sponsor.tier === 'Advertiser' && /^https?:\/\//i.test(externalUrl);
+                            fetch('/api/public/sponsor-track', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              keepalive: true,
+                              body: JSON.stringify({ sponsorId: sponsor.id, eventType: isDirect ? 'website_click' : 'profile_view', sourcePath: '/app' }),
+                            }).catch(() => {});
+                            if (isDirect) window.open(externalUrl, '_blank', 'noopener,noreferrer');
+                            else router.push(`/sponsors/${sponsor.id}`);
                           }}
-                        >
-                          <button
-                            onClick={() => router.push(`/sponsors/${sponsor.id}`)}
-                            className="interactive-press"
+                        />
+                        <div style={{ minWidth: 0 }}>
+                          <div
                             style={{
-                              background: 'var(--surface-elevated)',
-                              color: 'var(--ink-primary)',
-                              border: '1px solid var(--hairline-border-strong)',
-                              padding: '10px 18px',
-                              borderRadius: '10px',
-                              fontSize: '0.86rem',
-                              width: '100%',
+                              fontFamily: 'var(--font-heading)',
                               fontWeight: 700,
+                              color: 'var(--ink-primary)',
+                              fontSize: '1rem',
                               cursor: 'pointer',
+                            }}
+                            onClick={() => {
+                              const externalUrl = sponsor.ctaUrl || sponsor.cta_url || sponsor.url || '';
+                              const isDirect = sponsor.tier === 'Advertiser' && /^https?:\/\//i.test(externalUrl);
+                              fetch('/api/public/sponsor-track', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                keepalive: true,
+                                body: JSON.stringify({ sponsorId: sponsor.id, eventType: isDirect ? 'website_click' : 'profile_view', sourcePath: '/app' }),
+                              }).catch(() => {});
+                              if (isDirect) window.open(externalUrl, '_blank', 'noopener,noreferrer');
+                              else router.push(`/sponsors/${sponsor.id}`);
                             }}
                           >
-                            Learn More About {sponsor.name}
-                          </button>
+                            {sponsor.name}
+                          </div>
+                          <div style={{ fontSize: '0.8rem', color: sponsor.tagline ? '#d97706' : 'var(--ink-muted)', fontWeight: sponsor.tagline ? 600 : 400, lineHeight: 1.3 }}>
+                            {sponsor.tagline || 'Supporting local communities'}
+                          </div>
                         </div>
-                      </article>
+                      </div>
+                      <div
+                        style={{
+                          padding: '0 16px 14px',
+                          color: 'var(--ink-secondary)',
+                          fontSize: '0.92rem',
+                          lineHeight: 1.55,
+                        }}
+                      >
+                        {post.text}
+                      </div>
+                      {post.media ? (
+                        <div style={{ width: '100%', background: '#000000', position: 'relative' }}>
+                          <video
+                            src={post.media}
+                            controls
+                            autoPlay
+                            muted
+                            loop
+                            playsInline
+                            style={{ width: '100%', maxHeight: '400px', objectFit: 'cover', display: 'block' }}
+                          />
+                        </div>
+                      ) : post.heroImage ? (
+                        <div
+                          onClick={() => {
+                            const externalUrl = sponsor.ctaUrl || sponsor.cta_url || sponsor.url || '';
+                            const isDirect = sponsor.tier === 'Advertiser' && /^https?:\/\//i.test(externalUrl);
+                            fetch('/api/public/sponsor-track', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              keepalive: true,
+                              body: JSON.stringify({ sponsorId: sponsor.id, eventType: isDirect ? 'website_click' : 'profile_view', sourcePath: '/app' }),
+                            }).catch(() => {});
+                            if (isDirect) window.open(externalUrl, '_blank', 'noopener,noreferrer');
+                            else router.push(`/sponsors/${sponsor.id}`);
+                          }}
+                          style={{ width: '100%', aspectRatio: '16 / 9', overflow: 'hidden', cursor: 'pointer', background: 'var(--surface-elevated)' }}
+                        >
+                          <img
+                            src={post.heroImage}
+                            alt={sponsor.name}
+                            loading="lazy"
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                          />
+                        </div>
+                      ) : null}
+                      <div
+                        style={{
+                          padding: '14px 16px',
+                          borderTop: '1px solid var(--hairline-border)',
+                        }}
+                      >
+                        <button
+                          onClick={() => {
+                            const externalUrl = sponsor.ctaUrl || sponsor.cta_url || sponsor.url || '';
+                            const isDirect = sponsor.tier === 'Advertiser' && /^https?:\/\//i.test(externalUrl);
+                            fetch('/api/public/sponsor-track', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              keepalive: true,
+                              body: JSON.stringify({ sponsorId: sponsor.id, eventType: isDirect ? 'website_click' : 'profile_view', sourcePath: '/app' }),
+                            }).catch(() => {});
+                            if (isDirect) window.open(externalUrl, '_blank', 'noopener,noreferrer');
+                            else router.push(`/sponsors/${sponsor.id}`);
+                          }}
+                          className="interactive-press"
+                          style={{
+                            background: 'var(--brand-accent)',
+                            color: '#FFFFFF',
+                            border: 'none',
+                            padding: '10px 18px',
+                            borderRadius: '10px',
+                            fontSize: '0.86rem',
+                            width: '100%',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {sponsor.ctaText || sponsor.cta_text || `Learn More About ${sponsor.name}`}
+                        </button>
+                      </div>
+                    </article>
                     );
                   }
 

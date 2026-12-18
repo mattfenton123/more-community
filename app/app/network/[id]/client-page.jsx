@@ -525,9 +525,7 @@ export default function NetworkBrandClient({ id }) {
           const seen = new Set();
           const activeNetworkSponsors = (sponsorshipAssignments || [])
             .filter(
-              (a) =>
-                (a.target_type === 'community' && chapterIdSet.has(a.target_id)) ||
-                a.target_type === 'global'
+              (a) => a.target_type === 'community' && chapterIdSet.has(a.target_id)
             )
             .map((a) => {
               const sp = (sponsors || []).find((s) => s.id === a.sponsor_id);

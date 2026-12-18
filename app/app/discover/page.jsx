@@ -610,13 +610,58 @@ export default function Discover() {
     setActiveFeaturedIdx(clamped);
   };
 
-  // Global / Town-wide Headline sponsor
-  const globalSponsor = useMemo(() => {
-    const globalAssignment = sponsorshipAssignments?.find(
-      (a) => a.target_type === 'global' || a.target_type === 'region'
-    );
-    return globalAssignment ? sponsors?.find((s) => s.id === globalAssignment.sponsor_id) : null;
+  // Platform-wide Advertisers / Town Spotlight placements (Discover grid only — never on individual clubs)
+  const platformAdverts = useMemo(() => {
+    const seen = new Set();
+    return (sponsorshipAssignments || [])
+      .filter((a) => a.target_type === 'global' || a.target_type === 'region')
+      .map((a) => (sponsors || []).find((s) => s.id === a.sponsor_id))
+      .filter((s) => {
+        if (!s || s.status === 'cancelled' || seen.has(s.id)) return false;
+        seen.add(s.id);
+        return true;
+      });
   }, [sponsors, sponsorshipAssignments]);
+
+  const trackedDiscoverAdIdsRef = useRef(new Set());
+  useEffect(() => {
+    if (activePill !== 'All' || platformAdverts.length === 0) return;
+    platformAdverts.forEach((ad) => {
+      if (!ad?.id || trackedDiscoverAdIdsRef.current.has(ad.id)) return;
+      trackedDiscoverAdIdsRef.current.add(ad.id);
+      fetch('/api/public/sponsor-track', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({
+          sponsorId: ad.id,
+          eventType: 'badge_impression',
+          sourcePath: '/discover',
+        }),
+      }).catch(() => {});
+    });
+  }, [platformAdverts, activePill]);
+
+  const openPlatformAdvert = (ad) => {
+    if (!ad) return;
+    const externalUrl = ad.ctaUrl || ad.cta_url || ad.url || '';
+    const isDirectAdvertiser = ad.tier === 'Advertiser' && /^https?:\/\//i.test(externalUrl);
+    fetch('/api/public/sponsor-track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({
+        sponsorId: ad.id,
+        eventType: isDirectAdvertiser ? 'website_click' : 'profile_view',
+        sourcePath: '/discover',
+      }),
+    }).catch(() => {});
+    if (isDirectAdvertiser) {
+      window.open(externalUrl, '_blank', 'noopener,noreferrer');
+    } else {
+      navigate.push('/sponsors/' + ad.id);
+    }
+  };
 
   const ActivityBadge = ({ level }) => {
     const conf = isLight
@@ -1746,13 +1791,24 @@ export default function Discover() {
                   const isMember = Boolean(user?.joinedCommunities?.includes(community.id));
                   const isSaved = (savedItems || []).includes(community.id);
                   const primaryTag = community.category || community.tags?.[0] || null;
-                  const injectSponsor = index === 1 && globalSponsor && activePill === 'All';
+                  const injectedAd =
+                    activePill === 'All'
+                      ? index === 1
+                        ? platformAdverts[0] || null
+                        : index === 5
+                          ? platformAdverts[1] || null
+                          : null
+                      : null;
 
                   return (
                     <React.Fragment key={community.id}>
-                      {injectSponsor && (
+                      {injectedAd && (() => {
+                        const adHero = injectedAd.heroImage || injectedAd.hero_image || '';
+                        const adCta = injectedAd.ctaText || injectedAd.cta_text || 'Explore';
+                        const isAdvertiser = injectedAd.tier === 'Advertiser';
+                        return (
                         <article
-                          onClick={() => navigate.push('/sponsors/' + globalSponsor.id)}
+                          onClick={() => openPlatformAdvert(injectedAd)}
                           className="stagger-item interactive-press"
                           style={{
                             borderRadius: '16px',
@@ -1768,7 +1824,9 @@ export default function Discover() {
                             style={{
                               width: '100%',
                               aspectRatio: '16 / 9',
-                              background: `var(--surface-elevated) url("${globalSponsor.heroImage}") center center/cover no-repeat`,
+                              background: adHero
+                                ? `var(--surface-elevated) url("${adHero}") center center/cover no-repeat`
+                                : 'var(--surface-elevated)',
                               position: 'relative',
                             }}
                           >
@@ -1777,7 +1835,7 @@ export default function Discover() {
                                 position: 'absolute',
                                 inset: 0,
                                 background:
-                                  'linear-gradient(to top, rgba(18,18,18,0.45) 0%, transparent 50%)',
+                                  'linear-gradient(to top, rgba(18,18,18,0.48) 0%, transparent 55%)',
                               }}
                             />
                             <div
@@ -1785,20 +1843,22 @@ export default function Discover() {
                                 position: 'absolute',
                                 top: '12px',
                                 right: '12px',
-                                background: '#B45309',
+                                background: 'rgba(20, 20, 20, 0.78)',
+                                backdropFilter: 'blur(8px)',
+                                border: '1px solid rgba(255,255,255,0.18)',
                                 padding: '4px 10px',
                                 borderRadius: '99px',
-                                fontSize: '0.68rem',
+                                fontSize: '0.66rem',
                                 fontWeight: 700,
                                 color: '#FFFFFF',
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '4px',
-                                letterSpacing: '0.03em',
+                                letterSpacing: '0.04em',
                                 textTransform: 'uppercase',
                               }}
                             >
-                              <BadgeCheck size={12} /> Partner
+                              {isAdvertiser ? 'Sponsored · Ad' : <><BadgeCheck size={12} /> Partner</>}
                             </div>
                             <div
                               style={{
@@ -1812,12 +1872,12 @@ export default function Discover() {
                                 border: '2px solid var(--surface-card)',
                                 overflow: 'hidden',
                                 boxShadow: '0 4px 12px rgba(0,0,0,0.18)',
-                                padding: '3px',
+                                padding: String(injectedAd.logo || '').endsWith('.svg') ? '0' : '3px',
                               }}
                             >
                               <img
-                                src={globalSponsor.logo}
-                                alt={globalSponsor.name}
+                                src={injectedAd.logo}
+                                alt={injectedAd.name}
                                 style={{ width: '100%', height: '100%', objectFit: 'contain' }}
                               />
                             </div>
@@ -1833,14 +1893,27 @@ export default function Discover() {
                           >
                             <h3
                               style={{
-                                margin: '0 0 6px 0',
+                                margin: '0 0 3px 0',
                                 fontFamily: 'var(--font-heading)',
                                 fontSize: '1.08rem',
                                 color: 'var(--ink-primary)',
                               }}
                             >
-                              {globalSponsor.name}
+                              {injectedAd.name}
                             </h3>
+                            {injectedAd.tagline && (
+                              <div
+                                style={{
+                                  fontSize: '0.77rem',
+                                  fontWeight: 700,
+                                  color: '#d97706',
+                                  marginBottom: '6px',
+                                  lineHeight: 1.3,
+                                }}
+                              >
+                                {injectedAd.tagline}
+                              </div>
+                            )}
                             <p
                               style={{
                                 margin: '0 0 14px 0',
@@ -1853,7 +1926,7 @@ export default function Discover() {
                                 lineHeight: 1.45,
                               }}
                             >
-                              {globalSponsor.bio}
+                              {injectedAd.bio}
                             </p>
                             <div
                               style={{
@@ -1865,25 +1938,26 @@ export default function Discover() {
                                 alignItems: 'center',
                               }}
                             >
-                              <span style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
-                                Supporting local communities
+                              <span style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
+                                {isAdvertiser ? 'Featured Advertiser' : 'Supporting local communities'}
                               </span>
                               <span
                                 style={{
                                   fontSize: '0.8rem',
                                   fontWeight: 700,
-                                  color: 'var(--teal-300)',
+                                  color: 'var(--brand-accent)',
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   gap: '3px',
                                 }}
                               >
-                                Learn More <ChevronRight size={14} />
+                                {adCta.replace(/\s*→$/, '')} <ChevronRight size={14} />
                               </span>
                             </div>
                           </div>
                         </article>
-                      )}
+                        );
+                      })()}
 
                       {/* Organic Community Listing Card */}
                       <article

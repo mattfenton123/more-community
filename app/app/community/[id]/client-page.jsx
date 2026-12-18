@@ -3075,12 +3075,12 @@ export default function CommunityProfile() {
             {/* Community Supporters */}
             {(() => {
               const seenSponsorIds = new Set();
+              const parentCommId = community?.parent_community_id || community?.parentCommunityId || null;
               const supporters = sponsorshipAssignments
                 .filter(
                   (a) =>
-                    (a.target_id === communityId && a.target_type === 'community') ||
-                    a.target_type === 'region' ||
-                    a.target_type === 'global'
+                    a.target_type === 'community' &&
+                    (a.target_id === communityId || (parentCommId && a.target_id === parentCommId))
                 )
                 .map((a) => {
                   const found = sponsors.find((s) => s.id === a.sponsor_id);

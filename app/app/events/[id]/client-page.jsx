@@ -3687,9 +3687,8 @@ export default function EventClient({ id }) {
                 const matched = (sponsorshipAssignments || [])
                   .filter(
                     (a) =>
-                      (a.target_type === 'community' && (a.target_id === targetCommId || (parentCommId && a.target_id === parentCommId))) ||
-                      a.target_type === 'region' ||
-                      a.target_type === 'global'
+                      a.target_type === 'community' &&
+                      (a.target_id === targetCommId || (parentCommId && a.target_id === parentCommId))
                   )
                   .map((a) => {
                     const sp = (sponsors || []).find((s) => s.id === a.sponsor_id);

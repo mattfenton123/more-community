@@ -1387,7 +1387,16 @@ export function AppProvider({ children }) {
             hydrateEventComments(evCommentsRes.data, rawUsersList);
           }
           if (sponsorsRes && !sponsorsRes.error && Array.isArray(sponsorsRes.data)) {
-            setSponsors(sponsorsRes.data.filter((s) => s.status !== 'cancelled'));
+            setSponsors(
+              sponsorsRes.data
+                .filter((s) => s.status !== 'cancelled')
+                .map((s) => ({
+                  ...s,
+                  heroImage: s.hero_image || s.heroImage || '',
+                  ctaText: s.cta_text || s.ctaText || '',
+                  ctaUrl: s.cta_url || s.ctaUrl || s.url || '',
+                }))
+            );
           }
           if (assignRes && !assignRes.error && Array.isArray(assignRes.data)) {
             setSponsorshipAssignments(assignRes.data);
