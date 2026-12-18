@@ -25,6 +25,7 @@ function InvitePage() {
   const { user, prescribingLinks, communities, joinCommunity, claimChapterHandover } = useAppContext();
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
+  const [chapterTermsAccepted, setChapterTermsAccepted] = useState(false);
   const [prescription, setPrescription] = useState(null);
   const [community, setCommunity] = useState(null);
   const isHandoverInvite = Boolean(handoverChapterId && code && String(code).startsWith('HO-'));
@@ -118,17 +119,58 @@ function InvitePage() {
           <h1 style={{ fontSize: '1.8rem', fontFamily: 'var(--font-heading)', fontWeight: 800, margin: '0 0 12px', lineHeight: 1.2 }}>
             Lead <span style={{ color: 'var(--brand-accent)' }}>{community?.name || `Your Local ${entityLabelCap}`}</span>
           </h1>
-          <p style={{ color: 'var(--ink-secondary)', fontSize: '0.95rem', lineHeight: 1.6, marginBottom: '22px' }}>
+          <p style={{ color: 'var(--ink-secondary)', fontSize: '0.95rem', lineHeight: 1.6, marginBottom: '20px' }}>
             {isChildChapter
               ? `You’ve been invited to take over leadership of this chapter (${locationLabel}) — with its page, weekly calendar, and founding chapter network already set up for you. Free forever.`
               : `Your community page (${locationLabel}) — including branding, bio, and events — has been set up and is ready for you to take over. Claim ownership below to open your Leader Dashboard.`}
           </p>
+          {isChildChapter && (
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '10px',
+                textAlign: 'left',
+                padding: '12px 14px',
+                borderRadius: '12px',
+                background: 'var(--surface-elevated)',
+                border: chapterTermsAccepted ? '1px solid rgba(16, 185, 129, 0.45)' : '1px solid var(--hairline-border-strong)',
+                marginBottom: '16px',
+                cursor: 'pointer',
+                fontSize: '0.8rem',
+                color: 'var(--ink-secondary)',
+                lineHeight: 1.48,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={chapterTermsAccepted}
+                onChange={(e) => setChapterTermsAccepted(e.target.checked)}
+                style={{ marginTop: '3px', flexShrink: 0 }}
+              />
+              <span>
+                I understand I am volunteering to lead an official chapter of this network; the network brand name, logo, and chapter slot remain part of the founding community.
+              </span>
+            </label>
+          )}
           <button
             type="button"
-            disabled={joining}
+            disabled={joining || (isChildChapter && Boolean(user?.id) && !chapterTermsAccepted)}
             onClick={handleClaimHandover}
             className="btn btn-primary interactive-press"
-            style={{ width: '100%', padding: '15px', fontSize: '1rem', fontWeight: 800, borderRadius: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', color: '#FFFFFF' }}
+            style={{
+              width: '100%',
+              padding: '15px',
+              fontSize: '1rem',
+              fontWeight: 800,
+              borderRadius: '14px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '10px',
+              color: '#FFFFFF',
+              opacity: isChildChapter && Boolean(user?.id) && !chapterTermsAccepted ? 0.55 : 1,
+            }}
           >
             {joining ? 'Transferring Leadership...' : user?.id ? `Accept & Lead This ${entityLabelCap}` : `Sign Up & Claim ${entityLabelCap}`} <ArrowRight size={18} />
           </button>

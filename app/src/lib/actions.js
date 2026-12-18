@@ -3715,12 +3715,34 @@ const MISSING_TABLE_CODES = ['42P01', 'PGRST205', 'PGRST200'];
 
 export async function deleteCommunityAction(communityId, token, confirmName) {
   try {
-    const { data: community } = await supabaseAdmin.from('communities').select('id, name').eq('id', communityId).maybeSingle();
+    const { data: community } = await supabaseAdmin
+      .from('communities')
+      .select('id, name, tags, external_links, parent_community_id')
+      .eq('id', communityId)
+      .maybeSingle();
     if (!community) throw new Error("Community not found");
     if (community.id === 'more-leaders-network') throw new Error("This community cannot be deleted");
 
-    // Only the Leader (or a platform admin) may delete; Co-Leaders may not.
-    await verifyCommunityManager(token, communityId, { leaderOnly: true });
+    // Official network chapters can ONLY be permanently deleted by Founding Parent HQ or Platform Admin.
+    // Local chapter leads must use "Step Down & Return to HQ" so members & history aren't wiped out.
+    const caller = await verifyUser(token);
+    const chSettings = parseCommunitySettingsRow(community);
+    const parentId = chSettings.parent_community_id || community.parent_community_id || null;
+    if (parentId && !isAdminUser(caller)) {
+      const { data: parentRow } = await supabaseAdmin
+        .from('communities')
+        .select('id, name, leader_id')
+        .eq('id', parentId)
+        .maybeSingle();
+      if (parentRow?.leader_id && parentRow.leader_id !== caller.id) {
+        throw new Error(
+          `Official chapters of ${parentRow.name || 'this network'} can only be deleted by Founding HQ. Use "Step Down & Return to HQ" in Settings instead.`
+        );
+      }
+    } else {
+      // Standalone community: only the Leader (or a platform admin) may delete; Co-Leaders may not.
+      await verifyCommunityManager(token, communityId, { leaderOnly: true });
+    }
 
     // Server-side repeat of the UI safeguard: caller must supply the exact community name.
     if (!confirmName || confirmName !== community.name) {
@@ -5544,7 +5566,11 @@ export async function deleteChannelAction(channelId, token) {
  * Unlinks a child chapter from its parent network (Brand protection for Founding HQ,
  * or opt-out for the chapter leader) without deleting the community or its members.
  */
-export async function unlinkChapterAction(chapterId, token) {
+export async function unlinkChapterAction(chapterId, optionsOrToken, maybeToken) {
+  const isLegacy = typeof optionsOrToken === 'string' && !maybeToken;
+  const options = isLegacy ? {} : (optionsOrToken && typeof optionsOrToken === 'object' ? optionsOrToken : {});
+  const token = isLegacy ? optionsOrToken : maybeToken;
+
   const user = await verifyUser(token);
   if (!chapterId) throw new Error('Missing chapter ID');
 
@@ -5559,7 +5585,7 @@ export async function unlinkChapterAction(chapterId, token) {
   const settings = parseCommunitySettingsRow(chapter);
   const parentId = settings.parent_community_id;
   if (!parentId) {
-    return { unlinked: true, id: chapterId };
+    return { unlinked: true, id: chapterId, name: chapter.name };
   }
 
   const { data: parent } = await supabaseAdmin
@@ -5577,15 +5603,37 @@ export async function unlinkChapterAction(chapterId, token) {
     throw new Error('Only the Founding Network Leader or the Chapter Leader can unlink this chapter.');
   }
 
+  // De-brand cleanly so an unlinked independent club does not continue trading under HQ's brand name or logo
+  let nextName = String(options.newName || '').trim().slice(0, 80);
+  if (!nextName && parent?.name) {
+    const parentBrand = String(parent.name).split(/\s*[-–—·|]\s*/)[0].trim();
+    if (parentBrand.length >= 3 && String(chapter.name || '').toLowerCase().includes(parentBrand.toLowerCase())) {
+      const stripped = String(chapter.name || '')
+        .replace(new RegExp(parentBrand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'ig'), '')
+        .replace(/^\s*[-–—·|:]+\s*/, '')
+        .replace(/\bchapter\b/ig, '')
+        .trim();
+      nextName = stripped ? `${stripped} Local Community` : `${chapter.name} (Independent)`;
+    }
+  }
+
   const packed = packCommunitySettingsRow(chapter, {
     parent_community_id: null,
     chapter_status: 'approved',
     chapter_royalty: 0,
+    umbrella_pli_covers_chapters: false,
+    logo_url: '',
   });
+
+  const updatePayload = {
+    tags: packed.tags,
+    external_links: packed.external_links,
+    ...(nextName ? { name: nextName } : {}),
+  };
 
   const { error: updErr } = await supabaseAdmin
     .from('communities')
-    .update({ tags: packed.tags, external_links: packed.external_links })
+    .update(updatePayload)
     .eq('id', chapterId);
 
   if (updErr) throw new Error(updErr.message);
@@ -5595,14 +5643,210 @@ export async function unlinkChapterAction(chapterId, token) {
     await supabaseAdmin.from('notifications').insert({
       user_id: chapter.leader_id,
       type: 'chapter',
-      title: 'Chapter Network Status Updated',
-      message: `"${chapter.name}" has been unlinked from ${parent?.name || 'the founding network'} and now operates as an independent community.`,
+      title: 'Chapter Unlinked & De-branded',
+      message: `"${chapter.name}" has been unlinked from ${parent?.name || 'the founding network'}${nextName ? ` and renamed to "${nextName}"` : ''}. It now operates independently (0% royalty, network branding & Umbrella PLI removed).`,
       link: `/dashboard?community=${chapterId}`,
       is_read: false,
     }).catch(() => {});
   }
 
-  return { unlinked: true, id: chapterId, tags: packed.tags, external_links: packed.external_links };
+  return {
+    unlinked: true,
+    id: chapterId,
+    name: nextName || chapter.name,
+    tags: packed.tags,
+    external_links: packed.external_links,
+  };
+}
+
+/**
+ * Founding Network HQ (or Platform Admin) reclaims leadership of an official child chapter
+ * without losing members, events, or chat — demoting or removing the outgoing local volunteer
+ * so HQ can appoint a new local lead via Handover link.
+ */
+export async function reclaimChapterLeadershipAction(chapterId, options = {}, token) {
+  const user = await verifyUser(token);
+  if (!chapterId) throw new Error('Missing chapter ID');
+
+  const { data: chapter, error: chErr } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id, tags, external_links')
+    .eq('id', chapterId)
+    .maybeSingle();
+  if (chErr || !chapter) throw new Error('Chapter not found');
+
+  const settings = parseCommunitySettingsRow(chapter);
+  const parentId = settings.parent_community_id;
+  if (!parentId) throw new Error('This community is not linked to a parent network.');
+
+  const { data: parent } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id')
+    .eq('id', parentId)
+    .maybeSingle();
+  if (!parent) throw new Error('Founding parent community not found');
+
+  const isAuthorized = isAdminUser(user) || parent.leader_id === user.id;
+  if (!isAuthorized) {
+    throw new Error('Only the Founding Network Leader or a Platform Admin can reclaim chapter leadership.');
+  }
+
+  const prevLeaderId = chapter.leader_id || null;
+  const newLeaderId = parent.leader_id || user.id;
+  const removeOutgoing = Boolean(options?.removeOutgoing);
+
+  const { error: updErr } = await supabaseAdmin
+    .from('communities')
+    .update({ leader_id: newLeaderId })
+    .eq('id', chapterId);
+  if (updErr) throw new Error(updErr.message);
+
+  await supabaseAdmin
+    .from('community_memberships')
+    .upsert([{ community_id: chapterId, user_id: newLeaderId, role: 'Leader' }], {
+      onConflict: 'community_id,user_id',
+    });
+
+  if (prevLeaderId && prevLeaderId !== newLeaderId) {
+    if (removeOutgoing) {
+      await supabaseAdmin
+        .from('community_memberships')
+        .delete()
+        .match({ community_id: chapterId, user_id: prevLeaderId });
+    } else {
+      await supabaseAdmin
+        .from('community_memberships')
+        .update({ role: 'Member' })
+        .match({ community_id: chapterId, user_id: prevLeaderId });
+    }
+
+    await supabaseAdmin.from('notifications').insert({
+      user_id: prevLeaderId,
+      type: 'chapter',
+      title: `Chapter Leadership Reclaimed — ${chapter.name}`,
+      message: `${parent.name || 'Founding HQ'} has reclaimed leadership of "${chapter.name}" to manage or appoint a new local lead.`,
+      link: `/community/${chapterId}`,
+      is_read: false,
+    }).catch(() => {});
+  }
+
+  return { reclaimed: true, id: chapterId, leaderId: newLeaderId };
+}
+
+/**
+ * Founding Network HQ (or Platform Admin) pauses or resumes an official child chapter
+ * by toggling listing_mode between 'draft' (hidden from Discover/Map/Network) and 'hosted'.
+ */
+export async function toggleChapterPauseAction(chapterId, paused, token) {
+  const user = await verifyUser(token);
+  if (!chapterId) throw new Error('Missing chapter ID');
+
+  const { data: chapter, error: chErr } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id, tags, external_links')
+    .eq('id', chapterId)
+    .maybeSingle();
+  if (chErr || !chapter) throw new Error('Chapter not found');
+
+  const settings = parseCommunitySettingsRow(chapter);
+  const parentId = settings.parent_community_id;
+  if (!parentId) throw new Error('This community is not linked to a parent network.');
+
+  const { data: parent } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id')
+    .eq('id', parentId)
+    .maybeSingle();
+
+  const isAuthorized = isAdminUser(user) || parent?.leader_id === user.id;
+  if (!isAuthorized) {
+    throw new Error('Only the Founding Network Leader or a Platform Admin can pause or resume a chapter.');
+  }
+
+  const nextMode = paused ? 'draft' : 'hosted';
+  const packed = packCommunitySettingsRow(chapter, { listing_mode: nextMode });
+
+  const { error: updErr } = await supabaseAdmin
+    .from('communities')
+    .update({ tags: packed.tags, external_links: packed.external_links })
+    .eq('id', chapterId);
+  if (updErr) throw new Error(updErr.message);
+
+  if (chapter.leader_id && chapter.leader_id !== user.id) {
+    await supabaseAdmin.from('notifications').insert({
+      user_id: chapter.leader_id,
+      type: 'chapter',
+      title: paused ? `Chapter Paused — ${chapter.name}` : `Chapter Resumed — ${chapter.name}`,
+      message: paused
+        ? `${parent?.name || 'Founding HQ'} temporarily paused "${chapter.name}" (hidden from public Discover & Map while under review).`
+        : `${parent?.name || 'Founding HQ'} restored "${chapter.name}" to public listings.`,
+      link: `/dashboard?community=${chapterId}`,
+      is_read: false,
+    }).catch(() => {});
+  }
+
+  return { updated: true, id: chapterId, listing_mode: nextMode, tags: packed.tags, external_links: packed.external_links };
+}
+
+/**
+ * Allows a local volunteer Chapter Lead to cleanly step down at any time,
+ * returning chapter ownership back to Founding HQ without deleting the chapter or its members.
+ */
+export async function stepDownFromChapterAction(chapterId, token) {
+  const user = await verifyUser(token);
+  if (!chapterId) throw new Error('Missing chapter ID');
+
+  const { data: chapter, error: chErr } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id, tags, external_links')
+    .eq('id', chapterId)
+    .maybeSingle();
+  if (chErr || !chapter) throw new Error('Chapter not found');
+
+  if (chapter.leader_id !== user.id && !isAdminUser(user)) {
+    throw new Error('Only the current Chapter Leader can step down.');
+  }
+
+  const settings = parseCommunitySettingsRow(chapter);
+  const parentId = settings.parent_community_id;
+  if (!parentId) throw new Error('Only official network chapters can be returned to a Founding HQ.');
+
+  const { data: parent } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id')
+    .eq('id', parentId)
+    .maybeSingle();
+  if (!parent?.leader_id) throw new Error('Founding parent HQ leader not found.');
+
+  const { error: updErr } = await supabaseAdmin
+    .from('communities')
+    .update({ leader_id: parent.leader_id })
+    .eq('id', chapterId);
+  if (updErr) throw new Error(updErr.message);
+
+  await supabaseAdmin
+    .from('community_memberships')
+    .upsert([{ community_id: chapterId, user_id: parent.leader_id, role: 'Leader' }], {
+      onConflict: 'community_id,user_id',
+    });
+
+  if (parent.leader_id !== user.id) {
+    await supabaseAdmin
+      .from('community_memberships')
+      .update({ role: 'Member' })
+      .match({ community_id: chapterId, user_id: user.id });
+
+    await supabaseAdmin.from('notifications').insert({
+      user_id: parent.leader_id,
+      type: 'chapter',
+      title: `🤝 Chapter Returned to HQ — ${chapter.name}`,
+      message: `The local lead for "${chapter.name}" has stepped down and returned leadership to ${parent.name || 'Founding HQ'}. All members and events are intact — generate a new Handover link whenever ready.`,
+      link: `/dashboard?community=${parent.id}`,
+      is_read: false,
+    }).catch(() => {});
+  }
+
+  return { steppedDown: true, id: chapterId, returnedToLeaderId: parent.leader_id };
 }
 
 /**

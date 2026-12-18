@@ -1,22 +1,28 @@
 "use client";
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   WarningCircle as AlertCircle,
+  ArrowSquareOut as ExternalLink,
   Money as Banknote,
   Check,
   CheckCircle as CheckCircle2,
   CreditCard,
   CrownSimple as Crown,
+  Heart,
   Info,
   CurrencyGbp as PoundSterling,
+  ShoppingBag,
   TrendUp as TrendingUp,
   X,
 } from '@phosphor-icons/react';
 import { StatCard } from './DashboardShared';
+import { getEnabledModules, sanitizeExternalUrl } from '../../lib/communityExtras';
 
 export default function FinanceTab({
   community,
   onOpenModules,
+  updateCommunity,
+  toast,
   stats,
   stripeConnected,
   isConnectingStripe,
@@ -31,6 +37,64 @@ export default function FinanceTab({
   getEventRevenue,
 }) {
   const [financeEventFilter, setFinanceEventFilter] = useState('paid'); // 'paid' | 'all'
+  const [donateUrlDraft, setDonateUrlDraft] = useState(community?.donate_url || '');
+  const [shopUrlDraft, setShopUrlDraft] = useState(community?.shop_url || '');
+  const [supportPitchDraft, setSupportPitchDraft] = useState(community?.support_pitch || '');
+  const [savingSupport, setSavingSupport] = useState(false);
+  const supportCardRef = useRef(null);
+  const donateInputRef = useRef(null);
+
+  useEffect(() => {
+    setDonateUrlDraft(community?.donate_url || '');
+    setShopUrlDraft(community?.shop_url || '');
+    setSupportPitchDraft(community?.support_pitch || '');
+  }, [community?.id, community?.donate_url, community?.shop_url, community?.support_pitch]);
+
+  const validDonateUrl = sanitizeExternalUrl(donateUrlDraft);
+  const validShopUrl = sanitizeExternalUrl(shopUrlDraft);
+  const hasSavedLinks = Boolean(sanitizeExternalUrl(community?.donate_url) || sanitizeExternalUrl(community?.shop_url));
+
+  const focusSupportLinksCard = () => {
+    supportCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    setTimeout(() => {
+      donateInputRef.current?.focus();
+    }, 220);
+  };
+
+  const handleSaveSupportLinks = async () => {
+    if (!community?.id || typeof updateCommunity !== 'function') return;
+    const rawDonate = donateUrlDraft.trim();
+    const rawShop = shopUrlDraft.trim();
+    const cleanDonate = rawDonate ? sanitizeExternalUrl(rawDonate) : '';
+    const cleanShop = rawShop ? sanitizeExternalUrl(rawShop) : '';
+    if (rawDonate && !cleanDonate) {
+      toast?.error?.('Invalid Donate URL', 'Please enter a valid web link (e.g. https://www.justgiving.com/...).');
+      return;
+    }
+    if (rawShop && !cleanShop) {
+      toast?.error?.('Invalid Shop URL', 'Please enter a valid web link (e.g. https://yourclub.co.uk/shop).');
+      return;
+    }
+    setSavingSupport(true);
+    try {
+      const currentMods = getEnabledModules(community);
+      const nextMods = currentMods.includes('fundraising') ? currentMods : [...currentMods, 'fundraising'];
+      await updateCommunity(community.id, {
+        enabled_modules: nextMods,
+        support_enabled: true,
+        support_pitch: supportPitchDraft.trim(),
+        donate_url: cleanDonate,
+        shop_url: cleanShop,
+      });
+      setDonateUrlDraft(cleanDonate);
+      setShopUrlDraft(cleanShop);
+      toast?.success?.('Donate & Merch Links Saved ✓', 'Your links are now live on your public community page.');
+    } catch (err) {
+      toast?.error?.('Save Failed', err?.message || 'Could not save support links.');
+    } finally {
+      setSavingSupport(false);
+    }
+  };
 
   const eventRows = (publishedEvents || []).map((event) => ({ event, ev: getEventRevenue(event) }));
   const paidRows = eventRows.filter(({ ev }) => ev.price > 0 || ev.revenue > 0);
@@ -224,19 +288,190 @@ export default function FinanceTab({
                 <PoundSterling size={16} />
                 {isConnectingStripe ? 'Opening Stripe...' : isFreeClub ? 'Connect Bank (Optional)' : 'Register Payout Account'}
               </button>
-              {typeof onOpenModules === 'function' && (
-                <button
-                  type="button"
-                  onClick={onOpenModules}
-                  className="btn btn-outline interactive-press"
-                  style={{ padding: '10px 14px', borderRadius: '11px', fontSize: '0.82rem', fontWeight: 700 }}
-                >
-                  Donate / JustGiving &amp; Merch Links →
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={focusSupportLinksCard}
+                className="btn btn-outline interactive-press"
+                style={{ padding: '10px 14px', borderRadius: '11px', fontSize: '0.82rem', fontWeight: 700 }}
+              >
+                Donate / JustGiving &amp; Merch Links ↓
+              </button>
             </div>
           </div>
         )}
+      </div>
+
+      {/* Inline Donate, JustGiving & Merch Links Card */}
+      <div
+        ref={supportCardRef}
+        className="glass-panel"
+        style={{
+          padding: '20px',
+          marginBottom: '18px',
+          borderRadius: '18px',
+          border: hasSavedLinks ? '1px solid rgba(245, 158, 11, 0.32)' : '1px solid var(--hairline-border)',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '12px',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '10px',
+                background: 'rgba(245, 158, 11, 0.14)',
+                border: '1px solid rgba(245, 158, 11, 0.3)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <Heart size={18} color="#f59e0b" weight="fill" />
+            </div>
+            <div>
+              <div style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                Donate, JustGiving &amp; Merch Links
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
+                Link your JustGiving / charity donation page or club shop directly on your public community page
+              </div>
+            </div>
+          </div>
+          <span
+            style={{
+              padding: '4px 10px',
+              borderRadius: '99px',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              background: hasSavedLinks ? 'rgba(16, 185, 129, 0.14)' : 'var(--surface-elevated)',
+              border: hasSavedLinks ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid var(--hairline-border)',
+              color: hasSavedLinks ? '#10b981' : 'var(--ink-muted)',
+            }}
+          >
+            {hasSavedLinks ? 'Live on Club Page ✓' : 'Optional'}
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: '4px' }}>
+              Support Pitch (shown above buttons on your club page)
+            </label>
+            <input
+              type="text"
+              value={supportPitchDraft}
+              onChange={(e) => setSupportPitchDraft(e.target.value)}
+              placeholder="e.g. Always free to attend — help fund safety kit, hot brews & community wellbeing"
+              style={{
+                width: '100%',
+                padding: '9px 12px',
+                borderRadius: '10px',
+                border: '1px solid var(--hairline-border-strong)',
+                background: 'var(--surface-elevated)',
+                color: 'var(--ink-primary)',
+                fontSize: '0.84rem',
+                boxSizing: 'border-box',
+              }}
+            />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '10px' }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--ink-secondary)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <Heart size={13} color="#f59e0b" /> Donate / JustGiving URL
+                </label>
+                {validDonateUrl && (
+                  <a
+                    href={validDonateUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ fontSize: '0.72rem', fontWeight: 700, color: '#38bdf8', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                  >
+                    Open Link <ExternalLink size={11} />
+                  </a>
+                )}
+              </div>
+              <input
+                ref={donateInputRef}
+                type="url"
+                value={donateUrlDraft}
+                onChange={(e) => setDonateUrlDraft(e.target.value)}
+                placeholder="https://www.justgiving.com/..."
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--hairline-border-strong)',
+                  background: 'var(--surface-elevated)',
+                  color: 'var(--ink-primary)',
+                  fontSize: '0.84rem',
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
+
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--ink-secondary)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  <ShoppingBag size={13} color="var(--brand-accent)" /> Merch / Kit Shop URL
+                </label>
+                {validShopUrl && (
+                  <a
+                    href={validShopUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ fontSize: '0.72rem', fontWeight: 700, color: '#38bdf8', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                  >
+                    Open Link <ExternalLink size={11} />
+                  </a>
+                )}
+              </div>
+              <input
+                type="url"
+                value={shopUrlDraft}
+                onChange={(e) => setShopUrlDraft(e.target.value)}
+                placeholder="https://yourclub.co.uk/shop"
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--hairline-border-strong)',
+                  background: 'var(--surface-elevated)',
+                  color: 'var(--ink-primary)',
+                  fontSize: '0.84rem',
+                  boxSizing: 'border-box',
+                }}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', paddingTop: '2px' }}>
+            <button
+              type="button"
+              disabled={savingSupport}
+              onClick={handleSaveSupportLinks}
+              className="btn btn-primary interactive-press"
+              style={{ padding: '9px 16px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 800, color: '#FFFFFF' }}
+            >
+              {savingSupport ? 'Saving...' : 'Save Donate & Merch Links'}
+            </button>
+            {typeof onOpenModules === 'function' && (
+              <button
+                type="button"
+                onClick={onOpenModules}
+                className="btn btn-outline interactive-press"
+                style={{ padding: '9px 13px', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 700 }}
+              >
+                Module Toggle in Modules →
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Revenue Cards */}

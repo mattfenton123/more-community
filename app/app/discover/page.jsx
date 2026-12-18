@@ -1971,6 +1971,35 @@ export default function Discover() {
                               color={isSaved ? '#EF4444' : '#FFFFFF'}
                             />
                           </button>
+
+                          {/* Optional Club Logo Corner Badge (keeps real photo front & centre) */}
+                          {community.logo_url && (
+                            <div
+                              style={{
+                                position: 'absolute',
+                                bottom: '10px',
+                                left: '10px',
+                                width: '36px',
+                                height: '36px',
+                                borderRadius: '10px',
+                                background: '#FFFFFF',
+                                border: '1.5px solid rgba(255, 255, 255, 0.92)',
+                                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)',
+                                padding: '3px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                overflow: 'hidden',
+                              }}
+                            >
+                              <img
+                                src={community.logo_url}
+                                alt={`${community.name} logo`}
+                                loading="lazy"
+                                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+                              />
+                            </div>
+                          )}
                         </div>
 
                         {/* Card Body */}

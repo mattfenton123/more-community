@@ -3,7 +3,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from './AuthContext';
 import { initialExperiences } from '../lib/constants';
-import { createEventAction, proposeEventAction, deleteProposedEventAction, deleteEventAction, bulkUpdateEventSeriesAction, deleteReviewAction, deleteEventPhotoAction, deleteChannelAction, unlinkChapterAction, transferChapterLeadershipAction, generateChapterHandoverCodeAction, claimChapterHandoverAction, broadcastToChaptersAction, trackDirectoryClickAction, requestCommunityClaimOrRemovalAction, signCommunityWaiverAction, sendVenueWeatherAlertAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, checkInAttendeeAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
+import { createEventAction, proposeEventAction, deleteProposedEventAction, deleteEventAction, bulkUpdateEventSeriesAction, deleteReviewAction, deleteEventPhotoAction, deleteChannelAction, unlinkChapterAction, reclaimChapterLeadershipAction, toggleChapterPauseAction, stepDownFromChapterAction, transferChapterLeadershipAction, generateChapterHandoverCodeAction, claimChapterHandoverAction, broadcastToChaptersAction, trackDirectoryClickAction, requestCommunityClaimOrRemovalAction, signCommunityWaiverAction, sendVenueWeatherAlertAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, checkInAttendeeAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
 import { Capacitor } from '@capacitor/core';
 import { cleanLocationName, resolveLocationStringCoords, DEFAULT_RADIUS_MILES } from '../lib/location';
 import { resolveUserAvatar, getDefaultAvatar, isPlaceholderAvatar } from '../lib/avatar';
@@ -3848,16 +3848,49 @@ export function AppProvider({ children }) {
           } catch (e) {}
         }
       },
-      unlinkChapter: async (chapterId) => {
+      unlinkChapter: async (chapterId, options = {}) => {
         const token = await getActiveToken();
-        const res = await unlinkChapterAction(chapterId, token);
+        const res = await unlinkChapterAction(chapterId, options, token);
         setCommunities(prev =>
           prev.map(c =>
             c.id === chapterId
-              ? { ...c, parent_community_id: null, chapter_status: 'approved', chapter_royalty: 0 }
+              ? {
+                  ...c,
+                  ...(res?.name ? { name: res.name } : {}),
+                  parent_community_id: null,
+                  parentCommunityId: null,
+                  chapter_status: 'approved',
+                  chapter_royalty: 0,
+                  umbrella_pli_covers_chapters: false,
+                  logo_url: '',
+                }
               : c
           )
         );
+        return res;
+      },
+      reclaimChapterLeadership: async (chapterId, options = {}) => {
+        const token = await getActiveToken();
+        const res = await reclaimChapterLeadershipAction(chapterId, options, token);
+        await refreshData();
+        return res;
+      },
+      toggleChapterPause: async (chapterId, paused) => {
+        const token = await getActiveToken();
+        const res = await toggleChapterPauseAction(chapterId, paused, token);
+        setCommunities(prev =>
+          prev.map(c =>
+            c.id === chapterId
+              ? { ...c, listing_mode: res?.listingMode || (paused ? 'draft' : 'hosted') }
+              : c
+          )
+        );
+        return res;
+      },
+      stepDownFromChapter: async (chapterId) => {
+        const token = await getActiveToken();
+        const res = await stepDownFromChapterAction(chapterId, token);
+        await refreshData();
         return res;
       },
       transferChapterLeadership: async (chapterId, newLeaderUserId) => {

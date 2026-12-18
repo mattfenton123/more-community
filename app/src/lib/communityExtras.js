@@ -187,6 +187,28 @@ export function sanitizeExternalUrl(raw = '') {
   return '';
 }
 
+export function parseWelcomeVideo(rawUrl = '') {
+  const clean = sanitizeExternalUrl(rawUrl);
+  if (!clean) return null;
+  // Direct HTML5 video file
+  if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(clean)) {
+    return { type: 'video', src: clean };
+  }
+  // YouTube watch / share / shorts / embed URLs
+  const ytMatch = clean.match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i
+  );
+  if (ytMatch) {
+    return { type: 'iframe', src: `https://www.youtube.com/embed/${ytMatch[1]}?rel=0` };
+  }
+  // Vimeo URLs
+  const vimeoMatch = clean.match(/vimeo\.com\/(?:video\/)?(\d+)/i);
+  if (vimeoMatch) {
+    return { type: 'iframe', src: `https://player.vimeo.com/video/${vimeoMatch[1]}` };
+  }
+  return { type: 'iframe', src: clean };
+}
+
 export function normalizeWhat3Words(raw = '') {
   const cleaned = String(raw || '')
     .trim()

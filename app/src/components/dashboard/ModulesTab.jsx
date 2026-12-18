@@ -6,6 +6,7 @@ import {
   Sparkle as Sparkles,
   CameraSlash,
   ArrowRight,
+  ArrowSquareOut as ExternalLink,
   Question as HelpCircle,
   SlidersHorizontal,
 } from '@phosphor-icons/react';
@@ -16,6 +17,7 @@ import {
   getEnabledModules,
   getEffectiveWaiverText,
   computeWaiverVersion,
+  sanitizeExternalUrl,
   WAIVER_VALIDITY_DAYS,
 } from '../../lib/communityExtras';
 
@@ -72,8 +74,8 @@ export default function ModulesTab({
     if (focusModuleId) {
       setConfigModuleId(focusModuleId);
       setTimeout(() => {
-        configRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }, 120);
+        configRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 180);
       onClearFocusModule?.();
     }
   }, [focusModuleId, onClearFocusModule]);
@@ -559,31 +561,73 @@ export default function ModulesTab({
               style={{ width: '100%', padding: '9px 11px', borderRadius: '10px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-elevated)', color: 'var(--ink-primary)', fontSize: '0.82rem', boxSizing: 'border-box' }}
             />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px' }}>
-              <input
-                type="url"
-                value={donateUrlDraft}
-                onChange={(e) => setDonateUrlDraft(e.target.value)}
-                placeholder="External Donate / JustGiving URL (optional)"
-                style={{ width: '100%', padding: '9px 11px', borderRadius: '10px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-elevated)', color: 'var(--ink-primary)', fontSize: '0.82rem', boxSizing: 'border-box' }}
-              />
-              <input
-                type="url"
-                value={shopUrlDraft}
-                onChange={(e) => setShopUrlDraft(e.target.value)}
-                placeholder="Merch / Kit Shop URL (optional)"
-                style={{ width: '100%', padding: '9px 11px', borderRadius: '10px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-elevated)', color: 'var(--ink-primary)', fontSize: '0.82rem', boxSizing: 'border-box' }}
-              />
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>Donate / JustGiving URL</span>
+                  {sanitizeExternalUrl(donateUrlDraft) && (
+                    <a
+                      href={sanitizeExternalUrl(donateUrlDraft)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ fontSize: '0.71rem', fontWeight: 700, color: '#38bdf8', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                    >
+                      Open Link <ExternalLink size={11} />
+                    </a>
+                  )}
+                </div>
+                <input
+                  type="url"
+                  value={donateUrlDraft}
+                  onChange={(e) => setDonateUrlDraft(e.target.value)}
+                  placeholder="External Donate / JustGiving URL (optional)"
+                  style={{ width: '100%', padding: '9px 11px', borderRadius: '10px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-elevated)', color: 'var(--ink-primary)', fontSize: '0.82rem', boxSizing: 'border-box' }}
+                />
+              </div>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>Merch / Kit Shop URL</span>
+                  {sanitizeExternalUrl(shopUrlDraft) && (
+                    <a
+                      href={sanitizeExternalUrl(shopUrlDraft)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ fontSize: '0.71rem', fontWeight: 700, color: '#38bdf8', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                    >
+                      Open Link <ExternalLink size={11} />
+                    </a>
+                  )}
+                </div>
+                <input
+                  type="url"
+                  value={shopUrlDraft}
+                  onChange={(e) => setShopUrlDraft(e.target.value)}
+                  placeholder="Merch / Kit Shop URL (optional)"
+                  style={{ width: '100%', padding: '9px 11px', borderRadius: '10px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-elevated)', color: 'var(--ink-primary)', fontSize: '0.82rem', boxSizing: 'border-box' }}
+                />
+              </div>
             </div>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 onClick={() => {
+                  const cleanDonate = donateUrlDraft.trim() ? sanitizeExternalUrl(donateUrlDraft.trim()) : '';
+                  const cleanShop = shopUrlDraft.trim() ? sanitizeExternalUrl(shopUrlDraft.trim()) : '';
+                  if (donateUrlDraft.trim() && !cleanDonate) {
+                    toast.error('Invalid Donate URL', 'Please enter a valid web link (e.g. https://www.justgiving.com/...).');
+                    return;
+                  }
+                  if (shopUrlDraft.trim() && !cleanShop) {
+                    toast.error('Invalid Shop URL', 'Please enter a valid web link.');
+                    return;
+                  }
                   updateCommunity(community.id, {
                     support_enabled: true,
                     support_pitch: supportPitchDraft.trim(),
-                    donate_url: donateUrlDraft.trim(),
-                    shop_url: shopUrlDraft.trim(),
+                    donate_url: cleanDonate,
+                    shop_url: cleanShop,
                   });
+                  setDonateUrlDraft(cleanDonate);
+                  setShopUrlDraft(cleanShop);
                   toast.success('Support & Donations Saved ✓', 'Support card is live on your community page.');
                 }}
                 className="btn btn-primary interactive-press"

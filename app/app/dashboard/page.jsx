@@ -84,7 +84,7 @@ function stripInternalEventTags(rawDesc) {
 }
 
 export default function LeaderDashboard({ initialCommunityId }) {
-  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, unlinkChapter, generateChapterHandoverCode, broadcastToChapters, sendVenueWeatherAlert, users, communityMemberships, createEvent, createEventsBatch, updateEvent, toggleEventCoHost, respondCoHostInvite, cancelEvent, deleteEvent, bulkUpdateEventSeries, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, respondCommunityJoinRequest, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus, refreshData, theme, setTheme } = useAppContext();
+  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, unlinkChapter, reclaimChapterLeadership, toggleChapterPause, stepDownFromChapter, generateChapterHandoverCode, broadcastToChapters, sendVenueWeatherAlert, users, communityMemberships, createEvent, createEventsBatch, updateEvent, toggleEventCoHost, respondCoHostInvite, cancelEvent, deleteEvent, bulkUpdateEventSeries, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, respondCommunityJoinRequest, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus, refreshData, theme, setTheme } = useAppContext();
     const { messages } = useChat();
   const { toast } = useToast();
   const router = useRouter();
@@ -98,6 +98,8 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const [hqBroadcastMsg, setHqBroadcastMsg] = useState('');
   const [isSendingHqBroadcast, setIsSendingHqBroadcast] = useState(false);
   const [confirmUnlinkId, setConfirmUnlinkId] = useState(null);
+  const [confirmReclaimId, setConfirmReclaimId] = useState(null);
+  const [chapterActionBusyId, setChapterActionBusyId] = useState(null);
   const [handoverBusyId, setHandoverBusyId] = useState(null);
   const [rollCallEvent, setRollCallEvent] = useState(null);
   const [waConfig, setWaConfig] = useState({ businessConnected: false, groupLink: '' });
@@ -2524,7 +2526,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
           {activeTab === 'monetisation' && (
             <FinanceTab
               community={community}
-              onOpenModules={() => setActiveTab('modules')}
+              onOpenModules={() => executeLeaderGuideAction({ type: 'activate_module', moduleId: 'fundraising' })}
+              updateCommunity={updateCommunity}
+              toast={toast}
               stats={stats}
               stripeConnected={stripeConnected}
               isConnectingStripe={isConnectingStripe}
@@ -2583,6 +2587,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               handleDemote={handleDemote}
               handleRemove={handleRemove}
               onOpenBroadcast={() => setActiveTab('social hub')}
+              onOpenWaivers={() => executeLeaderGuideAction({ type: 'activate_module', moduleId: 'waiver' })}
               router={router}
             />
           )}
@@ -2641,6 +2646,14 @@ export default function LeaderDashboard({ initialCommunityId }) {
               updateCommunity={updateCommunity}
               uploadImage={uploadImage}
               generateChapterHandoverCode={generateChapterHandoverCode}
+              stepDownFromChapter={stepDownFromChapter}
+              parentCommunity={
+                (community?.parent_community_id || community?.parentCommunityId)
+                  ? (communities || []).find((c) => c.id === (community?.parent_community_id || community?.parentCommunityId)) || null
+                  : null
+              }
+              onSteppedDown={() => router.push(`/community/${community.id}`)}
+              user={user}
               onOpenModules={() => setActiveTab('modules')}
               onOpenAiHelper={(prompt) => openAiGuideHelper(prompt)}
               userName={user?.name || 'Leader'}
@@ -3401,18 +3414,28 @@ export default function LeaderDashboard({ initialCommunityId }) {
                             : { dot: '🔴', label: 'Dormant', color: '#ef4444' };
                         const scRoyalty = Number.isFinite(Number(sc.chapter_royalty)) ? Number(sc.chapter_royalty) : parentDefaultRoyalty;
                         const isChildOfCurrent = (sc.parent_community_id || sc.parentCommunityId) === community?.id;
+                        const isPaused = sc.listing_mode === 'draft';
+                        const hasDifferentLocalLead = Boolean(sc.leader_id && community?.leader_id && sc.leader_id !== community.leader_id);
+                        const scLeaderUser = hasDifferentLocalLead ? (users || []).find((u) => u.id === sc.leader_id) : null;
 
                         return (
-                          <div key={sc.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', padding: '10px 12px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '10px', fontSize: '0.8rem' }}>
+                          <div key={sc.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', padding: '10px 12px', background: isPaused ? 'rgba(245, 158, 11, 0.05)' : 'var(--surface-card)', border: isPaused ? '1px solid rgba(245, 158, 11, 0.3)' : '1px solid var(--hairline-border)', borderRadius: '10px', fontSize: '0.8rem' }}>
                             <div style={{ minWidth: 0, flex: '1 1 180px' }}>
                               <div style={{ fontWeight: 700, color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                                 <span>{sc.name}</span>
-                                <span style={{ fontSize: '0.68rem', fontWeight: 700, color: health.color }}>
-                                  {health.dot} {health.label}
-                                </span>
+                                {isPaused ? (
+                                  <span style={{ fontSize: '0.66rem', fontWeight: 800, padding: '1px 6px', borderRadius: '99px', background: 'rgba(245, 158, 11, 0.16)', color: '#f59e0b', border: '1px solid rgba(245, 158, 11, 0.35)' }}>
+                                    PAUSED
+                                  </span>
+                                ) : (
+                                  <span style={{ fontSize: '0.68rem', fontWeight: 700, color: health.color }}>
+                                    {health.dot} {health.label}
+                                  </span>
+                                )}
                               </div>
                               <div style={{ fontSize: '0.73rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
                                 {cleanLocationName(sc.location_name) || 'UK'} · {sc.members || 1} members · {scUpcoming.length} upcoming · {scRoyalty}% royalty
+                                {scLeaderUser?.name ? ` · Lead: ${scLeaderUser.name}` : ''}
                               </div>
                             </div>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
@@ -3455,33 +3478,107 @@ export default function LeaderDashboard({ initialCommunityId }) {
                               >
                                 Manage
                               </button>
+                              {(isChildOfCurrent || user?.isAdmin) && hasDifferentLocalLead && typeof reclaimChapterLeadership === 'function' && (
+                                confirmReclaimId === sc.id ? (
+                                  <button
+                                    type="button"
+                                    disabled={chapterActionBusyId === sc.id}
+                                    onClick={async () => {
+                                      setChapterActionBusyId(sc.id);
+                                      try {
+                                        await reclaimChapterLeadership(sc.id, { removePreviousLeader: false });
+                                        setConfirmReclaimId(null);
+                                        toast.success('Chapter Reclaimed', `Founding HQ is now the active leader of ${sc.name}. Members and events were preserved.`);
+                                      } catch (err) {
+                                        toast.error('Reclaim Failed', err?.message || 'Could not reclaim chapter leadership.');
+                                      } finally {
+                                        setChapterActionBusyId(null);
+                                      }
+                                    }}
+                                    className="btn btn-primary interactive-press"
+                                    style={{ padding: '4px 9px', fontSize: '0.72rem', borderRadius: '7px', fontWeight: 700, color: '#FFFFFF' }}
+                                  >
+                                    {chapterActionBusyId === sc.id ? '...' : 'Confirm Reclaim'}
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => { setConfirmUnlinkId(null); setConfirmReclaimId(sc.id); }}
+                                    className="btn btn-outline interactive-press"
+                                    style={{ padding: '4px 8px', fontSize: '0.72rem', borderRadius: '7px', color: '#f59e0b', borderColor: 'rgba(245, 158, 11, 0.38)' }}
+                                    title="Reclaim leadership back to Founding HQ while keeping all members & events"
+                                  >
+                                    Reclaim Lead
+                                  </button>
+                                )
+                              )}
+                              {(isChildOfCurrent || user?.isAdmin) && typeof toggleChapterPause === 'function' && (
+                                <button
+                                  type="button"
+                                  disabled={chapterActionBusyId === sc.id}
+                                  onClick={async () => {
+                                    setChapterActionBusyId(sc.id);
+                                    try {
+                                      await toggleChapterPause(sc.id, !isPaused);
+                                      toast.info(
+                                        isPaused ? 'Chapter Resumed ✓' : 'Chapter Paused',
+                                        isPaused
+                                          ? `${sc.name} is live on public Discovery again.`
+                                          : `${sc.name} is temporarily hidden from Discovery while paused.`
+                                      );
+                                    } catch (err) {
+                                      toast.error('Action Failed', err?.message || 'Could not update chapter status.');
+                                    } finally {
+                                      setChapterActionBusyId(null);
+                                    }
+                                  }}
+                                  className="btn btn-outline interactive-press"
+                                  style={{
+                                    padding: '4px 8px',
+                                    fontSize: '0.72rem',
+                                    borderRadius: '7px',
+                                    color: isPaused ? '#10b981' : 'var(--ink-secondary)',
+                                    borderColor: isPaused ? 'rgba(16, 185, 129, 0.4)' : 'var(--hairline-border-strong)',
+                                  }}
+                                  title={isPaused ? 'Restore chapter to public Discovery' : 'Temporarily hide chapter from Discovery without deleting members'}
+                                >
+                                  {chapterActionBusyId === sc.id ? '...' : isPaused ? 'Resume' : 'Pause'}
+                                </button>
+                              )}
                               {(isChildOfCurrent || user?.isAdmin) && typeof unlinkChapter === 'function' && (
                                 confirmUnlinkId === sc.id ? (
                                   <button
                                     type="button"
+                                    disabled={chapterActionBusyId === sc.id}
                                     onClick={async () => {
+                                      setChapterActionBusyId(sc.id);
                                       try {
-                                        await unlinkChapter(sc.id);
+                                        const res = await unlinkChapter(sc.id);
                                         setConfirmUnlinkId(null);
-                                        toast.info('Chapter Unlinked', `${sc.name} is now an independent community (0% royalty).`);
+                                        toast.info(
+                                          'Chapter Unlinked & De-branded',
+                                          `${res?.name || sc.name} is now independent — network branding, logo & Umbrella PLI were removed.`
+                                        );
                                       } catch (err) {
                                         toast.error('Unlink Failed', err?.message || 'Could not unlink chapter.');
+                                      } finally {
+                                        setChapterActionBusyId(null);
                                       }
                                     }}
                                     className="btn btn-danger interactive-press"
                                     style={{ padding: '4px 9px', fontSize: '0.72rem', borderRadius: '7px', fontWeight: 700 }}
                                   >
-                                    Confirm Unlink
+                                    {chapterActionBusyId === sc.id ? '...' : 'Confirm De-brand'}
                                   </button>
                                 ) : (
                                   <button
                                     type="button"
-                                    onClick={() => setConfirmUnlinkId(sc.id)}
+                                    onClick={() => { setConfirmReclaimId(null); setConfirmUnlinkId(sc.id); }}
                                     className="btn btn-outline interactive-press"
                                     style={{ padding: '4px 8px', fontSize: '0.72rem', borderRadius: '7px', color: '#f87171', borderColor: 'rgba(239,68,68,0.3)' }}
-                                    title="Revoke official chapter link without deleting the community"
+                                    title="Revoke official chapter status, remove network logo/branding & Umbrella PLI, and make independent"
                                   >
-                                    Unlink
+                                    Unlink &amp; De-brand
                                   </button>
                                 )
                               )}

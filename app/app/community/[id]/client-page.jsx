@@ -17,7 +17,7 @@ import { getEventPath } from '../../../src/lib/eventLinks';
 import { findCommunityByParam, getCommunitySlug } from '../../../src/lib/communityLinks';
 import { isCommunityPendingChapter, isCommunityDeclinedChapter, canViewPendingChapter, isFoundingLeaderOfChapter, getCommunityVisibility, isCommunityInviteOnly, canViewCommunityContent, isCommunityDraft, isCommunityDirectory, canViewDraftCommunity } from '../../../src/lib/communityVisibility';
 import { hasValidRecordedInsurance, getEffectiveInsurance } from '../../../src/lib/insurance';
-import { parseReviewContent, isVerifiedCommunityAttendee } from '../../../src/lib/communityExtras';
+import { parseReviewContent, parseWelcomeVideo, isVerifiedCommunityAttendee } from '../../../src/lib/communityExtras';
 
 const VideoUploader = dynamic(() => import('../../../src/components/VideoUploader'), { ssr: false });
 const EmojiPicker = dynamic(() => import('emoji-picker-react'), { ssr: false });
@@ -2622,27 +2622,61 @@ export default function CommunityProfile() {
               );
             })()}
 
-            {/* Welcome Video */}
-            {community.welcome_video_url ? (
-              <div style={{ marginBottom: '32px', borderRadius: '16px', overflow: 'hidden', border: '1px solid var(--hairline-border)' }}>
-                <iframe
-                  width="100%"
-                  height="220"
-                  src={community.welcome_video_url}
-                  title="Welcome Video"
-                  frameBorder="0"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                  style={{ display: 'block' }}
-                />
-              </div>
-            ) : isLeader ? (
-              <div onClick={() => navigate.push(`/dashboard?community=${community.id}&tab=settings`)} className="interactive-press" style={{ marginBottom: '28px', borderRadius: '14px', padding: '18px', textAlign: 'center', border: '1px dashed var(--hairline-border-strong)', background: 'var(--surface-card)', cursor: 'pointer' }}>
-                <Camera size={20} color="var(--ink-muted)" style={{ margin: '0 auto 6px' }} />
-                <div style={{ color: 'var(--ink-primary)', fontWeight: 600, fontSize: '0.9rem' }}>Add a Welcome Video</div>
-                <div style={{ color: 'var(--ink-muted)', fontSize: '0.8rem' }}>Introduce yourself and welcome new members.</div>
-              </div>
-            ) : null}
+            {/* Welcome Video / Community Film */}
+            {(() => {
+              const video = parseWelcomeVideo(community.welcome_video_url);
+              if (video) {
+                return (
+                  <div style={{ marginBottom: '32px' }}>
+                    <h3 style={{ fontSize: '1.25rem', fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)', margin: '0 0 12px 0' }}>
+                      Watch Our Story
+                    </h3>
+                    <div
+                      style={{
+                        position: 'relative',
+                        width: '100%',
+                        aspectRatio: '16 / 9',
+                        borderRadius: '18px',
+                        overflow: 'hidden',
+                        border: '1px solid var(--hairline-border-strong)',
+                        background: '#000000',
+                        boxShadow: '0 10px 28px rgba(0,0,0,0.16)',
+                      }}
+                    >
+                      {video.type === 'video' ? (
+                        <video
+                          src={video.src}
+                          controls
+                          playsInline
+                          poster={community.cover_image || community.image || undefined}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                        />
+                      ) : (
+                        <iframe
+                          src={video.src}
+                          title={`${community.name} Welcome Film`}
+                          frameBorder="0"
+                          loading="lazy"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          style={{ width: '100%', height: '100%', display: 'block', border: 'none' }}
+                        />
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+              if (isLeader) {
+                return (
+                  <div onClick={() => navigate.push(`/dashboard?community=${community.id}&tab=settings`)} className="interactive-press" style={{ marginBottom: '28px', borderRadius: '14px', padding: '18px', textAlign: 'center', border: '1px dashed var(--hairline-border-strong)', background: 'var(--surface-card)', cursor: 'pointer' }}>
+                    <Camera size={20} color="var(--ink-muted)" style={{ margin: '0 auto 6px' }} />
+                    <div style={{ color: 'var(--ink-primary)', fontWeight: 600, fontSize: '0.9rem' }}>Add a Welcome Video</div>
+                    <div style={{ color: 'var(--ink-muted)', fontSize: '0.8rem' }}>Introduce yourself and welcome new members.</div>
+                  </div>
+                );
+              }
+              return null;
+            })()}
 
             {/* 4. Community Moments (Gallery Peek) */}
             {galleryPhotos.length > 0 && (

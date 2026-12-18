@@ -24,6 +24,7 @@ import { collapseRecurringEvents } from '../../../src/lib/eventSeries';
 import { getEventPath, SITE_ORIGIN } from '../../../src/lib/eventLinks';
 import { getEffectiveInsurance } from '../../../src/lib/insurance';
 import { FALLBACK_IMAGES } from '../../../src/lib/constants';
+import { parseWelcomeVideo } from '../../../src/lib/communityExtras';
 import { loadGoogleMaps, GOOGLE_MAPS_MAP_ID, onGoogleAuthError } from '../../../src/lib/googleMaps';
 
 function deriveNetworkBrandName(rootComm, allChapters) {
@@ -425,9 +426,35 @@ export default function NetworkBrandClient({ id }) {
             )}
           </div>
 
-          <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(2rem, 5vw, 3rem)', fontWeight: 800, margin: '0 0 10px', lineHeight: 1.08, letterSpacing: '-0.03em', color: '#FFFFFF' }}>
-            {brandName}
-          </h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '10px', flexWrap: 'wrap' }}>
+            {rootCommunity.logo_url && (
+              <div
+                style={{
+                  width: '54px',
+                  height: '54px',
+                  borderRadius: '14px',
+                  background: '#FFFFFF',
+                  border: '1.5px solid rgba(255,255,255,0.85)',
+                  boxShadow: '0 6px 18px rgba(0,0,0,0.32)',
+                  padding: '5px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                  flexShrink: 0,
+                }}
+              >
+                <img
+                  src={rootCommunity.logo_url}
+                  alt={`${brandName} logo`}
+                  style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+                />
+              </div>
+            )}
+            <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(2rem, 5vw, 3rem)', fontWeight: 800, margin: 0, lineHeight: 1.08, letterSpacing: '-0.03em', color: '#FFFFFF' }}>
+              {brandName}
+            </h1>
+          </div>
 
           <p style={{ margin: '0 0 18px', maxWidth: '640px', fontSize: '0.96rem', lineHeight: 1.58, color: 'rgba(244, 241, 234, 0.9)' }}>
             {rootCommunity.description}
@@ -521,6 +548,56 @@ export default function NetworkBrandClient({ id }) {
             </div>
           </section>
         )}
+
+        {/* 2b. Network Story Film (when founding chapter has a welcome video) */}
+        {(() => {
+          const networkVideo = parseWelcomeVideo(rootCommunity.welcome_video_url);
+          if (!networkVideo) return null;
+          return (
+            <section style={{ marginBottom: '28px' }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+                <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.2rem', fontWeight: 800, margin: 0 }}>
+                  Watch the {brandName} Story
+                </h2>
+                <span style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                  See what a session feels like before your first dip
+                </span>
+              </div>
+              <div
+                style={{
+                  position: 'relative',
+                  width: '100%',
+                  aspectRatio: '16 / 9',
+                  borderRadius: '20px',
+                  overflow: 'hidden',
+                  border: '1px solid var(--hairline-border-strong)',
+                  background: '#000000',
+                  boxShadow: '0 12px 32px rgba(0,0,0,0.18)',
+                }}
+              >
+                {networkVideo.type === 'video' ? (
+                  <video
+                    src={networkVideo.src}
+                    controls
+                    playsInline
+                    poster={coverUrl}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                ) : (
+                  <iframe
+                    src={networkVideo.src}
+                    title={`${brandName} Film`}
+                    frameBorder="0"
+                    loading="lazy"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    style={{ width: '100%', height: '100%', display: 'block', border: 'none' }}
+                  />
+                )}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* 3. Live UK Chapter Map */}
         <section style={{ marginBottom: '30px' }}>

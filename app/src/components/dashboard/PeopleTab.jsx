@@ -1,10 +1,11 @@
 "use client";
 import { useState } from 'react';
 import dynamic from 'next/dynamic';
-import { ChartBar as BarChart3, Check, CrownSimple as Crown, ChatText as MessageSquare, DotsThreeVertical as MoreVertical, MagnifyingGlass as Search, Trash as Trash2, Users, X } from '@phosphor-icons/react';
+import { CameraSlash, ChartBar as BarChart3, Check, CrownSimple as Crown, ChatText as MessageSquare, DotsThreeVertical as MoreVertical, MagnifyingGlass as Search, ShieldCheck, Trash as Trash2, Users, X } from '@phosphor-icons/react';
 import { isEventPast } from '../../lib/calendar';
 import { getProfilePath } from '../../lib/profileLinks';
 import { resolveUserAvatar } from '../../lib/avatar';
+import { hasCommunityModule, getUserWaiverStatus } from '../../lib/communityExtras';
 import { getEngagementScore } from './DashboardShared';
 
 const MemberCRM = dynamic(() => import('../MemberCRM'), { ssr: false });
@@ -28,10 +29,15 @@ export default function PeopleTab({
   handleDemote,
   handleRemove,
   onOpenBroadcast,
+  onOpenWaivers,
   router,
 }) {
   const [memberSearch, setMemberSearch] = useState('');
   const [openMemberMenuId, setOpenMemberMenuId] = useState(null);
+  const waiverActive = hasCommunityModule(community, 'waiver');
+  const waiverSignedCount = waiverActive
+    ? memberList.filter((m) => getUserWaiverStatus(community, m.userId).current).length
+    : 0;
 
   return (
     <div style={{ paddingBottom: '40px' }} onClick={() => openMemberMenuId && setOpenMemberMenuId(null)}>
@@ -160,8 +166,30 @@ export default function PeopleTab({
           )}
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '4px' }}>
-            <div style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)' }}>
-              <span style={{ color: 'var(--ink-primary)', fontWeight: 700 }}>{memberList.length}</span> members in {community.name}
+            <div style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span><span style={{ color: 'var(--ink-primary)', fontWeight: 700 }}>{memberList.length}</span> members in {community.name}</span>
+              {waiverActive && (
+                <button
+                  type="button"
+                  onClick={() => onOpenWaivers?.()}
+                  className="interactive-press"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '3px 9px',
+                    borderRadius: '99px',
+                    background: 'rgba(16, 185, 129, 0.12)',
+                    border: '1px solid rgba(16, 185, 129, 0.3)',
+                    color: '#10b981',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <ShieldCheck size={12} /> {waiverSignedCount}/{memberList.length} Waivers Signed · Audit Log →
+                </button>
+              )}
             </div>
             <button
               onClick={() => setModalType('coleader')}
@@ -262,6 +290,46 @@ export default function PeopleTab({
                       <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '2px 7px', borderRadius: '99px', background: standingTier.bg, color: standingTier.color }}>
                         {standingTier.label}
                       </span>
+                      {waiverActive && (() => {
+                        const w = getUserWaiverStatus(community, memberUser.id);
+                        return (
+                          <>
+                            <span
+                              style={{
+                                fontSize: '0.66rem',
+                                fontWeight: 800,
+                                padding: '2px 7px',
+                                borderRadius: '99px',
+                                background: w.current
+                                  ? 'rgba(16, 185, 129, 0.14)'
+                                  : w.needsResign
+                                    ? 'rgba(245, 158, 11, 0.14)'
+                                    : 'rgba(239, 68, 68, 0.12)',
+                                color: w.current ? '#10b981' : w.needsResign ? '#d97706' : '#f87171',
+                              }}
+                            >
+                              {w.current ? '✓ Waiver' : w.needsResign ? '⚠ Re-sign Waiver' : 'No Waiver'}
+                            </span>
+                            {w.signed && w.photoOptOut && (
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '3px',
+                                  fontSize: '0.66rem',
+                                  fontWeight: 800,
+                                  padding: '2px 7px',
+                                  borderRadius: '99px',
+                                  background: 'rgba(139, 92, 246, 0.14)',
+                                  color: '#a78bfa',
+                                }}
+                              >
+                                <CameraSlash size={10} /> No Photos
+                              </span>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: '8px', marginTop: '2px', flexWrap: 'wrap' }}>
                       <span>

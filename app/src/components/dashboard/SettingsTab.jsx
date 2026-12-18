@@ -69,6 +69,10 @@ export default function SettingsTab({
   updateCommunity,
   uploadImage,
   generateChapterHandoverCode,
+  stepDownFromChapter,
+  parentCommunity = null,
+  onSteppedDown,
+  user = null,
   onOpenModules,
   onOpenAiHelper,
   userName = 'Leader',
@@ -78,6 +82,7 @@ export default function SettingsTab({
   const [handoverKeepCoLeader, setHandoverKeepCoLeader] = useState(true);
   const [handoverLink, setHandoverLink] = useState('');
   const [isGeneratingHandover, setIsGeneratingHandover] = useState(false);
+  const [isSteppingDown, setIsSteppingDown] = useState(false);
   const [externalJoinInput, setExternalJoinInput] = useState(community?.external_join_url || community?.website || '');
   const [organiserLabelInput, setOrganiserLabelInput] = useState(community?.organiser_display_label || '');
   const [logoUrlInput, setLogoUrlInput] = useState(community?.logo_url || '');
@@ -91,6 +96,10 @@ export default function SettingsTab({
   const directoryClickCount = Math.max(0, Number(community?.directory_click_count) || 0);
 
   const isRootCommunity = !(community?.parent_community_id || community?.parentCommunityId);
+  const isLocalChildLead =
+    !isRootCommunity &&
+    !user?.isAdmin &&
+    (!parentCommunity || parentCommunity.leader_id !== user?.id);
   const currentRoyalty = Number.isFinite(Number(community?.chapter_royalty))
     ? Math.min(25, Math.max(0, Math.round(Number(community.chapter_royalty))))
     : 5;
@@ -739,7 +748,7 @@ export default function SettingsTab({
                       3. Privacy &amp; Member Access
                     </span>
                     <span style={{ fontSize: '0.71rem', fontWeight: 600, padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-secondary)' }}>
-                      {communityVisibility} · Approvals · Guests · Carpool · Pitches
+                      {communityVisibility} · Approvals · Pitches
                     </span>
                   </div>
                   {openSettingsGroup === 'access' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
@@ -1229,7 +1238,10 @@ export default function SettingsTab({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.84rem', fontWeight: 800, letterSpacing: '0.03em', textTransform: 'uppercase', color: 'var(--teal-300)' }}>
-                      5. Member Tools (Carpool · +1 Guests · Side-Groups)
+                      5. Member Tools
+                    </span>
+                    <span style={{ fontSize: '0.71rem', fontWeight: 600, padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-secondary)' }}>
+                      Carpool · +1 Guests · Side-Groups
                     </span>
                   </div>
                   {openSettingsGroup === 'member-tools' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
@@ -1358,7 +1370,7 @@ export default function SettingsTab({
                       6. Listing Mode, Handover &amp; Data
                     </span>
                     <span style={{ fontSize: '0.71rem', fontWeight: 600, padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-muted)' }}>
-                      Directory/Draft · Transfer · CSV · Delete
+                      Directory/Draft · Transfer · CSV · {isLocalChildLead ? 'Step Down' : 'Delete'}
                     </span>
                   </div>
                   {openSettingsGroup === 'advanced' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
@@ -1581,26 +1593,67 @@ export default function SettingsTab({
                 </div>
               )}
 
-              {/* Danger Zone */}
-              <div style={{ marginTop: '8px', padding: '18px 20px', background: 'rgba(239,68,68,0.03)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: '14px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                  <Trash2 size={16} color="#ef4444" />
-                  <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 700, color: '#ef4444', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                    Danger Zone
+              {/* Danger Zone — Local Chapter Leads Step Down Safely; HQ / Standalone Can Delete */}
+              {isLocalChildLead ? (
+                <div style={{ marginTop: '8px', padding: '18px 20px', background: 'rgba(245, 158, 11, 0.05)', border: '1px solid rgba(245, 158, 11, 0.32)', borderRadius: '14px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                    <Shield size={16} color="#f59e0b" />
+                    <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 700, color: '#f59e0b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                      Step Down as Chapter Lead
+                    </div>
                   </div>
+                  <p style={{ fontFamily: 'var(--font-body)', color: 'var(--ink-secondary)', fontSize: '0.84rem', margin: '0 0 14px 0', lineHeight: 1.5 }}>
+                    Because this is an official chapter of <strong style={{ color: 'var(--ink-primary)' }}>{parentCommunity?.name || 'your founding network'}</strong>, local leads can&apos;t delete the chapter or its members. Stepping down safely hands leadership back to Founding HQ so the group can continue.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={isSteppingDown || typeof stepDownFromChapter !== 'function'}
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: `Step down from ${community.name}?`,
+                        description: `Leadership will return cleanly to ${parentCommunity?.name || 'Founding HQ'}. All members, past events, and chat history stay safe, and you remain a regular member.`,
+                        confirmText: 'Step Down & Return to HQ',
+                        danger: true,
+                      });
+                      if (!ok) return;
+                      setIsSteppingDown(true);
+                      try {
+                        await stepDownFromChapter(community.id);
+                        toast.success('Stepped Down Safely', `Leadership of ${community.name} has been returned to Founding HQ.`);
+                        onSteppedDown?.();
+                      } catch (err) {
+                        toast.error('Could Not Step Down', err?.message || 'Please try again.');
+                      } finally {
+                        setIsSteppingDown(false);
+                      }
+                    }}
+                    className="btn btn-outline interactive-press"
+                    style={{ width: '100%', padding: '12px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontWeight: 700, fontFamily: 'var(--font-body)', fontSize: '0.86rem', color: '#f59e0b', borderColor: 'rgba(245, 158, 11, 0.45)' }}
+                  >
+                    {isSteppingDown ? 'Returning Chapter to HQ...' : 'Step Down & Return Chapter to Founding HQ'}
+                  </button>
                 </div>
-                <p style={{ fontFamily: 'var(--font-body)', color: 'var(--ink-secondary)', fontSize: '0.84rem', margin: '0 0 14px 0', lineHeight: 1.5 }}>
-                  Permanently delete this community, its upcoming events, tickets, discussion channels, and member relationships.
-                </p>
-                <button 
-                  type="button"
-                  onClick={() => { setIsDeleteModalOpen(true); setDeleteConfirmText(''); setDeleteConfirmChecked(false); }} 
-                  className="btn btn-danger interactive-press" 
-                  style={{ width: '100%', padding: '12px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontWeight: 600, fontFamily: 'var(--font-body)', fontSize: '0.88rem' }}
-                >
-                  <Trash2 size={16} /> Delete Community
-                </button>
-              </div>
+              ) : (
+                <div style={{ marginTop: '8px', padding: '18px 20px', background: 'rgba(239,68,68,0.03)', border: '1px solid rgba(239,68,68,0.25)', borderRadius: '14px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+                    <Trash2 size={16} color="#ef4444" />
+                    <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 700, color: '#ef4444', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                      Danger Zone
+                    </div>
+                  </div>
+                  <p style={{ fontFamily: 'var(--font-body)', color: 'var(--ink-secondary)', fontSize: '0.84rem', margin: '0 0 14px 0', lineHeight: 1.5 }}>
+                    Permanently delete this community, its upcoming events, tickets, discussion channels, and member relationships.
+                  </p>
+                  <button 
+                    type="button"
+                    onClick={() => { setIsDeleteModalOpen(true); setDeleteConfirmText(''); setDeleteConfirmChecked(false); }} 
+                    className="btn btn-danger interactive-press" 
+                    style={{ width: '100%', padding: '12px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontWeight: 600, fontFamily: 'var(--font-body)', fontSize: '0.88rem' }}
+                  >
+                    <Trash2 size={16} /> Delete Community
+                  </button>
+                </div>
+              )}
                   </div>
                 )}
               </div>
