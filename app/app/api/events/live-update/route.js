@@ -6,6 +6,7 @@ import { cleanLocationName } from '../../../../src/lib/location';
 import { getEventUrl } from '../../../../src/lib/eventLinks';
 import { extractInternalEmail } from '../../../../src/lib/profileSanitize';
 import { sendPushNotificationToUser } from '../../../../src/lib/pushServer';
+import { isPlatformAdminEmail } from '../../../../src/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,17 +20,6 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 const resendApiKey = process.env.RESEND_API_KEY;
 const resend = resendApiKey ? new Resend(resendApiKey) : null;
 const SENDER_EMAIL = process.env.RESEND_FROM_EMAIL || 'More Community <onboarding@resend.dev>';
-
-const ADMIN_EMAILS = new Set([
-  'msf199@hotmail.com',
-  'mattfenton123@gmail.com',
-  'matthewfenton123@gmail.com',
-  'matt@inspiredventures.co.uk',
-  'alex@maorecommunity.co.uk',
-  'alex@morecommunity.co.uk',
-  'matt@morecommunity.app',
-  'alex@morecommunity.app',
-]);
 
 const UPDATE_PRESETS = {
   venue_change: { emoji: '📍', label: 'Venue / Room Change' },
@@ -98,7 +88,7 @@ export async function POST(req) {
 
     // Verify leader / co-leader / host / platform admin
     let authorized = Boolean(
-      ADMIN_EMAILS.has(String(caller.email || '').toLowerCase()) ||
+      isPlatformAdminEmail(caller.email) ||
         (event.host_id && event.host_id === caller.id)
     );
 

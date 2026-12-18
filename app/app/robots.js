@@ -15,13 +15,6 @@ const DISALLOWED_PATHS = [
   '/checkout',
   '/update-password',
   '/login',
-  '/business-plan',
-  '/business-plan.html',
-  '/commercials',
-  '/commercials.html',
-  '/investor-deck',
-  '/investor-deck.html',
-  '/app-preview.html',
 ];
 
 const PUBLIC_MACHINE_READABLE_PATHS = [

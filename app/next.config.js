@@ -53,6 +53,13 @@ const nextConfig = {
           { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
         ],
       },
+      {
+        source: '/(business-plan|business-plan\\.html|commercials|commercials\\.html|investor-deck|investor-deck\\.html|app-preview\\.html)',
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+          { key: 'Cache-Control', value: 'private, no-store' },
+        ],
+      },
     ];
   },
   experimental: {

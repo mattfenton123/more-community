@@ -42,7 +42,7 @@ import {
   annotateAttendeeDisambiguation,
 } from '../../lib/attendeeDisplay';
 import { parseDateParts, formatDisplayDate } from './DashboardShared';
-import { parseEventExtras } from '../../lib/communityExtras';
+import { parseEventExtras, hasCommunityModule, getEventCrewPlan } from '../../lib/communityExtras';
 import ConfirmDialog, { useConfirmDialog } from '../ui/ConfirmDialog';
 import BaseModal from '../ui/BaseModal';
 
@@ -698,7 +698,7 @@ export default function EventsTab({
                                 )}
                                 
                                 {/* Stats row */}
-                                <div style={{ display: 'flex', gap: '12px', fontSize: '0.75rem' }}>
+                                <div style={{ display: 'flex', gap: '12px', fontSize: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
                                   <span style={{ color: isPast ? 'var(--ink-secondary)' : 'var(--teal-400)', display: 'flex', alignItems: 'center', gap: '3px' }}>
                                     <UserCheck size={12} /> {ev.rsvpCount}{event.maxCapacity ? `/${event.maxCapacity}` : ''} {isPast ? 'attended' : 'going'}
                                   </span>
@@ -710,6 +710,28 @@ export default function EventsTab({
                                   <span style={{ color: '#3b82f6', display: 'flex', alignItems: 'center', gap: '3px' }}>
                                     <ScanLine size={12} /> {ev.checkedIn} checked in
                                   </span>
+                                  {hasCommunityModule(community, 'crew_roster') && (() => {
+                                    const crewPlan = getEventCrewPlan(community, event.id);
+                                    const totalSlots = (crewPlan?.roles || []).reduce((s, r) => s + Number(r.slots || 0), 0);
+                                    const filledSlots = (crewPlan?.roles || []).reduce((s, r) => s + (r.volunteers?.length || 0), 0);
+                                    if (totalSlots === 0) return null;
+                                    const openSlots = Math.max(0, totalSlots - filledSlots);
+                                    return (
+                                      <span
+                                        style={{
+                                          padding: '2px 8px',
+                                          borderRadius: '99px',
+                                          fontSize: '0.7rem',
+                                          fontWeight: 800,
+                                          background: openSlots === 0 ? 'rgba(16, 185, 129, 0.14)' : 'rgba(249, 115, 22, 0.14)',
+                                          color: openSlots === 0 ? '#10b981' : '#f97316',
+                                          border: openSlots === 0 ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid rgba(249, 115, 22, 0.35)',
+                                        }}
+                                      >
+                                        🦺 {filledSlots}/{totalSlots} crew{openSlots > 0 ? ` · ${openSlots} open` : ' ✓'}
+                                      </span>
+                                    );
+                                  })()}
                                 </div>
                               </div>
                             </div>

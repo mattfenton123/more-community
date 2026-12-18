@@ -54,18 +54,6 @@ const BANNER_PRESETS = [
   { label: 'Coffee & Social', url: 'https://images.unsplash.com/photo-1511632765486-a01980e01a18?auto=format&fit=crop&w=1200&q=80' },
 ];
 
-const LOCAL_TOWNS = [
-  'Tunbridge Wells',
-  'Tonbridge',
-  'Sevenoaks',
-  'Crowborough',
-  'Heathfield',
-  'Wadhurst',
-  'Mayfield',
-  'Paddock Wood',
-  'East Grinstead',
-];
-
 const MEETUP_VIBES = [
   '👋 Happy to buddy with first-timers',
   '🚗 Open to carpooling',
@@ -130,6 +118,8 @@ export default function UserProfile() {
     isUserBlocked,
     blockedUserIds = [],
     unblockUser,
+    detectDeviceLocation,
+    isLocatingDevice,
   } = useAppContext();
   const { signOut } = useAuth();
   const { toast } = useToast();
@@ -938,38 +928,48 @@ export default function UserProfile() {
                     <label style={{ display: 'block', fontSize: '0.76rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: '5px' }}>
                       Local Base / Home Town
                     </label>
-                    <input
-                      type="text"
-                      value={editForm.location}
-                      onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
-                      className="input"
-                      placeholder="e.g. Tunbridge Wells, Kent"
-                      style={{ width: '100%', marginBottom: '8px' }}
-                    />
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                      {LOCAL_TOWNS.map((town) => {
-                        const active = editForm.location.toLowerCase() === town.toLowerCase();
-                        return (
-                          <button
-                            key={town}
-                            type="button"
-                            onClick={() => setEditForm((prev) => ({ ...prev, location: active ? '' : town }))}
-                            style={{
-                              padding: '4px 10px',
-                              borderRadius: '999px',
-                              fontSize: '0.74rem',
-                              fontWeight: 600,
-                              background: active ? 'var(--brand-accent)' : 'var(--surface-elevated)',
-                              color: active ? '#FFFFFF' : 'var(--ink-secondary)',
-                              border: active ? '1px solid var(--brand-accent)' : '1px solid var(--hairline-border)',
-                              cursor: 'pointer',
-                            }}
-                          >
-                            📍 {town}
-                          </button>
-                        );
-                      })}
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                      <input
+                        type="text"
+                        value={editForm.location}
+                        onChange={(e) => setEditForm({ ...editForm, location: e.target.value })}
+                        className="input"
+                        placeholder="e.g. Bath, Brighton, York, or UK postcode"
+                        style={{ flex: 1, minWidth: 0 }}
+                      />
+                      <button
+                        type="button"
+                        disabled={isLocatingDevice}
+                        onClick={async () => {
+                          const res = await detectDeviceLocation?.({ interactive: true, applyToFilter: true });
+                          if (res?.ok && res.label) {
+                            setEditForm((prev) => ({ ...prev, location: res.label }));
+                            toast.success(`Location set to ${res.label}`, 'Save profile to make this your default local area.');
+                          } else {
+                            toast.info('Type your UK town', res?.error || 'Could not detect GPS location.');
+                          }
+                        }}
+                        className="btn btn-outline interactive-press"
+                        style={{
+                          padding: '9px 12px',
+                          borderRadius: '10px',
+                          fontSize: '0.76rem',
+                          fontWeight: 700,
+                          color: 'var(--brand-accent)',
+                          borderColor: 'rgba(235, 87, 56, 0.38)',
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                        }}
+                      >
+                        <MapPin size={14} weight="fill" /> {isLocatingDevice ? 'Locating…' : 'Use GPS'}
+                      </button>
                     </div>
+                    <p style={{ margin: '5px 0 0', fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
+                      Used to automatically show local groups and events within 20 miles across the UK.
+                    </p>
                   </div>
 
                   {/* Bio */}

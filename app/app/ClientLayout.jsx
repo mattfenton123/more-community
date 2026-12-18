@@ -94,7 +94,7 @@ class SafeBottomNav extends Component {
 }
 
 function GlobalSimulatorBar() {
-  const { isSimulating, simulatedPersona, impersonatedUserId, users, communities, communityMemberships, exitSimulator } = useAppContext();
+  const { isSimulating, simulatedPersona, impersonatedUserId, users, communities, communityMemberships, exitSimulator, simulatorReadOnly, setSimulatorReadOnly } = useAppContext();
   const router = useRouter();
   const [showSwitchModal, setShowSwitchModal] = useState(false);
 
@@ -151,6 +151,26 @@ function GlobalSimulatorBar() {
         <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           Viewing as: <strong style={{ color: '#fbbf24' }}>{targetLabel}</strong>
         </span>
+        <button
+          type="button"
+          onClick={() => setSimulatorReadOnly?.(!simulatorReadOnly)}
+          title={simulatorReadOnly ? 'Read-only safety lock ON — click to allow live writes' : 'Live writes enabled — click to lock read-only'}
+          className="interactive-press"
+          style={{
+            background: simulatorReadOnly ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.25)',
+            border: simulatorReadOnly ? '1px solid rgba(16, 185, 129, 0.45)' : '1px solid rgba(239, 68, 68, 0.5)',
+            color: simulatorReadOnly ? '#34d399' : '#fca5a5',
+            fontWeight: 800,
+            fontSize: '0.68rem',
+            borderRadius: '999px',
+            padding: '4px 9px',
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+            flexShrink: 0
+          }}
+        >
+          {simulatorReadOnly ? '🔒 Safe' : '⚠️ Live'}
+        </button>
         <button
           type="button"
           onClick={() => setShowSwitchModal(true)}

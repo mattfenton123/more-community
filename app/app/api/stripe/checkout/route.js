@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { checkRateLimit } from '../../../../src/lib/rateLimit';
+import { isPlatformAdminEmail } from '../../../../src/lib/adminAuth';
 
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const isLiveStripe = Boolean(
@@ -19,19 +20,6 @@ const hasPublishableKey = Boolean(
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QMPEXQKfkPDK1XktnEOIDQ_Fhs_p7rQ';
 const supabase = createClient(supabaseUrl, supabaseKey);
-
-const ADMIN_EMAILS = [
-  'msf199@hotmail.com',
-  'mattfenton123@gmail.com',
-  'matthewfenton123@gmail.com',
-  'matt@inspiredventures.co.uk',
-  'alex@maorecommunity.co.uk',
-  'alex@morecommunity.co.uk',
-  'matt@morecommunity.app',
-  'alex@morecommunity.app',
-];
-
-const isPlatformAdminEmail = (email) => Boolean(email && ADMIN_EMAILS.includes(String(email).toLowerCase()));
 
 function extractChapterRoyaltyConfig(commRow) {
   if (!commRow) return { parentId: null, royaltyPct: 0 };

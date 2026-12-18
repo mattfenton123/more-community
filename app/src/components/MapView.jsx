@@ -179,7 +179,7 @@ export default function MapView({
   initialFilterType = 'all',
   onSelect,
 }) {
-  const { theme, areaFilter, setAreaFilter } = useAppContext();
+  const { theme, areaFilter, setAreaFilter, detectDeviceLocation } = useAppContext();
   const isLight =
     theme === 'light' ||
     (theme === 'system' &&
@@ -844,25 +844,13 @@ export default function MapView({
     setActiveRegionJump('This Area');
   };
 
-  const handleNearMe = () => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) return;
+  const handleNearMe = async () => {
     setIsLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { latitude, longitude } = pos.coords;
-        setAreaFilter({
-          label: 'Near You',
-          lat: latitude,
-          lng: longitude,
-          radiusMiles: 20,
-          region: null,
-          isUserSet: true,
-        });
-        setIsLocating(false);
-      },
-      () => setIsLocating(false),
-      { enableHighAccuracy: false, timeout: 8000 }
-    );
+    try {
+      await detectDeviceLocation?.({ interactive: true, applyToFilter: true, radiusMiles: 20 });
+    } finally {
+      setIsLocating(false);
+    }
   };
 
   const visibleCommunitiesCount = visibleListPoints.filter((p) => p.type === 'community').length;

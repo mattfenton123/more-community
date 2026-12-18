@@ -6,6 +6,7 @@ import { getGoogleCalendarUrl, generateIcsDataUri } from '../lib/calendarInvite'
 import { useAppContext } from '../context/AppContext';
 import { getEventUrl, SITE_ORIGIN } from '../lib/eventLinks';
 import { formatShareLocation } from '../lib/location';
+import { hasCommunityModule, getEffectiveWaiverText } from '../lib/communityExtras';
 import BaseModal from './ui/BaseModal';
 
 const InstallAppPromptCard = dynamic(() => import('./InstallAppPromptCard'), { ssr: false });
@@ -34,6 +35,7 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
   const [emergencyContactName, setEmergencyContactName] = useState('');
   const [emergencyContactPhone, setEmergencyContactPhone] = useState('');
   const [waiverAccepted, setWaiverAccepted] = useState(false);
+  const [photoOptOut, setPhotoOptOut] = useState(false);
   const [walkInPayMethod, setWalkInPayMethod] = useState('cash_pending');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -53,6 +55,10 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
   if (!isOpen || !event) return null;
 
   const rsvpQuestion = event.rsvpQuestion || (event.description?.match(/\[RSVP Question: ([^\]]+)\]/)?.[1] || '');
+  const requiresClubWaiver = Boolean(
+    hasCommunityModule(community, 'waiver') || community?.require_waiver
+  );
+  const effectiveWaiverText = requiresClubWaiver ? getEffectiveWaiverText(community) : '';
   const requiresEmergencyContact = Boolean(
     event.requireEmergencyContact ||
       event.require_emergency_contact ||
@@ -74,8 +80,8 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
         return;
       }
     }
-    if (walkInMode && !waiverAccepted) {
-      setError('Please confirm the safety & participation waiver to check in.');
+    if ((walkInMode || requiresClubWaiver) && !waiverAccepted) {
+      setError('Please confirm the safety & participation waiver before reserving your spot.');
       return;
     }
 
@@ -99,8 +105,9 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
           checkInNow: walkInMode,
           paymentMethod: walkInMode ? (ticketPrice > 0 ? walkInPayMethod : 'free') : 'free',
           cashAmount: ticketPrice,
-          waiverAccepted: walkInMode ? waiverAccepted : false,
-          waiverRecordedBy: 'self_qr',
+          waiverAccepted: walkInMode || requiresClubWaiver ? waiverAccepted : false,
+          photoOptOut: requiresClubWaiver ? photoOptOut : false,
+          waiverRecordedBy: walkInMode ? 'self_qr' : 'guest_rsvp',
           aiReferralSource: aiPrefill?.source || null,
         }),
       });
@@ -619,10 +626,10 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
             </div>
           )}
 
-          {/* Walk-In Payment & PLI Safety Waiver */}
-          {walkInMode && (
+          {/* Walk-In Payment & Required Club Digital Waiver */}
+          {(walkInMode || requiresClubWaiver) && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {ticketPrice > 0 && (
+              {walkInMode && ticketPrice > 0 && (
                 <div
                   style={{
                     padding: '12px',
@@ -664,6 +671,27 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
                 </div>
               )}
 
+              {requiresClubWaiver && effectiveWaiverText && (
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '11px',
+                    background: 'var(--surface-elevated)',
+                    border: '1px solid var(--hairline-border)',
+                    fontSize: '0.75rem',
+                    color: 'var(--ink-secondary)',
+                    lineHeight: 1.5,
+                    maxHeight: '130px',
+                    overflowY: 'auto',
+                  }}
+                >
+                  <div style={{ fontWeight: 800, color: 'var(--ink-primary)', marginBottom: '4px', fontSize: '0.74rem' }}>
+                    🛡️ {community?.name || 'Club'} Participation Waiver
+                  </div>
+                  {effectiveWaiverText}
+                </div>
+              )}
+
               <label
                 style={{
                   display: 'flex',
@@ -688,10 +716,41 @@ export default function GuestRsvpModal({ event, community = null, isOpen, onClos
                   style={{ marginTop: '3px', width: '16px', height: '16px', accentColor: 'var(--brand-secondary)' }}
                 />
                 <span>
-                  <strong style={{ color: 'var(--brand-secondary)' }}>Health &amp; Safety Participation Acknowledgement (Required):</strong>{' '}
-                  I confirm my participation is voluntary and I am in suitable health to take part. I agree to follow the host&apos;s safety guidelines and consent to my attendance being logged on the host&apos;s safety register.
+                  <strong style={{ color: 'var(--brand-secondary)' }}>
+                    {requiresClubWaiver
+                      ? 'Club Safety Waiver & Acknowledgement (Required):'
+                      : 'Health & Safety Participation Acknowledgement (Required):'}
+                  </strong>{' '}
+                  {requiresClubWaiver
+                    ? 'I have read and agree to the club participation waiver above, confirm my participation is voluntary, and understand my full name above serves as my digital signature.'
+                    : "I confirm my participation is voluntary and I am in suitable health to take part. I agree to follow the host's safety guidelines and consent to my attendance being logged on the host's safety register."}
                 </span>
               </label>
+
+              {requiresClubWaiver && (
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '9px',
+                    padding: '9px 12px',
+                    borderRadius: '11px',
+                    background: 'var(--surface-elevated)',
+                    border: '1px solid var(--hairline-border)',
+                    fontSize: '0.76rem',
+                    color: 'var(--ink-secondary)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={photoOptOut}
+                    onChange={(e) => setPhotoOptOut(e.target.checked)}
+                    style={{ width: '15px', height: '15px' }}
+                  />
+                  <span>📷 Prefer not to appear in club photos / social media (shown discreetly to hosts only)</span>
+                </label>
+              )}
             </div>
           )}
         </form>

@@ -22,6 +22,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { supabase } from '../lib/supabaseClient';
+import { getMySponsorAnalyticsAction } from '../lib/actions';
 import { useAppContext } from '../context/AppContext';
 import {
   cleanLocationName,
@@ -99,6 +100,8 @@ export default function PartnerHub() {
   // Live persisted proposals from Supabase (/api/partner-proposals?scope=mine)
   const [myProposals, setMyProposals] = useState([]);
   const [loadingProposals, setLoadingProposals] = useState(false);
+  const [sponsorStatsById, setSponsorStatsById] = useState({});
+  const [openingBillingPortal, setOpeningBillingPortal] = useState(false);
 
   // In-app Stripe Embedded Checkout state for activating approved sponsor offers
   const [activatingId, setActivatingId] = useState(null);
@@ -122,6 +125,10 @@ export default function PartnerHub() {
         const json = await res.json();
         setMyProposals(Array.isArray(json?.proposals) ? json.proposals : []);
       }
+      try {
+        const stats = await getMySponsorAnalyticsAction(token);
+        if (stats?.bySponsor) setSponsorStatsById(stats.bySponsor);
+      } catch {}
     } catch (err) {
       console.warn('Could not load partner proposals:', err?.message || err);
     } finally {
@@ -886,24 +893,83 @@ export default function PartnerHub() {
                             </button>
                           )}
 
-                          {item.status === 'active' && item.sponsorId && (
-                            <Link
-                              href={`/sponsors/${item.sponsorId}`}
-                              className="btn btn-outline interactive-press"
-                              style={{
-                                padding: '8px 12px',
-                                borderRadius: '10px',
-                                fontSize: '0.78rem',
-                                fontWeight: 700,
-                                textDecoration: 'none',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '5px',
-                              }}
-                            >
-                              Live Sponsor Page <ExternalLink size={13} />
-                            </Link>
-                          )}
+                          {item.status === 'active' && item.sponsorId && (() => {
+                            const metrics = sponsorStatsById?.[item.sponsorId];
+                            return (
+                              <>
+                                {metrics && (
+                                  <span
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '8px',
+                                      padding: '6px 11px',
+                                      borderRadius: '10px',
+                                      background: 'rgba(16, 185, 129, 0.1)',
+                                      border: '1px solid rgba(16, 185, 129, 0.28)',
+                                      fontSize: '0.75rem',
+                                      fontWeight: 700,
+                                      color: '#10b981',
+                                    }}
+                                  >
+                                    <BarChart3 size={13} /> 30d: {metrics.views} views · {metrics.clicks} clicks
+                                  </span>
+                                )}
+                                <Link
+                                  href={`/sponsors/${item.sponsorId}`}
+                                  className="btn btn-outline interactive-press"
+                                  style={{
+                                    padding: '8px 12px',
+                                    borderRadius: '10px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 700,
+                                    textDecoration: 'none',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                  }}
+                                >
+                                  Live Sponsor Page <ExternalLink size={13} />
+                                </Link>
+                                <button
+                                  type="button"
+                                  disabled={openingBillingPortal}
+                                  onClick={async () => {
+                                    setOpeningBillingPortal(true);
+                                    try {
+                                      const { data: sData } = await supabase.auth.getSession();
+                                      const tok = sData?.session?.access_token;
+                                      if (!tok) return;
+                                      const pRes = await fetch('/api/stripe/portal', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+                                        body: JSON.stringify({ returnUrl: window.location.href }),
+                                      });
+                                      const pJson = await pRes.json();
+                                      if (pJson?.url) window.location.href = pJson.url;
+                                      else toast.info('Billing Portal', pJson?.error || 'Contact hello@morecommunity.app to adjust billing.');
+                                    } catch {
+                                      toast.error('Could not open billing portal', 'Please try again.');
+                                    } finally {
+                                      setOpeningBillingPortal(false);
+                                    }
+                                  }}
+                                  className="btn btn-outline interactive-press"
+                                  style={{
+                                    padding: '8px 12px',
+                                    borderRadius: '10px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 700,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                  }}
+                                >
+                                  <CreditCard size={13} /> {openingBillingPortal ? 'Opening…' : 'Manage Billing'}
+                                </button>
+                              </>
+                            );
+                          })()}
 
                           {item.status === 'active' && item.scheduledEventId && (
                             <Link

@@ -66,7 +66,6 @@ const EventsTab = dynamic(() => import('../../src/components/dashboard/EventsTab
 const SettingsTab = dynamic(() => import('../../src/components/dashboard/SettingsTab'), { ssr: false });
 const ModulesTab = dynamic(() => import('../../src/components/dashboard/ModulesTab'), { ssr: false });
 const LeaderGuideHelperModal = dynamic(() => import('../../src/components/dashboard/LeaderGuideHelperModal'), { ssr: false });
-const CalmLeaderHome = dynamic(() => import('../../src/components/dashboard/CalmLeaderHome'), { ssr: false });
 
 function stripInternalEventTags(rawDesc) {
   return stripEventExtrasTags(
@@ -84,7 +83,7 @@ function stripInternalEventTags(rawDesc) {
 }
 
 export default function LeaderDashboard({ initialCommunityId }) {
-  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, unlinkChapter, reclaimChapterLeadership, toggleChapterPause, stepDownFromChapter, generateChapterHandoverCode, broadcastToChapters, sendVenueWeatherAlert, users, communityMemberships, createEvent, createEventsBatch, updateEvent, toggleEventCoHost, respondCoHostInvite, cancelEvent, deleteEvent, bulkUpdateEventSeries, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, respondCommunityJoinRequest, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus, refreshData, theme, setTheme } = useAppContext();
+  const { user, communities, events, updateCommunity, deleteCommunity, approveChapter, declineChapter, unlinkChapter, reclaimChapterLeadership, toggleChapterPause, stepDownFromChapter, generateChapterHandoverCode, broadcastToChapters, pushSafetyModulesToChapters, sendVenueWeatherAlert, users, communityMemberships, createEvent, createEventsBatch, updateEvent, toggleEventCoHost, respondCoHostInvite, cancelEvent, deleteEvent, bulkUpdateEventSeries, addEventPhoto, uploadImage, eventRsvps, updateAttendeeStatus, whatsappSettings, setWhatsappSettings, promoteMember, removeMember, respondCommunityJoinRequest, checkInMember, broadcastNotification, sendEventReminder, experiences, setExperiences, isLoading, services = [], updateServiceStatus, refreshData, theme, setTheme } = useAppContext();
     const { messages } = useChat();
   const { toast } = useToast();
   const router = useRouter();
@@ -138,20 +137,6 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const [openEventMenuId, setOpenEventMenuId] = useState(null);
   const [showAICoPilot, setShowAICoPilot] = useState(false);
   const [showPastDateConfirm, setShowPastDateConfirm] = useState(false);
-  const [dashboardModePref, setDashboardModePref] = useState(() => {
-    if (typeof window === 'undefined') return 'auto';
-    try {
-      return localStorage.getItem('more_dashboard_mode') || 'auto';
-    } catch {
-      return 'auto';
-    }
-  });
-  const setDashboardMode = (mode) => {
-    setDashboardModePref(mode);
-    try {
-      localStorage.setItem('more_dashboard_mode', mode);
-    } catch {}
-  };
   const [activeCommunityId, setActiveCommunityId] = useState(
     initialCommunityId || searchParams?.get('community') || user?.ledCommunities?.[0] || null
   );
@@ -2031,6 +2016,9 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 items: [
                   { id: 'modules', icon: PuzzlePiece, label: 'Modules', pillText: activeModulesCount > 0 ? `${activeModulesCount} on` : 'Add' },
                   { id: 'monetisation', icon: PoundSterling, label: 'Club Fund' },
+                  ...((activeSisterChapters.length > 0 || pendingChapterApplications.length > 0)
+                    ? [{ id: 'network-hq-shortcut', icon: Globe, label: 'Network HQ', badge: pendingChapterApplications.length, onClickOverride: () => setModalType('chapter-info') }]
+                    : []),
                 ],
               },
               {
@@ -2049,6 +2037,10 @@ export default function LeaderDashboard({ initialCommunityId }) {
                     <button 
                       key={tab.id} 
                       onClick={() => {
+                        if (typeof tab.onClickOverride === 'function') {
+                          tab.onClickOverride();
+                          return;
+                        }
                         setActiveTab(tab.id);
                         if (tab.id === 'events') setEventsSubTab('my-events');
                       }}
@@ -2545,6 +2537,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               updateCommunity={updateCommunity}
               uploadImage={uploadImage}
               generateChapterHandoverCode={generateChapterHandoverCode}
+              pushSafetyModulesToChapters={pushSafetyModulesToChapters}
               stepDownFromChapter={stepDownFromChapter}
               parentCommunity={
                 (community?.parent_community_id || community?.parentCommunityId)

@@ -8,7 +8,7 @@ import { resolveUserAvatar, isPlaceholderAvatar } from '../lib/avatar';
 import { isCommunityPubliclyListed, getCommunityVisibility } from '../lib/communityVisibility';
 import { isCommunityEligibleForUser, isEventEligibleForUser } from '../lib/audienceFilter';
 import { isEventUpcoming, parseEventDateTime } from '../lib/calendar';
-import { cleanLocationName } from '../lib/location';
+import { cleanLocationName, resolveLocationStringCoords, resolveEntityCoords, haversineMiles } from '../lib/location';
 
 const INTEREST_PILLS = [
   '🏃 Fitness', '🚶 Walking', '🐕 Dog Walking', '🧘 Wellness', '⛰️ Outdoors',
@@ -110,7 +110,7 @@ const calculateMatchScore = (community, selectedInterests) => {
 
 export default function OnboardingFlow({ onComplete }) {
   const { authUser, signOut } = useAuth();
-  const { user, updateUser, uploadImage, communities, events = [], joinCommunity, rsvpToEvent, theme, setTheme, highContrast, setHighContrast, largeText, setLargeText, reduceMotion, setReduceMotion } = useAppContext();
+  const { user, updateUser, uploadImage, communities, events = [], joinCommunity, rsvpToEvent, theme, setTheme, highContrast, setHighContrast, largeText, setLargeText, reduceMotion, setReduceMotion, detectDeviceLocation, isLocatingDevice } = useAppContext();
   const [step, setStep] = useState(0);
   const [rsvpedFirstEventId, setRsvpedFirstEventId] = useState(null);
   const [isRsvpingFirst, setIsRsvpingFirst] = useState(false);
@@ -122,6 +122,7 @@ export default function OnboardingFlow({ onComplete }) {
   const [bio, setBio] = useState('');
   const [dob, setDob] = useState('');
   const [location, setLocation] = useState('');
+  const [detectedCoords, setDetectedCoords] = useState(null);
   const [interests, setInterests] = useState([]);
   const [avatarPreview, setAvatarPreview] = useState(null);
   const [avatarFile, setAvatarFile] = useState(null);
@@ -169,7 +170,16 @@ export default function OnboardingFlow({ onComplete }) {
     return dateStr || 'Upcoming';
   };
 
-  // Filter communities by selected interests for the swipe step, guaranteeing cards to swipe
+  // Resolve user's entered town or GPS coords for proximity-ranked onboarding matches
+  const onboardingUserCoords = useMemo(() => {
+    if (detectedCoords?.lat != null && detectedCoords?.lng != null) return detectedCoords;
+    const raw = cleanLocationName(location || '');
+    if (!raw) return null;
+    const hit = resolveLocationStringCoords(raw);
+    return hit ? { lat: hit.lat, lng: hit.lng } : null;
+  }, [detectedCoords, location]);
+
+  // Filter communities by selected interests AND proximity to the member's UK town
   const matchingCommunities = useMemo(() => {
     if (!communities || communities.length === 0) return [];
 
@@ -182,26 +192,38 @@ export default function OnboardingFlow({ onComplete }) {
 
     if (candidates.length === 0) return [];
 
-    // Score and rank communities by interest relevance
-    const scored = candidates.map(c => ({
-      community: c,
-      score: calculateMatchScore(c, interests)
-    }));
+    const townLower = cleanLocationName(location || '').toLowerCase();
 
-    // Sort descending by score, keeping high matches first
+    // Score and rank communities by location proximity + interest relevance
+    const scored = candidates.map(c => {
+      let score = calculateMatchScore(c, interests);
+      if (onboardingUserCoords) {
+        const cCoords = resolveEntityCoords(c);
+        if (cCoords) {
+          const miles = haversineMiles(onboardingUserCoords.lat, onboardingUserCoords.lng, cCoords.lat, cCoords.lng);
+          if (miles <= 15) score += 10;
+          else if (miles <= 30) score += 6;
+          else if (miles <= 60) score += 2;
+        }
+      } else if (townLower && `${c.location_name || ''} ${c.name || ''}`.toLowerCase().includes(townLower)) {
+        score += 8;
+      }
+      return { community: c, score };
+    });
+
+    // Sort descending by score, keeping local + high matches first
     scored.sort((a, b) => b.score - a.score);
 
-    // Return the ranked communities (guaranteeing that even if a community had 0 direct tag overlap, public communities are still in the deck)
     return scored.map(item => item.community).slice(0, 10);
-  }, [communities, interests, gender, dob]);
+  }, [communities, interests, gender, dob, onboardingUserCoords, location]);
 
-  // Pick a real upcoming meetup for the final Welcome step (prioritizing communities the user liked)
+  // Pick a real upcoming meetup for the final Welcome step (prioritizing liked & local communities)
   const firstMeetupPick = useMemo(() => {
     const onboardingProfile = { gender, interests, dob };
     const eligiblePublicEvents = (events || []).filter((ev) => {
       if (!ev?.id || ev.status === 'cancelled' || ev.status === 'proposed') return false;
       if (!isEventUpcoming(ev)) return false;
-      if (Number(ev.ticketPrice ?? ev.ticket_price ?? 0) > 0) return false; // Keep 1-tap onboarding RSVP free & frictionless
+      if (Number(ev.ticketPrice ?? ev.ticket_price ?? 0) > 0) return false;
       const comm = (communities || []).find((c) => c.id === ev.communityId);
       if (!comm || getCommunityVisibility(comm) !== 'public' || !isCommunityPubliclyListed(comm)) return false;
       return isEventEligibleForUser(ev, comm, onboardingProfile);
@@ -213,9 +235,18 @@ export default function OnboardingFlow({ onComplete }) {
       const aLiked = likedSet.has(a.communityId) ? 0 : 1;
       const bLiked = likedSet.has(b.communityId) ? 0 : 1;
       if (aLiked !== bLiked) return aLiked - bLiked;
+      if (onboardingUserCoords) {
+        const aComm = (communities || []).find((c) => c.id === a.communityId);
+        const bComm = (communities || []).find((c) => c.id === b.communityId);
+        const aCoords = resolveEntityCoords(a, aComm);
+        const bCoords = resolveEntityCoords(b, bComm);
+        const aNear = aCoords ? haversineMiles(onboardingUserCoords.lat, onboardingUserCoords.lng, aCoords.lat, aCoords.lng) <= 25 : false;
+        const bNear = bCoords ? haversineMiles(onboardingUserCoords.lat, onboardingUserCoords.lng, bCoords.lat, bCoords.lng) <= 25 : false;
+        if (aNear !== bNear) return aNear ? -1 : 1;
+      }
       return (parseEventDateTime(a.date, a.time)?.getTime() || 0) - (parseEventDateTime(b.date, b.time)?.getTime() || 0);
     })[0] || null;
-  }, [events, communities, swipedLiked, gender, interests, dob]);
+  }, [events, communities, swipedLiked, gender, interests, dob, onboardingUserCoords]);
 
   const currentSwipeCommunity = matchingCommunities[swipeIndex];
 
@@ -851,20 +882,58 @@ export default function OnboardingFlow({ onComplete }) {
       <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
         <div style={{ flex: '1 1 150px', minWidth: '140px' }}>
           <label style={{ display: 'block', marginBottom: '8px', color: 'var(--slate-300)', fontSize: '0.85rem', fontWeight: 500 }}>Your UK Town or Postcode</label>
-          <input
-            type="text"
-            placeholder="e.g. Bath, Brighton, or BS1"
-            value={location}
-            onChange={e => setLocation(e.target.value)}
-            style={{
-              width: '100%', padding: '14px 16px',
-              background: 'var(--surface-card)', border: '1px solid var(--slate-700)',
-              borderRadius: '12px', color: 'var(--white)', fontSize: '1rem',
-              transition: 'border-color 0.2s', boxSizing: 'border-box',
-            }}
-            onFocus={e => e.target.style.borderColor = 'rgba(235, 87, 56,0.4)'}
-            onBlur={e => e.target.style.borderColor = 'var(--slate-700)'}
-          />
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'stretch' }}>
+            <input
+              type="text"
+              placeholder="e.g. Bath, Brighton, or BS1"
+              value={location}
+              onChange={e => {
+                setLocation(e.target.value);
+                setDetectedCoords(null);
+              }}
+              style={{
+                flex: 1, minWidth: 0, padding: '14px 16px',
+                background: 'var(--surface-card)', border: '1px solid var(--slate-700)',
+                borderRadius: '12px', color: 'var(--white)', fontSize: '1rem',
+                transition: 'border-color 0.2s', boxSizing: 'border-box',
+              }}
+              onFocus={e => e.target.style.borderColor = 'rgba(235, 87, 56,0.4)'}
+              onBlur={e => e.target.style.borderColor = 'var(--slate-700)'}
+            />
+            <button
+              type="button"
+              disabled={isLocatingDevice}
+              onClick={async () => {
+                const res = await detectDeviceLocation?.({ interactive: true, applyToFilter: true });
+                if (res?.ok) {
+                  setLocation(res.label || '');
+                  setDetectedCoords({ lat: res.lat, lng: res.lng });
+                  toast.success(`Location set to ${res.label || 'Near You'}`, 'We will prioritise local clubs and meetups near you.');
+                } else {
+                  toast.info('Type your town instead', res?.error || 'Could not detect GPS location.');
+                }
+              }}
+              className="interactive-press"
+              style={{
+                padding: '0 14px',
+                borderRadius: '12px',
+                background: 'rgba(235, 87, 56, 0.14)',
+                border: '1px solid rgba(235, 87, 56, 0.4)',
+                color: '#EB5738',
+                fontSize: '0.82rem',
+                fontWeight: 800,
+                cursor: isLocatingDevice ? 'wait' : 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              <MapPin size={15} weight="fill" />
+              {isLocatingDevice ? 'Locating…' : 'Use GPS'}
+            </button>
+          </div>
           <div style={{ fontSize: '0.74rem', color: 'var(--slate-400)', marginTop: '5px' }}>
             Used to show local clubs &amp; events within 20 miles.
           </div>

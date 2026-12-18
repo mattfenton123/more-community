@@ -2,19 +2,9 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { safeFetchPublicText } from '../../../../src/lib/ssrfGuard';
 import { checkRateLimit } from '../../../../src/lib/rateLimit';
+import { isPlatformAdminEmail } from '../../../../src/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
-
-const ADMIN_EMAILS = [
-  'msf199@hotmail.com',
-  'mattfenton123@gmail.com',
-  'matthewfenton123@gmail.com',
-  'matt@inspiredventures.co.uk',
-  'alex@maorecommunity.co.uk',
-  'alex@morecommunity.co.uk',
-  'matt@morecommunity.app',
-  'alex@morecommunity.app',
-];
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_IMAGE_BASE64_LEN = 5_500_000; // ~4 MB decoded
@@ -37,7 +27,7 @@ async function authorizeLeader(request, communityId) {
     return { ok: false, status: 401, error: 'Your session expired. Please sign in again.' };
   }
 
-  if (authUser.email && ADMIN_EMAILS.includes(authUser.email.toLowerCase())) {
+  if (isPlatformAdminEmail(authUser.email)) {
     return { ok: true, user: authUser };
   }
 
@@ -138,7 +128,7 @@ function sanitizeImportedEvent(raw, fallbackSource = '') {
     title,
     date,
     time,
-    location: location || 'Tunbridge Wells',
+    location: location || 'UK',
     description,
     ticketPrice,
     image,

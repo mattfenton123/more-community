@@ -3,9 +3,10 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from './AuthContext';
 import { initialExperiences } from '../lib/constants';
-import { createEventAction, proposeEventAction, deleteProposedEventAction, deleteEventAction, bulkUpdateEventSeriesAction, deleteReviewAction, deleteEventPhotoAction, deleteChannelAction, approveChapterAction, declineChapterAction, unlinkChapterAction, reclaimChapterLeadershipAction, toggleChapterPauseAction, stepDownFromChapterAction, transferChapterLeadershipAction, generateChapterHandoverCodeAction, claimChapterHandoverAction, broadcastToChaptersAction, trackDirectoryClickAction, requestCommunityClaimOrRemovalAction, signCommunityWaiverAction, sendVenueWeatherAlertAction, saveEventCrewPlanAction, toggleCrewShiftSignupAction, toggleCrewTaskDoneAction, sendCrewBroadcastAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, checkInAttendeeAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
+import { createEventAction, proposeEventAction, deleteProposedEventAction, deleteEventAction, bulkUpdateEventSeriesAction, deleteReviewAction, deleteEventPhotoAction, deleteChannelAction, approveChapterAction, declineChapterAction, unlinkChapterAction, reclaimChapterLeadershipAction, toggleChapterPauseAction, stepDownFromChapterAction, transferChapterLeadershipAction, generateChapterHandoverCodeAction, claimChapterHandoverAction, broadcastToChaptersAction, pushSafetyModulesToChaptersAction, createPrescribingLinkAction, deletePrescribingLinkAction, trackDirectoryClickAction, requestCommunityClaimOrRemovalAction, signCommunityWaiverAction, sendVenueWeatherAlertAction, saveEventCrewPlanAction, toggleCrewShiftSignupAction, toggleCrewTaskDoneAction, sendCrewBroadcastAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, checkInAttendeeAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
+import { isPlatformAdminEmail } from '../lib/adminAuth';
 import { Capacitor } from '@capacitor/core';
-import { cleanLocationName, resolveLocationStringCoords, DEFAULT_RADIUS_MILES } from '../lib/location';
+import { cleanLocationName, resolveLocationStringCoords, resolveEntityCoords, haversineMiles, findNearestUkTown, resolveCoordsToUkPlaceName, DEFAULT_RADIUS_MILES } from '../lib/location';
 import { resolveUserAvatar, getDefaultAvatar, isPlaceholderAvatar } from '../lib/avatar';
 import { buildCarpoolsByEvent } from '../lib/carpool';
 import { buildEventCommentsByEvent } from '../lib/eventCollaboration';
@@ -22,6 +23,9 @@ const PUBLIC_COMMUNITY_COLUMNS =
 
 const PUBLIC_EVENT_COLUMNS =
   'id, community_id, title, date, time, location, image, attendees, created_at, description, status, max_capacity, ticket_price, cohost_community_ids, gallery_images, pending_cohost_community_ids, require_emergency_contact';
+
+const PUBLIC_EVENT_RSVP_COLUMNS =
+  'id, event_id, user_id, status, created_at, checked_in, ticket_type, referred_by, guest_name';
 
 const PUBLIC_SPONSOR_COLUMNS =
   'id, name, logo, url, tier, created_at, tagline, bio, perk, category, location, hero_image, community_support_statement, cta_text, cta_url, status, owner_user_id, proposal_id';
@@ -231,10 +235,8 @@ export function AppProvider({ children }) {
   const [feedPosts, setFeedPosts] = useState([]);
   const [experiences, setExperiences] = useState([]);
   const [reviews, setReviews] = useState([]);
-  const [prescribingLinks, setPrescribingLinks] = useState([
-    { id: 'lnk-1', name: 'Mental Health Walk Link', created: '2026-08-10', uses: 14, communityId: 'mindful-miles' },
-    { id: 'lnk-2', name: 'Type-2 Diabetes Active Group', created: '2026-08-15', uses: 8, communityId: 'tw-ramblers' }
-  ]);
+  const [prescribingLinks, setPrescribingLinks] = useState([]);
+  const [simulatorReadOnly, setSimulatorReadOnly] = useState(true);
   const [polls, setPolls] = useState([]);
   const [pollVotes, setPollVotes] = useState({});
   const [savedItems, setSavedItems] = useState([]);
@@ -346,17 +348,7 @@ export function AppProvider({ children }) {
   const user = { ...dbUser, joinedCommunities: [], pendingCommunities: [], ledCommunities: [], savedItems: savedItems, isAdmin: false, leaderOf: null };
     if (authUser?.email) {
       const email = authUser.email.toLowerCase();
-      const ADMIN_EMAILS = [
-        'msf199@hotmail.com', 
-        'mattfenton123@gmail.com', 
-        'matthewfenton123@gmail.com', 
-        'matt@inspiredventures.co.uk',
-        'alex@maorecommunity.co.uk', 
-        'alex@morecommunity.co.uk',
-        'matt@morecommunity.app',
-        'alex@morecommunity.app'
-      ];
-      if (ADMIN_EMAILS.includes(email)) {
+      if (isPlatformAdminEmail(email)) {
         user.isAdmin = true;
       }
       if (email === 'alex@morecommunity.app' || email === 'alex@morecommunity.co.uk') {
@@ -469,6 +461,10 @@ export function AppProvider({ children }) {
     }
   }
 
+  const isSimulating =
+    Boolean(realUser.isAdmin) &&
+    ((simulatedPersona !== 'real' && simulatedPersona !== 'admin') || Boolean(impersonatedUserId));
+
   // Shared National UK Area & Radius Filter (synced across /discover, /events, /app, MapView)
   // First-time guests default to All UK with a clear "Set your town (20 mi)" prompt;
   // signed-in users with a profile location automatically default to 20 miles around home.
@@ -480,7 +476,10 @@ export function AppProvider({ children }) {
     region: null,
     isUserSet: false,
   });
+  const [deviceLocation, setDeviceLocation] = useState(null); // { label, lat, lng, source: 'gps' | 'ip' }
+  const [isLocatingDevice, setIsLocatingDevice] = useState(false);
   const areaHydratedRef = useRef(false);
+  const autoGeoTriedRef = useRef(false);
 
   const setAreaFilter = useCallback((next) => {
     setAreaFilterState((prev) => {
@@ -513,6 +512,129 @@ export function AppProvider({ children }) {
     });
   }, [setAreaFilter]);
 
+  /**
+   * Requests browser/phone geolocation (or falls back to zero-permission IP city if interactive=false),
+   * resolves the real UK town name, and optionally applies it to the global areaFilter.
+   */
+  const detectDeviceLocation = useCallback(
+    async ({ interactive = true, applyToFilter = true, radiusMiles = null } = {}) => {
+      if (typeof window === 'undefined') return { ok: false, error: 'Unavailable' };
+
+      const applyResolved = (lat, lng, label, source, isUserInitiated) => {
+        const locObj = { label: label || 'Near You', lat, lng, source };
+        setDeviceLocation(locObj);
+        if (applyToFilter) {
+          setAreaFilter((prev) => ({
+            label: locObj.label,
+            lat,
+            lng,
+            radiusMiles:
+              radiusMiles ??
+              (prev.radiusMiles === 'all' ? DEFAULT_RADIUS_MILES : prev.radiusMiles || DEFAULT_RADIUS_MILES),
+            region: null,
+            source,
+            isUserSet: Boolean(isUserInitiated),
+          }));
+        }
+        return locObj;
+      };
+
+      if (interactive) {
+        if (!navigator?.geolocation) {
+          // Graceful PC fallback: try Vercel IP geolocation
+          try {
+            const ipRes = await fetch('/api/geo/me');
+            const ipData = ipRes.ok ? await ipRes.json() : null;
+            if (ipData?.available && ipData.lat != null && ipData.lng != null) {
+              const loc = applyResolved(ipData.lat, ipData.lng, ipData.label, 'ip', true);
+              return { ok: true, ...loc };
+            }
+          } catch {}
+          return { ok: false, error: 'Location services are unavailable in this browser. Type your UK town or postcode instead.' };
+        }
+
+        setIsLocatingDevice(true);
+        return await new Promise((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            async (pos) => {
+              const lat = pos.coords.latitude;
+              const lng = pos.coords.longitude;
+              const instantNearest = findNearestUkTown(lat, lng, 8)?.name || 'Near You';
+              // Apply instantly for snappy UX, then refine to exact town name via reverse-geocode
+              applyResolved(lat, lng, instantNearest, 'gps', true);
+              setIsLocatingDevice(false);
+              try {
+                const exactLabel = await resolveCoordsToUkPlaceName(lat, lng);
+                if (exactLabel && exactLabel !== instantNearest) {
+                  applyResolved(lat, lng, exactLabel, 'gps', true);
+                }
+                resolve({ ok: true, label: exactLabel || instantNearest, lat, lng, source: 'gps' });
+              } catch {
+                resolve({ ok: true, label: instantNearest, lat, lng, source: 'gps' });
+              }
+            },
+            async (geoErr) => {
+              setIsLocatingDevice(false);
+              // If user denied GPS on desktop/phone, offer clear message (and fallback to IP city only on timeout/unavailable)
+              if (geoErr?.code !== 1) {
+                try {
+                  const ipRes = await fetch('/api/geo/me');
+                  const ipData = ipRes.ok ? await ipRes.json() : null;
+                  if (ipData?.available && ipData.lat != null && ipData.lng != null) {
+                    const loc = applyResolved(ipData.lat, ipData.lng, ipData.label, 'ip', true);
+                    resolve({ ok: true, ...loc });
+                    return;
+                  }
+                } catch {}
+              }
+              const msg =
+                geoErr?.code === 1
+                  ? 'Location permission was blocked. Allow location in your browser settings, or type your UK town/postcode.'
+                  : 'Could not get your GPS location right now. Type your UK town or postcode instead.';
+              resolve({ ok: false, error: msg });
+            },
+            { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+          );
+        });
+      }
+
+      // Passive (non-interactive) detection: never triggers a browser permission prompt!
+      try {
+        if (navigator?.permissions?.query && navigator?.geolocation) {
+          const perm = await navigator.permissions.query({ name: 'geolocation' }).catch(() => null);
+          if (perm?.state === 'granted') {
+            return await new Promise((resolve) => {
+              navigator.geolocation.getCurrentPosition(
+                async (pos) => {
+                  const lat = pos.coords.latitude;
+                  const lng = pos.coords.longitude;
+                  const exactLabel = await resolveCoordsToUkPlaceName(lat, lng);
+                  const loc = applyResolved(lat, lng, exactLabel, 'gps', false);
+                  resolve({ ok: true, ...loc });
+                },
+                () => resolve({ ok: false }),
+                { enableHighAccuracy: false, timeout: 6000, maximumAge: 600000 }
+              );
+            });
+          }
+        }
+      } catch {}
+
+      // Fallback: zero-permission Vercel IP geolocation (works instantly on PC & phone in UK)
+      try {
+        const ipRes = await fetch('/api/geo/me');
+        const ipData = ipRes.ok ? await ipRes.json() : null;
+        if (ipData?.available && ipData.lat != null && ipData.lng != null) {
+          const loc = applyResolved(ipData.lat, ipData.lng, ipData.label, 'ip', false);
+          return { ok: true, ...loc };
+        }
+      } catch {}
+
+      return { ok: false };
+    },
+    [setAreaFilter]
+  );
+
   useEffect(() => {
     if (typeof window === 'undefined' || areaHydratedRef.current) return;
     areaHydratedRef.current = true;
@@ -533,6 +655,41 @@ export function AppProvider({ children }) {
       }
     } catch {}
   }, []);
+
+  // Silent phone/PC location detection on first visit (never triggers a popup; only auto-filters if clubs exist within 25 mi)
+  useEffect(() => {
+    if (typeof window === 'undefined' || autoGeoTriedRef.current) return;
+    if (areaFilter.isUserSet) return;
+    if (communities.length === 0) return;
+    // Skip if signed-in user already has a saved home town
+    if (effectiveUser?.id && (effectiveUser.location || effectiveUser.homeLat != null)) return;
+
+    autoGeoTriedRef.current = true;
+    detectDeviceLocation({ interactive: false, applyToFilter: false }).then((res) => {
+      if (!res?.ok || res.lat == null || res.lng == null) return;
+      // Only auto-apply a 25-mile filter when there's at least 1 active club nearby so visitors never land on an empty screen
+      const hasNearbyClub = communities.some((c) => {
+        const coords = resolveEntityCoords(c);
+        if (!coords) return false;
+        return haversineMiles(res.lat, res.lng, coords.lat, coords.lng) <= 25;
+      });
+      if (hasNearbyClub) {
+        setAreaFilterState((prev) =>
+          prev.isUserSet
+            ? prev
+            : {
+                label: res.label || 'Near You',
+                lat: res.lat,
+                lng: res.lng,
+                radiusMiles: 25,
+                region: null,
+                source: res.source,
+                isUserSet: false,
+              }
+        );
+      }
+    });
+  }, [communities, areaFilter.isUserSet, effectiveUser?.id, effectiveUser?.location, effectiveUser?.homeLat, detectDeviceLocation]);
 
   // Auto-default signed-in user to 20 miles around their profile home town if they haven't explicitly picked another area
   useEffect(() => {
@@ -1133,7 +1290,7 @@ export function AppProvider({ children }) {
           supabase.from('communities').select(PUBLIC_COMMUNITY_COLUMNS),
           supabase.from('channels').select('*'),
           supabase.from('events').select(PUBLIC_EVENT_COLUMNS),
-          supabase.from('event_rsvps').select('*'),
+          supabase.from('event_rsvps').select(PUBLIC_EVENT_RSVP_COLUMNS),
           supabase.from('community_memberships').select('*'),
         ]);
       if (!isMounted) return;
@@ -1200,8 +1357,9 @@ export function AppProvider({ children }) {
         supabase.from('event_comments').select('*'),
         supabase.from('sponsors').select(PUBLIC_SPONSOR_COLUMNS),
         supabase.from('sponsorship_assignments').select('*'),
+        supabase.from('prescribing_links').select('*').order('created_at', { ascending: false }),
       ])
-        .then(([revRes, pollsRes, pollVotesRes, cpRes, cpPassRes, evCommentsRes, sponsorsRes, assignRes]) => {
+        .then(([revRes, pollsRes, pollVotesRes, cpRes, cpPassRes, evCommentsRes, sponsorsRes, assignRes, rxLinksRes]) => {
           if (!isMounted) return;
           if (revRes && revRes.data) setReviews(revRes.data);
           if (pollsRes && pollsRes.data) setPolls(pollsRes.data);
@@ -1225,6 +1383,18 @@ export function AppProvider({ children }) {
           if (assignRes && !assignRes.error && Array.isArray(assignRes.data)) {
             setSponsorshipAssignments(assignRes.data);
           }
+          if (rxLinksRes && !rxLinksRes.error && Array.isArray(rxLinksRes.data)) {
+            setPrescribingLinks(
+              rxLinksRes.data.map((row) => ({
+                id: row.id,
+                name: row.label,
+                label: row.label,
+                communityId: row.community_id || null,
+                uses: Number(row.uses || 0),
+                created: row.created_at ? String(row.created_at).slice(0, 10) : '',
+              }))
+            );
+          }
         })
         .catch((err) => console.warn('Background secondary batch error:', err));
 
@@ -1243,8 +1413,11 @@ export function AppProvider({ children }) {
           supabase.rpc('get_my_private_user_fields'),
           supabase.rpc('get_my_led_community_secrets'),
           supabase.rpc('get_my_emergency_contact'),
+          supabase.rpc('get_my_accessible_waiver_signatures'),
+          supabase.rpc('get_my_accessible_community_private_meta'),
+          supabase.rpc('get_my_accessible_rsvp_private_fields'),
         ])
-          .then(([notifRes, readRes, privUserRes, ledSecretsRes, ecRes]) => {
+          .then(([notifRes, readRes, privUserRes, ledSecretsRes, ecRes, waiverSigsRes, commPrivMetaRes, rsvpPrivRes]) => {
             if (!isMounted) return;
             if (!notifRes.error && notifRes.data) {
               setNotifications(notifRes.data);
@@ -1288,6 +1461,72 @@ export function AppProvider({ children }) {
                   secretsMap[c.id] ? { ...c, ...secretsMap[c.id] } : c
                 )));
               }
+            }
+            // Merge RLS-scoped waiver signatures & private community metadata (only for caller + led clubs)
+            const waiversByComm = {};
+            if (!waiverSigsRes?.error && Array.isArray(waiverSigsRes.data)) {
+              waiverSigsRes.data.forEach((row) => {
+                if (!row?.community_id || !row?.user_id) return;
+                if (!waiversByComm[row.community_id]) waiversByComm[row.community_id] = {};
+                waiversByComm[row.community_id][row.user_id] = {
+                  signed_at: row.signed_at,
+                  name: row.name,
+                  typed_name: row.typed_name,
+                  photo_opt_out: Boolean(row.photo_opt_out),
+                  waiver_version: row.waiver_version || 'v1',
+                };
+              });
+            }
+            const privMetaByComm = {};
+            if (!commPrivMetaRes?.error && Array.isArray(commPrivMetaRes.data)) {
+              commPrivMetaRes.data.forEach((row) => {
+                if (row?.community_id) privMetaByComm[row.community_id] = row;
+              });
+            }
+            if (Object.keys(waiversByComm).length > 0 || Object.keys(privMetaByComm).length > 0) {
+              setCommunities((prev) =>
+                prev.map((c) => {
+                  const nextWaivers = waiversByComm[c.id];
+                  const nextPriv = privMetaByComm[c.id];
+                  if (!nextWaivers && !nextPriv) return c;
+                  return {
+                    ...c,
+                    ...(nextWaivers ? { waiver_signatures: { ...(c.waiver_signatures || {}), ...nextWaivers } } : {}),
+                    ...(nextPriv?.chapter_application_note ? { chapter_application_note: nextPriv.chapter_application_note } : {}),
+                    ...(nextPriv?.has_active_handover !== undefined ? { has_active_handover: Boolean(nextPriv.has_active_handover) } : {}),
+                  };
+                })
+              );
+            }
+            // Merge RLS-scoped private RSVP answers & payment status (only for caller + led events)
+            if (!rsvpPrivRes?.error && Array.isArray(rsvpPrivRes.data) && rsvpPrivRes.data.length > 0) {
+              const privByKey = new Map();
+              rsvpPrivRes.data.forEach((row) => {
+                if (row?.event_id && row?.user_id) {
+                  privByKey.set(`${row.event_id}::${row.user_id}`, row);
+                }
+              });
+              setEventRsvps((prev) => {
+                const next = { ...prev };
+                Object.keys(next).forEach((evId) => {
+                  let changed = false;
+                  const updatedList = (next[evId] || []).map((r) => {
+                    const hit = privByKey.get(`${evId}::${r.userId}`);
+                    if (!hit) return r;
+                    changed = true;
+                    const ps = hit.payment_status || r.paymentStatus || 'unpaid';
+                    return {
+                      ...r,
+                      answer: hit.answer ?? r.answer ?? null,
+                      paymentStatus: ps,
+                      payment_status: ps,
+                      hasStripeSession: r.hasStripeSession || (ps === 'paid' && r.ticketType === 'paid'),
+                    };
+                  });
+                  if (changed) next[evId] = updatedList;
+                });
+                return next;
+              });
             }
           })
           .catch((err) => console.warn('Background auth batch error:', err));
@@ -1429,7 +1668,7 @@ export function AppProvider({ children }) {
           tasks.push(
             Promise.all([
               supabase.from('events').select(PUBLIC_EVENT_COLUMNS),
-              supabase.from('event_rsvps').select('*'),
+              supabase.from('event_rsvps').select(PUBLIC_EVENT_RSVP_COLUMNS),
             ]).then(([evRes, rsvpRes]) => {
               if (!isMounted) return;
               if (!evRes.error && evRes.data) hydrateEvents(evRes.data);
@@ -1675,6 +1914,9 @@ export function AppProvider({ children }) {
   };
 
   const removeMember = async (communityId, memberId) => {
+    if (isSimulating && simulatorReadOnly) {
+      throw new Error('Read-Only Simulation Mode is active — tap "🔒 Safe" in the top bar to enable live writes.');
+    }
     setCommunityMemberships(prev => {
       const commMembers = prev[communityId] || [];
       return {
@@ -2015,6 +2257,9 @@ export function AppProvider({ children }) {
   };
 
   const broadcastNotification = async (communityId, title, message, targetUserIds = null, customLink = null) => {
+    if (isSimulating && simulatorReadOnly) {
+      throw new Error('Read-Only Simulation Mode is active — tap "🔒 Safe" in the top bar to send live broadcasts.');
+    }
     let recipientIds = [];
     if (Array.isArray(targetUserIds) && targetUserIds.length > 0) {
       recipientIds = targetUserIds;
@@ -2076,6 +2321,9 @@ export function AppProvider({ children }) {
   };
 
   const sendEventReminder = async (eventId, customMessage = null) => {
+    if (isSimulating && simulatorReadOnly) {
+      throw new Error('Read-Only Simulation Mode is active — tap "🔒 Safe" in the top bar to send live reminders.');
+    }
     let token = session?.access_token;
     if (!token) {
       const { data: sessionData } = await supabase.auth.getSession();
@@ -2860,6 +3108,9 @@ export function AppProvider({ children }) {
   };
 
   const cancelEvent = async (eventId) => {
+    if (isSimulating && simulatorReadOnly) {
+      throw new Error('Read-Only Simulation Mode is active — tap "🔒 Safe" in the top bar to cancel live events.');
+    }
     return await updateEvent(eventId, { status: 'cancelled' });
   };
 
@@ -3526,16 +3777,13 @@ export function AppProvider({ children }) {
           ? sourceLinks.filter(item => !item || (item.__type !== 'community_settings' && item.__type !== 'waiver_signatures' && item.__type !== 'event_crew_plans' && item.__type !== 'handover_invite'))
           : [];
         const preservedMeta = [];
-        if (targetComm.waiver_signatures && Object.keys(targetComm.waiver_signatures).length > 0) {
-          preservedMeta.push({ __type: 'waiver_signatures', byUser: targetComm.waiver_signatures });
-        }
+        // Keep waiver_signatures and handover_invite strictly OUT of public external_links (now stored in RLS-protected tables)
         if (targetComm.event_crew_plans && Object.keys(targetComm.event_crew_plans).length > 0) {
           preservedMeta.push({ __type: 'event_crew_plans', byEvent: targetComm.event_crew_plans });
         }
-        if (targetComm._handover_invite_entry) {
-          preservedMeta.push(targetComm._handover_invite_entry);
-        }
-        dbUpdates.external_links = [...baseLinks, ...preservedMeta, nextSettings];
+        const publicNextSettings = { ...nextSettings };
+        delete publicNextSettings.chapter_application_note;
+        dbUpdates.external_links = [...baseLinks, ...preservedMeta, publicNextSettings];
       }
 
       // Prevent throwing error for non-existent mock CRM columns
@@ -3609,6 +3857,9 @@ export function AppProvider({ children }) {
   };
 
   const deleteCommunity = async (communityId, confirmName) => {
+    if (isSimulating && simulatorReadOnly) {
+      throw new Error('Read-Only Simulation Mode is active — tap "🔒 Safe" in the top bar to delete communities.');
+    }
     const prevCommunities = [...communities];
     const prevMemberships = { ...communityMemberships };
     const prevEvents = [...events];
@@ -3663,11 +3914,14 @@ export function AppProvider({ children }) {
     const currentHighlights = community.highlights || [];
     const updatedHighlights = [newHighlight, ...currentHighlights];
     
-    // Attempt to persist to Supabase if a highlights JSONB column exists, otherwise just update state
+    // Persist via validated Server Action (never direct client table write)
     try {
-      await supabase.from('communities').update({ highlights: updatedHighlights }).eq('id', communityId);
+      const token = await getActiveToken();
+      if (token) {
+        await updateCommunityAction(communityId, { highlights: updatedHighlights }, token);
+      }
     } catch (e) {
-      console.warn("Could not persist highlights to DB (schema missing), updating local state only");
+      console.warn("Could not persist highlights via server action:", e?.message || e);
     }
     
     setCommunities(prev => prev.map(c => c.id === communityId ? { ...c, highlights: updatedHighlights } : c));
@@ -3767,7 +4021,7 @@ export function AppProvider({ children }) {
       impersonatedUserId,
       setImpersonatedUserId,
       exitSimulator,
-      isSimulating: (simulatedPersona !== 'real' && simulatedPersona !== 'admin') || Boolean(impersonatedUserId),
+      isSimulating,
       communities: communities.filter(c => !c.is_banned),
       allCommunities: communities,
       events,
@@ -3934,6 +4188,9 @@ export function AppProvider({ children }) {
         return res;
       },
       broadcastToChapters: async (parentCommunityId, payload) => {
+        if (isSimulating && simulatorReadOnly) {
+          throw new Error('Read-Only Simulation Mode is active — tap "🔒 Safe" in the top bar to send live broadcasts.');
+        }
         const token = await getActiveToken();
         return await broadcastToChaptersAction(parentCommunityId, payload, token);
       },
@@ -4041,8 +4298,38 @@ export function AppProvider({ children }) {
         return res;
       },
       sendCrewBroadcast: async (communityId, eventId, message) => {
+        if (isSimulating && simulatorReadOnly) throw new Error('Read-Only Simulation Mode is active — switch off Read-Only in the top amber bar to send live broadcasts.');
         const token = await getActiveToken();
         return await sendCrewBroadcastAction(communityId, eventId, message, token);
+      },
+      pushSafetyModulesToChapters: async (parentCommunityId) => {
+        if (isSimulating && simulatorReadOnly) throw new Error('Read-Only Simulation Mode is active — switch off Read-Only in the top amber bar to modify live chapters.');
+        const token = await getActiveToken();
+        const res = await pushSafetyModulesToChaptersAction(parentCommunityId, token);
+        await refreshData?.();
+        return res;
+      },
+      addPrescribingLink: async ({ label, communityId = null }) => {
+        const token = await getActiveToken();
+        const row = await createPrescribingLinkAction({ label, communityId }, token);
+        if (row?.id) {
+          const normalized = {
+            id: row.id,
+            name: row.label,
+            label: row.label,
+            communityId: row.community_id || null,
+            uses: Number(row.uses || 0),
+            created: row.created_at ? String(row.created_at).slice(0, 10) : new Date().toISOString().slice(0, 10),
+          };
+          setPrescribingLinks((prev) => [normalized, ...prev]);
+          return normalized;
+        }
+        return null;
+      },
+      removePrescribingLink: async (linkId) => {
+        const token = await getActiveToken();
+        await deletePrescribingLinkAction(linkId, token);
+        setPrescribingLinks((prev) => prev.filter((l) => l.id !== linkId));
       },
       declineChapter: async (chapterId, reason = '') => {
         const token = await getActiveToken();
@@ -4106,6 +4393,8 @@ export function AppProvider({ children }) {
       sponsorshipAssignments,
       prescribingLinks,
       setPrescribingLinks,
+      simulatorReadOnly,
+      setSimulatorReadOnly,
       pitchService,
       updateServiceStatus,
       refreshPartnerProposals,
@@ -4116,6 +4405,7 @@ export function AppProvider({ children }) {
       reduceMotion, setReduceMotion,
       extraHints, setExtraHints,
       areaFilter, setAreaFilter, clearAreaFilter,
+      deviceLocation, isLocatingDevice, detectDeviceLocation,
       getAffinityScore: (community) => {
         if (!user?.affinityProfile && !user?.interests) return 0;
 

@@ -24,7 +24,7 @@ import {
  *   📍 Tunbridge Wells · Within 20 mi ▾  (or  📍 All UK · Set your town ▾)
  */
 export default function AreaFilterBar({ communities = [], compact = false }) {
-  const { areaFilter, setAreaFilter, clearAreaFilter } = useAppContext();
+  const { areaFilter, setAreaFilter, clearAreaFilter, deviceLocation, isLocatingDevice, detectDeviceLocation } = useAppContext();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
@@ -171,35 +171,23 @@ export default function AreaFilterBar({ communities = [], compact = false }) {
     setOpen(false);
   };
 
-  const handleUseMyLocation = () => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      setGeoError('Location services are unavailable in this browser.');
-      return;
-    }
+  const handleUseMyLocation = async () => {
     setIsLocating(true);
     setGeoError('');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const { latitude, longitude } = pos.coords;
-        const nextRadius =
-          areaFilter.radiusMiles === 'all' ? DEFAULT_RADIUS_MILES : areaFilter.radiusMiles || DEFAULT_RADIUS_MILES;
-        setAreaFilter({
-          label: 'Near You',
-          lat: latitude,
-          lng: longitude,
-          radiusMiles: nextRadius,
-          region: null,
-          isUserSet: true,
-        });
-        setIsLocating(false);
+    try {
+      const res = await detectDeviceLocation({ interactive: true, applyToFilter: true });
+      if (res?.ok) {
         setOpen(false);
-      },
-      () => {
-        setIsLocating(false);
-        setGeoError('Could not access GPS. Type your UK town or postcode above instead.');
-      },
-      { enableHighAccuracy: false, timeout: 8000 }
-    );
+      } else {
+        setGeoError(res?.error || 'Could not access location. Type your UK town or postcode above instead.');
+        setOpen(true);
+      }
+    } catch {
+      setGeoError('Could not access location. Type your UK town or postcode above instead.');
+      setOpen(true);
+    } finally {
+      setIsLocating(false);
+    }
   };
 
   const hasCoordRadius = areaFilter?.lat != null && areaFilter?.lng != null && areaFilter?.radiusMiles !== 'all';
@@ -262,6 +250,44 @@ export default function AreaFilterBar({ communities = [], compact = false }) {
           }}
         />
       </button>
+
+      {/* 1-Tap Visible GPS "Near Me" Button (works on Phone & PC without opening dropdown) */}
+      {!hasCoordRadius && (
+        <button
+          type="button"
+          onClick={handleUseMyLocation}
+          disabled={isLocating || isLocatingDevice}
+          aria-label="Use my current phone or computer location"
+          className="interactive-press"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '5px',
+            padding: compact ? '6px 11px' : '8px 12px',
+            borderRadius: '999px',
+            background: 'rgba(235, 87, 56, 0.12)',
+            border: '1px solid rgba(235, 87, 56, 0.36)',
+            color: 'var(--brand-accent)',
+            fontSize: compact ? '0.76rem' : '0.8rem',
+            fontWeight: 800,
+            cursor: isLocating || isLocatingDevice ? 'wait' : 'pointer',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {isLocating || isLocatingDevice ? (
+            <Loader2 size={13} className="spin" />
+          ) : (
+            <Crosshair size={14} weight="bold" />
+          )}
+          <span>
+            {isLocating || isLocatingDevice
+              ? 'Locating…'
+              : deviceLocation?.label && deviceLocation.label !== 'Near You'
+                ? `Near ${deviceLocation.label}`
+                : 'Near Me'}
+          </span>
+        </button>
+      )}
 
       {/* Quick 1-click Radius Dropdown when user has a town active */}
       {hasCoordRadius && (

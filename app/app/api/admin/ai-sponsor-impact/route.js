@@ -2,19 +2,9 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
 import { buildSponsorImpactEmail } from '../../../../src/lib/sponsorReportTemplate';
+import { isPlatformAdminEmail } from '../../../../src/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
-
-const ADMIN_EMAILS = [
-  'msf199@hotmail.com',
-  'mattfenton123@gmail.com',
-  'matthewfenton123@gmail.com',
-  'matt@inspiredventures.co.uk',
-  'alex@maorecommunity.co.uk',
-  'alex@morecommunity.co.uk',
-  'matt@morecommunity.app',
-  'alex@morecommunity.app',
-];
 
 function getServiceDb() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co';
@@ -33,7 +23,7 @@ async function requireAdmin(request) {
   if (error || !user?.email) {
     return { ok: false, status: 401, error: 'Session expired.' };
   }
-  if (!ADMIN_EMAILS.includes(user.email.toLowerCase())) {
+  if (!isPlatformAdminEmail(user.email)) {
     return { ok: false, status: 403, error: 'Admin access required.' };
   }
   return { ok: true, user, db };

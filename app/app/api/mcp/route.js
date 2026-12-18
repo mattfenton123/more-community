@@ -23,13 +23,13 @@ const MCP_TOOLS = [
   {
     name: 'search_local_events',
     description:
-      'Search live upcoming in-person community events on More Community (Royal Tunbridge Wells, Kent & East Sussex, UK). Returns real dates, locations, free/ticket prices, spots remaining, open carpool seats, verified host status, and human-fit signals (beginner-friendly, solo-friendly, dog-friendly, alcohol-free).',
+      'Search live upcoming in-person community events across the UK on More Community. Returns real dates, locations, free/ticket prices, spots remaining, open carpool seats, verified host status, and human-fit signals (beginner-friendly, solo-friendly, dog-friendly, alcohol-free).',
     inputSchema: {
       type: 'object',
       properties: {
         town: {
           type: 'string',
-          description: 'Optional town, village, postcode, or county (e.g. "Tunbridge Wells", "Heathfield", "Eastbourne", "Kent", "TN2").',
+          description: 'Optional UK town, village, postcode, or county (e.g. "Bath", "Brighton", "Bristol", "Tunbridge Wells", "Edinburgh", "BS1").',
         },
         q: {
           type: 'string',
@@ -92,7 +92,7 @@ const MCP_TOOLS = [
       properties: {
         town: {
           type: 'string',
-          description: 'Optional town or county (e.g. "Tunbridge Wells", "Heathfield", "Eastbourne", "Kent").',
+          description: 'Optional UK town, city, or county (e.g. "Bath", "Bristol", "Brighton", "Kent", "Scotland").',
         },
         q: {
           type: 'string',

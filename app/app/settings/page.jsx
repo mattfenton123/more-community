@@ -63,6 +63,7 @@ export default function SettingsScreen() {
   const { signOut, authUser } = useAuth();
   const {
     user,
+    communities = [],
     updateUser,
     theme,
     setTheme,
@@ -83,6 +84,10 @@ export default function SettingsScreen() {
   const [selectedInterests, setSelectedInterests] = useState(() => user?.interests || []);
   const [isSavingInterests, setIsSavingInterests] = useState(false);
   const [showIceEditor, setShowIceEditor] = useState(false);
+  const [showWaiversDrawer, setShowWaiversDrawer] = useState(false);
+  const mySignedWaivers = (communities || [])
+    .filter((c) => user?.id && c?.waiver_signatures?.[user.id])
+    .map((c) => ({ community: c, sig: c.waiver_signatures[user.id] }));
   const [iceName, setIceName] = useState(() => user?.emergencyContactName || '');
   const [icePhone, setIcePhone] = useState(() => user?.emergencyContactPhone || '');
   const [isSavingIce, setIsSavingIce] = useState(false);
@@ -653,6 +658,63 @@ export default function SettingsScreen() {
                     </button>
                   </div>
                 </div>
+              )}
+              {mySignedWaivers.length > 0 && (
+                <>
+                  <MenuItem
+                    icon={<Shield size={18} />}
+                    label="My Signed Waivers & Photo Consent"
+                    subtext={`${mySignedWaivers.length} club waiver${mySignedWaivers.length === 1 ? '' : 's'} on file`}
+                    color="#0ea5e9"
+                    onClick={() => setShowWaiversDrawer((prev) => !prev)}
+                  />
+                  {showWaiversDrawer && (
+                    <div
+                      style={{
+                        padding: '14px',
+                        background: 'var(--surface-card)',
+                        border: '1px solid var(--hairline-border-strong)',
+                        borderRadius: '14px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px',
+                      }}
+                    >
+                      {mySignedWaivers.map(({ community: c, sig }) => (
+                        <div
+                          key={c.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '10px',
+                            padding: '8px 10px',
+                            borderRadius: '10px',
+                            background: 'var(--surface-elevated)',
+                            border: '1px solid var(--hairline-border)',
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div>
+                            <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)' }}>{c.name}</div>
+                            <div style={{ fontSize: '0.71rem', color: 'var(--ink-muted)' }}>
+                              Signed as {sig.typed_name || sig.name} · {sig.signed_at ? new Date(sig.signed_at).toLocaleDateString('en-GB') : 'On file'}
+                              {sig.photo_opt_out ? ' · 📷 No Photos' : ''}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => navigate.push(`/community/${c.id}`)}
+                            className="btn btn-outline interactive-press"
+                            style={{ padding: '4px 9px', borderRadius: '8px', fontSize: '0.72rem', fontWeight: 700 }}
+                          >
+                            View Club →
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </>
               )}
               <MenuItem
                 icon={<Shield size={18} />}

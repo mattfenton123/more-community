@@ -5,6 +5,7 @@ import { useAppContext } from '../../src/context/AppContext';
 import { MapPin, Users, Heartbeat as HeartPulse, ArrowRight, Compass } from '@phosphor-icons/react';
 import { FALLBACK_IMAGES } from '../../src/lib/constants';
 import { getCommunityLocation } from '../../src/lib/location';
+import { supabase } from '../../src/lib/supabaseClient';
 import { useToast } from '../../src/components/Toast';
 
 export default function InvitePageWrapper() {
@@ -84,6 +85,9 @@ function InvitePage() {
     }
     setJoining(true);
     try {
+      if (code && !isHandoverInvite) {
+        supabase.rpc('redeem_prescribing_link', { p_code: code }).catch(() => {});
+      }
       if (typeof joinCommunity === 'function') {
         await joinCommunity(community.id);
       }

@@ -1131,3 +1131,45 @@ export function getUkRegionForEntity(entity, fallbackCommunity = null) {
   }
   return 'United Kingdom';
 }
+
+/**
+ * Finds the closest known UK town from UK_TOWN_COORDS within maxMiles (instant, zero network).
+ */
+export function findNearestUkTown(lat, lng, maxMiles = 14) {
+  const la = Number(lat);
+  const lo = Number(lng);
+  if (!Number.isFinite(la) || !Number.isFinite(lo)) return null;
+  let best = null;
+  let bestDist = Infinity;
+  for (const town of UK_TOWN_COORDS) {
+    const d = haversineMiles(la, lo, town.lat, town.lng);
+    if (d < bestDist) {
+      bestDist = d;
+      best = town;
+    }
+  }
+  if (best && bestDist <= maxMiles) {
+    return { name: best.name, region: best.region, distanceMiles: bestDist };
+  }
+  return null;
+}
+
+/**
+ * Resolves device (lat, lng) into a clean human-readable UK town name.
+ * Uses instant local lookup if right in a known town, and calls /api/geo/me reverse-geocode for exact villages/towns.
+ */
+export async function resolveCoordsToUkPlaceName(lat, lng) {
+  const nearest = findNearestUkTown(lat, lng, 6);
+  try {
+    const res = await fetch(`/api/geo/me?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`);
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.available && data?.label && data.label !== 'Near You') {
+        return data.label;
+      }
+    }
+  } catch {}
+  if (nearest?.name) return nearest.name;
+  const broader = findNearestUkTown(lat, lng, 18);
+  return broader?.name || 'Near You';
+}

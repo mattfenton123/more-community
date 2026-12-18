@@ -44,7 +44,7 @@ const CouncilActivityChart = dynamic(
 export default function CouncilDashboard() {
   const router = useRouter();
   const { toast } = useToast();
-  const { user, isLoading, communities = [], events = [], communityMemberships = {}, eventRsvps = {}, prescribingLinks = [], setPrescribingLinks } = useAppContext();
+  const { user, isLoading, communities = [], events = [], communityMemberships = {}, eventRsvps = {}, prescribingLinks = [], addPrescribingLink } = useAppContext();
   const [activeTab, setActiveTab] = useState('overview');
   const [newLinkName, setNewLinkName] = useState('');
 
@@ -152,20 +152,18 @@ export default function CouncilDashboard() {
     return buckets;
   }, [publicEvents, eventRsvps]);
 
-  const generateLink = () => {
+  const generateLink = async () => {
     if (!newLinkName.trim()) {
       toast.info('Enter a cohort name', 'Give this social prescribing link a short name first.');
       return;
     }
-    const created = {
-      id: `lnk-${Date.now()}`,
-      name: newLinkName.trim(),
-      created: new Date().toISOString().split('T')[0],
-      uses: 0
-    };
-    setPrescribingLinks([created, ...(prescribingLinks || [])]);
-    setNewLinkName('');
-    toast.success('Prescription link created!', 'Ready to copy and share with patients.');
+    try {
+      await addPrescribingLink?.({ label: newLinkName.trim() });
+      setNewLinkName('');
+      toast.success('Prescription link saved!', 'Persisted live across devices — ready to copy and share with patients.');
+    } catch (err) {
+      toast.error('Could not save link', err?.message || 'Please try again.');
+    }
   };
 
   const handleExportReport = () => {

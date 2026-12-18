@@ -97,7 +97,7 @@ const MAX_TARGET_PEOPLE = 100;
 export default function PitchIdeaModal({
   isOpen,
   onClose,
-  defaultTown = 'Tunbridge Wells',
+  defaultTown = '',
   initialCategory = null,
   onCreated,
   toast,
@@ -115,7 +115,7 @@ export default function PitchIdeaModal({
   const [tagline, setTagline] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState(PRIMARY_PITCH_CATEGORIES[0]);
-  const [town, setTown] = useState(defaultTown || 'Tunbridge Wells');
+  const [town, setTown] = useState(defaultTown || '');
   const [typicalDay, setTypicalDay] = useState('');
   const [minPeople, setMinPeople] = useState(8);
   const [hostPreference, setHostPreference] = useState('will_host'); // 'will_host' | 'seeking_host'
@@ -177,7 +177,7 @@ export default function PitchIdeaModal({
           tagline: tagline.trim(),
           description: description.trim(),
           category,
-          town: town.trim() || 'Tunbridge Wells',
+          town: town.trim() || 'Local UK Area',
           typicalDay: typicalDay.trim(),
           minPeople: safeMinPeople,
           hostPreference,
@@ -350,7 +350,7 @@ export default function PitchIdeaModal({
                 maxLength={60}
                 value={town}
                 onChange={(e) => setTown(e.target.value)}
-                placeholder="Tunbridge Wells"
+                placeholder="e.g. Bath, Brighton, York, or postcode"
                 style={{
                   width: '100%',
                   minHeight: '46px',

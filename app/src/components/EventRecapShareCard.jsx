@@ -12,7 +12,7 @@ export default function EventRecapShareCard({ event, community, attendeeCount = 
 
   const eventTitle = event?.title || 'Community Meetup';
   const communityName = community?.name || event?.communityName || 'Local Community';
-  const location = formatShareLocation(event?.location, 'Tunbridge Wells');
+  const location = formatShareLocation(event?.location, 'your local area');
   const isPast = isEventPast(event);
   const rawCount = typeof attendeeCount === 'number'
     ? attendeeCount

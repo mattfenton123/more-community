@@ -119,6 +119,7 @@ export default function SettingsTab({
   updateCommunity,
   uploadImage,
   generateChapterHandoverCode,
+  pushSafetyModulesToChapters,
   stepDownFromChapter,
   parentCommunity = null,
   onSteppedDown,
@@ -133,6 +134,7 @@ export default function SettingsTab({
   const [handoverLink, setHandoverLink] = useState('');
   const [isGeneratingHandover, setIsGeneratingHandover] = useState(false);
   const [isSteppingDown, setIsSteppingDown] = useState(false);
+  const [isSyncingSafetyChapters, setIsSyncingSafetyChapters] = useState(false);
   const [externalJoinInput, setExternalJoinInput] = useState(community?.external_join_url || community?.website || '');
   const [organiserLabelInput, setOrganiserLabelInput] = useState(community?.organiser_display_label || '');
   const [logoUrlInput, setLogoUrlInput] = useState(community?.logo_url || '');
@@ -1020,14 +1022,43 @@ export default function SettingsTab({
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setModalType('chapter-info')}
-                      className="btn btn-outline interactive-press"
-                      style={{ padding: '6px 12px', fontSize: '0.78rem', borderRadius: '8px', color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.4)' }}
-                    >
-                      Open Multi-Chapter HQ →
-                    </button>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => setModalType('chapter-info')}
+                        className="btn btn-outline interactive-press"
+                        style={{ padding: '6px 12px', fontSize: '0.78rem', borderRadius: '8px', color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.4)' }}
+                      >
+                        Open Multi-Chapter HQ →
+                      </button>
+                      {isRootCommunity && activeSisterChapters.length > 0 && typeof pushSafetyModulesToChapters === 'function' && (
+                        <button
+                          type="button"
+                          disabled={isSyncingSafetyChapters}
+                          onClick={async () => {
+                            const ok = await confirm({
+                              title: 'Sync Safety & Waivers to All Chapters?',
+                              message: `This updates the waiver text, safeguarding lead, and First-Timer Guide on all ${activeSisterChapters.length} official chapter${activeSisterChapters.length === 1 ? '' : 's'} to match HQ, while leaving local chapter dates and photos untouched.`,
+                              confirmLabel: 'Sync to All Chapters',
+                            });
+                            if (!ok) return;
+                            setIsSyncingSafetyChapters(true);
+                            try {
+                              const res = await pushSafetyModulesToChapters(community.id);
+                              toast.success('Chapters Synced ✓', `Updated safety modules across ${res?.updatedCount || 0} chapter(s).`);
+                            } catch (err) {
+                              toast.error('Sync Failed', err?.message || 'Could not sync chapters.');
+                            } finally {
+                              setIsSyncingSafetyChapters(false);
+                            }
+                          }}
+                          className="btn btn-outline interactive-press"
+                          style={{ padding: '6px 12px', fontSize: '0.76rem', borderRadius: '8px', color: '#10b981', borderColor: 'rgba(16, 185, 129, 0.4)', fontWeight: 700 }}
+                        >
+                          {isSyncingSafetyChapters ? 'Syncing…' : '🛡️ Push Waiver & Safety to Chapters'}
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {/* Flexible Parent/Child Royalty Selector (Root/Parent Communities Only) */}

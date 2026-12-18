@@ -7,17 +7,8 @@ import { getDefaultAvatar } from '../../../../src/lib/avatar';
 import { findExistingUserByEmail } from '../../../../src/lib/guestDedupe';
 import { checkRateLimit } from '../../../../src/lib/rateLimit';
 import { logAiDiscoveryEvent } from '../../../../src/lib/aiAttribution';
-
-const ADMIN_EMAILS = [
-  'msf199@hotmail.com',
-  'mattfenton123@gmail.com',
-  'matthewfenton123@gmail.com',
-  'matt@inspiredventures.co.uk',
-  'alex@maorecommunity.co.uk',
-  'alex@morecommunity.co.uk',
-  'matt@morecommunity.app',
-  'alex@morecommunity.app',
-];
+import { isPlatformAdminEmail } from '../../../../src/lib/adminAuth';
+import { computeWaiverVersion, DEFAULT_CLUB_WAIVER_TEXT } from '../../../../src/lib/communityExtras';
 
 function isValidServiceRoleKey(key, url) {
   if (!key) return false;
@@ -50,7 +41,7 @@ function getDbClient() {
 
 async function isEventLeaderOrAdmin(db, authUser, event) {
   if (!authUser?.id || !event) return false;
-  if (authUser.email && ADMIN_EMAILS.includes(authUser.email.toLowerCase())) return true;
+  if (isPlatformAdminEmail(authUser.email)) return true;
   if (event.host_id && event.host_id === authUser.id) return true;
 
   const commIds = [
@@ -98,6 +89,7 @@ export async function POST(request) {
       paymentMethod = 'free', // 'free' | 'cash_paid' | 'cash_pending' | 'card'
       cashAmount = 0,
       waiverAccepted = false,
+      photoOptOut = false,
       waiverRecordedBy = 'self_qr',
       aiReferralSource = null,
       emergencyContactName = '',
@@ -119,7 +111,7 @@ export async function POST(request) {
     // 1. Fetch Event + Community details
     const { data: event, error: eventErr } = await db
       .from('events')
-      .select('*, communities(id, name, image, visibility, is_private, is_banned)')
+      .select('*, communities(id, name, image, visibility, is_private, is_banned, external_links)')
       .eq('id', eventId)
       .maybeSingle();
 
@@ -162,7 +154,19 @@ export async function POST(request) {
 
     // Enforce event/community eligibility for public self-service guest RSVPs
     const comm = event.communities;
+    const commLinks = Array.isArray(comm?.external_links) ? comm.external_links : [];
+    const commSettings = commLinks.find((i) => i && i.__type === 'community_settings') || {};
+    const clubEnabledModules = Array.isArray(commSettings.enabled_modules) ? commSettings.enabled_modules : [];
+    const clubRequiresWaiver = Boolean(commSettings.require_waiver || clubEnabledModules.includes('waiver'));
+    const clubWaiverText = String(commSettings.waiver_text || '').trim() || DEFAULT_CLUB_WAIVER_TEXT;
+
     if (!isLeaderCaller) {
+      if (clubRequiresWaiver && !waiverAccepted) {
+        return NextResponse.json(
+          { error: 'Please accept this club\'s participation waiver before reserving your spot.' },
+          { status: 400 }
+        );
+      }
       if (event.status && event.status !== 'published') {
         return NextResponse.json({ error: 'RSVPs are closed for this event.' }, { status: 400 });
       }
@@ -337,6 +341,26 @@ export async function POST(request) {
         );
       } catch (ecErr) {
         console.warn('[GuestRSVP] Could not save emergency contact:', ecErr?.message || ecErr);
+      }
+    }
+
+    // 3c. Log signed club digital waiver into RLS-protected community_waiver_signatures table
+    if (waiverAcceptedAt && event?.community_id && hasServiceRole) {
+      try {
+        await db.from('community_waiver_signatures').upsert(
+          {
+            community_id: event.community_id,
+            user_id: guestId,
+            name: cleanName,
+            typed_name: cleanName,
+            photo_opt_out: Boolean(photoOptOut),
+            waiver_version: computeWaiverVersion(clubWaiverText),
+            signed_at: waiverAcceptedAt,
+          },
+          { onConflict: 'community_id,user_id' }
+        );
+      } catch (waiverErr) {
+        console.warn('[GuestRSVP] Could not record waiver signature:', waiverErr?.message || waiverErr);
       }
     }
 

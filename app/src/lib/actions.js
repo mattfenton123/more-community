@@ -28,6 +28,7 @@ import {
   DEFAULT_CLUB_WAIVER_TEXT,
   computeWaiverVersion,
 } from './communityExtras';
+import { ADMIN_EMAILS, isPlatformAdminEmail } from './adminAuth';
 
 function isValidServiceRoleKey(key, url) {
   if (!key) return false;
@@ -75,17 +76,6 @@ function getSupabaseClient(token) {
   return supabaseAdmin;
 }
 
-const ADMIN_EMAILS = [
-  'msf199@hotmail.com',
-  'mattfenton123@gmail.com',
-  'matthewfenton123@gmail.com',
-  'matt@inspiredventures.co.uk',
-  'alex@maorecommunity.co.uk',
-  'alex@morecommunity.co.uk',
-  'matt@morecommunity.app',
-  'alex@morecommunity.app'
-];
-
 function isUserRecordSuspended(row) {
   if (!row) return false;
   if (row.is_suspended === true || row.role === 'Suspended') return true;
@@ -130,14 +120,14 @@ async function verifyUser(token, expectedUserId, { allowSuspended = false } = {}
 
 async function verifyAdmin(token) {
   const user = await verifyUser(token);
-  if (!user.email || !ADMIN_EMAILS.includes(user.email.toLowerCase())) {
+  if (!isPlatformAdminEmail(user.email)) {
     throw new Error("Forbidden: Admin access required");
   }
   return user;
 }
 
 function isAdminUser(user) {
-  return !!(user?.email && ADMIN_EMAILS.includes(user.email.toLowerCase()));
+  return isPlatformAdminEmail(user?.email);
 }
 
 // Returns 'Leader' | 'Co-Leader' | 'Member' | null for a user in a community.
@@ -387,6 +377,7 @@ export async function createCommunityAction(communityData, token) {
       communityData.chapter_application_note ?? requestedSettings.chapter_application_note ?? ''
     ).trim().slice(0, 500);
 
+    // Keep chapter_application_note strictly OUT of public external_links (persisted in RLS-protected community_private_meta below)
     const packed = packCommunitySettingsRow(
       { tags: safeTags, external_links: safeExternalLinks },
       {
@@ -394,11 +385,12 @@ export async function createCommunityAction(communityData, token) {
         chapter_status: lockedStatus,
         chapter_royalty: lockedRoyalty,
         umbrella_pli_covers_chapters: false,
-        chapter_application_note: cleanNote,
+        chapter_application_note: '',
       }
     );
     safeTags = packed.tags;
     safeExternalLinks = packed.external_links;
+    communityData._privateChapterNote = cleanNote;
 
     if (!isParentOwnerOrAdmin && parentRow.leader_id) {
       parentToNotify = parentRow;
@@ -434,6 +426,22 @@ export async function createCommunityAction(communityData, token) {
   }).select().single();
 
   if (error) throw new Error(error.message);
+
+  // Store private chapter application note in RLS-protected community_private_meta (never public external_links)
+  if (communityData._privateChapterNote) {
+    try {
+      await supabaseAdmin.from('community_private_meta').upsert(
+        {
+          community_id: data.id,
+          chapter_application_note: communityData._privateChapterNote,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'community_id' }
+      );
+    } catch (noteErr) {
+      console.warn('[createCommunityAction] Could not save private chapter note:', noteErr?.message);
+    }
+  }
 
   // Notify Founding HQ immediately if someone applied for a chapter
   if (parentToNotify?.leader_id && parentToNotify.leader_id !== creatorId) {
@@ -6259,23 +6267,25 @@ export async function generateChapterHandoverCodeAction(chapterId, token, option
   const handoverCode = `HO-${randomBytes(12).toString('hex').toUpperCase()}`;
   const tokenHash = createHash('sha256').update(handoverCode).digest('hex');
 
-  const existingLinks = Array.isArray(chapter.external_links) ? chapter.external_links : [];
-  const nextExternalLinks = [
-    ...existingLinks.filter((item) => !item || item.__type !== 'handover_invite'),
+  // Store handover token hash privately in community_private_meta (and scrub any legacy public external_links entry)
+  const { error: metaErr } = await supabaseAdmin.from('community_private_meta').upsert(
     {
-      __type: 'handover_invite',
-      token_hash: tokenHash,
-      prev_role: keepAsCoLeader ? 'Co-Leader' : 'remove',
-      created_by: user.id,
-      created_at: new Date().toISOString(),
+      community_id: chapterId,
+      handover_token_hash: tokenHash,
+      handover_prev_role: keepAsCoLeader ? 'Co-Leader' : 'remove',
+      handover_created_by: user.id,
+      handover_created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
     },
-  ];
+    { onConflict: 'community_id' }
+  );
+  if (metaErr) throw new Error(metaErr.message);
 
-  const { error: updErr } = await supabaseAdmin
-    .from('communities')
-    .update({ external_links: nextExternalLinks })
-    .eq('id', chapterId);
-  if (updErr) throw new Error(updErr.message);
+  const existingLinks = Array.isArray(chapter.external_links) ? chapter.external_links : [];
+  if (existingLinks.some((item) => item && item.__type === 'handover_invite')) {
+    const cleanedLinks = existingLinks.filter((item) => !item || item.__type !== 'handover_invite');
+    await supabaseAdmin.from('communities').update({ external_links: cleanedLinks }).eq('id', chapterId);
+  }
 
   return { chapterId, code: handoverCode, keepAsCoLeader };
 }
@@ -6288,29 +6298,37 @@ export async function claimChapterHandoverAction(chapterId, code, token) {
   const user = await verifyUser(token);
   if (!chapterId || !code) throw new Error('Invalid handover link');
 
-  const { data: chapter, error: chErr } = await supabaseAdmin
-    .from('communities')
-    .select('id, name, leader_id, tags, external_links, invite_code')
-    .eq('id', chapterId)
-    .maybeSingle();
+  const [{ data: chapter, error: chErr }, { data: privMeta }] = await Promise.all([
+    supabaseAdmin
+      .from('communities')
+      .select('id, name, leader_id, tags, external_links, invite_code')
+      .eq('id', chapterId)
+      .maybeSingle(),
+    supabaseAdmin
+      .from('community_private_meta')
+      .select('handover_token_hash, handover_prev_role')
+      .eq('community_id', chapterId)
+      .maybeSingle(),
+  ]);
 
   if (chErr || !chapter) throw new Error('Community not found');
 
   const existingLinks = Array.isArray(chapter.external_links) ? chapter.external_links : [];
-  const handoverEntry = existingLinks.find((item) => item && item.__type === 'handover_invite');
+  const legacyHandoverEntry = existingLinks.find((item) => item && item.__type === 'handover_invite');
+  const storedHash = privMeta?.handover_token_hash || legacyHandoverEntry?.token_hash || null;
+  const storedPrevRole = privMeta?.handover_prev_role || legacyHandoverEntry?.prev_role || 'Co-Leader';
   let isValid = false;
   let prevRole = 'Co-Leader';
 
-  if (handoverEntry?.token_hash && String(code).startsWith('HO-')) {
+  if (storedHash && String(code).startsWith('HO-')) {
     const providedHash = createHash('sha256').update(String(code)).digest('hex');
-    const a = Buffer.from(String(handoverEntry.token_hash), 'utf8');
+    const a = Buffer.from(String(storedHash), 'utf8');
     const b = Buffer.from(providedHash, 'utf8');
     if (a.length === b.length && timingSafeEqual(a, b)) {
       isValid = true;
-      prevRole = handoverEntry.prev_role === 'remove' ? 'remove' : 'Co-Leader';
+      prevRole = storedPrevRole === 'remove' ? 'remove' : 'Co-Leader';
     }
   } else if (chapter.invite_code && String(chapter.invite_code).startsWith('HO-') && chapter.invite_code === code) {
-    // Legacy fallback if an earlier code was generated in invite_code
     isValid = true;
   }
 
@@ -6319,7 +6337,6 @@ export async function claimChapterHandoverAction(chapterId, code, token) {
   }
 
   const prevLeaderId = chapter.leader_id;
-  // Promote any draft/directory community to full 'hosted' mode upon ownership handover
   const packed = packCommunitySettingsRow(
     {
       ...chapter,
@@ -6337,10 +6354,17 @@ export async function claimChapterHandoverAction(chapterId, code, token) {
   }
 
   // Clear handover token immediately so the link is strictly single-use
-  const { error: updErr } = await supabaseAdmin
-    .from('communities')
-    .update(updatePayload)
-    .eq('id', chapterId);
+  const [{ error: updErr }] = await Promise.all([
+    supabaseAdmin.from('communities').update(updatePayload).eq('id', chapterId),
+    supabaseAdmin
+      .from('community_private_meta')
+      .update({
+        handover_token_hash: null,
+        handover_prev_role: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('community_id', chapterId),
+  ]);
   if (updErr) throw new Error(updErr.message);
 
   await supabaseAdmin
@@ -6613,33 +6637,36 @@ export async function signCommunityWaiverAction(communityId, payloadOrToken, may
     }
   }
 
-  const sigEntry = existingLinks.find((item) => item && item.__type === 'waiver_signatures') || {
-    __type: 'waiver_signatures',
-    byUser: {},
-  };
   const signedAt = new Date().toISOString();
+  const displayName = userRow?.name || user.user_metadata?.full_name || cleanTypedName;
   const signatureRecord = {
     signed_at: signedAt,
-    name: userRow?.name || user.user_metadata?.full_name || cleanTypedName,
+    name: displayName,
     typed_name: cleanTypedName,
     photo_opt_out: photoOptOut,
     waiver_version: waiverVersion,
   };
-  const nextByUser = {
-    ...(sigEntry.byUser && typeof sigEntry.byUser === 'object' ? sigEntry.byUser : {}),
-    [user.id]: signatureRecord,
-  };
 
-  const nextExternalLinks = [
-    ...existingLinks.filter((item) => !item || item.__type !== 'waiver_signatures'),
-    { __type: 'waiver_signatures', byUser: nextByUser },
-  ];
+  // Atomic upsert into RLS-protected community_waiver_signatures table (never exposed in public external_links)
+  const { error: sigErr } = await supabaseAdmin.from('community_waiver_signatures').upsert(
+    {
+      community_id: communityId,
+      user_id: user.id,
+      name: displayName,
+      typed_name: cleanTypedName,
+      photo_opt_out: photoOptOut,
+      waiver_version: waiverVersion,
+      signed_at: signedAt,
+    },
+    { onConflict: 'community_id,user_id' }
+  );
+  if (sigErr) throw new Error(sigErr.message);
 
-  const { error: updErr } = await supabaseAdmin
-    .from('communities')
-    .update({ external_links: nextExternalLinks })
-    .eq('id', communityId);
-  if (updErr) throw new Error(updErr.message);
+  // Clean up any legacy waiver_signatures blob in public external_links if present
+  if (existingLinks.some((item) => item && item.__type === 'waiver_signatures')) {
+    const cleanedLinks = existingLinks.filter((item) => !item || item.__type !== 'waiver_signatures');
+    await supabaseAdmin.from('communities').update({ external_links: cleanedLinks }).eq('id', communityId);
+  }
 
   return {
     signed: true,
@@ -6973,4 +7000,140 @@ export async function sendCrewBroadcastAction(communityId, eventId, message, tok
   await supabaseAdmin.from('notifications').insert(notifRows);
 
   return { sent: crewUserIds.length };
+}
+
+/**
+ * Founding HQ 1-tap sync: pushes HQ's safety modules (waiver wording, safeguarding,
+ * first-timer kit & rhythm) to all approved child chapters while leaving local chapter
+ * dates, cover photos, and local settings untouched.
+ */
+export async function pushSafetyModulesToChaptersAction(parentCommunityId, token) {
+  const user = await verifyUser(token);
+  if (!parentCommunityId) throw new Error('Missing parent community ID');
+
+  const { data: parent } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id, tags, external_links')
+    .eq('id', parentCommunityId)
+    .maybeSingle();
+  if (!parent) throw new Error('Parent community not found');
+
+  if (!isAdminUser(user) && parent.leader_id !== user.id) {
+    throw new Error('Only the Founding Network Leader or a platform admin can sync safety settings across chapters.');
+  }
+
+  const parentSettings = parseCommunitySettingsRow(parent);
+  const { data: allComms } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, tags, external_links');
+
+  const childChapters = (allComms || []).filter((c) => {
+    if (c.id === parentCommunityId) return false;
+    const s = parseCommunitySettingsRow(c);
+    return s.parent_community_id === parentCommunityId && s.chapter_status !== 'declined';
+  });
+
+  let updatedCount = 0;
+  for (const ch of childChapters) {
+    const chSettings = parseCommunitySettingsRow(ch);
+    const mergedModules = Array.from(
+      new Set([
+        ...(Array.isArray(chSettings.enabled_modules) ? chSettings.enabled_modules : []),
+        ...(Array.isArray(parentSettings.enabled_modules) ? parentSettings.enabled_modules : []),
+      ])
+    );
+    const packed = packCommunitySettingsRow(ch, {
+      enabled_modules: mergedModules,
+      require_waiver: Boolean(parentSettings.require_waiver),
+      waiver_text: parentSettings.waiver_text || '',
+      safeguarding_enabled: Boolean(parentSettings.safeguarding_enabled),
+      safeguarding_lead_name: parentSettings.safeguarding_lead_name || '',
+      show_helpline_footer: Boolean(parentSettings.show_helpline_footer),
+      first_timer_rhythm: Array.isArray(parentSettings.first_timer_rhythm) ? parentSettings.first_timer_rhythm : [],
+      first_timer_kit: Array.isArray(parentSettings.first_timer_kit) ? parentSettings.first_timer_kit : [],
+    });
+    const { error } = await supabaseAdmin
+      .from('communities')
+      .update({ tags: packed.tags, external_links: packed.external_links })
+      .eq('id', ch.id);
+    if (!error) updatedCount += 1;
+  }
+
+  return { updatedCount, totalChapters: childChapters.length };
+}
+
+/**
+ * Persists a Council Social Prescribing referral link in public.prescribing_links.
+ */
+export async function createPrescribingLinkAction({ label, communityId = null }, token) {
+  const user = await verifyUser(token);
+  const { data: userRow } = await supabaseAdmin.from('users').select('role').eq('id', user.id).maybeSingle();
+  if (!isAdminUser(user) && userRow?.role !== 'council') {
+    throw new Error('Forbidden: Council or Admin access required.');
+  }
+  const cleanLabel = String(label || '').trim().slice(0, 120);
+  if (!cleanLabel) throw new Error('Please enter a link name.');
+
+  const id = `rx-${randomBytes(4).toString('hex')}`;
+  const { data, error } = await supabaseAdmin
+    .from('prescribing_links')
+    .insert({
+      id,
+      label: cleanLabel,
+      community_id: communityId || null,
+      uses: 0,
+      created_by: user.id,
+    })
+    .select('*')
+    .single();
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function deletePrescribingLinkAction(linkId, token) {
+  const user = await verifyUser(token);
+  const { data: userRow } = await supabaseAdmin.from('users').select('role').eq('id', user.id).maybeSingle();
+  if (!isAdminUser(user) && userRow?.role !== 'council') {
+    throw new Error('Forbidden: Council or Admin access required.');
+  }
+  if (!linkId) throw new Error('Missing link ID');
+  const { error } = await supabaseAdmin.from('prescribing_links').delete().eq('id', linkId);
+  if (error) throw new Error(error.message);
+  return { deleted: true, id: linkId };
+}
+
+/**
+ * Returns 30-day live impressions & clicks for sponsorships owned by the authenticated business sponsor.
+ */
+export async function getMySponsorAnalyticsAction(token) {
+  const user = await verifyUser(token);
+  const { data: mySponsors } = await supabaseAdmin
+    .from('sponsors')
+    .select('id, name, tier, status, proposal_id')
+    .eq('owner_user_id', user.id);
+
+  const sponsorIds = (mySponsors || []).map((s) => s.id).filter(Boolean);
+  if (sponsorIds.length === 0) return { bySponsor: {} };
+
+  const sinceIso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const { data: rows } = await supabaseAdmin
+    .from('sponsor_analytics_events')
+    .select('sponsor_id, event_type, created_at')
+    .in('sponsor_id', sponsorIds)
+    .gte('created_at', sinceIso)
+    .limit(5000);
+
+  const bySponsor = {};
+  sponsorIds.forEach((sid) => {
+    bySponsor[sid] = { views: 0, clicks: 0 };
+  });
+  (rows || []).forEach((r) => {
+    if (!bySponsor[r.sponsor_id]) bySponsor[r.sponsor_id] = { views: 0, clicks: 0 };
+    if (r.event_type === 'profile_view' || r.event_type === 'badge_impression') {
+      bySponsor[r.sponsor_id].views += 1;
+    } else if (r.event_type === 'website_click' || r.event_type === 'perk_click') {
+      bySponsor[r.sponsor_id].clicks += 1;
+    }
+  });
+  return { bySponsor, windowDays: 30 };
 }

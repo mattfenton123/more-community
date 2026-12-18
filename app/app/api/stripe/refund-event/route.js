@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { checkRateLimit } from '../../../../src/lib/rateLimit';
+import { isPlatformAdminEmail } from '../../../../src/lib/adminAuth';
 
 const stripeKey = (process.env.STRIPE_SECRET_KEY || '').trim();
 const isLiveStripe = Boolean(
@@ -22,19 +23,6 @@ const supabase = createClient(supabaseUrl, supabaseKey, {
 });
 
 export const maxDuration = 60;
-
-const ADMIN_EMAILS = [
-  'msf199@hotmail.com',
-  'mattfenton123@gmail.com',
-  'matthewfenton123@gmail.com',
-  'matt@inspiredventures.co.uk',
-  'alex@maorecommunity.co.uk',
-  'alex@morecommunity.co.uk',
-  'matt@morecommunity.app',
-  'alex@morecommunity.app',
-];
-
-const isPlatformAdminEmail = (email) => Boolean(email && ADMIN_EMAILS.includes(String(email).toLowerCase()));
 
 export async function POST(req) {
   try {

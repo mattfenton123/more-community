@@ -146,21 +146,41 @@ export default function SponsorCommunityModal({
   const [submittedResult, setSubmittedResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Reset cleanly whenever opened
+  // Reset cleanly whenever opened, restoring any saved draft from pre-login redirect
   useEffect(() => {
     if (isOpen) {
-      setStep(1);
-      setTier(
-        isMultiChapterNetwork
-          ? 'network_sponsor'
-          : clubCount >= 4
-            ? 'town_supporter'
-            : 'club_partner'
-      );
+      let restored = false;
+      try {
+        const rawDraft = typeof window !== 'undefined' ? sessionStorage.getItem('more_sponsor_draft_v1') : null;
+        if (rawDraft) {
+          const d = JSON.parse(rawDraft);
+          if (d && (!d.clubId || d.clubId === primaryClub?.id)) {
+            if (d.businessName) setBusinessName(d.businessName);
+            if (d.category) setCategory(d.category);
+            if (d.website) setWebsite(d.website);
+            if (d.perk) setPerk(d.perk);
+            if (d.tagline) setTagline(d.tagline);
+            if (d.noteToLeader) setNoteToLeader(d.noteToLeader);
+            if (d.tier) setTier(d.tier);
+            if (d.step) setStep(Number(d.step) || 2);
+            restored = true;
+          }
+        }
+      } catch {}
+      if (!restored) {
+        setStep(1);
+        setTier(
+          isMultiChapterNetwork
+            ? 'network_sponsor'
+            : clubCount >= 4
+              ? 'town_supporter'
+              : 'club_partner'
+        );
+      }
       setSubmittedResult(null);
       setErrorMsg('');
     }
-  }, [isOpen, clubCount, isMultiChapterNetwork]);
+  }, [isOpen, clubCount, isMultiChapterNetwork, primaryClub?.id]);
 
   const isDirty = !submittedResult && Boolean(businessName.trim() || tagline.trim() || noteToLeader.trim() || website.trim());
 
@@ -215,7 +235,28 @@ export default function SponsorCommunityModal({
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData?.session?.access_token;
       if (!token) {
-        throw new Error('Please sign in first to submit a sponsorship offer.');
+        try {
+          sessionStorage.setItem(
+            'more_sponsor_draft_v1',
+            JSON.stringify({
+              clubId: primaryClub?.id || null,
+              tier,
+              step: 3,
+              businessName,
+              category,
+              website,
+              perk,
+              tagline,
+              noteToLeader,
+            })
+          );
+        } catch {}
+        const returnPath = typeof window !== 'undefined' ? `${window.location.pathname}${window.location.search}` : '/partner';
+        toast.info('Draft Saved — Sign In to Submit', 'Your sponsorship pitch is saved and will restore right after sign-in.');
+        if (typeof window !== 'undefined') {
+          window.location.href = `/login?mode=signup&redirect=${encodeURIComponent(returnPath)}`;
+        }
+        return;
       }
 
       const res = await fetch('/api/partner-proposals', {
@@ -247,6 +288,9 @@ export default function SponsorCommunityModal({
       const json = await res.json();
       if (!res.ok) throw new Error(json?.error || 'Could not submit sponsorship offer');
 
+      try {
+        sessionStorage.removeItem('more_sponsor_draft_v1');
+      } catch {}
       setSubmittedResult(json.proposals || []);
       onSubmitted?.(json.proposals || []);
       refreshPartnerProposals?.();

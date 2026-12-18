@@ -109,7 +109,7 @@ export function getWhatsAppShareUrl(event, communityName, allEvents, refName = n
   const origin = typeof window !== 'undefined' ? window.location.origin : undefined;
   const cleanRef = refName ? String(refName).trim().split(/\s+/)[0].replace(/[^a-zA-Z0-9'-]/g, '') : undefined;
   const eventUrl = getEventUrl(event, { allEvents, origin, ref: cleanRef || undefined });
-  const cleanLoc = formatShareLocation(event.location, 'Tunbridge Wells');
+  const cleanLoc = formatShareLocation(event.location, 'Location on event page');
   const text = encodeURIComponent(
     `Hey! I'm going to ${event.title}${communityName ? ` with ${communityName}` : ''} — fancy joining? 🎉\n\n` +
     `📅 ${event.date} at ${event.time || '10:00'}\n` +

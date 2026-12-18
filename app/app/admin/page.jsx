@@ -73,6 +73,7 @@ import { hasValidRecordedInsurance } from '../../src/lib/insurance';
 import { isEventToday, isEventUpcoming, isEventPast } from '../../src/lib/calendar';
 import { supabase } from '../../src/lib/supabaseClient';
 import { getAdminUserEmailsAction, getSafetyReportsAction, resolveSafetyReportAction } from '../../src/lib/actions';
+import { ADMIN_EMAILS } from '../../src/lib/adminAuth';
 
 // ─── Shared Components ────────────────────────────────────
 const StatCard = ({ value, label, icon: Icon, color, accent, onClick, description }) => (
@@ -317,15 +318,6 @@ function extractUserEmail(u) {
   if (intMatch) return intMatch.replace('email:', '').trim();
   return '';
 }
-
-const ADMIN_EMAILS = [
-    'msf199@hotmail.com',
-    'mattfenton123@gmail.com',
-    'matthewfenton123@gmail.com',
-    'alex@morecommunity.co.uk',
-    'matt@morecommunity.app',
-    'alex@morecommunity.app'
-  ];
 
   // ─── Platform-wide computed stats ─────────────────────────
   const platformStats = useMemo(() => {

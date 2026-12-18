@@ -8,6 +8,7 @@ import {
   sendSponsorApprovedPaymentEmail,
   sendWorkshopApprovedEmail,
 } from '../../../src/lib/emailService';
+import { isPlatformAdminEmail } from '../../../src/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,20 +25,6 @@ const supabaseAdmin =
         auth: { autoRefreshToken: false, persistSession: false },
       })
     : null;
-
-const ADMIN_EMAILS = [
-  'msf199@hotmail.com',
-  'mattfenton123@gmail.com',
-  'matthewfenton123@gmail.com',
-  'matt@inspiredventures.co.uk',
-  'alex@maorecommunity.co.uk',
-  'alex@morecommunity.co.uk',
-  'matt@morecommunity.app',
-  'alex@morecommunity.app',
-];
-
-const isPlatformAdminEmail = (email) =>
-  Boolean(email && ADMIN_EMAILS.includes(String(email).toLowerCase()));
 
 function sanitizeUrl(raw) {
   const s = String(raw || '').trim();
