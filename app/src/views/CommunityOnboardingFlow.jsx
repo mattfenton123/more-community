@@ -2,7 +2,21 @@
 import { supabase } from '../lib/supabaseClient';
 import React, { useState, useRef, useEffect } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { ArrowRight, Camera, Check, Link as LinkIcon, CalendarBlank as Calendar, Image as ImageIcon, ChatCircle as MessageCircle, CaretLeft as ChevronLeft, Plus, X, MagnifyingGlass as Search, CheckCircle as CheckCircle2, Crop } from '@phosphor-icons/react';
+import {
+  ArrowRight,
+  Camera,
+  Check,
+  Link as LinkIcon,
+  Image as ImageIcon,
+  ChatCircle as MessageCircle,
+  CaretLeft as ChevronLeft,
+  Plus,
+  X,
+  MagnifyingGlass as Search,
+  CheckCircle as CheckCircle2,
+  Crop,
+  Sparkle as Sparkles,
+} from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from '../components/Toast';
 import { COMMUNITY_TAG_CATEGORIES, ALL_COMMUNITY_TAGS } from '../lib/constants';
@@ -14,7 +28,6 @@ import { cleanLocationName, parseLocationCoords, DEFAULT_TW_CENTER, geocodeLocat
 
 const CommunityRegionPicker = dynamic(() => import('../components/CommunityRegionPicker'), { ssr: false });
 const LocationPicker = dynamic(() => import('../components/LocationPicker'), { ssr: false });
-const StripeEmbeddedCheckoutModal = dynamic(() => import('../components/StripeEmbeddedCheckoutModal'), { ssr: false });
 const ImageCropModal = dynamic(() => import('../components/ImageCropModal'), { ssr: false });
 
 const SEGMENT_ICONS = {
@@ -22,10 +35,56 @@ const SEGMENT_ICONS = {
   'Social & Lifestyle': '☕',
   'Arts & Creative': '🎨',
   'Outdoors & Nature': '🌲',
-  'Tech, Games & Learning': '💻'
+  'Tech, Games & Learning': '💻',
 };
 
-function StepBasics({ name, setName, description, setDescription, chapterApplicationNote, setChapterApplicationNote, parentCommunity, fromPitchId, onGaugeInterest }) {
+const STARTER_KIT_PRESETS = [
+  {
+    id: 'social_light',
+    icon: '✨',
+    title: 'Simple Social Club',
+    badge: 'Clean & Minimal',
+    desc: 'Zero clutter. Events, RSVPs, chat, and a First-Timer Guide for newcomers.',
+    modules: ['first_timer'],
+    accent: 'var(--brand-accent)',
+  },
+  {
+    id: 'outdoor_wellbeing',
+    icon: '🌊',
+    title: 'Outdoor, Sport & Wellbeing',
+    badge: 'Waiver + what3words',
+    desc: 'Adds 1-tap UK Digital Waiver & ICE contact, what3words + Weather Swaps, Safeguarding & Donations.',
+    modules: ['waiver', 'outdoor', 'first_timer', 'safeguarding', 'fundraising', 'team_rota'],
+    accent: '#38bdf8',
+  },
+  {
+    id: 'big_events_crew',
+    icon: '🔥',
+    title: 'Big Events, Bonfire & Festivals',
+    badge: 'Crew Shifts & Marshals',
+    desc: 'Built for bonfire societies, village fetes & charity runs — marshal shift signups, committee checklists & crew pings.',
+    modules: ['crew_roster', 'waiver', 'outdoor', 'team_rota', 'fundraising'],
+    accent: '#f97316',
+  },
+];
+
+function StepBasics({
+  name,
+  setName,
+  description,
+  setDescription,
+  locationName,
+  setLocationName,
+  regionCoords,
+  setRegionCoords,
+  regionRadius,
+  setRegionRadius,
+  chapterApplicationNote,
+  setChapterApplicationNote,
+  parentCommunity,
+  fromPitchId,
+  onGaugeInterest,
+}) {
   const nameError = name.length > 0 && name.trim().length < 3;
   const descError = description.length > 0 && description.trim().length < 10;
   const noteError = Boolean(parentCommunity) && chapterApplicationNote.length > 0 && chapterApplicationNote.trim().length < 15;
@@ -33,8 +92,20 @@ function StepBasics({ name, setName, description, setDescription, chapterApplica
   return (
     <div className="step-wrapper">
       <div className="step-header">
-        <h2 className="step-title">{parentCommunity ? `Launch a Chapter of ${parentCommunity.name}` : fromPitchId ? 'Launch Your Unlocked Idea 🚀' : 'Start a Community'}</h2>
-        <p className="step-subtitle">{parentCommunity ? 'Expand an established community into your local town or village.' : fromPitchId ? 'People already tapped I’m In — let’s make your group official.' : "Let's build something great together."}</p>
+        <h2 className="step-title">
+          {parentCommunity
+            ? `Launch a Chapter of ${parentCommunity.name}`
+            : fromPitchId
+              ? 'Launch Your Unlocked Idea 🚀'
+              : 'Start a Community'}
+        </h2>
+        <p className="step-subtitle">
+          {parentCommunity
+            ? 'Bring an established community into your local UK town or village.'
+            : fromPitchId
+              ? 'People already tapped I’m In — let’s make your group official in 2 minutes.'
+              : '100% free forever for grassroots clubs, societies & local groups across the UK.'}
+        </p>
       </div>
 
       {!parentCommunity && !fromPitchId && typeof onGaugeInterest === 'function' && (
@@ -53,7 +124,8 @@ function StepBasics({ name, setName, description, setDescription, chapterApplica
           }}
         >
           <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
-            <strong style={{ color: 'var(--ink-primary)' }}>✨ Want to see who&rsquo;s interested first?</strong> Share a quick idea with people nearby — once enough tap &ldquo;I&rsquo;m In!&rdquo;, launch meetup #1 with confidence.
+            <strong style={{ color: 'var(--ink-primary)' }}>✨ Not sure if enough locals will show up?</strong>{' '}
+            Float a quick idea first — once enough people tap &ldquo;I&rsquo;m In!&rdquo;, launch with confidence.
           </div>
           <button
             type="button"
@@ -77,16 +149,18 @@ function StepBasics({ name, setName, description, setDescription, chapterApplica
       )}
 
       {parentCommunity && (
-        <div style={{
-          background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.1) 0%, var(--surface-card) 100%)',
-          border: '1.5px solid rgba(242, 114, 87, 0.35)',
-          borderRadius: '16px',
-          padding: '16px 18px',
-          marginBottom: '20px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '12px'
-        }}>
+        <div
+          style={{
+            background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.1) 0%, var(--surface-card) 100%)',
+            border: '1.5px solid rgba(242, 114, 87, 0.35)',
+            borderRadius: '16px',
+            padding: '16px 18px',
+            marginBottom: '20px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+          }}
+        >
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <img
               src={parentCommunity.image || parentCommunity.cover_image || 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b'}
@@ -103,33 +177,27 @@ function StepBasics({ name, setName, description, setDescription, chapterApplica
             </div>
           </div>
 
-          <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-            You are applying to launch an official local chapter. As a chapter leader, you run your own local meetups while upholding the proven ethos and verified route standards of the founding community.
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '8px' }}>
             <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '10px', padding: '10px 12px' }}>
-              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--brand-accent)', marginBottom: '3px' }}>
-                ⚖️ 1. Approval Gate
+              <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--brand-accent)', marginBottom: '3px' }}>
+                ⚖️ 1. HQ Approval Gate
               </div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
-                Your application goes directly to the Founding Leader of {parentCommunity.name}. Your chapter appears across the public network once approved.
+              <div style={{ fontSize: '0.73rem', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
+                Reviewed by {parentCommunity.name} HQ before appearing publicly on the UK chapter map.
               </div>
             </div>
 
             <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '10px', padding: '10px 12px' }}>
-              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--brand-accent)', marginBottom: '3px' }}>
-                💰 2. Payment & Revenue Split
+              <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--brand-accent)', marginBottom: '3px' }}>
+                💰 2. Fair Revenue Split
               </div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
+              <div style={{ fontSize: '0.73rem', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
                 {(() => {
                   const r = parentCommunity?.chapter_royalty !== undefined ? Math.min(25, Math.max(0, Number(parentCommunity.chapter_royalty))) : 5;
                   const keeps = 95 - r;
                   return (
                     <>
-                      <strong>You keep {keeps}%</strong> of local paid ticket revenue (before standard Stripe card fees of 1.5% + 20p):{' '}
-                      {r > 0 ? `${r}% supports the founding network and ` : '0% founding network royalty and '}
-                      5% is the More platform fee (£0 added for buyers; £0 on free events).
+                      Free sessions cost £0. On paid tickets you keep <strong>{keeps}%</strong> ({r}% HQ, 5% More, before Stripe fees).
                     </>
                   );
                 })()}
@@ -137,11 +205,11 @@ function StepBasics({ name, setName, description, setDescription, chapterApplica
             </div>
 
             <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '10px', padding: '10px 12px' }}>
-              <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--brand-accent)', marginBottom: '3px' }}>
+              <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--brand-accent)', marginBottom: '3px' }}>
                 📍 3. Local Autonomy
               </div>
-              <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
-                Pick your town, set your own meetup dates, and grow your local member base with full organiser authority.
+              <div style={{ fontSize: '0.73rem', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
+                Run your own local town dates and member list with inherited safety modules pre-loaded.
               </div>
             </div>
           </div>
@@ -152,32 +220,44 @@ function StepBasics({ name, setName, description, setDescription, chapterApplica
         <label className="input-label">Community Name</label>
         <input
           type="text"
-          placeholder="e.g. Tunbridge Wells Run Club"
+          placeholder={parentCommunity ? `e.g. ${parentCommunity.name} Bristol` : 'e.g. Lewes Bonfire Society, Bath Cold Dippers, York Run Club'}
           value={name}
-          onChange={e => setName(e.target.value)}
+          onChange={(e) => setName(e.target.value)}
           autoFocus
           className={`text-input ${nameError ? 'has-error' : ''}`}
         />
         {nameError ? (
           <span className="helper-text error">Name must be at least 3 characters.</span>
         ) : (
-          <span className="helper-text">This will be your community's public name.</span>
+          <span className="helper-text">Your public club, society, or chapter name.</span>
         )}
       </div>
 
       <div className="input-group">
-        <label className="input-label">Description & Vibe</label>
+        <label className="input-label">What is it &amp; who is it for?</label>
         <textarea
-          placeholder="What is this community about? Who is it for?"
+          placeholder="A couple of friendly sentences on what you do, the vibe, and who is welcome..."
           value={description}
-          onChange={e => setDescription(e.target.value)}
+          onChange={(e) => setDescription(e.target.value)}
           className={`textarea-input ${descError ? 'has-error' : ''}`}
         />
         {descError ? (
           <span className="helper-text error">Description must be at least 10 characters.</span>
         ) : (
-          <span className="helper-text">Briefly explain what members can expect.</span>
+          <span className="helper-text">Shown at the top of your club page and on the UK Discover map.</span>
         )}
+      </div>
+
+      <div className="input-group">
+        <label className="input-label">Town / Local Area</label>
+        <CommunityRegionPicker
+          locationName={locationName}
+          setLocationName={setLocationName}
+          coords={regionCoords}
+          onCoordsChange={setRegionCoords}
+          radius={regionRadius}
+          onRadiusChange={setRegionRadius}
+        />
       </div>
 
       {parentCommunity && (
@@ -201,12 +281,322 @@ function StepBasics({ name, setName, description, setDescription, chapterApplica
   );
 }
 
-function StepDetails({ targetAudience, setTargetAudience, cost, setCost, activityLevel, setActivityLevel, locationName, setLocationName, regionCoords, setRegionCoords, regionRadius, setRegionRadius, allowChapters, setAllowChapters, allowCarpool, setAllowCarpool }) {
+function StepFocusCoverAndKit({
+  tags,
+  toggleTag,
+  addCustomTag,
+  removeTag,
+  coverImagePreview,
+  handleImageSelect,
+  onOpenCropCurrent,
+  fileInputRef,
+  parentCommunity,
+  starterKitId,
+  setStarterKitId,
+}) {
+  const [activeSegment, setActiveSegment] = useState('Sports & Fitness');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [customTagInput, setCustomTagInput] = useState('');
+
+  const segments = Object.keys(COMMUNITY_TAG_CATEGORIES);
+
+  const handleAddCustom = (e) => {
+    if (e) e.preventDefault();
+    if (customTagInput.trim()) {
+      addCustomTag(customTagInput);
+      setCustomTagInput('');
+    }
+  };
+
+  const getSelectedCountForCategory = (cat) => {
+    const catTags = COMMUNITY_TAG_CATEGORIES[cat] || [];
+    return tags.filter((t) => catTags.includes(t)).length;
+  };
+
+  const filteredTags = searchQuery.trim()
+    ? ALL_COMMUNITY_TAGS.filter((t) => t.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+    : COMMUNITY_TAG_CATEGORIES[activeSegment] || [];
+
   return (
     <div className="step-wrapper">
       <div className="step-header">
-        <h2 className="step-title">The Details</h2>
-        <p className="step-subtitle">Help people decide if this community is right for them.</p>
+        <h2 className="step-title">Focus, Cover &amp; Club Kit</h2>
+        <p className="step-subtitle">Pick at least one tag, add a cover photo, and choose how simple or full-featured you want your page.</p>
+      </div>
+
+      {/* 1. Tags */}
+      <div style={{ marginBottom: '22px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <label className="input-label" style={{ margin: 0 }}>
+            1. Categories &amp; Tags ({tags.length} selected)
+          </label>
+          {tags.length > 0 && <span style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>Tap ✕ to remove</span>}
+        </div>
+
+        {tags.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', padding: '9px 11px', marginBottom: '10px', background: 'rgba(235, 87, 56,0.06)', borderRadius: '12px', border: '1px solid rgba(235, 87, 56,0.2)' }}>
+            {tags.map((tag, idx) => (
+              <span key={idx} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 9px', borderRadius: '8px', background: 'rgba(235, 87, 56,0.18)', color: 'var(--teal-300)', fontSize: '0.78rem', fontWeight: 600 }}>
+                {idx === 0 && <span style={{ fontSize: '0.62rem', background: 'var(--teal-500)', color: 'white', padding: '1px 5px', borderRadius: '4px', textTransform: 'uppercase' }}>Primary</span>}
+                {tag}
+                <button type="button" onClick={() => removeTag(tag)} style={{ background: 'none', border: 'none', color: 'var(--teal-400)', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center' }}>
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div style={{ position: 'relative', marginBottom: '10px' }}>
+          <Search size={14} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--ink-muted)' }} />
+          <input
+            type="text"
+            placeholder="Search 60+ tags (e.g. cold water, running, bonfire, coffee)..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="text-input"
+            style={{ padding: '9px 12px 9px 34px', fontSize: '0.84rem', borderRadius: '10px' }}
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer', padding: '4px' }}
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        {!searchQuery.trim() && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
+            {segments.map((cat) => {
+              const count = getSelectedCountForCategory(cat);
+              const isActive = activeSegment === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setActiveSegment(cat)}
+                  className={`interactive-press segment-pill-btn ${isActive ? 'active' : ''}`}
+                  style={{
+                    padding: '7px 11px',
+                    borderRadius: '10px',
+                    border: isActive ? '1px solid var(--teal-500)' : undefined,
+                    background: isActive ? 'rgba(235, 87, 56,0.15)' : undefined,
+                    color: isActive ? 'var(--teal-200)' : undefined,
+                    fontSize: '0.78rem',
+                    fontWeight: isActive ? 700 : 500,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span>{SEGMENT_ICONS[cat] || '🏷️'}</span>
+                  <span>{cat}</span>
+                  {count > 0 && (
+                    <span style={{ fontSize: '0.66rem', padding: '1px 6px', borderRadius: '99px', background: 'var(--teal-500)', color: 'white', fontWeight: 700 }}>
+                      {count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {filteredTags.length > 0 ? (
+          <div className="tags-container" style={{ justifyContent: 'flex-start', gap: '7px', marginBottom: '10px' }}>
+            {filteredTags.map((tag) => {
+              const selected = tags.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleTag(tag)}
+                  className={`tag-btn ${selected ? 'selected' : 'unselected'}`}
+                >
+                  {selected && <Check size={12} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'middle' }} />}
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div style={{ padding: '12px', borderRadius: '12px', background: 'rgba(255,255,255,0.02)', textAlign: 'center', marginBottom: '10px' }}>
+            <button
+              type="button"
+              onClick={() => {
+                addCustomTag(searchQuery);
+                setSearchQuery('');
+              }}
+              className="btn btn-primary interactive-press"
+              style={{ fontSize: '0.8rem', padding: '6px 14px', borderRadius: '8px', color: '#fff' }}
+            >
+              <Plus size={14} style={{ marginRight: '4px' }} /> Add &ldquo;{searchQuery}&rdquo; as Custom Tag
+            </button>
+          </div>
+        )}
+
+        <form onSubmit={handleAddCustom} style={{ display: 'flex', gap: '8px' }}>
+          <input
+            type="text"
+            placeholder="Or add a custom tag (e.g. Bonfire Society, Cold Dip, Choir)"
+            value={customTagInput}
+            onChange={(e) => setCustomTagInput(e.target.value)}
+            className="text-input"
+            style={{ padding: '8px 12px', fontSize: '0.82rem' }}
+          />
+          <button
+            type="submit"
+            disabled={!customTagInput.trim()}
+            className="btn btn-outline interactive-press"
+            style={{ padding: '0 14px', borderRadius: '10px', fontSize: '0.82rem', display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0, opacity: customTagInput.trim() ? 1 : 0.45 }}
+          >
+            <Plus size={14} /> Add
+          </button>
+        </form>
+      </div>
+
+      {/* 2. Cover Image */}
+      <div style={{ marginBottom: '22px' }}>
+        <label className="input-label">2. Cover Photo (Optional — real photos get 3× more joins)</label>
+        <div
+          onClick={() => fileInputRef.current?.click()}
+          className={`image-upload-area ${coverImagePreview ? 'image-upload-filled' : 'image-upload-empty'}`}
+          style={{
+            width: '100%',
+            aspectRatio: '16 / 9',
+            maxHeight: '220px',
+            borderRadius: '14px',
+            backgroundImage: coverImagePreview ? `url("${coverImagePreview}")` : undefined,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center center',
+            position: 'relative',
+            cursor: 'pointer',
+            marginBottom: '10px',
+          }}
+        >
+          {!coverImagePreview ? (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', color: 'var(--ink-muted)' }}>
+              <div style={{ width: '48px', height: '48px', borderRadius: '50%', background: 'var(--surface-card)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <ImageIcon size={24} color="var(--teal-400)" />
+              </div>
+              <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--ink-primary)' }}>Upload Cover Photo</span>
+              <span style={{ fontSize: '0.76rem', color: 'var(--ink-muted)' }}>JPEG, PNG, WebP or HEIC — crop for mobile &amp; desktop</span>
+            </div>
+          ) : (
+            <div className="image-upload-overlay" style={{ opacity: 1, background: 'linear-gradient(to top, rgba(0,0,0,0.68) 0%, transparent 60%)', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', padding: '12px 14px' }}>
+              <span style={{ fontSize: '0.82rem', color: 'white', fontWeight: 600 }}>
+                {parentCommunity ? `Inherited from ${parentCommunity.name} — tap to swap` : 'Tap to change photo'}
+              </span>
+              <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Camera size={16} color="white" />
+              </div>
+            </div>
+          )}
+        </div>
+        <input type="file" ref={fileInputRef} onChange={handleImageSelect} accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp" style={{ display: 'none' }} />
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="btn btn-outline interactive-press"
+            style={{ flex: 1, padding: '9px 12px', borderRadius: '10px', fontSize: '0.82rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+          >
+            <Camera size={15} /> {coverImagePreview ? 'Change Photo' : 'Select Photo'}
+          </button>
+          {coverImagePreview && typeof onOpenCropCurrent === 'function' && (
+            <button
+              type="button"
+              onClick={onOpenCropCurrent}
+              className="btn btn-outline interactive-press"
+              style={{ padding: '9px 13px', borderRadius: '10px', fontSize: '0.82rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+            >
+              <Crop size={15} /> Reposition
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* 3. Starter Module Pack (hidden for child chapters that inherit HQ modules) */}
+      {!parentCommunity && (
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', gap: '8px' }}>
+            <label className="input-label" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <Sparkles size={15} color="var(--brand-accent)" /> 3. Starter Club Toolkit (Optional)
+            </label>
+            <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>Change anytime in Modules</span>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '10px' }}>
+            {STARTER_KIT_PRESETS.map((kit) => {
+              const selected = starterKitId === kit.id;
+              return (
+                <button
+                  key={kit.id}
+                  type="button"
+                  onClick={() => setStarterKitId(kit.id)}
+                  className="interactive-press"
+                  style={{
+                    textAlign: 'left',
+                    padding: '12px 13px',
+                    borderRadius: '14px',
+                    background: selected ? 'rgba(56, 189, 248, 0.08)' : 'var(--surface-card)',
+                    border: selected ? `1.5px solid ${kit.accent}` : '1px solid var(--hairline-border-strong)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '5px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                    <span style={{ fontSize: '1.15rem' }}>{kit.icon}</span>
+                    {selected && <CheckCircle2 size={16} color={kit.accent} weight="fill" />}
+                  </div>
+                  <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--ink-primary)', lineHeight: 1.2 }}>
+                    {kit.title}
+                  </div>
+                  <div style={{ fontSize: '0.67rem', fontWeight: 800, color: kit.accent, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                    {kit.badge}
+                  </div>
+                  <div style={{ fontSize: '0.74rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+                    {kit.desc}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StepDetailsAndLinks({
+  targetAudience,
+  setTargetAudience,
+  cost,
+  setCost,
+  activityLevel,
+  setActivityLevel,
+  instagram,
+  setInstagram,
+  whatsapp,
+  setWhatsapp,
+  allowChapters,
+  setAllowChapters,
+  allowCarpool,
+  setAllowCarpool,
+}) {
+  const isValidIg = instagram.trim() === '' || /^[@a-zA-Z0-9._]+$/.test(instagram.trim()) || instagram.includes('instagram.com');
+  const isValidWa = whatsapp.trim() === '' || whatsapp.includes('chat.whatsapp.com') || whatsapp.includes('wa.me');
+
+  return (
+    <div className="step-wrapper">
+      <div className="step-header">
+        <h2 className="step-title">Club Details &amp; Links</h2>
+        <p className="step-subtitle">Quick basics so newcomers know who it&rsquo;s for, how often you meet, and where to connect.</p>
       </div>
 
       <div className="input-group">
@@ -238,100 +628,147 @@ function StepDetails({ targetAudience, setTargetAudience, cost, setCost, activit
         </div>
         <input
           type="text"
-          placeholder="e.g. Everyone Welcome, Women Only, Men Only, Dog Owners..."
+          placeholder="e.g. Everyone Welcome, Women Only, Men 18+, Families & Volunteers..."
           value={targetAudience}
-          onChange={e => setTargetAudience(e.target.value)}
+          onChange={(e) => setTargetAudience(e.target.value)}
           className="text-input"
         />
       </div>
 
-      <div className="input-group">
-        <label className="input-label">Cost</label>
-        <input
-          type="text"
-          placeholder="e.g. Free to join, pay for coffee"
-          value={cost}
-          onChange={e => setCost(e.target.value)}
-          className="text-input"
-        />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '16px' }}>
+        <div className="input-group" style={{ marginBottom: 0 }}>
+          <label className="input-label">Typical Cost</label>
+          <input
+            type="text"
+            placeholder="e.g. Free, £3 subs, Voluntary donation"
+            value={cost}
+            onChange={(e) => setCost(e.target.value)}
+            className="text-input"
+          />
+        </div>
+
+        <div className="input-group" style={{ marginBottom: 0 }}>
+          <label className="input-label">How Often?</label>
+          <select
+            value={activityLevel}
+            onChange={(e) => setActivityLevel(e.target.value)}
+            className="text-input"
+            style={{ appearance: 'none', backgroundColor: 'var(--surface-card)' }}
+          >
+            <option value="Very Active">Weekly</option>
+            <option value="Active">Fortnightly</option>
+            <option value="Casual">Monthly</option>
+            <option value="Flexible">Seasonal / Annual / Pop-up</option>
+          </select>
+        </div>
       </div>
 
-      <div className="input-group">
-        <label className="input-label">How Often?</label>
-        <select
-          value={activityLevel}
-          onChange={e => setActivityLevel(e.target.value)}
-          className="text-input"
-          style={{ appearance: 'none', backgroundColor: 'var(--surface-card)' }}
-        >
-          <option value="Very Active">Very Active (Weekly)</option>
-          <option value="Active">Active (Fortnightly)</option>
-          <option value="Casual">Casual (Monthly or less)</option>
-          <option value="Flexible">Flexible / Pop-up</option>
-        </select>
-      </div>
-
-      <div className="input-group">
-        <label className="input-label">Community Hub & Regional Area</label>
-        <CommunityRegionPicker
-          locationName={locationName}
-          setLocationName={setLocationName}
-          coords={regionCoords}
-          onCoordsChange={setRegionCoords}
-          radius={regionRadius}
-          onRadiusChange={setRegionRadius}
-        />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginBottom: '18px' }}>
+        <div className="input-group" style={{ marginBottom: 0 }}>
+          <label className="input-label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <LinkIcon size={14} /> Instagram <span style={{ color: 'var(--ink-muted)', fontWeight: 400 }}>(Optional)</span>
+          </label>
+          <input
+            type="text"
+            placeholder="@your.community"
+            value={instagram}
+            onChange={(e) => setInstagram(e.target.value)}
+            className={`text-input ${!isValidIg ? 'has-error' : ''}`}
+          />
+          {!isValidIg && <span className="helper-text error">Enter a valid Instagram handle or URL.</span>}
+        </div>
+        <div className="input-group" style={{ marginBottom: 0 }}>
+          <label className="input-label" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <MessageCircle size={14} /> WhatsApp Group <span style={{ color: 'var(--ink-muted)', fontWeight: 400 }}>(Optional)</span>
+          </label>
+          <input
+            type="url"
+            placeholder="chat.whatsapp.com/..."
+            value={whatsapp}
+            onChange={(e) => setWhatsapp(e.target.value)}
+            className={`text-input ${!isValidWa ? 'has-error' : ''}`}
+          />
+          {!isValidWa && <span className="helper-text error">Enter a valid WhatsApp invite link.</span>}
+        </div>
       </div>
 
       {/* Multi-Town Chapter Network & Carpool Toggles */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '8px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', padding: '14px 16px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', padding: '12px 14px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px' }}>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--white)', marginBottom: '2px' }}>
-              Multi-Town Chapter Network
+            <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '2px' }}>
+              🗺️ Multi-Town Chapter Network
             </div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--slate-400)', lineHeight: 1.4 }}>
-              Allow leaders in other villages or towns to apply to launch official chapters of your community
+            <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+              Let trusted volunteers in other UK towns apply to open official chapters under your brand (with HQ approval).
             </div>
           </div>
           <button
             type="button"
             onClick={() => setAllowChapters(!allowChapters)}
             style={{
-              width: '46px', height: '26px', borderRadius: '99px', border: allowChapters ? 'none' : '1px solid var(--hairline-border-strong)',
+              width: '44px',
+              height: '25px',
+              borderRadius: '99px',
+              border: allowChapters ? 'none' : '1px solid var(--hairline-border-strong)',
               background: allowChapters ? 'var(--brand-accent)' : 'var(--surface-elevated)',
-              position: 'relative', cursor: 'pointer', transition: 'background 0.2s', flexShrink: 0
+              position: 'relative',
+              cursor: 'pointer',
+              transition: 'background 0.2s',
+              flexShrink: 0,
             }}
           >
-            <div style={{
-              width: '22px', height: '22px', borderRadius: '50%', background: 'white', position: 'absolute', top: '2px',
-              left: allowChapters ? '22px' : '2px', transition: 'left 0.2s'
-            }} />
+            <div
+              style={{
+                width: '20px',
+                height: '20px',
+                borderRadius: '50%',
+                background: 'white',
+                position: 'absolute',
+                top: '2px',
+                left: allowChapters ? '21px' : '2px',
+                transition: 'left 0.2s',
+              }}
+            />
           </button>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', padding: '14px 16px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', padding: '12px 14px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px' }}>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: '0.92rem', fontWeight: 700, color: 'var(--white)', marginBottom: '2px' }}>
-              Community Carpool & Lift Sharing
+            <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '2px' }}>
+              🚗 Community Lift Sharing (Carpool)
             </div>
-            <div style={{ fontSize: '0.78rem', color: 'var(--slate-400)', lineHeight: 1.4 }}>
-              Enable the Share a Lift section on your event pages so attendees can coordinate rides
+            <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+              Show a Share a Lift card on event pages so members can offer spare seats.
             </div>
           </div>
           <button
             type="button"
             onClick={() => setAllowCarpool(!allowCarpool)}
             style={{
-              width: '46px', height: '26px', borderRadius: '99px', border: allowCarpool ? 'none' : '1px solid var(--hairline-border-strong)',
+              width: '44px',
+              height: '25px',
+              borderRadius: '99px',
+              border: allowCarpool ? 'none' : '1px solid var(--hairline-border-strong)',
               background: allowCarpool ? 'var(--brand-accent)' : 'var(--surface-elevated)',
-              position: 'relative', cursor: 'pointer', transition: 'background 0.2s', flexShrink: 0
+              position: 'relative',
+              cursor: 'pointer',
+              transition: 'background 0.2s',
+              flexShrink: 0,
             }}
           >
-            <div style={{
-              width: '22px', height: '22px', borderRadius: '50%', background: 'white', position: 'absolute', top: '2px',
-              left: allowCarpool ? '22px' : '2px', transition: 'left 0.2s'
-            }} />
+            <div
+              style={{
+                width: '20px',
+                height: '20px',
+                borderRadius: '50%',
+                background: 'white',
+                position: 'absolute',
+                top: '2px',
+                left: allowCarpool ? '21px' : '2px',
+                transition: 'left 0.2s',
+              }}
+            />
           </button>
         </div>
       </div>
@@ -339,283 +776,19 @@ function StepDetails({ targetAudience, setTargetAudience, cost, setCost, activit
   );
 }
 
-function StepTags({ tags, toggleTag, addCustomTag, removeTag }) {
-  const [activeSegment, setActiveSegment] = useState('Sports & Fitness');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [customTagInput, setCustomTagInput] = useState('');
-
-  const segments = Object.keys(COMMUNITY_TAG_CATEGORIES);
-
-  const handleAddCustom = (e) => {
-    if (e) e.preventDefault();
-    if (customTagInput.trim()) {
-      addCustomTag(customTagInput);
-      setCustomTagInput('');
-    }
-  };
-
-  const getSelectedCountForCategory = (cat) => {
-    const catTags = COMMUNITY_TAG_CATEGORIES[cat] || [];
-    return tags.filter(t => catTags.includes(t)).length;
-  };
-
-  const filteredTags = searchQuery.trim()
-    ? ALL_COMMUNITY_TAGS.filter(t => t.toLowerCase().includes(searchQuery.trim().toLowerCase()))
-    : COMMUNITY_TAG_CATEGORIES[activeSegment] || [];
-
-  return (
-    <div className="step-wrapper">
-      <div className="step-header">
-        <h2 className="step-title">Choose Your Focus</h2>
-        <p className="step-subtitle">Segment your community's tags so local members find you easily.</p>
-      </div>
-
-      {/* Selected Tags Summary Bar */}
-      <div style={{ marginBottom: '16px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-          <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--teal-400)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Selected Tags ({tags.length})
-          </span>
-          {tags.length > 0 && (
-            <span style={{ fontSize: '0.75rem', color: 'var(--slate-400)' }}>Tap ✕ to remove</span>
-          )}
-        </div>
-        {tags.length > 0 ? (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', padding: '10px 12px', background: 'rgba(235, 87, 56,0.06)', borderRadius: '14px', border: '1px solid rgba(235, 87, 56,0.2)' }}>
-            {tags.map((tag, idx) => (
-              <span key={idx} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 10px', borderRadius: '8px', background: 'rgba(235, 87, 56,0.18)', color: 'var(--teal-300)', fontSize: '0.8rem', fontWeight: 600 }}>
-                {idx === 0 && <span style={{ fontSize: '0.65rem', background: 'var(--teal-500)', color: 'white', padding: '1px 5px', borderRadius: '4px', textTransform: 'uppercase' }}>Primary</span>}
-                {tag}
-                <button type="button" onClick={() => removeTag(tag)} style={{ background: 'none', border: 'none', color: 'var(--teal-400)', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center' }}>
-                  <X size={13} />
-                </button>
-              </span>
-            ))}
-          </div>
-        ) : (
-          <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'rgba(255,255,255,0.02)', border: '1px dashed rgba(255,255,255,0.1)', color: 'var(--slate-400)', fontSize: '0.82rem', textAlign: 'center' }}>
-            Select 1 or more tags below. Your first tag sets your group's category.
-          </div>
-        )}
-      </div>
-
-      {/* Quick Search */}
-      <div style={{ position: 'relative', marginBottom: '14px' }}>
-        <Search size={15} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--slate-400)' }} />
-        <input
-          type="text"
-          placeholder="Search 60+ tags (e.g. running, coffee, chess)..."
-          value={searchQuery}
-          onChange={e => setSearchQuery(e.target.value)}
-          className="text-input"
-          style={{ padding: '10px 12px 10px 36px', fontSize: '0.85rem', borderRadius: '10px' }}
-        />
-        {searchQuery && (
-          <button
-            type="button"
-            onClick={() => setSearchQuery('')}
-            style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--slate-400)', cursor: 'pointer', padding: '4px' }}
-          >
-            <X size={14} />
-          </button>
-        )}
-      </div>
-
-      {/* Category Segments (Shown when not actively searching) */}
-      {!searchQuery.trim() && (
-        <div style={{ marginBottom: '16px' }}>
-          <label className="input-label" style={{ marginBottom: '8px', fontWeight: 600 }}>Category Segments</label>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
-            {segments.map(cat => {
-              const count = getSelectedCountForCategory(cat);
-              const isActive = activeSegment === cat;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setActiveSegment(cat)}
-                  className={`interactive-press segment-pill-btn ${isActive ? 'active' : ''}`}
-                  style={{
-                    padding: '10px 12px',
-                    borderRadius: '12px',
-                    border: isActive ? '1px solid var(--teal-500)' : undefined,
-                    background: isActive ? 'rgba(235, 87, 56,0.15)' : undefined,
-                    color: isActive ? 'var(--teal-200)' : undefined,
-                    fontSize: '0.82rem',
-                    fontWeight: isActive ? 700 : 500,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    cursor: 'pointer',
-                    textAlign: 'left',
-                    gridColumn: cat === segments[segments.length - 1] && segments.length % 2 !== 0 ? 'span 2' : 'span 1'
-                  }}
-                >
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '6px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    <span>{SEGMENT_ICONS[cat] || '🏷️'}</span>
-                    <span>{cat}</span>
-                  </span>
-                  {count > 0 && (
-                    <span style={{ fontSize: '0.7rem', padding: '2px 7px', borderRadius: '99px', background: 'var(--teal-500)', color: 'white', fontWeight: 700, marginLeft: '6px' }}>
-                      {count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Active Segment Tags / Search Results */}
-      <div style={{ marginBottom: '20px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-          <span style={{ fontSize: '0.8rem', color: 'var(--slate-400)', fontWeight: 600 }}>
-            {searchQuery.trim() ? `Search Results (${filteredTags.length})` : `${activeSegment} (${filteredTags.length} tags)`}
-          </span>
-        </div>
-
-        {filteredTags.length > 0 ? (
-          <div className="tags-container" style={{ justifyContent: 'flex-start', gap: '8px' }}>
-            {filteredTags.map(tag => {
-              const selected = tags.includes(tag);
-              return (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={() => toggleTag(tag)}
-                  className={`tag-btn ${selected ? 'selected' : 'unselected'}`}
-                >
-                  {selected && <Check size={12} style={{ display: 'inline', marginRight: '4px', verticalAlign: 'middle' }} />}
-                  {tag}
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <div style={{ padding: '16px', borderRadius: '12px', background: 'rgba(255,255,255,0.02)', textAlign: 'center' }}>
-            <p style={{ color: 'var(--slate-400)', fontSize: '0.85rem', margin: '0 0 10px 0' }}>
-              No standard tag matched "{searchQuery}".
-            </p>
-            <button
-              type="button"
-              onClick={() => { addCustomTag(searchQuery); setSearchQuery(''); }}
-              className="btn btn-primary interactive-press"
-              style={{ fontSize: '0.8rem', padding: '6px 14px', borderRadius: '8px' }}
-            >
-              <Plus size={14} style={{ marginRight: '4px' }} /> Add "{searchQuery}" as Custom Tag
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Custom Tag Input */}
-      <div>
-        <label className="input-label" style={{ fontSize: '0.8rem' }}>Don't see your interest? Add a custom tag:</label>
-        <form onSubmit={handleAddCustom} style={{ display: 'flex', gap: '8px' }}>
-          <input 
-            type="text" 
-            placeholder="e.g. 🏸 Badminton or 🥏 Ultimate Frisbee" 
-            value={customTagInput} 
-            onChange={e => setCustomTagInput(e.target.value)} 
-            className="text-input" 
-            style={{ padding: '10px 14px', fontSize: '0.85rem' }}
-          />
-          <button 
-            type="submit" 
-            disabled={!customTagInput.trim()} 
-            className="btn btn-outline interactive-press" 
-            style={{ padding: '0 16px', borderRadius: '10px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '4px', flexShrink: 0, opacity: customTagInput.trim() ? 1 : 0.4 }}
-          >
-            <Plus size={16} /> Add
-          </button>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-function StepCoverPhoto({ coverImagePreview, handleImageSelect, onOpenCropCurrent, fileInputRef, parentCommunity }) {
-  return (
-    <div className="step-wrapper">
-      <div className="step-header">
-        <h2 className="step-title">Cover Image</h2>
-        <p className="step-subtitle">
-          {parentCommunity
-            ? `We've pre-loaded ${parentCommunity.name}'s cover photo so your chapter matches the brand—keep it as-is or upload a photo from your local area.`
-            : 'Upload a photo and frame it for both Mobile & Desktop cards.'}
-        </p>
-      </div>
-
-      <div 
-        onClick={() => fileInputRef.current?.click()}
-        className={`image-upload-area ${coverImagePreview ? 'image-upload-filled' : 'image-upload-empty'}`}
-        style={{
-          width: '100%',
-          aspectRatio: '16 / 9',
-          borderRadius: '16px',
-          backgroundImage: coverImagePreview ? `url("${coverImagePreview}")` : undefined,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center center',
-          position: 'relative',
-          cursor: 'pointer',
-          marginBottom: '16px'
-        }}
-      >
-        {!coverImagePreview ? (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', color: 'var(--slate-400)' }}>
-            <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: 'var(--surface-card)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <ImageIcon size={28} color="var(--teal-400)" />
-            </div>
-            <span style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--white)' }}>Upload Cover Photo</span>
-            <span style={{ fontSize: '0.8rem', color: 'var(--slate-400)' }}>Tap to browse files (JPEG, PNG, HEIC)</span>
-          </div>
-        ) : (
-          <div className="image-upload-overlay" style={{ opacity: 1, background: 'linear-gradient(to top, rgba(0,0,0,0.7) 0%, transparent 60%)', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', padding: '16px' }}>
-            <span style={{ fontSize: '0.85rem', color: 'white', fontWeight: 600 }}>Tap to change photo</span>
-            <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Camera size={18} color="white" />
-            </div>
-          </div>
-        )}
-      </div>
-      <input type="file" ref={fileInputRef} onChange={handleImageSelect} accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp" style={{ display: 'none' }} />
-
-      <div style={{ display: 'flex', gap: '8px' }}>
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="btn btn-outline interactive-press"
-          style={{ flex: 1, padding: '12px', borderRadius: '12px', fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-        >
-          <Camera size={16} /> {coverImagePreview ? 'Change Photo' : 'Select Photo'}
-        </button>
-        {coverImagePreview && typeof onOpenCropCurrent === 'function' && (
-          <button
-            type="button"
-            onClick={onOpenCropCurrent}
-            className="btn btn-outline interactive-press"
-            style={{ padding: '12px 14px', borderRadius: '12px', fontSize: '0.88rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-          >
-            <Crop size={16} /> Reposition
-          </button>
-        )}
-      </div>
-
-      <div className="onboarding-tip-box" style={{ marginTop: '20px', padding: '14px', borderRadius: '12px', display: 'flex', gap: '10px', alignItems: 'flex-start' }}>
-        <span style={{ fontSize: '1.1rem' }}>💡</span>
-        <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', lineHeight: 1.5 }}>
-          <strong style={{ color: 'var(--slate-200)', display: 'block', marginBottom: '2px' }}>Pro Tip:</strong>
-          Real photos of community gatherings or outdoor spots attract 3x more members. You can always update this later.
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function StepEvent({ eventTitle, setEventTitle, eventDate, setEventDate, eventTime, setEventTime, eventLocation, setEventLocation }) {
+function StepLaunch({
+  eventTitle,
+  setEventTitle,
+  eventDate,
+  setEventDate,
+  eventTime,
+  setEventTime,
+  eventLocation,
+  setEventLocation,
+  parentCommunity,
+}) {
   const [startOnlyTime, setStartOnlyTime] = useState(() => (eventTime || '').match(/^(\d{1,2}:\d{2})/)?.[1] || '');
-  const [durationMode, setDurationMode] = useState('none'); // 'none' | 'approx' | 'exact'
+  const [durationMode, setDurationMode] = useState('none');
   const [approxDuration, setApproxDuration] = useState('~2 hrs');
   const [endTime, setEndTime] = useState('12:00');
 
@@ -631,37 +804,83 @@ function StepEvent({ eventTitle, setEventTitle, eventDate, setEventDate, eventTi
     } else {
       setEventTime(startOnlyTime);
     }
-  }, [startOnlyTime, durationMode, approxDuration, endTime]);
+  }, [startOnlyTime, durationMode, approxDuration, endTime, setEventTime]);
 
-  const isPartiallyFilled = (eventTitle || eventDate || eventTime || eventLocation) && 
-                            !(eventTitle && eventDate && eventTime && eventLocation);
+  const isPartiallyFilled =
+    (eventTitle || eventDate || eventTime || eventLocation) &&
+    !(eventTitle && eventDate && eventTime && eventLocation);
 
   return (
     <div className="step-wrapper">
       <div className="step-header">
-        <h2 className="step-title">First Meetup</h2>
-        <p className="step-subtitle">Communities thrive on events. Add your first one! (Optional)</p>
+        <h2 className="step-title">Ready to Launch!</h2>
+        <p className="step-subtitle">
+          Optionally add your first meetup right now — or leave it blank and launch straight into your Leader Hub.
+        </p>
       </div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <div className="input-group">
+      {/* Free Forever Assurance Pill */}
+      <div
+        style={{
+          padding: '13px 15px',
+          borderRadius: '14px',
+          background: 'rgba(16, 185, 129, 0.08)',
+          border: '1px solid rgba(16, 185, 129, 0.3)',
+          marginBottom: '18px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '4px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '0.84rem', fontWeight: 800, color: '#10b981' }}>
+          <CheckCircle2 size={17} weight="fill" /> Free Forever for Grassroots Clubs (£0 / month)
+        </div>
+        <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+          Unlimited free events, digital waivers, volunteer crew shifts, RAMS safety PDFs, and 0%-fee direct club donations. Flat 5% only on optional paid tickets (£0 buyer fee) &amp; keep 80% of local sponsorships.
+        </div>
+      </div>
+
+      {/* Optional First Meetup */}
+      <div style={{ padding: '16px', borderRadius: '16px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+          <div style={{ fontSize: '0.88rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
+            📅 Schedule Your First Meetup <span style={{ color: 'var(--ink-muted)', fontWeight: 500, fontSize: '0.76rem' }}>(Optional)</span>
+          </div>
+          {(eventTitle || eventDate || startOnlyTime || eventLocation) && (
+            <button
+              type="button"
+              onClick={() => {
+                setEventTitle('');
+                setEventDate('');
+                setStartOnlyTime('');
+                setEventTime('');
+                setEventLocation('');
+              }}
+              style={{ background: 'none', border: 'none', color: 'var(--ink-muted)', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
+            >
+              Clear &amp; skip
+            </button>
+          )}
+        </div>
+
+        <div className="input-group" style={{ marginBottom: 0 }}>
           <label className="input-label">Event Title</label>
           <input
             type="text"
-            placeholder="e.g. Inaugural Coffee Meetup"
+            placeholder={parentCommunity ? `e.g. First ${parentCommunity.name} Local Session` : 'e.g. Sunday Morning Meetup or Committee Planning Night'}
             value={eventTitle}
-            onChange={e => setEventTitle(e.target.value)}
+            onChange={(e) => setEventTitle(e.target.value)}
             className="text-input"
           />
         </div>
-        
+
         <div className="event-time-row">
           <div className="event-time-col">
             <label className="input-label">Date</label>
             <input
               type="date"
               value={eventDate}
-              onChange={e => setEventDate(e.target.value)}
+              onChange={(e) => setEventDate(e.target.value)}
               className="text-input"
             />
           </div>
@@ -670,45 +889,45 @@ function StepEvent({ eventTitle, setEventTitle, eventDate, setEventDate, eventTi
             <input
               type="time"
               value={startOnlyTime}
-              onChange={e => setStartOnlyTime(e.target.value)}
+              onChange={(e) => setStartOnlyTime(e.target.value)}
               className="text-input"
             />
           </div>
         </div>
 
         {startOnlyTime && (
-          <div style={{
-            background: 'rgba(255,255,255,0.025)',
-            border: '1px solid var(--hairline-border-strong)',
-            borderRadius: '12px',
-            padding: '12px 14px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '10px'
-          }}>
+          <div
+            style={{
+              background: 'var(--surface-elevated)',
+              border: '1px solid var(--hairline-border)',
+              borderRadius: '12px',
+              padding: '10px 12px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '8px',
+            }}
+          >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-              <span style={{ fontSize: '0.84rem', fontWeight: 600, color: 'var(--slate-200)' }}>
-                Duration / Finish Time <span style={{ color: 'var(--slate-400)', fontWeight: 400, fontSize: '0.76rem' }}>(Optional)</span>
-              </span>
-              <div style={{ display: 'flex', gap: '4px', background: 'rgba(0,0,0,0.25)', padding: '3px', borderRadius: '8px' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>Duration (Optional)</span>
+              <div style={{ display: 'flex', gap: '4px' }}>
                 {[
                   { id: 'none', label: 'Start Only' },
-                  { id: 'approx', label: 'Approx Duration' },
-                  { id: 'exact', label: 'Exact End Time' }
-                ].map(opt => (
+                  { id: 'approx', label: 'Approx' },
+                  { id: 'exact', label: 'End Time' },
+                ].map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
                     onClick={() => setDurationMode(opt.id)}
                     style={{
-                      padding: '5px 10px',
+                      padding: '4px 9px',
                       borderRadius: '6px',
                       border: 'none',
-                      background: durationMode === opt.id ? 'var(--teal-500)' : 'transparent',
-                      color: durationMode === opt.id ? '#fff' : 'var(--slate-400)',
-                      fontSize: '0.74rem',
-                      fontWeight: 600,
-                      cursor: 'pointer'
+                      background: durationMode === opt.id ? 'var(--teal-500)' : 'var(--surface-card)',
+                      color: durationMode === opt.id ? '#fff' : 'var(--ink-secondary)',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
                     }}
                   >
                     {opt.label}
@@ -719,20 +938,20 @@ function StepEvent({ eventTitle, setEventTitle, eventDate, setEventDate, eventTi
 
             {durationMode === 'approx' && (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {['~45 mins', '~1 hr', '~1.5 hrs', '~2 hrs', '~2.5 hrs', '~3 hrs', 'Half day'].map(preset => (
+                {['~1 hr', '~1.5 hrs', '~2 hrs', '~3 hrs', 'Half day'].map((preset) => (
                   <button
                     key={preset}
                     type="button"
                     onClick={() => setApproxDuration(preset)}
                     style={{
-                      padding: '5px 10px',
+                      padding: '4px 9px',
                       borderRadius: '99px',
-                      fontSize: '0.75rem',
+                      fontSize: '0.73rem',
                       fontWeight: approxDuration === preset ? 700 : 500,
                       border: approxDuration === preset ? '1px solid var(--teal-400)' : '1px solid var(--hairline-border-strong)',
                       background: approxDuration === preset ? 'rgba(235, 87, 56,0.18)' : 'var(--surface-card)',
-                      color: approxDuration === preset ? 'var(--teal-300)' : 'var(--slate-300)',
-                      cursor: 'pointer'
+                      color: approxDuration === preset ? 'var(--teal-300)' : 'var(--ink-secondary)',
+                      cursor: 'pointer',
                     }}
                   >
                     {preset}
@@ -743,154 +962,27 @@ function StepEvent({ eventTitle, setEventTitle, eventDate, setEventDate, eventTi
 
             {durationMode === 'exact' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <span style={{ fontSize: '0.8rem', color: 'var(--slate-300)' }}>Finish Time:</span>
+                <span style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>Finish Time:</span>
                 <input
                   type="time"
                   value={endTime}
-                  onChange={e => setEndTime(e.target.value)}
+                  onChange={(e) => setEndTime(e.target.value)}
                   className="text-input"
-                  style={{ width: '140px', padding: '8px 12px' }}
+                  style={{ width: '130px', padding: '6px 10px' }}
                 />
               </div>
             )}
           </div>
         )}
 
-        <div className="input-group">
-          <label className="input-label">Meeting Point / Pinpoint Location</label>
-          <LocationPicker
-            locationName={eventLocation}
-            setLocationName={setEventLocation}
-          />
+        <div className="input-group" style={{ marginBottom: 0 }}>
+          <label className="input-label">Meeting Point / Venue</label>
+          <LocationPicker locationName={eventLocation} setLocationName={setEventLocation} />
         </div>
-        
+
         {isPartiallyFilled && (
-          <span className="helper-text error">Please fill out all event fields, or clear them to skip.</span>
+          <span className="helper-text error">Fill out all 4 event fields, or tap &ldquo;Clear &amp; skip&rdquo; to add your first meetup later.</span>
         )}
-      </div>
-    </div>
-  );
-}
-
-function StepVerification({ instagram, setInstagram, whatsapp, setWhatsapp }) {
-  const isValidIg = instagram.trim() === '' || /^[@a-zA-Z0-9._]+$/.test(instagram.trim()) || instagram.includes('instagram.com');
-  const isValidWa = whatsapp.trim() === '' || whatsapp.includes('chat.whatsapp.com') || whatsapp.includes('wa.me');
-
-  return (
-    <div className="step-wrapper">
-      <div className="step-header">
-        <h2 className="step-title">Link Socials</h2>
-        <p className="step-subtitle">Connect your platforms to help members find you.</p>
-      </div>
-
-      <div className="info-box">
-        <Check size={24} color="var(--teal-400)" className="info-box-icon" />
-        <div className="info-box-text">
-          Adding your social accounts allows our admins to verify your community, giving you a blue checkmark.
-        </div>
-      </div>
-
-
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <div className="input-group">
-          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', color: 'var(--slate-300)', fontSize: '0.9rem', fontWeight: 600 }}>
-            <LinkIcon size={16} /> Instagram Handle <span style={{ color: 'var(--slate-500)', fontWeight: 400 }}>(Optional)</span>
-          </label>
-          <input
-            type="text"
-            placeholder="@your.community"
-            value={instagram}
-            onChange={e => setInstagram(e.target.value)}
-            className={`text-input ${!isValidIg ? 'has-error' : ''}`}
-          />
-          {!isValidIg && <span className="helper-text error">Please enter a valid Instagram handle or URL.</span>}
-        </div>
-        <div className="input-group">
-          <label className="input-label input-label-icon">
-            <MessageCircle size={16} /> WhatsApp Group Link (Optional)
-          </label>
-          <input
-            type="url"
-            placeholder="chat.whatsapp.com/..."
-            value={whatsapp}
-            onChange={e => setWhatsapp(e.target.value)}
-            className={`text-input ${!isValidWa ? 'has-error' : ''}`}
-          />
-          {!isValidWa && <span className="helper-text error">Please enter a valid WhatsApp invite link.</span>}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-
-function StepPlan({ selectedTier, setSelectedTier, billingInterval, setBillingInterval }) {
-  return (
-    <div className="step-wrapper">
-      <div className="step-header">
-        <h2 className="step-title">Choose Your Leader Plan</h2>
-        <p className="step-subtitle">Start free or unlock 2% reduced ticket fees & venue compliance tools.</p>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '16px', marginBottom: '20px' }}>
-        {/* Free Forever Plan */}
-        <div
-          onClick={() => setSelectedTier('free')}
-          className="interactive-press plan-card-selected"
-          style={{
-            padding: '20px',
-            borderRadius: '16px',
-            cursor: 'pointer',
-            position: 'relative',
-          }}
-        >
-          <div style={{ position: 'absolute', top: '-10px', right: '16px', background: '#15803D', color: '#FFFFFF', fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: '99px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-            Included For All Clubs
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--teal-300)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Grassroots Club OS</span>
-            <CheckCircle2 size={18} color="var(--teal-400)" />
-          </div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--white)', marginBottom: '4px' }}>£0 <span style={{ fontSize: '0.85rem', color: 'var(--slate-400)', fontWeight: 500 }}>/ forever</span></div>
-          <p style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginBottom: '14px', lineHeight: 1.4 }}>
-            Every tool you need to launch, grow, and safely organise your local community — with zero monthly subscription.
-          </p>
-          <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 6px 0', fontSize: '0.8rem', color: 'var(--slate-300)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>✓ Unlimited free events, RSVPs &amp; carpools</li>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>✓ Free Council &amp; Venue RAMS safety PDFs</li>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>✓ Keep <strong>80%</strong> of local club sponsorships</li>
-            <li style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>✓ Flat <strong>5% fee</strong> on paid tickets only (£0 buyer fee)</li>
-          </ul>
-        </div>
-
-        {/* Independent Insurance Readiness Card */}
-        <div
-          style={{
-            padding: '20px',
-            borderRadius: '16px',
-            background: 'var(--surface-card)',
-            border: '1px solid var(--hairline-border-strong)',
-            position: 'relative',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#d97706', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Independent Club Insurance</span>
-          </div>
-          <div style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--ink-primary)', marginBottom: '6px' }}>
-            Track &amp; Verify Cover in Your Vault
-          </div>
-          <p style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', marginBottom: '12px', lineHeight: 1.45 }}>
-            If a council, hall, or activity requires Public Liability Insurance (or Professional Indemnity for paid instruction), you can record your independent UK policy inside your dashboard&apos;s <strong>Club Safety &amp; Insurance Vault</strong> anytime.
-          </p>
-          <p style={{ fontSize: '0.73rem', color: 'var(--ink-muted)', margin: 0, lineHeight: 1.45 }}>
-            More Community is not FCA-regulated and does not sell or advise on insurance. Policies are arranged directly with an FCA-regulated UK insurer or broker.
-          </p>
-        </div>
-      </div>
-
-      <div className="tier-guidance-card" style={{ padding: '12px 16px', borderRadius: '12px', fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.5, background: 'var(--surface-card)', border: '1px solid var(--hairline-border)' }}>
-        <strong style={{ color: 'var(--ink-primary)' }}>Fee Transparency:</strong> Free clubs and free events cost £0 forever. On paid tickets, More Community charges a flat 5% platform fee with £0 added for attendees (standard Stripe card fees ~1.5% + 20p UK apply).
       </div>
     </div>
   );
@@ -898,51 +990,47 @@ function StepPlan({ selectedTier, setSelectedTier, billingInterval, setBillingIn
 
 export default function CommunityOnboardingFlow({ onComplete }) {
   const [step, setStep] = useState(0);
-  const [selectedTier, setSelectedTier] = useState('free'); // 'free' | 'pro'
-  const [billingInterval, setBillingInterval] = useState('annual'); // 'annual' | 'monthly'
-  
-  // Step 1: Basics
+
+  // Step 1: Basics & Town
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  
-  // Step 2: Details
-  const [targetAudience, setTargetAudience] = useState('');
-  const [cost, setCost] = useState('Free');
-  const [activityLevel, setActivityLevel] = useState('Active');
   const [locationName, setLocationName] = useState('');
   const [regionCoords, setRegionCoords] = useState(null);
   const [regionRadius, setRegionRadius] = useState(5);
-  const [allowChapters, setAllowChapters] = useState(false);
-  const [allowCarpool, setAllowCarpool] = useState(true);
-  
-  // Step 3: Aesthetics
+  const [chapterApplicationNote, setChapterApplicationNote] = useState('');
+
+  // Step 2: Focus, Cover & Starter Kit
   const [tags, setTags] = useState([]);
   const [coverImagePreview, setCoverImagePreview] = useState(null);
   const [coverImageFile, setCoverImageFile] = useState(null);
   const [coverCropDraft, setCoverCropDraft] = useState(null);
-  
-  // Step 3: First Event
+  const [starterKitId, setStarterKitId] = useState('social_light');
+
+  // Step 3: Details & Links
+  const [targetAudience, setTargetAudience] = useState('');
+  const [cost, setCost] = useState('Free');
+  const [activityLevel, setActivityLevel] = useState('Active');
+  const [instagram, setInstagram] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
+  const [allowChapters, setAllowChapters] = useState(false);
+  const [allowCarpool, setAllowCarpool] = useState(true);
+
+  // Step 4: Optional First Meetup
   const [eventTitle, setEventTitle] = useState('');
   const [eventDate, setEventDate] = useState('');
   const [eventTime, setEventTime] = useState('');
   const [eventLocation, setEventLocation] = useState('');
-  
-  // Step 4: Verification / Socials
-  const [instagram, setInstagram] = useState('');
-  const [whatsapp, setWhatsapp] = useState('');
-  
+
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [chapterApplicationNote, setChapterApplicationNote] = useState('');
-  const [embeddedCheckout, setEmbeddedCheckout] = useState(null);
-  
+
   const { user, createCommunity, createEvent, uploadImage, communities } = useAppContext();
   const router = useRouter();
   const searchParams = useSearchParams();
   const chapterOf = searchParams?.get('chapterOf');
   const fromPitchId = searchParams?.get('fromPitch');
-  const directParent = chapterOf ? (communities || []).find(c => c.id === chapterOf) : null;
+  const directParent = chapterOf ? (communities || []).find((c) => c.id === chapterOf) : null;
   const parentCommunity = directParent?.parent_community_id
-    ? ((communities || []).find(c => c.id === directParent.parent_community_id) || directParent)
+    ? (communities || []).find((c) => c.id === directParent.parent_community_id) || directParent
     : directParent;
   const { toast } = useToast();
   const fileInputRef = useRef(null);
@@ -984,28 +1072,22 @@ export default function CommunityOnboardingFlow({ onComplete }) {
       if (inheritedImg && !coverImagePreview) {
         setCoverImagePreview(inheritedImg);
       }
-      // New chapters in a Multi-Town Chapter Network should also allow launching sister chapters
       setAllowChapters(parentCommunity.allow_chapters !== false && parentCommunity.allowChapters !== false);
     }
   }, [parentCommunity]);
 
-
   const toggleTag = (tag) => {
-    setTags(prev => 
-      prev.includes(tag) 
-        ? prev.filter(t => t !== tag)
-        : [...prev, tag]
-    );
+    setTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
   };
 
   const removeTag = (tag) => {
-    setTags(prev => prev.filter(t => t !== tag));
+    setTags((prev) => prev.filter((t) => t !== tag));
   };
 
   const addCustomTag = (tag) => {
     const clean = tag.trim();
     if (clean && !tags.includes(clean)) {
-      setTags(prev => [...prev, clean]);
+      setTags((prev) => [...prev, clean]);
     }
   };
 
@@ -1014,14 +1096,19 @@ export default function CommunityOnboardingFlow({ onComplete }) {
     if (!file) return;
 
     let processedFile = file;
-    if (file.type === 'image/heic' || file.type === 'image/heif' || file.name.toLowerCase().endsWith('.heic') || file.name.toLowerCase().endsWith('.heif')) {
+    if (
+      file.type === 'image/heic' ||
+      file.type === 'image/heif' ||
+      file.name.toLowerCase().endsWith('.heic') ||
+      file.name.toLowerCase().endsWith('.heif')
+    ) {
       try {
         const heic2any = (await import('heic2any')).default;
         const blob = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.85 });
         const jpegBlob = Array.isArray(blob) ? blob[0] : blob;
-        processedFile = new File([jpegBlob], file.name.replace(/\.[^/.]+$/, "") + ".jpeg", { type: 'image/jpeg' });
+        processedFile = new File([jpegBlob], file.name.replace(/\.[^/.]+$/, '') + '.jpeg', { type: 'image/jpeg' });
       } catch (err) {
-        console.warn("HEIC conversion fallback:", err);
+        console.warn('HEIC conversion fallback:', err);
       }
     }
 
@@ -1036,18 +1123,19 @@ export default function CommunityOnboardingFlow({ onComplete }) {
 
   const handleFinish = async () => {
     setIsSubmitting(true);
-    
+
     try {
-      let imageUrl = (coverImagePreview && !coverImagePreview.startsWith('data:'))
-        ? coverImagePreview
-        : (parentCommunity?.image || parentCommunity?.cover_image || null);
+      let imageUrl =
+        coverImagePreview && !coverImagePreview.startsWith('data:')
+          ? coverImagePreview
+          : parentCommunity?.image || parentCommunity?.cover_image || null;
       if (coverImageFile) {
         try {
           const uploadedUrl = await uploadImage(coverImageFile, 'community_covers');
           if (uploadedUrl) imageUrl = uploadedUrl;
         } catch (err) {
-          console.error("Cover image upload failed:", err);
-          toast.error("Image Upload Failed", "We couldn't upload your new photo, so we kept the default cover image.");
+          console.error('Cover image upload failed:', err);
+          toast.error('Image Upload Failed', "We couldn't upload your new photo, so we kept the default cover image.");
         }
       }
 
@@ -1061,7 +1149,6 @@ export default function CommunityOnboardingFlow({ onComplete }) {
         formattedInstagram = `@${formattedInstagram}`;
       }
 
-      // Resolve lat & lng for community region
       let finalLat = regionCoords ? Number(regionCoords[0]) : null;
       let finalLng = regionCoords ? Number(regionCoords[1]) : null;
 
@@ -1077,7 +1164,7 @@ export default function CommunityOnboardingFlow({ onComplete }) {
               finalLat = geo.lat;
               finalLng = geo.lng;
             }
-          } catch (e) {}
+          } catch {}
         }
       }
 
@@ -1086,52 +1173,65 @@ export default function CommunityOnboardingFlow({ onComplete }) {
         finalLng = DEFAULT_TW_CENTER[1];
       }
 
-      // Verified is now false by default
+      const selectedKit = STARTER_KIT_PRESETS.find((k) => k.id === starterKitId) || STARTER_KIT_PRESETS[0];
+      const enabledModules = parentCommunity
+        ? Array.isArray(parentCommunity.enabled_modules)
+          ? parentCommunity.enabled_modules
+          : []
+        : selectedKit.modules;
+
       const communityData = {
         name: name.trim(),
         description: description.trim(),
-        tags: tags,
+        tags,
         category: tags[0] || 'General',
         image: imageUrl,
         verified: false,
         instagram_handle: formattedInstagram,
         whatsapp_group: formattedWhatsapp,
         activity_level: activityLevel,
-        cost: cost.trim(),
+        cost: cost.trim() || 'Free',
         target_audience: targetAudience.trim(),
         location_name: locationName.trim(),
         lat: finalLat,
         lng: finalLng,
         allow_chapters: allowChapters,
-        allowChapters: allowChapters,
+        allowChapters,
         allow_carpool: allowCarpool,
-        allowCarpool: allowCarpool,
+        allowCarpool,
         parent_community_id: parentCommunity?.id || null,
-        chapter_application_note: parentCommunity ? chapterApplicationNote.trim() : ''
+        chapter_application_note: parentCommunity ? chapterApplicationNote.trim() : '',
+        enabled_modules: enabledModules,
+        require_waiver: enabledModules.includes('waiver'),
+        safeguarding_enabled: enabledModules.includes('safeguarding'),
+        show_helpline_footer: enabledModules.includes('safeguarding'),
+        support_enabled: enabledModules.includes('fundraising'),
       };
 
-      // Create Community
       const newCommunityId = await createCommunity(communityData);
 
-      // Create First Event if provided
       if (eventTitle && eventDate && eventTime && eventLocation) {
         try {
           await createEvent(newCommunityId, {
             title: eventTitle,
-            description: parentCommunity ? `Inaugural chapter meetup for ${parentCommunity.name} in our town!` : 'Our inaugural community event!',
+            description: parentCommunity
+              ? `Inaugural chapter meetup for ${parentCommunity.name} in our town!`
+              : 'Our inaugural community event!',
             date: eventDate,
             time: eventTime,
             location: eventLocation,
-            image: imageUrl
+            image: imageUrl,
           });
         } catch (eventErr) {
-          console.error("Event creation failed:", eventErr);
+          console.error('Event creation failed:', eventErr);
         }
       }
 
       if (fromPitchId && newCommunityId) {
         try {
-          const { data: { session } } = await supabase.auth.getSession();
+          const {
+            data: { session },
+          } = await supabase.auth.getSession();
           if (session?.access_token) {
             await fetch('/api/pitches', {
               method: 'PATCH',
@@ -1150,9 +1250,12 @@ export default function CommunityOnboardingFlow({ onComplete }) {
       }
 
       if (parentCommunity) {
-        toast.success('Chapter Application Submitted! 🏛️', `The founding leader of ${parentCommunity.name} has been notified and will review your chapter.`);
+        toast.success(
+          'Chapter Application Submitted! 🏛️',
+          `The founding leader of ${parentCommunity.name} has been notified and will review your chapter.`
+        );
       } else {
-        toast.success('Community Created!', 'You are ready to go.');
+        toast.success('Community Launched! 🎉', 'Your club page and Leader Hub are ready.');
       }
 
       router.push(`/community/${newCommunityId}`);
@@ -1160,42 +1263,38 @@ export default function CommunityOnboardingFlow({ onComplete }) {
       console.error(err);
       toast.error('Could not create community', err.message || 'Please try again.');
     }
-    
+
     setIsSubmitting(false);
   };
 
-  const isPartiallyFilledEvent = (eventTitle || eventDate || eventTime || eventLocation) && 
-                                 !(eventTitle && eventDate && eventTime && eventLocation);
+  const isPartiallyFilledEvent =
+    (eventTitle || eventDate || eventTime || eventLocation) &&
+    !(eventTitle && eventDate && eventTime && eventLocation);
 
   const isValidIg = instagram.trim() === '' || /^[@a-zA-Z0-9._]+$/.test(instagram.trim()) || instagram.includes('instagram.com');
   const isValidWa = whatsapp.trim() === '' || whatsapp.includes('chat.whatsapp.com') || whatsapp.includes('wa.me');
 
-  const TOTAL_STEPS = 7;
   const isParentInviteOnlyBlocked = Boolean(
-    parentCommunity?.chapters_invite_only &&
-    !user?.isAdmin &&
-    parentCommunity?.leader_id !== user?.id
+    parentCommunity?.chapters_invite_only && !user?.isAdmin && parentCommunity?.leader_id !== user?.id
   );
   const isStep1Valid =
     !isParentInviteOnlyBlocked &&
     name.trim().length >= 3 &&
     description.trim().length >= 10 &&
     (!parentCommunity || chapterApplicationNote.trim().length >= 15);
-  const isStep2Valid = true;
-  const isStep3Valid = tags.length > 0;
-  const isStep4Valid = true;
-  const isStep5Valid = !isPartiallyFilledEvent;
-  const isStep6Valid = isValidIg && isValidWa;
+  const isStep2Valid = tags.length > 0;
+  const isStep3Valid = isValidIg && isValidWa;
+  const isStep4Valid = !isPartiallyFilledEvent;
 
   const getCanProceed = () => {
     if (step === 0) return isStep1Valid;
     if (step === 1) return isStep2Valid;
     if (step === 2) return isStep3Valid;
     if (step === 3) return isStep4Valid;
-    if (step === 4) return isStep5Valid;
-    if (step === 5) return isStep6Valid;
     return true;
   };
+
+  const stepLabels = ['Basics & Town', 'Focus & Kit', 'Details & Links', 'Launch'];
 
   const steps = [
     <StepBasics
@@ -1204,34 +1303,24 @@ export default function CommunityOnboardingFlow({ onComplete }) {
       setName={setName}
       description={description}
       setDescription={setDescription}
+      locationName={locationName}
+      setLocationName={setLocationName}
+      regionCoords={regionCoords}
+      setRegionCoords={setRegionCoords}
+      regionRadius={regionRadius}
+      setRegionRadius={setRegionRadius}
       chapterApplicationNote={chapterApplicationNote}
       setChapterApplicationNote={setChapterApplicationNote}
       parentCommunity={parentCommunity}
       fromPitchId={fromPitchId}
       onGaugeInterest={() => router.push('/discover#ideas')}
     />,
-    <StepDetails 
-      key="details" 
-      targetAudience={targetAudience} 
-      setTargetAudience={setTargetAudience} 
-      cost={cost} 
-      setCost={setCost} 
-      activityLevel={activityLevel} 
-      setActivityLevel={setActivityLevel} 
-      locationName={locationName} 
-      setLocationName={setLocationName}
-      regionCoords={regionCoords}
-      setRegionCoords={setRegionCoords}
-      regionRadius={regionRadius}
-      setRegionRadius={setRegionRadius}
-      allowChapters={allowChapters}
-      setAllowChapters={setAllowChapters}
-      allowCarpool={allowCarpool}
-      setAllowCarpool={setAllowCarpool}
-    />,
-    <StepTags key="tags" tags={tags} toggleTag={toggleTag} addCustomTag={addCustomTag} removeTag={removeTag} />,
-    <StepCoverPhoto
-      key="cover"
+    <StepFocusCoverAndKit
+      key="focus-kit"
+      tags={tags}
+      toggleTag={toggleTag}
+      addCustomTag={addCustomTag}
+      removeTag={removeTag}
       coverImagePreview={coverImagePreview}
       handleImageSelect={handleImageSelect}
       onOpenCropCurrent={() => {
@@ -1244,11 +1333,41 @@ export default function CommunityOnboardingFlow({ onComplete }) {
       }}
       fileInputRef={fileInputRef}
       parentCommunity={parentCommunity}
+      starterKitId={starterKitId}
+      setStarterKitId={setStarterKitId}
     />,
-    <StepEvent key="event" eventTitle={eventTitle} setEventTitle={setEventTitle} eventDate={eventDate} setEventDate={setEventDate} eventTime={eventTime} setEventTime={setEventTime} eventLocation={eventLocation} setEventLocation={setEventLocation} />,
-    <StepVerification key="verify" instagram={instagram} setInstagram={setInstagram} whatsapp={whatsapp} setWhatsapp={setWhatsapp} />,
-    <StepPlan key="plan" selectedTier={selectedTier} setSelectedTier={setSelectedTier} billingInterval={billingInterval} setBillingInterval={setBillingInterval} />
+    <StepDetailsAndLinks
+      key="details-links"
+      targetAudience={targetAudience}
+      setTargetAudience={setTargetAudience}
+      cost={cost}
+      setCost={setCost}
+      activityLevel={activityLevel}
+      setActivityLevel={setActivityLevel}
+      instagram={instagram}
+      setInstagram={setInstagram}
+      whatsapp={whatsapp}
+      setWhatsapp={setWhatsapp}
+      allowChapters={allowChapters}
+      setAllowChapters={setAllowChapters}
+      allowCarpool={allowCarpool}
+      setAllowCarpool={setAllowCarpool}
+    />,
+    <StepLaunch
+      key="launch"
+      eventTitle={eventTitle}
+      setEventTitle={setEventTitle}
+      eventDate={eventDate}
+      setEventDate={setEventDate}
+      eventTime={eventTime}
+      setEventTime={setEventTime}
+      eventLocation={eventLocation}
+      setEventLocation={setEventLocation}
+      parentCommunity={parentCommunity}
+    />,
   ];
+
+  const hasFirstEvent = Boolean(eventTitle && eventDate && eventTime && eventLocation);
 
   return (
     <div className="onboarding-overlay">
@@ -1265,7 +1384,7 @@ export default function CommunityOnboardingFlow({ onComplete }) {
           </div>
           <div className="progress-info">
             <div className="step-indicator">
-              Step {step + 1} of {steps.length}
+              Step {step + 1} of {steps.length} · {stepLabels[step]}
             </div>
             <button onClick={onComplete} className="btn-cancel">
               Cancel
@@ -1274,9 +1393,7 @@ export default function CommunityOnboardingFlow({ onComplete }) {
         </div>
 
         {/* Content */}
-        <div className="content-area">
-          {steps[step]}
-        </div>
+        <div className="content-area">{steps[step]}</div>
 
         {/* Bottom buttons */}
         <div className="footer-actions">
@@ -1288,12 +1405,24 @@ export default function CommunityOnboardingFlow({ onComplete }) {
             disabled={!getCanProceed() || isSubmitting}
             className={`btn btn-primary interactive-press btn-continue ${getCanProceed() && !isSubmitting ? '' : 'disabled'}`}
           >
-            {isSubmitting ? (parentCommunity ? 'Submitting Application...' : 'Creating...') : step < steps.length - 1 ? (
-              <>Continue <ArrowRight size={18} /></>
+            {isSubmitting ? (
+              parentCommunity ? 'Submitting Application...' : 'Launching Community...'
+            ) : step < steps.length - 1 ? (
+              <>
+                Continue <ArrowRight size={18} />
+              </>
             ) : parentCommunity ? (
-              <>Submit Chapter Application <ArrowRight size={18} /></>
+              <>
+                Submit Chapter Application <ArrowRight size={18} />
+              </>
+            ) : hasFirstEvent ? (
+              <>
+                Launch Community &amp; First Meetup <ArrowRight size={18} />
+              </>
             ) : (
-              <>Launch Community <ArrowRight size={18} /></>
+              <>
+                Launch Community — Free Forever <ArrowRight size={18} />
+              </>
             )}
           </button>
 
@@ -1309,6 +1438,7 @@ export default function CommunityOnboardingFlow({ onComplete }) {
           )}
         </div>
       </div>
+
       {coverCropDraft && (
         <ImageCropModal
           isOpen={true}
@@ -1326,22 +1456,6 @@ export default function CommunityOnboardingFlow({ onComplete }) {
             setCoverCropDraft(null);
             setCoverImageFile(croppedFile);
             setCoverImagePreview(previewDataUrl);
-          }}
-        />
-      )}
-      {embeddedCheckout && (
-        <StripeEmbeddedCheckoutModal
-          isOpen={true}
-          clientSecret={embeddedCheckout.clientSecret}
-          stripeAccount={embeddedCheckout.stripeAccount}
-          sessionId={embeddedCheckout.sessionId}
-          returnUrl={embeddedCheckout.returnUrl}
-          title={embeddedCheckout.title}
-          subtitle="Complete checkout inside More Community"
-          onClose={() => {
-            const targetId = embeddedCheckout.communityId;
-            setEmbeddedCheckout(null);
-            if (targetId) router.push(`/community/${targetId}`);
           }}
         />
       )}

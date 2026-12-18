@@ -6745,3 +6745,232 @@ export async function sendVenueWeatherAlertAction(
     location: updateFields.location || ev.location,
   };
 }
+
+// =============================================================================
+// MODULE #7: EVENT CREW, VOLUNTEER SHIFTS & COMMITTEE CHECKLISTS
+// =============================================================================
+
+function unpackCrewPlansFromLinks(rawLinks) {
+  const arr = Array.isArray(rawLinks) ? rawLinks : [];
+  const entry = arr.find((item) => item && item.__type === 'event_crew_plans');
+  const byEvent = entry?.byEvent && typeof entry.byEvent === 'object' ? { ...entry.byEvent } : {};
+  const rest = arr.filter((item) => !item || item.__type !== 'event_crew_plans');
+  return { byEvent, rest };
+}
+
+function sanitizeCrewPlanPayload(plan = {}, prevPlan = {}) {
+  const prevRolesMap = new Map(
+    (Array.isArray(prevPlan?.roles) ? prevPlan.roles : []).map((r) => [r.id, r])
+  );
+  const rawRoles = Array.isArray(plan?.roles) ? plan.roles.slice(0, 15) : [];
+  const roles = rawRoles
+    .map((r, idx) => {
+      const id = String(r?.id || `role-${idx + 1}-${Date.now().toString(36)}`).trim().slice(0, 64);
+      const title = String(r?.title || '').trim().slice(0, 80);
+      if (!title) return null;
+      const shift = String(r?.shift || '').trim().slice(0, 48);
+      const brief = String(r?.brief || '').trim().slice(0, 240);
+      const slots = Math.min(200, Math.max(1, Math.round(Number(r?.slots) || 1)));
+      const prevRole = prevRolesMap.get(id);
+      const rawVols = Array.isArray(r?.volunteers)
+        ? r.volunteers
+        : (Array.isArray(prevRole?.volunteers) ? prevRole.volunteers : []);
+      const volunteers = rawVols
+        .filter((v) => v && v.userId)
+        .slice(0, slots)
+        .map((v) => ({
+          userId: String(v.userId),
+          name: String(v.name || 'Volunteer').trim().slice(0, 80),
+          signedUpAt: v.signedUpAt || new Date().toISOString(),
+        }));
+      return { id, title, shift, brief, slots, volunteers };
+    })
+    .filter(Boolean);
+
+  const rawTasks = Array.isArray(plan?.tasks) ? plan.tasks.slice(0, 25) : [];
+  const tasks = rawTasks
+    .map((t, idx) => {
+      const id = String(t?.id || `task-${idx + 1}-${Date.now().toString(36)}`).trim().slice(0, 64);
+      const text = String(t?.text || '').trim().slice(0, 160);
+      if (!text) return null;
+      const owner = String(t?.owner || '').trim().slice(0, 60);
+      return { id, text, owner, done: Boolean(t?.done) };
+    })
+    .filter(Boolean);
+
+  return { roles, tasks, updatedAt: new Date().toISOString() };
+}
+
+export async function saveEventCrewPlanAction(communityId, eventId, plan, token) {
+  const user = await verifyUser(token);
+  const isAdmin = isAdminUser(user);
+  if (!communityId || !eventId) throw new Error('Missing community or event ID');
+
+  const role = await getCommunityRole(user.id, communityId);
+  if (!isAdmin && role !== 'Leader' && role !== 'Co-Leader') {
+    throw new Error('Forbidden: Only community leaders or co-leaders can edit crew shifts.');
+  }
+
+  const { data: comm, error: fetchErr } = await supabaseAdmin
+    .from('communities')
+    .select('id, external_links')
+    .eq('id', communityId)
+    .maybeSingle();
+  if (fetchErr || !comm) throw new Error('Community not found');
+
+  const { byEvent, rest } = unpackCrewPlansFromLinks(comm.external_links);
+  const nextPlan = sanitizeCrewPlanPayload(plan, byEvent[eventId]);
+  byEvent[eventId] = nextPlan;
+
+  const nextLinks = [...rest, { __type: 'event_crew_plans', byEvent }];
+  const { error: updErr } = await supabaseAdmin
+    .from('communities')
+    .update({ external_links: nextLinks })
+    .eq('id', communityId);
+  if (updErr) throw new Error(updErr.message);
+
+  return { saved: true, communityId, eventId, plan: nextPlan };
+}
+
+export async function toggleCrewShiftSignupAction(communityId, eventId, roleId, token) {
+  const user = await verifyUser(token);
+  if (!communityId || !eventId || !roleId) throw new Error('Missing shift details');
+
+  const [{ data: comm, error: fetchErr }, { data: userRow }] = await Promise.all([
+    supabaseAdmin.from('communities').select('id, external_links').eq('id', communityId).maybeSingle(),
+    supabaseAdmin.from('users').select('name').eq('id', user.id).maybeSingle(),
+  ]);
+  if (fetchErr || !comm) throw new Error('Community not found');
+
+  const { byEvent, rest } = unpackCrewPlansFromLinks(comm.external_links);
+  const currentPlan = byEvent[eventId];
+  if (!currentPlan || !Array.isArray(currentPlan.roles)) {
+    throw new Error('No crew shifts configured for this event.');
+  }
+
+  const targetRole = currentPlan.roles.find((r) => r.id === roleId);
+  if (!targetRole) throw new Error('Crew shift role not found.');
+
+  const existingVols = Array.isArray(targetRole.volunteers) ? targetRole.volunteers : [];
+  const alreadySigned = existingVols.some((v) => v.userId === user.id);
+
+  let nextVols;
+  let actionType;
+  if (alreadySigned) {
+    nextVols = existingVols.filter((v) => v.userId !== user.id);
+    actionType = 'left';
+  } else {
+    const cap = Math.max(1, Number(targetRole.slots) || 1);
+    if (existingVols.length >= cap) {
+      throw new Error(`All ${cap} spots for "${targetRole.title}" are already filled.`);
+    }
+    const displayName = String(userRow?.name || user?.user_metadata?.full_name || 'Volunteer').trim().slice(0, 80);
+    nextVols = [...existingVols, { userId: user.id, name: displayName, signedUpAt: new Date().toISOString() }];
+    actionType = 'joined';
+  }
+
+  const nextPlan = {
+    ...currentPlan,
+    roles: currentPlan.roles.map((r) => (r.id === roleId ? { ...r, volunteers: nextVols } : r)),
+    updatedAt: new Date().toISOString(),
+  };
+  byEvent[eventId] = nextPlan;
+
+  const nextLinks = [...rest, { __type: 'event_crew_plans', byEvent }];
+  const { error: updErr } = await supabaseAdmin
+    .from('communities')
+    .update({ external_links: nextLinks })
+    .eq('id', communityId);
+  if (updErr) throw new Error(updErr.message);
+
+  return { ok: true, action: actionType, communityId, eventId, roleId, plan: nextPlan };
+}
+
+export async function toggleCrewTaskDoneAction(communityId, eventId, taskId, token) {
+  const user = await verifyUser(token);
+  const isAdmin = isAdminUser(user);
+  if (!communityId || !eventId || !taskId) throw new Error('Missing task details');
+
+  const { data: comm, error: fetchErr } = await supabaseAdmin
+    .from('communities')
+    .select('id, external_links')
+    .eq('id', communityId)
+    .maybeSingle();
+  if (fetchErr || !comm) throw new Error('Community not found');
+
+  const { byEvent, rest } = unpackCrewPlansFromLinks(comm.external_links);
+  const currentPlan = byEvent[eventId];
+  if (!currentPlan || !Array.isArray(currentPlan.tasks)) {
+    throw new Error('No crew checklist found for this event.');
+  }
+
+  const role = await getCommunityRole(user.id, communityId);
+  const isCrewMember = (currentPlan.roles || []).some((r) =>
+    (r.volunteers || []).some((v) => v.userId === user.id)
+  );
+  if (!isAdmin && role !== 'Leader' && role !== 'Co-Leader' && !isCrewMember) {
+    throw new Error('Forbidden: Only organisers or signed-up crew members can update tasks.');
+  }
+
+  const nextPlan = {
+    ...currentPlan,
+    tasks: currentPlan.tasks.map((t) => (t.id === taskId ? { ...t, done: !t.done } : t)),
+    updatedAt: new Date().toISOString(),
+  };
+  byEvent[eventId] = nextPlan;
+
+  const nextLinks = [...rest, { __type: 'event_crew_plans', byEvent }];
+  const { error: updErr } = await supabaseAdmin
+    .from('communities')
+    .update({ external_links: nextLinks })
+    .eq('id', communityId);
+  if (updErr) throw new Error(updErr.message);
+
+  return { ok: true, communityId, eventId, taskId, plan: nextPlan };
+}
+
+export async function sendCrewBroadcastAction(communityId, eventId, message, token) {
+  const user = await verifyUser(token);
+  const isAdmin = isAdminUser(user);
+  if (!communityId || !eventId) throw new Error('Missing community or event ID');
+
+  const role = await getCommunityRole(user.id, communityId);
+  if (!isAdmin && role !== 'Leader' && role !== 'Co-Leader') {
+    throw new Error('Forbidden: Only leaders or co-leaders can broadcast to event crew.');
+  }
+
+  const cleanMsg = String(message || '').trim().slice(0, 280);
+  if (cleanMsg.length < 4) throw new Error('Please enter a short crew briefing message.');
+
+  const [{ data: comm }, { data: ev }] = await Promise.all([
+    supabaseAdmin.from('communities').select('id, name, external_links').eq('id', communityId).maybeSingle(),
+    supabaseAdmin.from('events').select('id, title').eq('id', eventId).maybeSingle(),
+  ]);
+  if (!comm) throw new Error('Community not found');
+
+  const { byEvent } = unpackCrewPlansFromLinks(comm.external_links);
+  const plan = byEvent[eventId];
+  const crewUserIds = Array.from(
+    new Set(
+      (plan?.roles || [])
+        .flatMap((r) => (r.volunteers || []).map((v) => v.userId))
+        .filter((uid) => uid && uid !== user.id)
+    )
+  );
+
+  if (crewUserIds.length === 0) {
+    return { sent: 0, message: 'No other crew volunteers signed up yet.' };
+  }
+
+  const notifRows = crewUserIds.map((uid) => ({
+    user_id: uid,
+    type: 'event',
+    title: `🦺 Crew Briefing: ${ev?.title || comm.name}`,
+    message: cleanMsg,
+    link: `/events/${eventId}`,
+    is_read: false,
+  }));
+  await supabaseAdmin.from('notifications').insert(notifRows);
+
+  return { sent: crewUserIds.length };
+}

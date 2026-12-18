@@ -3,7 +3,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { supabase } from '../lib/supabaseClient';
 import { useAuth } from './AuthContext';
 import { initialExperiences } from '../lib/constants';
-import { createEventAction, proposeEventAction, deleteProposedEventAction, deleteEventAction, bulkUpdateEventSeriesAction, deleteReviewAction, deleteEventPhotoAction, deleteChannelAction, approveChapterAction, declineChapterAction, unlinkChapterAction, reclaimChapterLeadershipAction, toggleChapterPauseAction, stepDownFromChapterAction, transferChapterLeadershipAction, generateChapterHandoverCodeAction, claimChapterHandoverAction, broadcastToChaptersAction, trackDirectoryClickAction, requestCommunityClaimOrRemovalAction, signCommunityWaiverAction, sendVenueWeatherAlertAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, checkInAttendeeAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
+import { createEventAction, proposeEventAction, deleteProposedEventAction, deleteEventAction, bulkUpdateEventSeriesAction, deleteReviewAction, deleteEventPhotoAction, deleteChannelAction, approveChapterAction, declineChapterAction, unlinkChapterAction, reclaimChapterLeadershipAction, toggleChapterPauseAction, stepDownFromChapterAction, transferChapterLeadershipAction, generateChapterHandoverCodeAction, claimChapterHandoverAction, broadcastToChaptersAction, trackDirectoryClickAction, requestCommunityClaimOrRemovalAction, signCommunityWaiverAction, sendVenueWeatherAlertAction, saveEventCrewPlanAction, toggleCrewShiftSignupAction, toggleCrewTaskDoneAction, sendCrewBroadcastAction, createEventsBatchAction, joinCommunityAction, respondCommunityJoinRequestAction, leaveCommunityAction, rsvpToEventAction, updateAttendeeStatusAction, checkInAttendeeAction, addEventPhotoAction, createCommunityAction, uploadImageAction, updateEventAction, toggleEventCoHostAction, respondCoHostInviteAction, updateCommunityAction, deleteCommunityAction, deleteUserAction, createChannelAction, leaveChannelAction, markNotificationReadAction, markAllNotificationsReadAction, deleteNotificationAction, clearReadNotificationsAction, notifyCommunityLeadersAction, updateUserAction, adminVerifyCommunityAction, broadcastNotificationAction, promoteMemberAction, removeMemberAction, subscribeToPushNotificationsAction, ensureLeadersNetworkAction, sendEventReminderAction, createSelfNotificationAction, offerCarpoolAction, reserveCarpoolSeatAction, cancelCarpoolSeatAction, deleteCarpoolOfferAction, createEventCommentAction, deleteEventCommentAction, sendDirectMessageAction, getBlockedUsersAction, blockUserAction, unblockUserAction } from '../lib/actions';
 import { Capacitor } from '@capacitor/core';
 import { cleanLocationName, resolveLocationStringCoords, DEFAULT_RADIUS_MILES } from '../lib/location';
 import { resolveUserAvatar, getDefaultAvatar, isPlaceholderAvatar } from '../lib/avatar';
@@ -905,9 +905,10 @@ export function AppProvider({ children }) {
         const rawLinks = Array.isArray(c.external_links) ? c.external_links : [];
         const dbSettingsObj = rawLinks.find(item => item && item.__type === 'community_settings') || {};
         const waiverSigEntry = rawLinks.find(item => item && item.__type === 'waiver_signatures') || {};
+        const crewPlansEntry = rawLinks.find(item => item && item.__type === 'event_crew_plans') || {};
         const handoverInviteEntry = rawLinks.find(item => item && item.__type === 'handover_invite') || null;
         const cleanExternalLinks = rawLinks.filter(
-          item => !item || (item.__type !== 'community_settings' && item.__type !== 'waiver_signatures' && item.__type !== 'handover_invite')
+          item => !item || (item.__type !== 'community_settings' && item.__type !== 'waiver_signatures' && item.__type !== 'event_crew_plans' && item.__type !== 'handover_invite')
         );
 
         let localSettingsObj = {};
@@ -943,6 +944,7 @@ export function AppProvider({ children }) {
           external_links: cleanExternalLinks,
           _handover_invite_entry: handoverInviteEntry,
           waiver_signatures: waiverSigEntry.byUser && typeof waiverSigEntry.byUser === 'object' ? waiverSigEntry.byUser : {},
+          event_crew_plans: crewPlansEntry.byEvent && typeof crewPlansEntry.byEvent === 'object' ? crewPlansEntry.byEvent : {},
           enabled_modules: Array.isArray(mergedSettings.enabled_modules) ? mergedSettings.enabled_modules : [],
           require_waiver: Boolean(mergedSettings.require_waiver),
           waiver_text: mergedSettings.waiver_text || '',
@@ -2883,6 +2885,9 @@ export function AppProvider({ children }) {
       ? Math.min(25, Math.max(0, Number(communityData.chapter_royalty)))
       : (parentId ? inheritedRoyalty : (communityData.cost === 'Free' ? 0 : 5));
 
+    const initialEnabledModules = Array.isArray(communityData.enabled_modules)
+      ? communityData.enabled_modules
+      : (Array.isArray(rootParentComm?.enabled_modules) ? rootParentComm.enabled_modules : []);
     const initialSettings = {
       __type: "community_settings",
       allow_chapters: communityData.allow_chapters !== undefined ? Boolean(communityData.allow_chapters) : false,
@@ -2895,7 +2900,12 @@ export function AppProvider({ children }) {
       chapter_status: chapterStatus,
       chapter_royalty: royaltyPercent,
       umbrella_pli_covers_chapters: Boolean(communityData.umbrella_pli_covers_chapters),
-      chapter_application_note: String(communityData.chapter_application_note || '').trim().slice(0, 500)
+      chapter_application_note: String(communityData.chapter_application_note || '').trim().slice(0, 500),
+      enabled_modules: initialEnabledModules,
+      require_waiver: Boolean(communityData.require_waiver || initialEnabledModules.includes('waiver')),
+      safeguarding_enabled: Boolean(communityData.safeguarding_enabled || initialEnabledModules.includes('safeguarding')),
+      show_helpline_footer: Boolean(communityData.show_helpline_footer || initialEnabledModules.includes('safeguarding')),
+      support_enabled: Boolean(communityData.support_enabled || initialEnabledModules.includes('fundraising')),
     };
     if (typeof window !== "undefined") {
       try {
@@ -2918,6 +2928,11 @@ export function AppProvider({ children }) {
       parent_community_id: parentId,
       chapter_status: chapterStatus,
       chapter_royalty: royaltyPercent,
+      enabled_modules: initialSettings.enabled_modules,
+      require_waiver: initialSettings.require_waiver,
+      safeguarding_enabled: initialSettings.safeguarding_enabled,
+      show_helpline_footer: initialSettings.show_helpline_footer,
+      support_enabled: initialSettings.support_enabled,
       leader_id: user.id
     };
     
@@ -3508,11 +3523,14 @@ export function AppProvider({ children }) {
       if (hasSettingsUpdate || updates.external_links !== undefined) {
         const sourceLinks = updates.external_links !== undefined ? updates.external_links : targetComm.external_links;
         const baseLinks = Array.isArray(sourceLinks)
-          ? sourceLinks.filter(item => !item || (item.__type !== 'community_settings' && item.__type !== 'waiver_signatures' && item.__type !== 'handover_invite'))
+          ? sourceLinks.filter(item => !item || (item.__type !== 'community_settings' && item.__type !== 'waiver_signatures' && item.__type !== 'event_crew_plans' && item.__type !== 'handover_invite'))
           : [];
         const preservedMeta = [];
         if (targetComm.waiver_signatures && Object.keys(targetComm.waiver_signatures).length > 0) {
           preservedMeta.push({ __type: 'waiver_signatures', byUser: targetComm.waiver_signatures });
+        }
+        if (targetComm.event_crew_plans && Object.keys(targetComm.event_crew_plans).length > 0) {
+          preservedMeta.push({ __type: 'event_crew_plans', byEvent: targetComm.event_crew_plans });
         }
         if (targetComm._handover_invite_entry) {
           preservedMeta.push(targetComm._handover_invite_entry);
@@ -3550,6 +3568,7 @@ export function AppProvider({ children }) {
       delete dbUpdates.support_pitch;
       delete dbUpdates.logo_url;
       delete dbUpdates.waiver_signatures;
+      delete dbUpdates.event_crew_plans;
       delete dbUpdates._handover_invite_entry;
       delete dbUpdates.chapter_royalty;
       delete dbUpdates.umbrella_pli_covers_chapters;
@@ -3978,6 +3997,52 @@ export function AppProvider({ children }) {
           );
         }
         return res;
+      },
+      saveEventCrewPlan: async (communityId, eventId, plan) => {
+        const token = await getActiveToken();
+        const res = await saveEventCrewPlanAction(communityId, eventId, plan, token);
+        if (res?.plan) {
+          setCommunities((prev) =>
+            prev.map((c) =>
+              c.id === communityId
+                ? { ...c, event_crew_plans: { ...(c.event_crew_plans || {}), [eventId]: res.plan } }
+                : c
+            )
+          );
+        }
+        return res;
+      },
+      toggleCrewShiftSignup: async (communityId, eventId, roleId) => {
+        const token = await getActiveToken();
+        const res = await toggleCrewShiftSignupAction(communityId, eventId, roleId, token);
+        if (res?.plan) {
+          setCommunities((prev) =>
+            prev.map((c) =>
+              c.id === communityId
+                ? { ...c, event_crew_plans: { ...(c.event_crew_plans || {}), [eventId]: res.plan } }
+                : c
+            )
+          );
+        }
+        return res;
+      },
+      toggleCrewTaskDone: async (communityId, eventId, taskId) => {
+        const token = await getActiveToken();
+        const res = await toggleCrewTaskDoneAction(communityId, eventId, taskId, token);
+        if (res?.plan) {
+          setCommunities((prev) =>
+            prev.map((c) =>
+              c.id === communityId
+                ? { ...c, event_crew_plans: { ...(c.event_crew_plans || {}), [eventId]: res.plan } }
+                : c
+            )
+          );
+        }
+        return res;
+      },
+      sendCrewBroadcast: async (communityId, eventId, message) => {
+        const token = await getActiveToken();
+        return await sendCrewBroadcastAction(communityId, eventId, message, token);
       },
       declineChapter: async (chapterId, reason = '') => {
         const token = await getActiveToken();

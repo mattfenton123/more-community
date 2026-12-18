@@ -119,13 +119,22 @@ export default function ModulesTab({
   const applyPreset = (packId) => {
     if (packId === 'outdoor_wellbeing') {
       updateCommunity(community.id, {
-        enabled_modules: COMMUNITY_MODULES.map((m) => m.id),
+        enabled_modules: ['waiver', 'outdoor', 'first_timer', 'safeguarding', 'fundraising', 'team_rota'],
         require_waiver: true,
         safeguarding_enabled: true,
         show_helpline_footer: true,
         support_enabled: true,
       });
-      toast.success('Outdoor & Wellbeing Pack Activated ✓', 'All 6 modules are active — tap Configure on any card to personalise.');
+      toast.success('Outdoor & Wellbeing Pack Activated ✓', '6 outdoor & wellbeing modules are active — tap Configure on any card to personalise.');
+    } else if (packId === 'big_events_crew') {
+      updateCommunity(community.id, {
+        enabled_modules: ['crew_roster', 'waiver', 'outdoor', 'team_rota', 'fundraising'],
+        require_waiver: true,
+        safeguarding_enabled: false,
+        show_helpline_footer: false,
+        support_enabled: true,
+      });
+      toast.success('Big Events & Crew Pack Activated ✓', 'Event Crew & Volunteer Shifts, Waiver, Outdoor Logistics, Team & Donations are live.');
     } else if (packId === 'social_light') {
       updateCommunity(community.id, {
         enabled_modules: ['first_timer', 'team_rota'],
@@ -193,7 +202,15 @@ export default function ModulesTab({
             className="btn btn-outline interactive-press"
             style={{ padding: '6px 11px', fontSize: '0.75rem', borderRadius: '9px', fontWeight: 700, color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.4)' }}
           >
-            ⚡ Outdoor &amp; Wellbeing Pack (All 6)
+            ⚡ Outdoor &amp; Wellbeing (6)
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('big_events_crew')}
+            className="btn btn-outline interactive-press"
+            style={{ padding: '6px 11px', fontSize: '0.75rem', borderRadius: '9px', fontWeight: 700, color: '#f97316', borderColor: 'rgba(249, 115, 22, 0.42)' }}
+          >
+            🔥 Big Events &amp; Bonfire Crew (5)
           </button>
           <button
             type="button"
@@ -686,6 +703,26 @@ export default function ModulesTab({
                 style={{ alignSelf: 'flex-start', padding: '7px 13px', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
               >
                 Manage Co-Leaders in People <ArrowRight size={13} />
+              </button>
+            )}
+          </div>
+        )}
+        {configModuleId === 'crew_roster' && activeModules.includes('crew_roster') && (
+          <div style={{ padding: '18px', borderRadius: '16px', background: 'var(--surface-card)', border: '1.5px solid rgba(249, 115, 22, 0.45)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
+              🦺 Event Crew &amp; Volunteer Shifts — Active
+            </div>
+            <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+              Every event page for your club now includes an interactive <strong>Event Crew &amp; Volunteer Shifts</strong> workspace. Load a 1-tap UK template (<strong>Bonfire Society / Parade</strong>, <strong>Village Fete</strong>, or <strong>Charity Run / Parkrun</strong>), let members grab marshal or setup shifts with live slot caps, tick off pre-event committee checklists, and send <strong>Crew-Only briefings</strong> without spamming normal attendees.
+            </p>
+            {typeof onNavigateTab === 'function' && (
+              <button
+                type="button"
+                onClick={() => onNavigateTab('events')}
+                className="btn btn-outline interactive-press"
+                style={{ alignSelf: 'flex-start', padding: '7px 13px', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+              >
+                Open Events to Assign Crew Shifts <ArrowRight size={13} />
               </button>
             )}
           </div>

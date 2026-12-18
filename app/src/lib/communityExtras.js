@@ -53,6 +53,14 @@ export const COMMUNITY_MODULES = [
     shortDesc: 'Accept 0%-fee Stripe Connect donations (optional donor tip to More) and/or link JustGiving & Merch Shop.',
     bestFor: 'Free grassroots clubs, CICs & charities',
   },
+  {
+    id: 'crew_roster',
+    name: 'Event Crew & Volunteer Shifts',
+    badge: 'Big Events',
+    icon: '🦺',
+    shortDesc: 'Coordinate marshals, 1-tap shift signups, committee task checklists, and crew-only briefings for large events.',
+    bestFor: 'Bonfire societies, fetes, parkruns, PTAs & charity events',
+  },
 ];
 
 export const VALID_MODULE_IDS = COMMUNITY_MODULES.map((m) => m.id);
@@ -364,4 +372,69 @@ export function isVerifiedCommunityAttendee(userId, communityId, events = [], ev
     const evDate = ev.date ? new Date(ev.date).getTime() : NaN;
     return Number.isFinite(evDate) && evDate <= nowMs;
   });
+}
+
+// =============================================================================
+// MODULE #7: EVENT CREW, VOLUNTEER SHIFTS & COMMITTEE CHECKLISTS
+// =============================================================================
+
+export const CREW_EVENT_PRESETS = [
+  {
+    id: 'bonfire_parade',
+    label: '🔥 Bonfire Society / Parade',
+    roles: [
+      { id: 'road-marshals', title: 'Road & Junction Marshals', shift: '18:00–21:30', slots: 12, brief: 'Collect radio & hi-vis from HQ at 17:30. Hold closure barriers cleanly.' },
+      { id: 'torch-stewards', title: 'Torch & Barrier Stewards', shift: '18:30–21:00', slots: 8, brief: 'Keep procession spacing safe and watch crowd line along main street.' },
+      { id: 'bucket-gate', title: 'Bucket Collectors & Gate', shift: '18:00–20:30', slots: 6, brief: 'Official society buckets & contactless tins — hand in to Treasurer at HQ.' },
+      { id: 'first-aid', title: 'First Aid & Welfare', shift: '17:30–22:00', slots: 4, brief: 'Stationed at HQ tent & procession rear; keep emergency lane clear.' },
+      { id: 'clear-up', title: 'Next-Morning Clear-Up Crew', shift: '08:30–10:30', slots: 10, brief: 'Gloves, sacks & hot bacon rolls provided at the bonfire site.' },
+    ],
+    tasks: [
+      { id: 't-road', text: 'Council road closure permit & diversion signs confirmed', owner: 'Safety Lead', done: false },
+      { id: 't-radios', text: 'Radios charged, channel tested & hi-vis vests packed', owner: 'Quartermaster', done: false },
+      { id: 't-firstaid', text: 'First Aid team & emergency vehicle access lane briefed', owner: 'Welfare Lead', done: false },
+      { id: 't-site', text: 'Bonfire perimeter fencing & fire extinguisher check signed off', owner: 'Site Marshal', done: false },
+      { id: 't-sweep', text: 'Next-morning litter sweep & landowner sign-off', owner: 'Clear-Up Crew', done: false },
+    ],
+  },
+  {
+    id: 'village_fete',
+    label: '🎪 Village Fete / Market',
+    roles: [
+      { id: 'setup-crew', title: 'Morning Gazebo & Stall Setup', shift: '07:30–10:00', slots: 8, brief: 'Unload tables, pitch gazebos & guide stallholders to pitch numbers.' },
+      { id: 'car-park', title: 'Car Park Marshals', shift: '09:30–14:00', slots: 6, brief: 'Hi-vis at field gate; keep disabled bays & emergency lane clear.' },
+      { id: 'info-desk', title: 'Info Desk & Lost Children', shift: '10:00–16:00', slots: 3, brief: 'Central gazebo — PA mic, first aid log & lost property.' },
+      { id: 'pack-down', title: 'Pack-Down & Litter Sweep', shift: '16:00–18:00', slots: 8, brief: 'Strike gazebos, stack tables & clear bins before gates lock.' },
+    ],
+    tasks: [
+      { id: 't-pitch', text: 'Stallholder pitch map & arrival times emailed out', owner: 'Organiser', done: false },
+      { id: 't-pli', text: 'Public Liability & council TEN / permits in event folder', owner: 'Secretary', done: false },
+      { id: 't-float', text: 'Gate cash float & card readers charged', owner: 'Treasurer', done: false },
+    ],
+  },
+  {
+    id: 'charity_run',
+    label: '🏃 Charity Run / Parkrun',
+    roles: [
+      { id: 'course-marshals', title: 'Course Marshals', shift: '08:15–10:30', slots: 10, brief: 'Point turns, cheer runners & report any incidents by phone/radio.' },
+      { id: 'timekeepers', title: 'Start / Finish Timekeepers', shift: '08:30–10:30', slots: 3, brief: 'Briefing at start line 08:30 sharp.' },
+      { id: 'water-station', title: 'Water Station & Finish Refreshments', shift: '08:30–10:30', slots: 4, brief: 'Set up cups & clear recycling sacks once tail walker passes.' },
+      { id: 'tail-walker', title: 'Tail Walker', shift: '08:50–10:30', slots: 2, brief: 'Walk behind the final participant so nobody ever finishes last alone.' },
+    ],
+    tasks: [
+      { id: 't-course', text: 'Morning course hazard check & directional arrows placed', owner: 'Run Director', done: false },
+      { id: 't-defib', text: 'First aid kit & defibrillator checked at start/finish', owner: 'Safety Lead', done: false },
+    ],
+  },
+];
+
+export function getEventCrewPlan(community, eventId) {
+  if (!community || !eventId) return { roles: [], tasks: [] };
+  const map = community.event_crew_plans || {};
+  const plan = map[eventId];
+  if (!plan || typeof plan !== 'object') return { roles: [], tasks: [] };
+  return {
+    roles: Array.isArray(plan.roles) ? plan.roles : [],
+    tasks: Array.isArray(plan.tasks) ? plan.tasks : [],
+  };
 }

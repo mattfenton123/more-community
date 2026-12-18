@@ -92,6 +92,18 @@ const LEADER_GUIDES = [
     ],
   },
   {
+    id: 'crew_roster',
+    icon: '🦺',
+    title: 'Coordinate Event Crew, Marshals, Shifts & Committee Tasks',
+    keywords: ['crew', 'marshal', 'marshals', 'bonfire', 'steward', 'shift', 'shifts', 'volunteer', 'fete', 'parade', 'committee', 'task', 'checklist', 'rota', 'torch', 'parkrun'],
+    answer:
+      'Activate Event Crew & Volunteer Shifts to load 1-tap Bonfire Society, Village Fete, or Charity Run shift templates on any event page, let volunteers claim marshal/setup slots, track committee checklists, and ping crew volunteers only.',
+    actions: [
+      { label: 'Activate Event Crew Module', primary: true, type: 'activate_module', moduleId: 'crew_roster' },
+      { label: 'Open Events', type: 'tab', tab: 'events' },
+    ],
+  },
+  {
     id: 'people',
     icon: '👥',
     title: 'Promote Co-Leaders, Approve Members & Team Grid',
@@ -158,6 +170,7 @@ const COMPACT_SHORTCUTS = [
   { id: 'fundraising', icon: '💛', label: 'Donate, JustGiving & Merch Links', action: { type: 'tab', tab: 'monetisation' } },
   { id: 'handover', icon: '🤝', label: 'Hand Over Club or Listing Mode', action: { type: 'settings_group', group: 'advanced' } },
   { id: 'people', icon: '👥', label: 'Co-Leaders, Members & Waivers', action: { type: 'tab', tab: 'people' } },
+  { id: 'crew_roster', icon: '🦺', label: 'Event Crew, Marshals & Shift Rota', moduleId: 'crew_roster', action: { type: 'activate_module', moduleId: 'crew_roster' } },
   { id: 'outdoor', icon: '🧭', label: 'what3words & Weather Swap Alerts', moduleId: 'outdoor', action: { type: 'activate_module', moduleId: 'outdoor' } },
 ];
 

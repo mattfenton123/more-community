@@ -60,6 +60,7 @@ const LiveArrivalRadar = dynamic(() => import('../../../src/components/LiveArriv
 const InstallAppPromptCard = dynamic(() => import('../../../src/components/InstallAppPromptCard'), { ssr: false });
 const EventFlyerGenerator = dynamic(() => import('../../../src/components/EventFlyerGenerator'), { ssr: false });
 const StripeEmbeddedCheckoutModal = dynamic(() => import('../../../src/components/StripeEmbeddedCheckoutModal'), { ssr: false });
+const EventCrewPanel = dynamic(() => import('../../../src/components/EventCrewPanel'), { ssr: false });
 import ConfirmDialog, { useConfirmDialog } from '../../../src/components/ui/ConfirmDialog';
 
 function isVideoMediaUrl(url) {
@@ -3462,6 +3463,17 @@ export default function EventClient({ id }) {
                   <Bell size={12} /> {isNudgingNonResponders ? 'Sending...' : `Nudge Non-Responders (${nonResponderCount})`}
                 </button>
               )}
+            </div>
+          )}
+
+          {/* Optional Module #7: Event Crew, Marshal Shifts & Committee Checklist */}
+          {hasCommunityModule(community, 'crew_roster') && (
+            <div style={{ marginTop: '14px' }}>
+              <EventCrewPanel
+                community={community}
+                event={event}
+                isLeader={Boolean(isLeader || user?.isAdmin)}
+              />
             </div>
           )}
 
