@@ -62,6 +62,7 @@ const InstallAppPromptCard = dynamic(() => import('../../../src/components/Insta
 const EventFlyerGenerator = dynamic(() => import('../../../src/components/EventFlyerGenerator'), { ssr: false });
 const StripeEmbeddedCheckoutModal = dynamic(() => import('../../../src/components/StripeEmbeddedCheckoutModal'), { ssr: false });
 const EventCrewPanel = dynamic(() => import('../../../src/components/EventCrewPanel'), { ssr: false });
+import SponsorExposureStrip from '../../../src/components/SponsorExposureStrip';
 import ConfirmDialog, { useConfirmDialog } from '../../../src/components/ui/ConfirmDialog';
 
 function isVideoMediaUrl(url) {
@@ -347,7 +348,7 @@ function EventLocationMap({ location, event, isLocationShielded = false }) {
 
 export default function EventClient({ id }) {
   const router = useRouter();
-  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, deleteEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, trackDirectoryClick, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData, savedItems = [], saveItem, unsaveItem, isLoading: isAppLoading } = useAppContext();
+  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, sponsors = [], sponsorshipAssignments = [], rsvpToEvent, updateAttendeeStatus, addEventPhoto, deleteEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, trackDirectoryClick, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData, savedItems = [], saveItem, unsaveItem, isLoading: isAppLoading } = useAppContext();
   const { toast } = useToast();
   const { confirm, confirmDialogProps } = useConfirmDialog();
   const [event, setEvent] = useState(null);
@@ -3679,6 +3680,38 @@ export default function EventClient({ id }) {
             <>
               {venuePerkEl}
               {aboutAndMediaEl}
+              {(() => {
+                const targetCommId = event?.communityId || community?.id;
+                const parentCommId = community?.parent_community_id || community?.parentCommunityId || null;
+                const seenIds = new Set();
+                const matched = (sponsorshipAssignments || [])
+                  .filter(
+                    (a) =>
+                      (a.target_type === 'community' && (a.target_id === targetCommId || (parentCommId && a.target_id === parentCommId))) ||
+                      a.target_type === 'region' ||
+                      a.target_type === 'global'
+                  )
+                  .map((a) => {
+                    const sp = (sponsors || []).find((s) => s.id === a.sponsor_id);
+                    if (!sp || sp.status === 'cancelled' || seenIds.has(sp.id)) return null;
+                    seenIds.add(sp.id);
+                    const isParentNetwork = Boolean(parentCommId && a.target_id === parentCommId);
+                    return {
+                      ...sp,
+                      _targetType: a.target_type,
+                      _roleLabel: isParentNetwork ? 'Official Network Partner' : undefined,
+                    };
+                  })
+                  .filter(Boolean);
+                return matched.length > 0 ? (
+                  <SponsorExposureStrip
+                    sponsorsList={matched}
+                    communityId={targetCommId}
+                    sourcePath={`/events/${event?.id || ''}`}
+                    variant="event"
+                  />
+                ) : null;
+              })()}
               {locationMapEl}
               {deepDiveEl}
               {coHostDiscoveryEl}

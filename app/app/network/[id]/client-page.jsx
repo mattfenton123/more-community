@@ -17,6 +17,7 @@ import {
 import { useAppContext } from '../../../src/context/AppContext';
 import { useToast } from '../../../src/components/Toast';
 import AppHeader from '../../../src/components/AppHeader';
+import SponsorExposureStrip from '../../../src/components/SponsorExposureStrip';
 import { findCommunityByParam, getCommunityPath, getCommunitySlug } from '../../../src/lib/communityLinks';
 import { cleanLocationName, resolveEntityCoords, DEFAULT_UK_CENTER } from '../../../src/lib/location';
 import { isEventUpcoming, parseEventDateTime } from '../../../src/lib/calendar';
@@ -77,7 +78,7 @@ function formatShortDate(dateStr, timeStr) {
 export default function NetworkBrandClient({ id }) {
   const router = useRouter();
   const { toast } = useToast();
-  const { communities = [], events = [], theme, isLoading } = useAppContext();
+  const { communities = [], events = [], sponsors = [], sponsorshipAssignments = [], theme, isLoading } = useAppContext();
 
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
@@ -510,6 +511,60 @@ export default function NetworkBrandClient({ id }) {
             </button>
           </div>
         </section>
+
+        {/* 1b. Active Official Network Sponsor(s) Showcase */}
+        {(() => {
+          const chapterIdSet = new Set(networkChapters.map((c) => c.id));
+          if (rootCommunity?.id) chapterIdSet.add(rootCommunity.id);
+          const countBySponsor = new Map();
+          (sponsorshipAssignments || []).forEach((a) => {
+            if (a.target_type === 'community' && chapterIdSet.has(a.target_id)) {
+              countBySponsor.set(a.sponsor_id, (countBySponsor.get(a.sponsor_id) || 0) + 1);
+            }
+          });
+          const seen = new Set();
+          const activeNetworkSponsors = (sponsorshipAssignments || [])
+            .filter(
+              (a) =>
+                (a.target_type === 'community' && chapterIdSet.has(a.target_id)) ||
+                a.target_type === 'global'
+            )
+            .map((a) => {
+              const sp = (sponsors || []).find((s) => s.id === a.sponsor_id);
+              if (!sp || sp.status === 'cancelled' || seen.has(sp.id)) return null;
+              seen.add(sp.id);
+              const coveredChapters = countBySponsor.get(sp.id) || 0;
+              return {
+                ...sp,
+                _targetType: a.target_type,
+                _roleLabel:
+                  coveredChapters >= Math.max(2, networkChapters.length - 1) || a.target_id === rootCommunity?.id
+                    ? `Official ${brandName} Network Partner`
+                    : coveredChapters > 1
+                      ? `Supporting ${coveredChapters} ${brandName} Chapters`
+                      : a.target_type === 'global'
+                        ? 'Platform Partner'
+                        : 'Chapter Supporter',
+                _weight: coveredChapters + (a.target_id === rootCommunity?.id ? 10 : 0),
+              };
+            })
+            .filter(Boolean)
+            .sort((a, b) => b._weight - a._weight);
+
+          return activeNetworkSponsors.length > 0 ? (
+            <SponsorExposureStrip
+              sponsorsList={activeNetworkSponsors}
+              communityId={rootCommunity?.id}
+              sourcePath={`/network/${rootCommunity?.id || id}`}
+              variant="network"
+              headingLabel={
+                activeNetworkSponsors.length > 1
+                  ? `Official Partners Supporting ${brandName}`
+                  : `Official Partner Supporting ${brandName}`
+              }
+            />
+          ) : null;
+        })()}
 
         {/* 2. Real Chapter Photo Strip (only when chapters have multiple distinct photos) */}
         {galleryStripPhotos.length >= 3 && (
