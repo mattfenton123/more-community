@@ -62,6 +62,7 @@ export default function OverviewTab({
   leaderDrillDown,
   linkCopied,
   memberList,
+  onOpenWaivers,
   openEventWizard,
   pendingChapterApplications,
   pendingCoHostSignoffs,
@@ -183,33 +184,13 @@ export default function OverviewTab({
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                    {(community.cover_image || community.image) && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCoverCropDraft({
-                            src: community.cover_image || community.image,
-                            fileName: 'club-cover.jpg',
-                            directSave: true,
-                            revokeOnClose: false,
-                          })
-                        }
-                        disabled={isUploading}
-                        title="Crop or reposition cover photo"
-                        className="btn btn-outline interactive-press"
-                        style={{ padding: '6px 9px', borderRadius: '9px', fontSize: '0.73rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                      >
-                        <Crop size={13} /> Crop
-                      </button>
-                    )}
                     <button
                       type="button"
-                      onClick={() => bannerFileInputRef.current?.click()}
-                      disabled={isUploading}
+                      onClick={() => router.push(`/community/${getCommunitySlug(community, communities)}`)}
                       className="btn btn-outline interactive-press"
-                      style={{ padding: '6px 9px', borderRadius: '9px', fontSize: '0.73rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                      style={{ padding: '6px 10px', borderRadius: '9px', fontSize: '0.74rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                     >
-                      <Camera size={13} /> {isUploading ? '...' : 'Cover'}
+                      <Globe size={13} color="var(--brand-accent)" /> View Page
                     </button>
                     <button
                       type="button"
@@ -425,51 +406,74 @@ export default function OverviewTab({
                     {/* 1-tap Meetup Day actions */}
                     <div
                       onClick={(e) => e.stopPropagation()}
-                      style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px', borderTop: '1px solid var(--hairline-border)', paddingTop: '12px' }}
+                      style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '7px', borderTop: '1px solid var(--hairline-border)', paddingTop: '12px' }}
                     >
                       <button
                         type="button"
                         onClick={() => isToday ? setActiveTab('event-day') : setRollCallEvent(stats.nextEvent)}
                         className="interactive-press"
                         style={{
-                          padding: '10px 12px',
+                          padding: '9px 8px',
                           borderRadius: '10px',
                           background: 'rgba(22, 163, 74, 0.14)',
                           border: '1px solid rgba(22, 163, 74, 0.35)',
                           color: '#16a34a',
-                          fontSize: '0.8rem',
+                          fontSize: '0.76rem',
                           fontWeight: 800,
                           cursor: 'pointer',
                           display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          gap: '6px',
+                          gap: '5px',
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        {isToday ? <><Radio size={15} /> Event Day Hub</> : <><UserCheck size={15} /> Registration &amp; QR</>}
+                        {isToday ? <><Radio size={14} /> Event Day</> : <><UserCheck size={14} /> Roll Call</>}
                       </button>
+                      <a
+                        href={getWhatsAppShareUrl(stats.nextEvent, community?.name, events)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="interactive-press"
+                        style={{
+                          padding: '9px 8px',
+                          borderRadius: '10px',
+                          background: 'var(--surface-elevated)',
+                          border: '1px solid var(--hairline-border-strong)',
+                          color: '#16a34a',
+                          fontSize: '0.76rem',
+                          fontWeight: 700,
+                          textDecoration: 'none',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '5px',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        <Share2 size={14} /> WhatsApp
+                      </a>
                       <button
                         type="button"
                         onClick={() => router.push(`/chat/event/${encodeURIComponent(stats.nextEvent.id)}`)}
                         className="interactive-press"
                         style={{
-                          padding: '10px 12px',
+                          padding: '9px 8px',
                           borderRadius: '10px',
                           background: 'var(--surface-elevated)',
                           border: '1px solid var(--hairline-border-strong)',
                           color: 'var(--ink-primary)',
-                          fontSize: '0.8rem',
+                          fontSize: '0.76rem',
                           fontWeight: 700,
                           cursor: 'pointer',
                           display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
-                          gap: '6px',
+                          gap: '5px',
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        <MessageCircle size={15} color="var(--teal-300)" /> Event Chat
+                        <MessageCircle size={14} color="var(--teal-300)" /> Chat
                       </button>
                     </div>
                   </div>
@@ -552,33 +556,31 @@ export default function OverviewTab({
                 </span>
               </div>
 
-              {/* Stats Grid - Free-club-smart KPIs (replaces £0 Revenue with Waivers or Upcoming Sessions for free clubs) */}
-              <div style={{ padding: '0 20px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginBottom: leaderDrillDown ? '0' : '22px' }}>
+              {/* 4-Card Club Snapshot — crisp 2x2 on mobile, single row on desktop */}
+              <div style={{ padding: '0 20px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '10px', marginBottom: leaderDrillDown ? '0' : '18px' }}>
                 {(() => {
                   const isFreeClubZeroRev =
                     (stats.totalRevenue || 0) === 0 &&
                     (String(community?.cost || 'Free').toLowerCase() === 'free' || !(Number(community?.subscription_price) > 0));
                   const hasWaiverMod = hasCommunityModule(community, 'waiver');
                   const waiversSignedCount = Object.keys(community?.waiver_signatures || {}).length;
-                  const thirdKpi = isFreeClubZeroRev
+                  const secondKpi = isFreeClubZeroRev
                     ? hasWaiverMod
-                      ? { key: 'waivers', value: waiversSignedCount, label: 'Waivers Signed', icon: Shield, color: '#10b981', accent: '#10b981', jumpTab: 'modules', hint: 'Open waiver log' }
-                      : { key: 'upcoming_all', value: (publishedEvents || []).length, label: 'Scheduled Events', icon: Calendar, color: '#38bdf8', accent: '#38bdf8', jumpTab: 'events', hint: 'Open schedule' }
+                      ? { key: 'waivers', value: waiversSignedCount, label: 'Waivers Signed', icon: Shield, color: '#10b981', accent: '#10b981', onTap: () => onOpenWaivers ? onOpenWaivers() : setActiveTab('modules'), hint: 'Audit log' }
+                      : { key: 'upcoming_all', value: (publishedEvents || []).length, label: 'Scheduled Events', icon: Calendar, color: '#38bdf8', accent: '#38bdf8', onTap: () => setActiveTab('events'), hint: 'Schedule' }
                     : { key: 'revenue', value: `£${stats.totalRevenue || 0}`, label: 'Total Revenue', icon: PoundSterling, color: '#f59e0b', accent: '#f59e0b' };
                   return [
-                    { key: 'members', value: stats.totalMembers || 0, label: 'Total Members', icon: Users, color: 'var(--ink-primary)' },
-                    { key: 'active', value: stats.activeMembers || 0, label: 'Active Members', icon: Activity, color: '#22c55e', accent: '#22c55e' },
-                    thirdKpi,
-                    { key: 'events', value: stats.eventsThisMonth || 0, label: 'Events This Month', icon: Calendar, color: 'var(--teal-400)' },
-                    { key: 'checkin', value: `${stats.checkinRate || 0}%`, label: 'Check-in Rate', icon: ScanLine, color: '#3b82f6', accent: '#3b82f6' },
-                    { key: 'repeat', value: stats.repeatAttendeesCount || 0, label: 'Repeat Regulars', icon: Heart, color: '#a78bfa', accent: '#a78bfa' },
+                    { key: 'members', value: stats.totalMembers || 0, label: 'Members', icon: Users, color: 'var(--ink-primary)' },
+                    secondKpi,
+                    { key: 'events', value: stats.eventsThisMonth || 0, label: 'This Month', icon: Calendar, color: 'var(--teal-400)' },
+                    { key: 'checkin', value: `${stats.checkinRate || 0}%`, label: 'Check-In Rate', icon: ScanLine, color: '#3b82f6', accent: '#3b82f6' },
                   ];
                 })().map(s => (
                   <button
                     key={s.key}
                     onClick={() => {
-                      if (s.jumpTab) {
-                        setActiveTab(s.jumpTab);
+                      if (typeof s.onTap === 'function') {
+                        s.onTap();
                       } else {
                         setLeaderDrillDown(leaderDrillDown === s.key ? null : s.key);
                       }
@@ -935,233 +937,104 @@ export default function OverviewTab({
                 </div>
               )}
 
-              {/* Collapsible Member Growth & Analytics Drawer (keeps Overview crisp above the fold) */}
-              <div style={{ padding: '0 20px', marginBottom: '18px' }}>
-                <div className="glass-panel stagger-item" style={{ padding: '14px 18px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setShowGrowthAnalytics((v) => !v)}
-                    style={{
-                      width: '100%',
-                      background: 'none',
-                      border: 'none',
-                      padding: 0,
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      cursor: 'pointer',
-                      color: 'var(--ink-primary)',
-                    }}
-                  >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.86rem', fontWeight: 700 }}>
-                      <BarChart3 size={16} color="var(--brand-accent)" />
-                      Member Growth &amp; 7-Week Trend
-                    </span>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.74rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
-                      {showGrowthAnalytics ? 'Hide' : 'Show'}
-                      {showGrowthAnalytics ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-                    </span>
-                  </button>
-                  {showGrowthAnalytics && (
-                    <div style={{ marginTop: '14px' }}>
-                      <LeaderGrowthChart weeks={growthData.weeks} />
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Section 4: Safety & Compliance */}
-              <div style={{ padding: '0 20px', marginBottom: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div style={{ fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.07em', textTransform: 'uppercase', color: 'var(--ink-muted)' }}>
-                  Safety &amp; Club Vault
-                </div>
-                {!isChecklistIncomplete && setupChecklistBlock}
-
-                {(() => {
-                  const expiryLabel = community?.insurance_expires_at
-                    ? new Date(community.insurance_expires_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-                    : '';
-
-                  return isShieldActive ? (
-                    <div style={{
-                      background: 'var(--surface-card)',
-                      border: '1px solid rgba(16, 185, 129, 0.35)',
-                      borderRadius: '16px',
-                      padding: '16px 18px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '12px',
-                      flexWrap: 'wrap'
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <div style={{ width: '40px', height: '40px', borderRadius: '11px', background: 'rgba(16, 185, 129, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                          <Shield size={20} color="#10b981" />
-                        </div>
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                            <span style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.94rem' }}>Club Safety &amp; Insurance Vault</span>
-                            <span style={{ fontSize: '0.66rem', background: '#15803D', color: '#FFFFFF', padding: '2px 7px', borderRadius: '99px', fontWeight: 700 }}>PLI RECORDED</span>
-                          </div>
-                          <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
-                            {community.insurance_tier || 'Independent Insurer'}{expiryLabel ? ` · Renews ${expiryLabel}` : ''} · Free Venue RAMS PDFs
-                          </div>
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: '8px' }}>
-                        <button onClick={() => setShowShieldModal(true)} className="btn btn-outline interactive-press" style={{ padding: '8px 12px', fontSize: '0.76rem' }}>
-                          Manage Vault
-                        </button>
-                        <button onClick={async () => { const { generateRamsPdf } = await import('../../lib/insurance'); generateRamsPdf({ community, event: { title: `${community.name} Meetup`, date: new Date().toISOString().split('T')[0], time: '10:00', location: community.location_name || 'Local Meeting Point' }, leaderName: user?.name }); }} className="btn btn-primary interactive-press" style={{ padding: '8px 12px', fontSize: '0.76rem', color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                          <Download size={13} /> RAMS Pack
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div style={{
-                      background: 'var(--surface-card)',
-                      border: '1px solid rgba(217, 119, 6, 0.32)',
-                      borderRadius: '16px',
-                      padding: '16px 18px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '12px',
-                      flexWrap: 'wrap'
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                        <div style={{ width: '40px', height: '40px', borderRadius: '11px', background: 'rgba(217, 119, 6, 0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                          <Shield size={20} color="#D97706" />
-                        </div>
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                            <span style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.96rem', fontFamily: 'var(--font-heading)' }}>Club Safety &amp; Insurance Vault</span>
-                            <span style={{ fontSize: '0.66rem', background: 'rgba(16, 185, 129, 0.16)', color: '#10b981', padding: '2px 7px', borderRadius: '99px', fontWeight: 800, letterSpacing: '0.04em' }}>FREE</span>
-                          </div>
-                          <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', lineHeight: 1.35 }}>
-                            <span><strong>✓ Free RAMS templates</strong></span>
-                            <span><strong>✓ Track PLI expiry</strong></span>
-                            <span><strong>✓ Independent UK insurers</strong></span>
-                          </div>
-                        </div>
-                      </div>
-                      <button 
-                        onClick={() => setShowShieldModal(true)} 
-                        className="btn btn-primary interactive-press"
-                        style={{ padding: '8px 14px', fontSize: '0.8rem', fontWeight: 700, color: '#FFFFFF', display: 'flex', alignItems: 'center', gap: '6px', borderRadius: '10px' }}
-                      >
-                        <Shield size={14} /> Open Safety Vault
-                      </button>
-                    </div>
-                  );
-                })()}
-              </div>
-
-              {/* Growth Kit & Recent Activity (Side-by-side on desktop) */}
-              <div style={{ padding: '0 20px', marginBottom: '24px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '18px', alignItems: 'start' }}>
+              {/* Calm Bottom Section: Recent Activity + Compact Tools (Growth Trend & Safety Vault) */}
+              <div style={{ padding: '0 20px', marginBottom: '28px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: '16px', alignItems: 'start' }}>
                 <div>
-                  <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '10px', paddingLeft: '4px' }}>🚀 Growth Kit</div>
-                  <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', padding: '18px' }}>
-                    <div style={{ fontSize: '0.94rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '4px', fontFamily: 'var(--font-heading)' }}>Invite your community</div>
-                    <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', marginBottom: '14px', lineHeight: 1.5 }}>Share your community page link to grow your membership.</div>
-                    
-                    {/* Share link bar */}
-                    <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-                      <div style={{ flex: 1, padding: '10px 12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '10px', fontSize: '0.78rem', color: 'var(--ink-secondary)', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
-                        www.morecommunity.app{getCommunityPath(community, communities)}
-                      </div>
-                      <button
-                        onClick={() => {
-                          navigator.clipboard.writeText(`${SITE_ORIGIN}${getCommunityPath(community, communities)}`);
-                          setLinkCopied(true);
-                          setTimeout(() => setLinkCopied(false), 2000);
-                          toast.success('Link copied!', 'Share it anywhere to grow your community');
-                        }}
-                        className="interactive-press"
-                        style={{ padding: '10px 14px', background: linkCopied ? 'rgba(22, 163, 74, 0.16)' : 'var(--brand-accent-soft)', border: `1px solid ${linkCopied ? 'rgba(22, 163, 74, 0.4)' : 'rgba(235, 87, 56, 0.35)'}`, borderRadius: '10px', color: linkCopied ? '#16a34a' : 'var(--brand-accent)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', transition: 'all 0.2s' }}
-                      >
-                        {linkCopied ? '✓ Copied!' : 'Copy Link'}
-                      </button>
-                    </div>
-
-                    {/* Share channels */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                      <button
-                        onClick={() => {
-                          const url = `${SITE_ORIGIN}${getCommunityPath(community, communities)}`;
-                          const text = `Join ${community.name} on MoreCommunity! 🌟 ${url}`;
-                          window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
-                        }}
-                        className="interactive-press"
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '11px 12px', background: 'rgba(22, 163, 74, 0.1)', border: '1px solid rgba(22, 163, 74, 0.25)', borderRadius: '11px', color: '#16a34a', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700 }}
-                      >
-                        <span>💬</span>
-                        WhatsApp
-                      </button>
-                      <button
-                        onClick={async () => {
-                          const url = `${SITE_ORIGIN}${getCommunityPath(community, communities)}`;
-                          const text = `Join ${community.name} on More Community!`;
-                          if (typeof navigator !== 'undefined' && navigator.share) {
-                            try {
-                              await navigator.share({ title: community.name, text, url });
-                              return;
-                            } catch (err) {
-                              if (err?.name === 'AbortError') return;
-                            }
-                          }
-                          if (typeof navigator !== 'undefined' && navigator.clipboard) {
-                            navigator.clipboard.writeText(`${text} ${url}`);
-                            toast.success('Invite Copied!', 'Paste it into Instagram, Facebook, SMS, or email.');
-                          }
-                        }}
-                        className="interactive-press"
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '11px 12px', background: 'rgba(37, 99, 235, 0.1)', border: '1px solid rgba(37, 99, 235, 0.25)', borderRadius: '11px', color: '#2563eb', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700 }}
-                      >
-                        <Share2 size={15} />
-                        Share Invite
-                      </button>
-                      <button
-                        onClick={() => router.push(`/community/${getCommunitySlug(community, communities)}`)}
-                        className="interactive-press"
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '11px 12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', borderRadius: '11px', color: 'var(--ink-primary)', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600 }}
-                      >
-                        <Globe size={15} color="var(--brand-accent)" />
-                        Public Page
-                      </button>
-                      <div
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => { setActiveTab('people'); setPeopleSubTab('crm'); }}
-                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setActiveTab('people'); setPeopleSubTab('crm'); } }}
-                        className="interactive-press"
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '11px 12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', borderRadius: '11px', color: 'var(--ink-primary)', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600 }}
-                      >
-                        <BarChart3 size={15} color="#7c3aed" />
-                        Member Insights
-                        <InfoExplainer explainerKey="leader_crm_card" size={12} style={{ marginLeft: 'auto' }} />
-                      </div>
-                    </div>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.07em', color: 'var(--ink-muted)', textTransform: 'uppercase', marginBottom: '8px' }}>
+                    Recent Activity
                   </div>
-                </div>
-
-                <div>
-                  <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '10px', paddingLeft: '4px' }}>Recent Activity</div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
-                    {recentActivity.length > 0 ? recentActivity.map((a, i) => (
-                      <div key={i} className="stagger-item" style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 14px', background: 'var(--surface-card)', borderRadius: '12px', border: '1px solid var(--hairline-border)' }}>
-                        <div style={{ width: '32px', height: '32px', borderRadius: '9px', background: `${a.color}16`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {recentActivity.length > 0 ? recentActivity.slice(0, 5).map((a, i) => (
+                      <div key={i} className="stagger-item" style={{ display: 'flex', alignItems: 'center', gap: '11px', padding: '11px 13px', background: 'var(--surface-card)', borderRadius: '12px', border: '1px solid var(--hairline-border)' }}>
+                        <div style={{ width: '30px', height: '30px', borderRadius: '9px', background: `${a.color}16`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                           <a.icon size={14} color={a.color} />
                         </div>
-                        <div style={{ flex: 1, fontSize: '0.84rem', color: 'var(--ink-primary)' }}>{a.text}</div>
-                        <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}>{a.time}</div>
+                        <div style={{ flex: 1, fontSize: '0.82rem', color: 'var(--ink-primary)' }}>{a.text}</div>
+                        <div style={{ fontSize: '0.71rem', color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}>{a.time}</div>
                       </div>
                     )) : (
-                      <div style={{ padding: '28px 20px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '0.84rem', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px' }}>
-                        No recent activity yet — create your first event!
+                      <div style={{ padding: '22px 16px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '0.82rem', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '13px' }}>
+                        No recent activity yet — share your club link or publish your next session.
                       </div>
                     )}
                   </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.07em', color: 'var(--ink-muted)', textTransform: 'uppercase' }}>
+                    Tools &amp; Safety
+                  </div>
+
+                  {/* Collapsible 7-Week Member Growth Drawer */}
+                  <div className="glass-panel" style={{ padding: '13px 15px', borderRadius: '14px' }}>
+                    <button
+                      type="button"
+                      onClick={() => setShowGrowthAnalytics((v) => !v)}
+                      style={{
+                        width: '100%',
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        cursor: 'pointer',
+                        color: 'var(--ink-primary)',
+                      }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', fontWeight: 700 }}>
+                        <BarChart3 size={15} color="var(--brand-accent)" />
+                        7-Week Growth Trend
+                      </span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.73rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                        {showGrowthAnalytics ? 'Hide' : 'Show'}
+                        {showGrowthAnalytics ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      </span>
+                    </button>
+                    {showGrowthAnalytics && (
+                      <div style={{ marginTop: '12px' }}>
+                        <LeaderGrowthChart weeks={growthData.weeks} />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Slim 1-Row Club Safety & PLI Vault */}
+                  <div style={{
+                    background: 'var(--surface-card)',
+                    border: isShieldActive ? '1px solid rgba(16, 185, 129, 0.32)' : '1px solid var(--hairline-border)',
+                    borderRadius: '14px',
+                    padding: '13px 15px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    flexWrap: 'wrap',
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                      <Shield size={17} color={isShieldActive ? '#10b981' : '#d97706'} style={{ flexShrink: 0 }} />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <span>Safety &amp; PLI Vault</span>
+                          <span style={{ fontSize: '0.64rem', fontWeight: 800, padding: '1px 6px', borderRadius: '99px', background: isShieldActive ? 'rgba(16, 185, 129, 0.14)' : 'var(--surface-elevated)', color: isShieldActive ? '#10b981' : 'var(--ink-muted)' }}>
+                            {isShieldActive ? 'PLI Recorded' : 'Free RAMS'}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.73rem', color: 'var(--ink-secondary)' }}>
+                          {isShieldActive ? (community.insurance_tier || 'Independent PLI') : 'Track PLI expiry & download free RAMS PDFs'}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowShieldModal(true)}
+                      className="btn btn-outline interactive-press"
+                      style={{ padding: '6px 11px', fontSize: '0.74rem', fontWeight: 700, borderRadius: '9px' }}
+                    >
+                      Open Vault
+                    </button>
+                  </div>
+
+                  {!isChecklistIncomplete && setupChecklistBlock}
                 </div>
               </div>
             </>

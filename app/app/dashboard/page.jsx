@@ -2305,139 +2305,57 @@ export default function LeaderDashboard({ initialCommunityId }) {
           )}
 
           {/* ══════════════════════════════════════════════════════ */}
-          {/* TAB: OVERVIEW  -  Command Centre (Calm Day-1 Mode vs Full Pro View) */}
+          {/* TAB: OVERVIEW  -  Unified Calm Leader Home           */}
           {/* ══════════════════════════════════════════════════════ */}
-          {activeTab === 'overview' && (() => {
-            const isSmallOrNewClub = memberList.length < 10 || publishedEvents.length === 0;
-            const showCalmMode =
-              dashboardModePref === 'calm' || (dashboardModePref === 'auto' && isSmallOrNewClub);
-
-            return (
-              <>
-                {/* Subtle 1-tap Mode Switcher Pill */}
-                <div style={{ padding: '0 20px 12px', display: 'flex', justifyContent: 'flex-end' }}>
-                  <div
-                    role="group"
-                    aria-label="Dashboard workspace mode"
-                    style={{
-                      display: 'inline-flex',
-                      padding: '3px',
-                      borderRadius: '10px',
-                      background: 'var(--surface-card)',
-                      border: '1px solid var(--hairline-border)',
-                      gap: '3px',
-                    }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setDashboardMode('calm')}
-                      aria-pressed={showCalmMode}
-                      style={{
-                        padding: '5px 11px',
-                        borderRadius: '7px',
-                        border: 'none',
-                        cursor: 'pointer',
-                        fontSize: '0.73rem',
-                        fontWeight: 700,
-                        background: showCalmMode ? 'var(--brand-accent)' : 'transparent',
-                        color: showCalmMode ? '#FFFFFF' : 'var(--ink-secondary)',
-                      }}
-                    >
-                      ✨ Calm View
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDashboardMode('pro')}
-                      aria-pressed={!showCalmMode}
-                      style={{
-                        padding: '5px 11px',
-                        borderRadius: '7px',
-                        border: 'none',
-                        cursor: 'pointer',
-                        fontSize: '0.73rem',
-                        fontWeight: 700,
-                        background: !showCalmMode ? 'var(--brand-accent)' : 'transparent',
-                        color: !showCalmMode ? '#FFFFFF' : 'var(--ink-secondary)',
-                      }}
-                    >
-                      All Tools
-                    </button>
-                  </div>
-                  <InfoExplainer explainerKey="leader_calm_vs_pro" size={14} />
-                </div>
-
-                {showCalmMode ? (
-                  <CalmLeaderHome
-                    community={community}
-                    communities={communities}
-                    communityEvents={communityEvents}
-                    events={events}
-                    eventRsvps={eventRsvps}
-                    memberList={memberList}
-                    onCreateEvent={() => {
-                      setEditingEventId(null);
-                      setEventForm(emptyEventForm);
-                      setModalType('event');
-                    }}
-                    onOpenImporter={() => setShowEventImporter(true)}
-                    onOpenClubQR={() => setShowClubQRModal(true)}
-                    onOpenEventDay={() => setActiveTab('event-day')}
-                    onOpenPeople={() => setActiveTab('people')}
-                    onSwitchToPro={() => setDashboardMode('pro')}
-                    router={router}
-                    toast={toast}
-                  />
-                ) : (
-                  <OverviewTab
-                    bannerFileInputRef={bannerFileInputRef}
-                    communities={communities}
-                    community={community}
-                    communityEvents={communityEvents}
-                    communityMessages={communityMessages}
-                    emptyEventForm={emptyEventForm}
-                    eventRsvps={eventRsvps}
-                    events={events}
-                    getEventRevenue={getEventRevenue}
-                    growthData={growthData}
-                    handleCoverImageSelect={handleCoverImageSelect}
-                    handleEditClick={handleEditClick}
-                    isShieldActive={isShieldActive}
-                    isUploading={isUploading}
-                    leaderDrillDown={leaderDrillDown}
-                    linkCopied={linkCopied}
-                    memberList={memberList}
-                    openEventWizard={openEventWizard}
-                    pendingChapterApplications={pendingChapterApplications}
-                    pendingCoHostSignoffs={pendingCoHostSignoffs}
-                    pendingPitchesCount={pendingPitchesCount}
-                    pendingProposedEvents={pendingProposedEvents}
-                    publishedEvents={publishedEvents}
-                    recentActivity={recentActivity}
-                    router={router}
-                    setActiveTab={setActiveTab}
-                    setCoverCropDraft={setCoverCropDraft}
-                    setEditingEventId={setEditingEventId}
-                    setEventForm={setEventForm}
-                    setEventsSubTab={setEventsSubTab}
-                    setIsGuidelinesExpanded={setIsGuidelinesExpanded}
-                    setLeaderDrillDown={setLeaderDrillDown}
-                    setLinkCopied={setLinkCopied}
-                    setModalType={setModalType}
-                    setOpenSettingsGroup={setOpenSettingsGroup}
-                    setPeopleSubTab={setPeopleSubTab}
-                    setRollCallEvent={setRollCallEvent}
-                    setShowClubQRModal={setShowClubQRModal}
-                    setShowScanner={setShowScanner}
-                    setShowShieldModal={setShowShieldModal}
-                    stats={stats}
-                    toast={toast}
-                    user={user}
-                    users={users}
-                  />
-                )}
-              </>
-            );
-          })()}
+          {activeTab === 'overview' && (
+            <OverviewTab
+              bannerFileInputRef={bannerFileInputRef}
+              communities={communities}
+              community={community}
+              communityEvents={communityEvents}
+              communityMessages={communityMessages}
+              emptyEventForm={emptyEventForm}
+              eventRsvps={eventRsvps}
+              events={events}
+              getEventRevenue={getEventRevenue}
+              growthData={growthData}
+              handleCoverImageSelect={handleCoverImageSelect}
+              handleEditClick={handleEditClick}
+              isShieldActive={isShieldActive}
+              isUploading={isUploading}
+              leaderDrillDown={leaderDrillDown}
+              linkCopied={linkCopied}
+              memberList={memberList}
+              onOpenWaivers={() => executeLeaderGuideAction({ type: 'activate_module', moduleId: 'waiver' })}
+              openEventWizard={openEventWizard}
+              pendingChapterApplications={pendingChapterApplications}
+              pendingCoHostSignoffs={pendingCoHostSignoffs}
+              pendingPitchesCount={pendingPitchesCount}
+              pendingProposedEvents={pendingProposedEvents}
+              publishedEvents={publishedEvents}
+              recentActivity={recentActivity}
+              router={router}
+              setActiveTab={setActiveTab}
+              setCoverCropDraft={setCoverCropDraft}
+              setEditingEventId={setEditingEventId}
+              setEventForm={setEventForm}
+              setEventsSubTab={setEventsSubTab}
+              setIsGuidelinesExpanded={setIsGuidelinesExpanded}
+              setLeaderDrillDown={setLeaderDrillDown}
+              setLinkCopied={setLinkCopied}
+              setModalType={setModalType}
+              setOpenSettingsGroup={setOpenSettingsGroup}
+              setPeopleSubTab={setPeopleSubTab}
+              setRollCallEvent={setRollCallEvent}
+              setShowClubQRModal={setShowClubQRModal}
+              setShowScanner={setShowScanner}
+              setShowShieldModal={setShowShieldModal}
+              stats={stats}
+              toast={toast}
+              user={user}
+              users={users}
+            />
+          )}
 
           {/* ══════════════════════════════════════════════════════ */}
           {/* TAB: EVENTS                                          */}
