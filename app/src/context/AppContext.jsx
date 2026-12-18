@@ -955,6 +955,7 @@ export function AppProvider({ children }) {
           donate_url: mergedSettings.donate_url || '',
           shop_url: mergedSettings.shop_url || '',
           support_pitch: mergedSettings.support_pitch || '',
+          logo_url: mergedSettings.logo_url || '',
           allow_chapters: allowChaptersVal,
           allowChapters: allowChaptersVal,
           accepts_pitches: acceptsPitchesVal,
@@ -3426,6 +3427,7 @@ export function AppProvider({ children }) {
         updates.donate_url !== undefined ||
         updates.shop_url !== undefined ||
         updates.support_pitch !== undefined ||
+        updates.logo_url !== undefined ||
         updates.cover_brand_kit !== undefined;
 
       const parentId = updates.parent_community_id !== undefined ? updates.parent_community_id : (targetComm.parent_community_id || null);
@@ -3465,7 +3467,7 @@ export function AppProvider({ children }) {
         directory_click_count: directoryClickCount,
         enabled_modules: Array.isArray(updates.enabled_modules) ? updates.enabled_modules : (Array.isArray(targetComm.enabled_modules) ? targetComm.enabled_modules : []),
         require_waiver: updates.require_waiver !== undefined ? Boolean(updates.require_waiver) : Boolean(targetComm.require_waiver),
-        waiver_text: updates.waiver_text !== undefined ? String(updates.waiver_text || '').trim().slice(0, 1500) : (targetComm.waiver_text || ''),
+        waiver_text: updates.waiver_text !== undefined ? String(updates.waiver_text || '').trim().slice(0, 4000) : (targetComm.waiver_text || ''),
         safeguarding_enabled: updates.safeguarding_enabled !== undefined ? Boolean(updates.safeguarding_enabled) : Boolean(targetComm.safeguarding_enabled),
         safeguarding_lead_name: updates.safeguarding_lead_name !== undefined ? String(updates.safeguarding_lead_name || '').trim().slice(0, 80) : (targetComm.safeguarding_lead_name || ''),
         show_helpline_footer: updates.show_helpline_footer !== undefined ? Boolean(updates.show_helpline_footer) : Boolean(targetComm.show_helpline_footer),
@@ -3475,6 +3477,7 @@ export function AppProvider({ children }) {
         donate_url: updates.donate_url !== undefined ? String(updates.donate_url || '').trim().slice(0, 400) : (targetComm.donate_url || ''),
         shop_url: updates.shop_url !== undefined ? String(updates.shop_url || '').trim().slice(0, 400) : (targetComm.shop_url || ''),
         support_pitch: updates.support_pitch !== undefined ? String(updates.support_pitch || '').trim().slice(0, 260) : (targetComm.support_pitch || ''),
+        logo_url: updates.logo_url !== undefined ? String(updates.logo_url || '').trim().slice(0, 500) : (targetComm.logo_url || ''),
         ...(nextCoverBrandKit ? { cover_brand_kit: nextCoverBrandKit } : {})
       };
 
@@ -3533,6 +3536,7 @@ export function AppProvider({ children }) {
       delete dbUpdates.donate_url;
       delete dbUpdates.shop_url;
       delete dbUpdates.support_pitch;
+      delete dbUpdates.logo_url;
       delete dbUpdates.waiver_signatures;
       delete dbUpdates._handover_invite_entry;
       delete dbUpdates.chapter_royalty;

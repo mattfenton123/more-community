@@ -109,6 +109,8 @@ export default function CommunityProfile() {
   const tabParam = searchParams?.get('tab');
   const autoJoinParam = searchParams?.get('autoJoin');
   const [showRules, setShowRules] = useState(false);
+  const [heroSlideIdx, setHeroSlideIdx] = useState(0);
+  const heroTouchStartXRef = useRef(null);
   const [embeddedCheckout, setEmbeddedCheckout] = useState(null);
   const [editingGuidelines, setEditingGuidelines] = useState(false);
   const [guidelinesDraft, setGuidelinesDraft] = useState([]);
@@ -1136,69 +1138,217 @@ export default function CommunityProfile() {
           </div>
         </div>
 
-        {/* Cinematic Framed Cover Card */}
-        <div style={{ padding: '0 20px', marginBottom: '22px' }}>
-          <div
-            className="community-cover-card"
-            style={{
-              backgroundImage: (community.cover_image || community.image)
-                ? `url("${community.cover_image || community.image}")`
-                : `linear-gradient(135deg, #C85A32 0%, #1B1B1B 100%)`,
-            }}
-          >
-            {/* Subtle atmospheric vignette */}
-            <div style={{
-              position: 'absolute', inset: 0,
-              background: 'linear-gradient(to bottom, rgba(0,0,0,0.22) 0%, transparent 45%, rgba(18, 18, 18, 0.35) 100%)'
-            }} />
+        {/* Cinematic Framed Cover Card (Swipeable when club has multiple photos) */}
+        {(() => {
+          const primaryCover = community.cover_image || community.image || '';
+          const heroImages = Array.from(
+            new Set([
+              ...(primaryCover ? [primaryCover] : []),
+              ...(galleryPhotos || []).map((p) => (typeof p === 'string' ? p : p?.url)).filter(Boolean),
+            ])
+          ).slice(0, 6);
+          const safeIdx = heroImages.length > 0 ? heroSlideIdx % heroImages.length : 0;
+          const activeHeroUrl = heroImages[safeIdx] || '';
+          const hasMultipleHero = heroImages.length > 1;
+          const stepHero = (delta) => {
+            if (!hasMultipleHero) return;
+            setHeroSlideIdx((prev) => (prev + delta + heroImages.length) % heroImages.length);
+          };
 
-            {/* Clean Top Badges — max 2 so the photo breathes */}
-            <div style={{ position: 'absolute', top: '16px', left: '16px', right: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', zIndex: 2 }}>
-              <span style={{
-                fontSize: '0.72rem',
-                fontWeight: 700,
-                background: 'rgba(18, 18, 18, 0.72)',
-                backdropFilter: 'blur(8px)',
-                color: '#F4F1EA',
-                padding: '5px 12px',
-                borderRadius: '99px',
-                border: '1px solid rgba(244, 241, 234, 0.2)',
-                letterSpacing: '0.03em'
-              }}>
-                {community.category || (community.tags && community.tags[0]) || 'Community'}
-              </span>
+          return (
+            <div style={{ padding: '0 20px', marginBottom: '22px' }}>
+              <div
+                className="community-cover-card"
+                onTouchStart={(e) => {
+                  if (!hasMultipleHero) return;
+                  heroTouchStartXRef.current = e.touches?.[0]?.clientX ?? null;
+                }}
+                onTouchEnd={(e) => {
+                  if (!hasMultipleHero || heroTouchStartXRef.current === null) return;
+                  const endX = e.changedTouches?.[0]?.clientX ?? heroTouchStartXRef.current;
+                  const diff = heroTouchStartXRef.current - endX;
+                  heroTouchStartXRef.current = null;
+                  if (Math.abs(diff) > 40) stepHero(diff > 0 ? 1 : -1);
+                }}
+                style={{
+                  backgroundImage: activeHeroUrl
+                    ? `url("${activeHeroUrl}")`
+                    : `linear-gradient(135deg, #C85A32 0%, #1B1B1B 100%)`,
+                  transition: 'background-image 0.25s ease',
+                }}
+              >
+                {/* Subtle atmospheric vignette */}
+                <div style={{
+                  position: 'absolute', inset: 0,
+                  background: 'linear-gradient(to bottom, rgba(0,0,0,0.22) 0%, transparent 45%, rgba(18, 18, 18, 0.42) 100%)'
+                }} />
 
-              {(() => {
-                const effIns = getEffectiveInsurance(community, communities);
-                if (!effIns.insured) return null;
-                return (
-                  <div style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    background: 'rgba(38, 94, 79, 0.90)',
-                    backdropFilter: 'blur(8px)',
-                    color: '#F4F1EA',
-                    padding: '5px 11px',
-                    borderRadius: '99px',
+                {/* Clean Top Badges — max 2 so the photo breathes */}
+                <div style={{ position: 'absolute', top: '16px', left: '16px', right: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', zIndex: 2 }}>
+                  <span style={{
                     fontSize: '0.72rem',
                     fontWeight: 700,
-                    border: '1px solid rgba(244, 241, 234, 0.2)'
+                    background: 'rgba(18, 18, 18, 0.72)',
+                    backdropFilter: 'blur(8px)',
+                    color: '#F4F1EA',
+                    padding: '5px 12px',
+                    borderRadius: '99px',
+                    border: '1px solid rgba(244, 241, 234, 0.2)',
+                    letterSpacing: '0.03em'
                   }}>
-                    <Shield size={12} color="#F4F1EA" />{' '}
-                    {effIns.source === 'parent_umbrella'
-                      ? `Insured via ${effIns.parentName || 'Parent Network'} PLI`
-                      : 'Insured Host (PLI)'}
-                  </div>
-                );
-              })()}
-            </div>
-          </div>
-        </div>
+                    {community.category || (community.tags && community.tags[0]) || 'Community'}
+                  </span>
 
-        {/* Community Identity, Single Editorial Meta Line & Compact Host Byline */}
+                  {(() => {
+                    const effIns = getEffectiveInsurance(community, communities);
+                    if (!effIns.insured) return null;
+                    return (
+                      <div style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        background: 'rgba(38, 94, 79, 0.90)',
+                        backdropFilter: 'blur(8px)',
+                        color: '#F4F1EA',
+                        padding: '5px 11px',
+                        borderRadius: '99px',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        border: '1px solid rgba(244, 241, 234, 0.2)'
+                      }}>
+                        <Shield size={12} color="#F4F1EA" />{' '}
+                        {effIns.source === 'parent_umbrella'
+                          ? `Insured via ${effIns.parentName || 'Parent Network'} PLI`
+                          : 'Insured Host (PLI)'}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* Swipe Controls & Dots when club has multiple showcase photos */}
+                {hasMultipleHero && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); stepHero(-1); }}
+                      aria-label="Previous photo"
+                      className="interactive-press"
+                      style={{
+                        position: 'absolute',
+                        left: '12px',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        zIndex: 3,
+                        width: '34px',
+                        height: '34px',
+                        borderRadius: '50%',
+                        background: 'rgba(18, 18, 18, 0.58)',
+                        backdropFilter: 'blur(8px)',
+                        border: '1px solid rgba(255, 255, 255, 0.22)',
+                        color: '#FFFFFF',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <ChevronLeft size={18} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); stepHero(1); }}
+                      aria-label="Next photo"
+                      className="interactive-press"
+                      style={{
+                        position: 'absolute',
+                        right: '12px',
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        zIndex: 3,
+                        width: '34px',
+                        height: '34px',
+                        borderRadius: '50%',
+                        background: 'rgba(18, 18, 18, 0.58)',
+                        backdropFilter: 'blur(8px)',
+                        border: '1px solid rgba(255, 255, 255, 0.22)',
+                        color: '#FFFFFF',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <ChevronRight size={18} />
+                    </button>
+                    <div
+                      style={{
+                        position: 'absolute',
+                        bottom: '12px',
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        zIndex: 3,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '5px 10px',
+                        borderRadius: '99px',
+                        background: 'rgba(18, 18, 18, 0.56)',
+                        backdropFilter: 'blur(8px)',
+                      }}
+                    >
+                      {heroImages.map((_, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); setHeroSlideIdx(idx); }}
+                          aria-label={`View photo ${idx + 1}`}
+                          style={{
+                            width: idx === safeIdx ? '16px' : '6px',
+                            height: '6px',
+                            borderRadius: '99px',
+                            border: 'none',
+                            padding: 0,
+                            background: idx === safeIdx ? '#FFFFFF' : 'rgba(255,255,255,0.45)',
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Community Identity, Optional Club Logo Badge, Single Editorial Meta Line & Compact Host Byline */}
         <div style={{ padding: '0 20px', marginBottom: '20px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '0 0 8px 0', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '0 0 8px 0', flexWrap: 'wrap' }}>
+            {community.logo_url && (
+              <div
+                style={{
+                  width: '48px',
+                  height: '48px',
+                  borderRadius: '13px',
+                  background: '#FFFFFF',
+                  border: '1px solid var(--hairline-border-strong)',
+                  boxShadow: '0 4px 12px rgba(0,0,0,0.12)',
+                  padding: '4px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  overflow: 'hidden',
+                  flexShrink: 0,
+                }}
+              >
+                <img
+                  src={community.logo_url}
+                  alt={`${community.name} logo`}
+                  style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+                />
+              </div>
+            )}
             <h1 className="community-hero-title" style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(1.8rem, 4vw, 2.4rem)', color: 'var(--ink-primary)', margin: 0, lineHeight: 1.12, fontWeight: 700, letterSpacing: '-0.025em' }}>
               {community.name}
             </h1>

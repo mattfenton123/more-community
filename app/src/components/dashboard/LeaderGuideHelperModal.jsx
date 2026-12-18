@@ -135,7 +135,7 @@ const LEADER_GUIDES = [
     answer:
       'Approve local town chapters, set your 0%–25% network royalty split, and toggle Umbrella PLI coverage in Settings → Privacy, Access & Chapters — or manage your Public Liability certificate in the Safety Vault.',
     actions: [
-      { label: 'Open Chapters & Privacy', primary: true, type: 'settings_group', group: 'access' },
+      { label: 'Open Chapters & Network', primary: true, type: 'settings_group', group: 'chapters' },
       { label: 'Open Safety Vault (PLI)', type: 'open_shield' },
     ],
   },

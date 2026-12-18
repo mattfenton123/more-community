@@ -276,10 +276,12 @@ export default function ImageCropModal({
     }
   })();
 
-  // Cache-bust cross-origin HTTP URLs so browser fetches fresh CORS headers for Canvas export
+  // Route cross-origin HTTP(S) images through our same-origin /api/image-proxy
+  // so external CDNs without CORS headers (e.g. icebreakers.uk, Squarespace, Wix)
+  // load cleanly into HTML5 Canvas for dragging, zooming & cropping without SecurityError.
   const baseResolvedSrc =
     isRemoteHttp && !isSameOriginRemote
-      ? `${imageSrc}${imageSrc.includes('?') ? '&' : '?'}_crop=${cacheNonce || 1}`
+      ? `/api/image-proxy?url=${encodeURIComponent(imageSrc)}&_crop=${cacheNonce || 1}`
       : imageSrc;
 
   const resolvedSrc = showingFitted && fittedSrc ? fittedSrc : baseResolvedSrc;

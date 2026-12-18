@@ -2005,10 +2005,10 @@ export default function LeaderDashboard({ initialCommunityId }) {
               }}
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                <HelpCircle size={15} /> How do I...?
+                <HelpCircle size={15} /> Quick Help
               </span>
               <span style={{ fontSize: '0.67rem', fontWeight: 800, padding: '1px 6px', borderRadius: '99px', background: 'rgba(139, 92, 246, 0.2)', color: '#c4b5fd' }}>
-                Ask AI
+                Find &amp; Do
               </span>
             </button>
           </div>
@@ -2094,7 +2094,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 gap: '7px',
               }}
             >
-              <Sparkles size={15} /> AI Co-Pilot Studio
+              <Sparkles size={15} /> AI Draft Studio
             </button>
             {(() => {
               const isLightSidebar =
@@ -2523,6 +2523,8 @@ export default function LeaderDashboard({ initialCommunityId }) {
           {/* ══════════════════════════════════════════════════════ */}
           {activeTab === 'monetisation' && (
             <FinanceTab
+              community={community}
+              onOpenModules={() => setActiveTab('modules')}
               stats={stats}
               stripeConnected={stripeConnected}
               isConnectingStripe={isConnectingStripe}
@@ -2637,6 +2639,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               setWaConfig={setWaConfig}
               toast={toast}
               updateCommunity={updateCommunity}
+              uploadImage={uploadImage}
               generateChapterHandoverCode={generateChapterHandoverCode}
               onOpenModules={() => setActiveTab('modules')}
               onOpenAiHelper={(prompt) => openAiGuideHelper(prompt)}

@@ -15,6 +15,8 @@ import {
 import { StatCard } from './DashboardShared';
 
 export default function FinanceTab({
+  community,
+  onOpenModules,
   stats,
   stripeConnected,
   isConnectingStripe,
@@ -33,6 +35,11 @@ export default function FinanceTab({
   const eventRows = (publishedEvents || []).map((event) => ({ event, ev: getEventRevenue(event) }));
   const paidRows = eventRows.filter(({ ev }) => ev.price > 0 || ev.revenue > 0);
   const visibleRows = financeEventFilter === 'paid' ? paidRows : eventRows;
+  const isFreeClub =
+    !stripeConnected &&
+    (stats?.totalRevenue || 0) === 0 &&
+    paidRows.length === 0 &&
+    (String(community?.cost || 'Free').toLowerCase() === 'free' || !(Number(community?.subscription_price) > 0));
 
   return (
     <div style={{ padding: '0 20px', paddingBottom: '40px' }}>
@@ -120,14 +127,14 @@ export default function FinanceTab({
               style={{
                 padding: '5px 11px',
                 borderRadius: '99px',
-                background: 'rgba(245,158,11,0.12)',
-                border: '1px solid rgba(245,158,11,0.3)',
-                color: '#fbbf24',
-                fontSize: '0.78rem',
+                background: isFreeClub ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245,158,11,0.12)',
+                border: isFreeClub ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(245,158,11,0.3)',
+                color: isFreeClub ? '#10b981' : '#fbbf24',
+                fontSize: '0.76rem',
                 fontWeight: 700,
               }}
             >
-              Setup Required
+              {isFreeClub ? 'Optional for Free Clubs' : 'Setup Required'}
             </div>
           )}
         </div>
@@ -165,37 +172,59 @@ export default function FinanceTab({
             style={{
               padding: '16px',
               borderRadius: '14px',
-              background: 'linear-gradient(135deg, rgba(235, 87, 56, 0.08) 0%, rgba(235, 87, 56, 0.03) 100%)',
-              border: '1px solid rgba(235, 87, 56,0.2)',
+              background: isFreeClub
+                ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(56, 189, 248, 0.04) 100%)'
+                : 'linear-gradient(135deg, rgba(235, 87, 56, 0.08) 0%, rgba(235, 87, 56, 0.03) 100%)',
+              border: isFreeClub ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid rgba(235, 87, 56,0.2)',
               display: 'flex',
               flexDirection: 'column',
               gap: '14px',
             }}
           >
             <p style={{ color: 'var(--ink-secondary)', margin: 0, fontSize: '0.86rem', lineHeight: 1.5 }}>
-              Connect your UK bank account in under 2 minutes to sell paid tickets or memberships. You keep{' '}
-              <strong style={{ color: 'var(--ink-primary)' }}>95%</strong> of every paid sale with £0 booking fees added for attendees; standard Stripe card fees (~1.5% + 20p UK) are deducted directly by Stripe. Free events always cost £0.
+              {isFreeClub ? (
+                <>
+                  <strong style={{ color: 'var(--ink-primary)' }}>Free clubs never need Stripe.</strong> Connect a UK bank account anytime in 2 minutes if you&apos;d like to accept{' '}
+                  <strong style={{ color: 'var(--ink-primary)' }}>0%-fee direct club donations</strong>,{' '}
+                  <strong style={{ color: 'var(--ink-primary)' }}>80/20 local sponsorships</strong>, or occasional paid events.
+                </>
+              ) : (
+                <>
+                  Connect your UK bank account in under 2 minutes to sell paid tickets or memberships. You keep{' '}
+                  <strong style={{ color: 'var(--ink-primary)' }}>95%</strong> of every paid sale with £0 booking fees added for attendees; standard Stripe card fees (~1.5% + 20p UK) are deducted directly by Stripe. Free events always cost £0.
+                </>
+              )}
             </p>
-            <div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <button
                 onClick={handleConnectStripe}
                 disabled={isConnectingStripe}
                 className="btn btn-primary interactive-press"
                 style={{
-                  padding: '11px 22px',
-                  borderRadius: '12px',
+                  padding: '10px 18px',
+                  borderRadius: '11px',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '0.92rem',
+                  gap: '7px',
+                  fontSize: '0.86rem',
                   fontWeight: 700,
                   color: '#FFFFFF',
                   cursor: isConnectingStripe ? 'not-allowed' : 'pointer',
                 }}
               >
-                <PoundSterling size={17} />
-                {isConnectingStripe ? 'Opening Stripe...' : 'Register Payout Account'}
+                <PoundSterling size={16} />
+                {isConnectingStripe ? 'Opening Stripe...' : isFreeClub ? 'Connect Bank (Optional)' : 'Register Payout Account'}
               </button>
+              {typeof onOpenModules === 'function' && (
+                <button
+                  type="button"
+                  onClick={onOpenModules}
+                  className="btn btn-outline interactive-press"
+                  style={{ padding: '10px 14px', borderRadius: '11px', fontSize: '0.82rem', fontWeight: 700 }}
+                >
+                  Donate / JustGiving &amp; Merch Links →
+                </button>
+              )}
             </div>
           </div>
         )}

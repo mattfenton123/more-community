@@ -39,6 +39,7 @@ import { getCommunityPath, getCommunitySlug } from '../../lib/communityLinks';
 import { getProfilePath } from '../../lib/profileLinks';
 import { cleanLocationName } from '../../lib/location';
 import { resolveUserAvatar } from '../../lib/avatar';
+import { hasCommunityModule } from '../../lib/communityExtras';
 import { parseDateParts, getEngagementScore } from './DashboardShared';
 
 const LeaderGrowthChart = dynamic(() => import('../LeaderGrowthChart'), { ssr: false });
@@ -120,45 +121,68 @@ export default function OverviewTab({
 
   return (
             <>
-              {/* Community Banner — Full Cover Photo + Subtle Cover Controls + Single Edit Button */}
-              <div style={{ padding: '0 20px', marginBottom: '16px' }}>
-                <div style={{ 
-                  position: 'relative', 
-                  borderRadius: '16px', 
-                  overflow: 'hidden', 
-                  minHeight: '200px',
-                  background: 'var(--surface-elevated)',
-                  border: '1px solid var(--hairline-border)',
-                  boxShadow: '0 4px 20px rgba(0,0,0,0.12)'
-                }}>
-                  {(community.cover_image || community.image) ? (
-                    <img 
-                      src={community.cover_image || community.image} 
-                      alt={community.name} 
+              {/* Compact Club Identity Strip — keeps Needs Attention & Next Event immediately above the fold on mobile */}
+              <div style={{ padding: '0 20px', marginBottom: '14px' }}>
+                <input
+                  type="file"
+                  ref={bannerFileInputRef}
+                  onChange={(e) => handleCoverImageSelect(e, true)}
+                  accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp"
+                  style={{ display: 'none' }}
+                />
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    flexWrap: 'wrap',
+                    gap: '12px',
+                    padding: '12px 14px',
+                    borderRadius: '16px',
+                    background: 'var(--surface-card)',
+                    border: '1px solid var(--hairline-border)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: '1 1 200px' }}>
+                    <button
+                      type="button"
+                      onClick={() => bannerFileInputRef.current?.click()}
+                      disabled={isUploading}
+                      title="Change club cover photo"
                       style={{
-                        display: 'block',
-                        width: '100%',
-                        aspectRatio: '16 / 9',
-                        maxHeight: '420px',
-                        objectFit: 'cover',
-                        objectPosition: 'center center',
-                      }} 
-                    />
-                  ) : (
-                    <div style={{ width: '100%', height: '200px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-muted)', fontSize: '0.85rem' }}>
-                      No cover photo yet
+                        position: 'relative',
+                        width: '56px',
+                        height: '56px',
+                        borderRadius: '13px',
+                        overflow: 'hidden',
+                        border: '1px solid var(--hairline-border-strong)',
+                        background: 'var(--surface-elevated)',
+                        padding: 0,
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {(community.cover_image || community.image) ? (
+                        <img
+                          src={community.cover_image || community.image}
+                          alt={community.name}
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                        />
+                      ) : (
+                        <Camera size={20} color="var(--ink-muted)" />
+                      )}
+                    </button>
+                    <div style={{ minWidth: 0 }}>
+                      <h3 style={{ margin: 0, color: 'var(--ink-primary)', fontSize: '1.08rem', fontWeight: 800, fontFamily: 'var(--font-heading)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {community.name}
+                      </h3>
+                      <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {stats.totalMembers || 0} member{(stats.totalMembers || 0) === 1 ? '' : 's'} · {cleanLocationName(community.location_name) || 'Local Community'}
+                      </div>
                     </div>
-                  )}
+                  </div>
 
-                  {/* Subtle top-right cover controls (Crop/Reposition + Upload new) */}
-                  <input 
-                    type="file" 
-                    ref={bannerFileInputRef} 
-                    onChange={(e) => handleCoverImageSelect(e, true)} 
-                    accept="image/*,.heic,.heif,.jpg,.jpeg,.png,.webp" 
-                    style={{ display: 'none' }} 
-                  />
-                  <div style={{ position: 'absolute', top: '10px', right: '10px', zIndex: 2, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                     {(community.cover_image || community.image) && (
                       <button
                         type="button"
@@ -171,85 +195,29 @@ export default function OverviewTab({
                           })
                         }
                         disabled={isUploading}
-                        title="Crop or reposition current cover photo"
-                        className="interactive-press"
-                        style={{
-                          background: 'rgba(20, 18, 15, 0.72)',
-                          backdropFilter: 'blur(8px)',
-                          border: '1px solid rgba(255, 255, 255, 0.24)',
-                          color: '#FFFFFF',
-                          padding: '6px 10px',
-                          borderRadius: '999px',
-                          fontSize: '0.72rem',
-                          fontWeight: 600,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '5px',
-                          cursor: 'pointer',
-                        }}
+                        title="Crop or reposition cover photo"
+                        className="btn btn-outline interactive-press"
+                        style={{ padding: '6px 9px', borderRadius: '9px', fontSize: '0.73rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                       >
-                        <Crop size={12} /> Position
+                        <Crop size={13} /> Crop
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={() => bannerFileInputRef.current?.click()}
                       disabled={isUploading}
-                      title="Upload new cover photo"
-                      aria-label="Update cover photo"
-                      className="interactive-press"
-                      style={{
-                        background: 'rgba(20, 18, 15, 0.72)',
-                        backdropFilter: 'blur(8px)',
-                        border: '1px solid rgba(255, 255, 255, 0.24)',
-                        color: '#FFFFFF',
-                        padding: '6px 10px',
-                        borderRadius: '999px',
-                        fontSize: '0.72rem',
-                        fontWeight: 600,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        cursor: 'pointer',
-                      }}
+                      className="btn btn-outline interactive-press"
+                      style={{ padding: '6px 9px', borderRadius: '9px', fontSize: '0.73rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                     >
-                      <Camera size={13} /> {isUploading ? 'Updating...' : 'Cover'}
+                      <Camera size={13} /> {isUploading ? '...' : 'Cover'}
                     </button>
-                  </div>
-
-                  <div style={{ 
-                    position: 'absolute', 
-                    inset: 0, 
-                    background: 'linear-gradient(to top, rgba(18, 18, 18, 0.88) 0%, rgba(18, 18, 18, 0.28) 55%, transparent 100%)',
-                    display: 'flex',
-                    alignItems: 'flex-end',
-                    justifyContent: 'space-between',
-                    gap: '12px',
-                    padding: '14px 16px'
-                  }}>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <h3 style={{ margin: 0, color: '#FFFFFF', fontSize: '1.18rem', fontFamily: 'var(--font-heading)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{community.name}</h3>
-                      <span style={{ fontSize: '0.75rem', color: 'rgba(255, 255, 255, 0.84)', fontWeight: 600 }}>
-                        {stats.totalMembers || 0} member{(stats.totalMembers || 0) === 1 ? '' : 's'} · {cleanLocationName(community.location_name) || 'Local Community'}
-                      </span>
-                    </div>
-                    <button 
+                    <button
+                      type="button"
                       onClick={handleEditClick}
                       className="btn btn-primary interactive-press"
-                      style={{ 
-                        padding: '8px 14px',
-                        borderRadius: '10px',
-                        fontSize: '0.76rem',
-                        fontWeight: 700,
-                        color: '#FFFFFF',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        cursor: 'pointer',
-                        flexShrink: 0,
-                      }}
+                      style={{ padding: '6px 12px', borderRadius: '9px', fontSize: '0.74rem', fontWeight: 700, color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                     >
-                      <Edit3 size={14} /> Edit Community
+                      <Edit3 size={13} /> Edit
                     </button>
                   </div>
                 </div>
@@ -519,13 +487,13 @@ export default function OverviewTab({
                 </div>
               )}
 
-              {/* Priority Action #2: Clean 4-Action Daily Leader Shortcuts (deduplicated) */}
+              {/* Priority Action #2: Clean 4-Action Daily Leader Shortcuts (crisp non-clipping labels) */}
               <div style={{ padding: '0 20px', marginBottom: '20px' }}>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '8px' }}>
                   {[
                     { label: 'New Event', icon: Plus, color: '#EB5738', action: () => openEventWizard() },
                     {
-                      label: 'Share Link',
+                      label: 'Copy Link',
                       icon: Share2,
                       color: '#16a34a',
                       action: () => {
@@ -538,36 +506,54 @@ export default function OverviewTab({
                         }
                       }
                     },
-                    { label: 'Message Group', icon: Megaphone, color: '#2563eb', action: () => setActiveTab('social hub') },
-                    { label: 'Group Invite QR', icon: QrCode, color: '#7c3aed', action: () => setShowClubQRModal(true) },
+                    { label: 'Announce', icon: Megaphone, color: '#2563eb', action: () => setActiveTab('social hub') },
+                    { label: 'Invite QR', icon: QrCode, color: '#7c3aed', action: () => setShowClubQRModal(true) },
                   ].map(a => (
                     <button key={a.label} onClick={a.action} className="interactive-press" style={{
-                      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '7px', padding: '13px 6px',
+                      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', padding: '12px 4px',
                       background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '14px',
-                      color: 'var(--ink-primary)', cursor: 'pointer', fontSize: '0.76rem', fontWeight: 700, minWidth: 0
+                      color: 'var(--ink-primary)', cursor: 'pointer', fontSize: '0.74rem', fontWeight: 700, minWidth: 0
                     }}>
                       <div style={{ width: '34px', height: '34px', borderRadius: '10px', background: `${a.color}16`, color: a.color, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                         <a.icon size={17} />
                       </div>
-                      <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{a.label}</span>
+                      <span style={{ whiteSpace: 'nowrap' }}>{a.label}</span>
                     </button>
                   ))}
                 </div>
               </div>
 
-              {/* Stats Grid  -  Responsive 2x3 Mobile / 3x2-6x1 Desktop */}
+              {/* Stats Grid - Free-club-smart KPIs (replaces £0 Revenue with Waivers or Upcoming Sessions for free clubs) */}
               <div style={{ padding: '0 20px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginBottom: leaderDrillDown ? '0' : '22px' }}>
-                {[
-                  { key: 'members',   value: stats.totalMembers || 0,          label: 'Total Members',     icon: Users,     color: 'var(--ink-primary)' },
-                  { key: 'active',    value: stats.activeMembers || 0,         label: 'Active Members',    icon: Activity,  color: '#22c55e', accent: '#22c55e' },
-                  { key: 'revenue',   value: `£${stats.totalRevenue || 0}`,    label: 'Total Revenue',     icon: PoundSterling, color: '#f59e0b', accent: '#f59e0b' },
-                  { key: 'events',    value: stats.eventsThisMonth || 0,       label: 'Events This Month', icon: Calendar,  color: 'var(--teal-400)' },
-                  { key: 'checkin',   value: `${stats.checkinRate || 0}%`,     label: 'Check-in Rate',     icon: ScanLine,  color: '#3b82f6', accent: '#3b82f6' },
-                  { key: 'repeat',    value: stats.repeatAttendeesCount || 0,  label: 'Repeat Regulars',   icon: Heart,     color: '#a78bfa', accent: '#a78bfa' },
-                ].map(s => (
+                {(() => {
+                  const isFreeClubZeroRev =
+                    (stats.totalRevenue || 0) === 0 &&
+                    (String(community?.cost || 'Free').toLowerCase() === 'free' || !(Number(community?.subscription_price) > 0));
+                  const hasWaiverMod = hasCommunityModule(community, 'waiver');
+                  const waiversSignedCount = Object.keys(community?.waiver_signatures || {}).length;
+                  const thirdKpi = isFreeClubZeroRev
+                    ? hasWaiverMod
+                      ? { key: 'waivers', value: waiversSignedCount, label: 'Waivers Signed', icon: Shield, color: '#10b981', accent: '#10b981', jumpTab: 'modules', hint: 'Open waiver log' }
+                      : { key: 'upcoming_all', value: (publishedEvents || []).length, label: 'Scheduled Events', icon: Calendar, color: '#38bdf8', accent: '#38bdf8', jumpTab: 'events', hint: 'Open schedule' }
+                    : { key: 'revenue', value: `£${stats.totalRevenue || 0}`, label: 'Total Revenue', icon: PoundSterling, color: '#f59e0b', accent: '#f59e0b' };
+                  return [
+                    { key: 'members', value: stats.totalMembers || 0, label: 'Total Members', icon: Users, color: 'var(--ink-primary)' },
+                    { key: 'active', value: stats.activeMembers || 0, label: 'Active Members', icon: Activity, color: '#22c55e', accent: '#22c55e' },
+                    thirdKpi,
+                    { key: 'events', value: stats.eventsThisMonth || 0, label: 'Events This Month', icon: Calendar, color: 'var(--teal-400)' },
+                    { key: 'checkin', value: `${stats.checkinRate || 0}%`, label: 'Check-in Rate', icon: ScanLine, color: '#3b82f6', accent: '#3b82f6' },
+                    { key: 'repeat', value: stats.repeatAttendeesCount || 0, label: 'Repeat Regulars', icon: Heart, color: '#a78bfa', accent: '#a78bfa' },
+                  ];
+                })().map(s => (
                   <button
                     key={s.key}
-                    onClick={() => setLeaderDrillDown(leaderDrillDown === s.key ? null : s.key)}
+                    onClick={() => {
+                      if (s.jumpTab) {
+                        setActiveTab(s.jumpTab);
+                      } else {
+                        setLeaderDrillDown(leaderDrillDown === s.key ? null : s.key);
+                      }
+                    }}
                     className="interactive-press"
                     style={{
                       all: 'unset', display: 'block', cursor: 'pointer', borderRadius: '14px',
@@ -585,7 +571,9 @@ export default function OverviewTab({
                       </div>
                       <div style={{ fontSize: '0.7rem', color: 'var(--ink-secondary)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.03em' }}>{s.label}</div>
                       <div style={{ fontSize: '0.68rem', color: leaderDrillDown === s.key ? (s.accent || s.color || 'var(--ink-primary)') : 'var(--ink-muted)', marginTop: '6px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                        {leaderDrillDown === s.key ? (
+                        {s.hint ? (
+                          <>{s.hint} <ChevronRight size={12} /></>
+                        ) : leaderDrillDown === s.key ? (
                           <>Hide details <ChevronUp size={12} /></>
                         ) : (
                           <>View breakdown <ChevronRight size={12} /></>

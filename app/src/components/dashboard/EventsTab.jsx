@@ -109,6 +109,7 @@ export default function EventsTab({
   const [weatherAlertText, setWeatherAlertText] = useState('');
   const [weatherNewLoc, setWeatherNewLoc] = useState('');
   const [isSendingWeatherAlert, setIsSendingWeatherAlert] = useState(false);
+  const [expandedSeriesKeys, setExpandedSeriesKeys] = useState({});
 
   const openWeatherAlertModal = (ev) => {
     const ex = parseEventExtras(ev.description);
@@ -491,7 +492,32 @@ export default function EventsTab({
                         );
                       }
 
-                      return filteredEvents.map(event => {
+                      // For upcoming events, collapse long recurring weekly series (>2 future dates)
+                      // so clubs with 25 weekly sessions see a clean schedule with 1-tap expand.
+                      const seriesTotals = {};
+                      const seriesSeen = {};
+                      const collapsedHiddenCounts = {};
+                      const visibleEvents = [];
+                      if (dashboardEventFilter === 'upcoming') {
+                        filteredEvents.forEach((ev) => {
+                          const sKey = `${String(ev.title || '').trim().toLowerCase()}|${String(ev.time || '').trim().toLowerCase()}`;
+                          seriesTotals[sKey] = (seriesTotals[sKey] || 0) + 1;
+                        });
+                        filteredEvents.forEach((ev) => {
+                          const sKey = `${String(ev.title || '').trim().toLowerCase()}|${String(ev.time || '').trim().toLowerCase()}`;
+                          const seen = seriesSeen[sKey] || 0;
+                          seriesSeen[sKey] = seen + 1;
+                          if (seriesTotals[sKey] > 2 && !expandedSeriesKeys[sKey] && seen >= 2) {
+                            collapsedHiddenCounts[sKey] = (collapsedHiddenCounts[sKey] || 0) + 1;
+                            return;
+                          }
+                          visibleEvents.push({ event: ev, seriesKey: sKey, seriesTotal: seriesTotals[sKey], seriesIndex: seen });
+                        });
+                      } else {
+                        filteredEvents.forEach((ev) => visibleEvents.push({ event: ev, seriesKey: null, seriesTotal: 1, seriesIndex: 0 }));
+                      }
+
+                      return visibleEvents.map(({ event, seriesKey, seriesTotal, seriesIndex }) => {
                         const { day, month } = parseDateParts(event.date);
                         const ev = getEventRevenue(event);
                         const isCancelled = event.status === 'cancelled';
@@ -499,9 +525,17 @@ export default function EventsTab({
                         const isExpanded = expandedEventId === event.id;
                         const attendees = (eventRsvps[event.id] || []).filter(r => r.status === 'going');
                         const pendingRequests = (eventRsvps[event.id] || []).filter(r => r.status === 'pending_approval');
+                        const hiddenInSeries = seriesKey ? (collapsedHiddenCounts[seriesKey] || 0) : 0;
+                        const showSeriesToggleAfter =
+                          dashboardEventFilter === 'upcoming' &&
+                          seriesKey &&
+                          seriesTotal > 2 &&
+                          ((!expandedSeriesKeys[seriesKey] && seriesIndex === 1 && hiddenInSeries > 0) ||
+                            (expandedSeriesKeys[seriesKey] && seriesIndex === seriesTotal - 1));
                         
                         return (
-                          <div key={event.id} className="stagger-item" style={{ 
+                          <div key={event.id} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                          <div className="stagger-item" style={{ 
                             background: 'var(--surface-card)', 
                             border: '1px solid var(--hairline-border)', 
                             borderRadius: '14px', 
@@ -963,6 +997,38 @@ export default function EventsTab({
                             {isExpanded && attendees.length === 0 && (
                               <div style={{ borderTop: '1px solid var(--hairline-border)', padding: '16px 14px', textAlign: 'center', color: 'var(--ink-muted)', fontSize: '0.8rem' }}>No attendees yet</div>
                             )}
+                          </div>
+                          {showSeriesToggleAfter && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedSeriesKeys((prev) => ({
+                                  ...prev,
+                                  [seriesKey]: !prev[seriesKey],
+                                }))
+                              }
+                              className="interactive-press"
+                              style={{
+                                width: '100%',
+                                padding: '9px 14px',
+                                borderRadius: '11px',
+                                border: '1px dashed var(--hairline-border-strong)',
+                                background: 'var(--surface-elevated)',
+                                color: 'var(--brand-accent)',
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: '6px',
+                              }}
+                            >
+                              {expandedSeriesKeys[seriesKey]
+                                ? `Hide extra recurring dates for "${event.title}" ↑`
+                                : `🔁 + Show ${hiddenInSeries} more upcoming "${event.title}" date${hiddenInSeries === 1 ? '' : 's'}`}
+                            </button>
+                          )}
                           </div>
                         );
                       });

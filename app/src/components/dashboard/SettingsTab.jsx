@@ -67,6 +67,7 @@ export default function SettingsTab({
   setWaConfig,
   toast,
   updateCommunity,
+  uploadImage,
   generateChapterHandoverCode,
   onOpenModules,
   onOpenAiHelper,
@@ -79,6 +80,8 @@ export default function SettingsTab({
   const [isGeneratingHandover, setIsGeneratingHandover] = useState(false);
   const [externalJoinInput, setExternalJoinInput] = useState(community?.external_join_url || community?.website || '');
   const [organiserLabelInput, setOrganiserLabelInput] = useState(community?.organiser_display_label || '');
+  const [logoUrlInput, setLogoUrlInput] = useState(community?.logo_url || '');
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const activeModulesCount = getEnabledModules(community).length;
 
   const currentListingMode =
@@ -240,6 +243,97 @@ export default function SettingsTab({
                 </div>
                 <ChevronRight size={18} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
               </button>
+
+              {/* Optional Club Logo Badge */}
+              <div style={{ padding: '14px 16px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                    {community?.logo_url ? (
+                      <div style={{ width: '42px', height: '42px', borderRadius: '11px', background: '#FFFFFF', border: '1px solid var(--hairline-border-strong)', padding: '3px', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
+                        <img src={community.logo_url} alt="Club logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                      </div>
+                    ) : (
+                      <div style={{ width: '42px', height: '42px', borderRadius: '11px', background: 'rgba(235, 87, 56, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--brand-accent)', fontWeight: 800, fontSize: '0.82rem', flexShrink: 0 }}>
+                        LOGO
+                      </div>
+                    )}
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.94rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                        Club Logo Badge (Optional)
+                      </div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
+                        Shows cleanly beside your club name on your public page (PNG, SVG, or WebP).
+                      </div>
+                    </div>
+                  </div>
+                  {typeof uploadImage === 'function' && (
+                    <label
+                      className="btn btn-outline interactive-press"
+                      style={{ padding: '6px 11px', borderRadius: '9px', fontSize: '0.75rem', fontWeight: 700, cursor: isUploadingLogo ? 'wait' : 'pointer', whiteSpace: 'nowrap' }}
+                    >
+                      {isUploadingLogo ? 'Uploading...' : 'Upload Logo File'}
+                      <input
+                        type="file"
+                        accept="image/*,.svg,.png,.webp,.jpg,.jpeg"
+                        disabled={isUploadingLogo}
+                        style={{ display: 'none' }}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          setIsUploadingLogo(true);
+                          try {
+                            const url = await uploadImage(file, 'communities');
+                            if (url) {
+                              setLogoUrlInput(url);
+                              updateCommunity(community.id, { logo_url: url });
+                              toast.success('Club Logo Updated ✓', 'Your logo badge is now live beside your club name.');
+                            }
+                          } catch (err) {
+                            toast.error('Logo Upload Failed', err?.message || 'Could not upload logo.');
+                          } finally {
+                            setIsUploadingLogo(false);
+                          }
+                        }}
+                      />
+                    </label>
+                  )}
+                </div>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <input
+                    type="url"
+                    value={logoUrlInput}
+                    onChange={(e) => setLogoUrlInput(e.target.value)}
+                    placeholder="Or paste logo image URL (https://...)"
+                    style={{ flex: '1 1 200px', padding: '8px 10px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.8rem', boxSizing: 'border-box' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateCommunity(community.id, { logo_url: logoUrlInput.trim() });
+                      toast.success(logoUrlInput.trim() ? 'Club Logo Saved ✓' : 'Club Logo Removed', logoUrlInput.trim() ? 'Displayed beside your club name.' : 'Logo badge hidden.');
+                    }}
+                    className="btn btn-outline interactive-press"
+                    style={{ padding: '7px 12px', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 700 }}
+                  >
+                    Save
+                  </button>
+                  {community?.logo_url && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLogoUrlInput('');
+                        updateCommunity(community.id, { logo_url: '' });
+                        toast.info('Club Logo Removed', 'Hidden from your community header.');
+                      }}
+                      className="btn btn-outline interactive-press"
+                      style={{ padding: '7px 10px', borderRadius: '9px', fontSize: '0.75rem', fontWeight: 700, color: '#ef4444' }}
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
 
               {/* Community Guidelines & Norms Accordion */}
               <div style={{ background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px', overflow: 'hidden' }}>
@@ -642,10 +736,10 @@ export default function SettingsTab({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.84rem', fontWeight: 800, letterSpacing: '0.03em', textTransform: 'uppercase', color: 'var(--teal-300)' }}>
-                      3. Privacy, Access &amp; Chapters
+                      3. Privacy &amp; Member Access
                     </span>
                     <span style={{ fontSize: '0.71rem', fontWeight: 600, padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-secondary)' }}>
-                      {communityVisibility} · Guests · Sponsors · Chapters
+                      {communityVisibility} · Approvals · Guests · Carpool · Pitches
                     </span>
                   </div>
                   {openSettingsGroup === 'access' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
@@ -865,6 +959,39 @@ export default function SettingsTab({
                 </div>
               )}
 
+              {/* Group 3 ends after Member-Created Side-Groups — Multi-Town Chapters moved to dedicated Group 4 below */}
+                  </div>
+                )}
+              </div>
+
+              {/* ─── GROUP 4: MULTI-TOWN CHAPTERS & NETWORK (Dedicated Accordion) ─── */}
+              <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', overflow: 'hidden' }}>
+                <button
+                  type="button"
+                  onClick={() => setOpenSettingsGroup(openSettingsGroup === 'chapters' ? null : 'chapters')}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '14px 16px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.84rem', fontWeight: 800, letterSpacing: '0.03em', textTransform: 'uppercase', color: '#38bdf8' }}>
+                      4. Multi-Town Chapters &amp; Network
+                    </span>
+                    <span style={{ fontSize: '0.71rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: activeSisterChapters.length > 0 ? 'rgba(56, 189, 248, 0.14)' : 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: activeSisterChapters.length > 0 ? '#38bdf8' : 'var(--ink-secondary)' }}>
+                      {activeSisterChapters.length > 0
+                        ? `${activeSisterChapters.length} Active Chapter${activeSisterChapters.length === 1 ? '' : 's'}`
+                        : (community.allow_chapters ?? community.allowChapters ?? true)
+                          ? 'Open to Chapters · Optional'
+                          : 'Off'}
+                    </span>
+                    {pendingChapterApplications.length > 0 && (
+                      <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 7px', borderRadius: '99px', background: '#ef4444', color: '#FFFFFF' }}>
+                        {pendingChapterApplications.length} Pending
+                      </span>
+                    )}
+                  </div>
+                  {openSettingsGroup === 'chapters' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
+                </button>
+                {openSettingsGroup === 'chapters' && (
+                  <div style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {/* Multi-Town Chapter Network Toggle */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '16px', padding: '16px 18px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px' }}>
                 <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(56, 189, 248, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#38bdf8', flexShrink: 0 }}>
@@ -1089,7 +1216,26 @@ export default function SettingsTab({
                   )}
                 </div>
               )}
+                  </div>
+                )}
+              </div>
 
+              {/* ─── GROUP 4B: MEMBER EVENT EXTRAS (Carpool, +1 Guests, Side-Groups) ─── */}
+              <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', overflow: 'hidden' }}>
+                <button
+                  type="button"
+                  onClick={() => setOpenSettingsGroup(openSettingsGroup === 'member-tools' ? null : 'member-tools')}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '14px 16px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.84rem', fontWeight: 800, letterSpacing: '0.03em', textTransform: 'uppercase', color: 'var(--teal-300)' }}>
+                      5. Member Tools (Carpool · +1 Guests · Side-Groups)
+                    </span>
+                  </div>
+                  {openSettingsGroup === 'member-tools' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
+                </button>
+                {openSettingsGroup === 'member-tools' && (
+                  <div style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {/* Community Carpool & Lift Sharing Toggle */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '16px', padding: '16px 18px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '14px' }}>
                 <div style={{ width: '40px', height: '40px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#10b981', flexShrink: 0 }}>
@@ -1209,7 +1355,7 @@ export default function SettingsTab({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.84rem', fontWeight: 800, letterSpacing: '0.03em', textTransform: 'uppercase', color: 'var(--ink-secondary)' }}>
-                      4. Listing Mode, Handover &amp; Data
+                      6. Listing Mode, Handover &amp; Data
                     </span>
                     <span style={{ fontSize: '0.71rem', fontWeight: 600, padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-muted)' }}>
                       Directory/Draft · Transfer · CSV · Delete
