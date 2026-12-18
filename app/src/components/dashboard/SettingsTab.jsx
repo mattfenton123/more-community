@@ -1540,7 +1540,7 @@ export default function SettingsTab({
                     </div>
                   </div>
                   <p style={{ margin: 0, fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-                    Built this page, branding, and events on someone&apos;s behalf — or ready to pass the baton? Generate a single-use handover link so the new leader can sign up and claim full ownership in one click.
+                    Built this page, branding, and events on someone&apos;s behalf — or ready to pass the baton? Generate a single-use handover link so the new leader can claim full ownership in one click. <strong style={{ color: 'var(--ink-primary)' }}>Works for both existing More users and brand-new signups</strong> — existing accounts just sign in (or click accept if already logged in).
                   </p>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--ink-primary)', cursor: 'pointer' }}>
                     <input

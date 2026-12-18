@@ -132,10 +132,23 @@ function InvitePage() {
           >
             {joining ? 'Transferring Leadership...' : user?.id ? `Accept & Lead This ${entityLabelCap}` : `Sign Up & Claim ${entityLabelCap}`} <ArrowRight size={18} />
           </button>
+          {!user?.id && (
+            <button
+              type="button"
+              onClick={() => {
+                const returnUrl = `/invite?handover=${encodeURIComponent(handoverChapterId)}&code=${encodeURIComponent(code)}`;
+                router.push(`/login?mode=login&redirect=${encodeURIComponent(returnUrl)}`);
+              }}
+              className="btn btn-outline interactive-press"
+              style={{ width: '100%', marginTop: '10px', padding: '12px 15px', fontSize: '0.88rem', fontWeight: 700, borderRadius: '12px' }}
+            >
+              Already have a More account? Sign in to claim
+            </button>
+          )}
           <p style={{ color: 'var(--ink-muted)', fontSize: '0.76rem', marginTop: '12px' }}>
             {isChildChapter
-              ? 'Single-use secure handover link. Founding HQ remains linked as your parent network.'
-              : `Single-use secure handover link — once claimed, you become the primary Leader of this ${entityLabel}.`}
+              ? 'Single-use secure handover link — works for both new signups and existing More accounts. Founding HQ remains linked as your parent network.'
+              : `Single-use secure handover link — works for both new signups and existing More accounts. Once claimed, you become the primary Leader of this ${entityLabel}.`}
           </p>
         </div>
       </div>
