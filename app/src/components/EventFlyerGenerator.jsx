@@ -13,7 +13,10 @@ const FLYER_FORMATS = {
     subtitle: 'Instagram & WhatsApp Status',
     width: 1080,
     height: 1920,
-    maxPreviewPx: 255,
+    maxPreviewPx: 264,
+    maxTitleCanvasPx: 76,
+    maxTitleLines: 3,
+    maxDescLines: 5,
   },
   portrait: {
     id: 'portrait',
@@ -21,7 +24,10 @@ const FLYER_FORMATS = {
     subtitle: 'Instagram Feed & Print',
     width: 1080,
     height: 1350,
-    maxPreviewPx: 330,
+    maxPreviewPx: 320,
+    maxTitleCanvasPx: 70,
+    maxTitleLines: 3,
+    maxDescLines: 4,
   },
   square: {
     id: 'square',
@@ -29,7 +35,10 @@ const FLYER_FORMATS = {
     subtitle: 'WhatsApp & Facebook Chats',
     width: 1080,
     height: 1080,
-    maxPreviewPx: 340,
+    maxPreviewPx: 330,
+    maxTitleCanvasPx: 62,
+    maxTitleLines: 3,
+    maxDescLines: 3,
   },
 };
 
@@ -86,8 +95,8 @@ const TEMPLATES = {
     name: 'Bold',
     description: 'Vivid gradient, bold title',
     overlay: (accent) => `linear-gradient(160deg, ${accent}dd 0%, rgba(12,12,14,0.58) 52%, rgba(0,0,0,0.92) 100%)`,
-    baseCanvasSize: 78,
-    basePreviewPx: 26,
+    baseCanvasSize: 72,
+    basePreviewPx: 22,
     titleWeight: 800,
     bodyOpacity: 0.9,
     infoBg: 'rgba(255,255,255,0.16)',
@@ -97,8 +106,8 @@ const TEMPLATES = {
     name: 'Minimal',
     description: 'Clean, typography-focused',
     overlay: () => 'linear-gradient(180deg, rgba(27, 27, 27,0.95) 0%, rgba(27, 27, 27,0.98) 100%)',
-    baseCanvasSize: 70,
-    basePreviewPx: 23,
+    baseCanvasSize: 68,
+    basePreviewPx: 21,
     titleWeight: 700,
     bodyOpacity: 0.78,
     infoBg: 'rgba(255,255,255,0.08)',
@@ -108,14 +117,34 @@ const TEMPLATES = {
     name: 'Photo',
     description: 'Full-bleed image, clean footer',
     overlay: () => 'linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.38) 45%, rgba(0,0,0,0.92) 100%)',
-    baseCanvasSize: 66,
-    basePreviewPx: 22,
+    baseCanvasSize: 64,
+    basePreviewPx: 20,
     titleWeight: 700,
     bodyOpacity: 0.88,
     infoBg: 'rgba(255,255,255,0.14)',
     infoColor: 'white',
   },
 };
+
+function computeFittedTitle(ctx, { text, font, weight, startSize, minSize = 34, maxWidth, maxLines = 3 }) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return { fontSize: startSize, lines: [] };
+  const words = clean.split(' ');
+  let size = Math.max(minSize, Math.round(startSize));
+
+  while (size > minSize) {
+    ctx.font = `${weight} ${size}px "${font}", sans-serif`;
+    const wordOverflows = words.some((w) => ctx.measureText(w).width > maxWidth);
+    const allLines = wrapCanvasLines(ctx, clean, maxWidth, 20);
+    if (!wordOverflows && allLines.length <= maxLines) {
+      return { fontSize: size, lines: allLines };
+    }
+    size -= 2;
+  }
+
+  ctx.font = `${weight} ${minSize}px "${font}", sans-serif`;
+  return { fontSize: minSize, lines: wrapCanvasLines(ctx, clean, maxWidth, maxLines) };
+}
 
 function wrapCanvasLines(ctx, text, maxWidth, maxLines = 4) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
@@ -187,14 +216,16 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
   const [activePanel, setActivePanel] = useState('template');
   const [showFontDropdown, setShowFontDropdown] = useState(false);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
+  const [fontReadyTick, setFontReadyTick] = useState(0);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !event) return;
     const url = getEventUrl(event, { origin: window.location.origin });
     QRCode.toDataURL(url, {
-      width: 240,
-      margin: 1,
-      color: { dark: '#1B1B1B', light: '#ffffff' },
+      width: 360,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#111111', light: '#ffffff' },
     })
       .then((res) => setQrCodeDataUrl(res))
       .catch((err) => console.error('QR code generation failed:', err));
@@ -202,6 +233,15 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
 
   useEffect(() => {
     loadFont(font);
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      let cancelled = false;
+      document.fonts.ready.then(() => {
+        if (!cancelled) setFontReadyTick((t) => t + 1);
+      }).catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }
   }, [font]);
 
   useEffect(() => {
@@ -210,26 +250,32 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
 
   const tmpl = TEMPLATES[template] || TEMPLATES.bold;
   const activeFormat = FLYER_FORMATS[formatId] || FLYER_FORMATS.story;
+  const previewScale = activeFormat.maxPreviewPx / activeFormat.width;
 
-  // Smart auto-scale that accounts for BOTH longest word AND total title length so it never spills
-  const autoScale = useMemo(() => {
-    const clean = String(titleText || '').trim();
-    if (!clean) return 1;
-    let lengthScale = 1;
-    if (clean.length > 52) lengthScale = 0.68;
-    else if (clean.length > 38) lengthScale = 0.78;
-    else if (clean.length > 26) lengthScale = 0.88;
-
-    if (typeof document === 'undefined') return lengthScale;
-    const longestWord = clean.split(/\s+/).reduce((a, b) => (b.length > a.length ? b : a), '');
+  // Deterministic canvas-matched title sizing so Bold, Minimal & Photo ALWAYS fit without overflow
+  const fittedTitle = useMemo(() => {
+    const startSize = Math.round(
+      Math.min(tmpl.baseCanvasSize, activeFormat.maxTitleCanvasPx || tmpl.baseCanvasSize) * titleSizeMultiplier
+    );
+    if (typeof document === 'undefined') {
+      return { fontSize: Math.max(34, Math.min(startSize, 60)), lines: [] };
+    }
     const canvasMeasure = document.createElement('canvas');
     const ctxMeasure = canvasMeasure.getContext('2d');
-    if (!ctxMeasure) return lengthScale;
-    ctxMeasure.font = `${tmpl.titleWeight} ${tmpl.baseCanvasSize}px "${font}", sans-serif`;
-    const wordWidth = ctxMeasure.measureText(longestWord).width;
-    const wordScale = wordWidth > 840 ? 840 / wordWidth : 1;
-    return Math.max(0.5, Math.min(lengthScale, wordScale));
-  }, [titleText, font, tmpl]);
+    if (!ctxMeasure) {
+      return { fontSize: Math.max(34, Math.min(startSize, 60)), lines: [] };
+    }
+    const maxW = activeFormat.width - 88 * 2;
+    return computeFittedTitle(ctxMeasure, {
+      text: titleText,
+      font,
+      weight: tmpl.titleWeight,
+      startSize,
+      minSize: 34,
+      maxWidth: maxW,
+      maxLines: activeFormat.maxTitleLines || 3,
+    });
+  }, [titleText, font, tmpl, activeFormat, titleSizeMultiplier, fontReadyTick]);
 
   const formatDate = (dateStr) => {
     if (!dateStr) return '';
@@ -260,6 +306,9 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
 
   // ─── Multi-Format Canvas Export (9:16 Story, 4:5 Poster, 1:1 WhatsApp) ───
   const generateCanvas = async () => {
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      await document.fonts.ready.catch(() => {});
+    }
     const canvas = document.createElement('canvas');
     const width = activeFormat.width;
     const height = activeFormat.height;
@@ -319,49 +368,92 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
     ctx.fillRect(0, 0, width, height);
     ctx.restore();
 
-    const marginX = 96;
-    const maxW = width - marginX * 2; // 888px safe inner width
+    const marginX = 88;
+    const maxW = width - marginX * 2; // 904px safe inner width
 
     // Top Community Subtitle Badge
     ctx.font = `700 28px "${font}", sans-serif`;
-    ctx.fillStyle = 'rgba(255,255,255,0.78)';
+    ctx.fillStyle = 'rgba(255,255,255,0.82)';
     ctx.textAlign = 'left';
     const safeSub = truncateCanvasText(ctx, String(subtitleText || '').toUpperCase(), maxW);
-    ctx.fillText(safeSub, marginX, 126);
+    ctx.fillText(safeSub, marginX, 118);
 
-    // Title (strictly max 3 lines, auto-shrinking if needed)
-    let titleFontSize = Math.round(tmpl.baseCanvasSize * titleSizeMultiplier * autoScale);
-    let titleLines = [];
-    while (titleFontSize >= 38) {
-      ctx.font = `${tmpl.titleWeight} ${titleFontSize}px "${font}", sans-serif`;
-      titleLines = wrapCanvasLines(ctx, titleText, maxW, 3);
-      if (titleLines.length <= 3) break;
-      titleFontSize -= 4;
-    }
-    ctx.font = `${tmpl.titleWeight} ${titleFontSize}px "${font}", sans-serif`;
-    ctx.fillStyle = titleColor;
-    const lineH = Math.round(titleFontSize * 1.15);
+    // Measure Title, Info Pills & Description first so the full stack fits cleanly inside [topSafeY, footerSafeY]
+    const topSafeY = 178;
+    const qrBoxSize = qrCodeDataUrl ? 156 : 0;
+    const footerSafeY = qrCodeDataUrl ? height - 238 : height - 150;
+    const availableH = Math.max(320, footerSafeY - topSafeY);
+
+    const startTitleSize = Math.round(
+      Math.min(tmpl.baseCanvasSize, activeFormat.maxTitleCanvasPx || tmpl.baseCanvasSize) * titleSizeMultiplier
+    );
+    const { fontSize: titleFontSize, lines: titleLines } = computeFittedTitle(ctx, {
+      text: titleText,
+      font,
+      weight: tmpl.titleWeight,
+      startSize: startTitleSize,
+      minSize: 34,
+      maxWidth: maxW,
+      maxLines: activeFormat.maxTitleLines || 3,
+    });
+    const lineH = Math.round(titleFontSize * 1.14);
     const totalTitleH = titleLines.length * lineH;
 
-    // Position content block cleanly across 1:1, 4:5, and 9:16 so nothing collides with top badge or bottom QR/footer
-    const baseRatio = height / 1350;
-    let cursorY = template === 'photo'
-      ? Math.max(Math.round(400 * baseRatio), Math.round(740 * baseRatio) - totalTitleH)
-      : Math.max(230, Math.round(440 * baseRatio) - Math.round(totalTitleH * 0.35));
+    // Pre-measure pills layout
+    ctx.font = `600 25px "${font}", sans-serif`;
+    const pillHeight = 46;
+    const pillPadX = 22;
+    const dateText = truncateCanvasText(ctx, formatDate(event?.date), maxW - pillPadX * 2);
+    const timeText = truncateCanvasText(ctx, event?.time || '', 240);
+    const flyerLoc = truncateCanvasText(ctx, formatShareLocation(event?.location, 'Local Venue'), maxW - pillPadX * 2);
+
+    const dateW = dateText ? Math.min(maxW, ctx.measureText(dateText).width + pillPadX * 2) : 0;
+    const timeW = timeText ? Math.min(maxW, ctx.measureText(timeText).width + pillPadX * 2) : 0;
+    const timeOnSameRow = Boolean(dateText && timeText && dateW + 14 + timeW <= maxW);
+    let pillRows = 0;
+    if (dateText) pillRows += 1;
+    if (timeText && !timeOnSameRow) pillRows += 1;
+    if (flyerLoc) pillRows += 1;
+    const pillsBlockH = pillRows > 0 ? pillRows * pillHeight + Math.max(0, pillRows - 1) * 12 : 0;
+
+    // Pre-measure description lines that fit in remaining vertical budget
+    const gapTitleToPills = 28;
+    const gapPillsToDesc = 24;
+    const descLineH = 36;
+    const usedBeforeDesc = totalTitleH + (pillsBlockH > 0 ? gapTitleToPills + pillsBlockH : 0);
+    const remainingForDesc = availableH - usedBeforeDesc - gapPillsToDesc;
+    let descLines = [];
+    if (bodyText && remainingForDesc >= descLineH) {
+      ctx.font = `400 25px "${font}", sans-serif`;
+      const maxDescLines = Math.min(
+        activeFormat.maxDescLines || 4,
+        Math.max(1, Math.floor(remainingForDesc / descLineH))
+      );
+      descLines = wrapCanvasLines(ctx, bodyText.replace(/[*#_`]/g, ''), maxW, maxDescLines);
+    }
+    const descBlockH = descLines.length > 0 ? gapPillsToDesc + descLines.length * descLineH : 0;
+    const totalBlockH = usedBeforeDesc + descBlockH;
+
+    let blockTopY = topSafeY;
+    if (template === 'photo') {
+      blockTopY = Math.max(topSafeY, footerSafeY - totalBlockH - 18);
+    } else {
+      blockTopY = Math.max(topSafeY, topSafeY + Math.round((availableH - totalBlockH) / 2));
+    }
+
+    // Draw Title
+    ctx.font = `${tmpl.titleWeight} ${titleFontSize}px "${font}", sans-serif`;
+    ctx.fillStyle = titleColor;
+    ctx.textAlign = 'left';
+    let cursorY = blockTopY + Math.round(titleFontSize * 0.88);
     for (const ln of titleLines) {
       ctx.fillText(ln, marginX, cursorY);
       cursorY += lineH;
     }
 
-    // Info Pills (auto-wrap & clamp within maxW so pills NEVER spill off the right edge)
-    cursorY += 28;
-    ctx.font = `600 26px "${font}", sans-serif`;
-    const pillHeight = 48;
-    const pillPadX = 24;
-
-    const dateText = truncateCanvasText(ctx, formatDate(event?.date), maxW - pillPadX * 2);
-    const timeText = truncateCanvasText(ctx, event?.time || '', 240);
-    const flyerLoc = truncateCanvasText(ctx, formatShareLocation(event?.location, 'Local Venue'), maxW - pillPadX * 2);
+    // Draw Info Pills (guaranteed inside maxW)
+    cursorY = blockTopY + totalTitleH + gapTitleToPills;
+    ctx.font = `600 25px "${font}", sans-serif`;
 
     const drawPill = (text, x, y) => {
       const textW = ctx.measureText(text).width;
@@ -371,60 +463,64 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
       ctx.roundRect(x, y, boxW, pillHeight, 12);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(text, x + pillPadX, y + 32);
+      ctx.fillText(text, x + pillPadX, y + 31);
       return boxW;
     };
 
     if (dateText) {
-      const dateW = drawPill(dateText, marginX, cursorY);
+      const drawnDateW = drawPill(dateText, marginX, cursorY);
       if (timeText) {
-        const timeW = ctx.measureText(timeText).width + pillPadX * 2;
-        if (dateW + 14 + timeW <= maxW) {
-          drawPill(timeText, marginX + dateW + 14, cursorY);
-          cursorY += pillHeight + 14;
+        if (timeOnSameRow) {
+          drawPill(timeText, marginX + drawnDateW + 14, cursorY);
+          cursorY += pillHeight + 12;
         } else {
-          cursorY += pillHeight + 14;
+          cursorY += pillHeight + 12;
           drawPill(timeText, marginX, cursorY);
-          cursorY += pillHeight + 14;
+          cursorY += pillHeight + 12;
         }
       } else {
-        cursorY += pillHeight + 14;
+        cursorY += pillHeight + 12;
       }
     } else if (timeText) {
       drawPill(timeText, marginX, cursorY);
-      cursorY += pillHeight + 14;
+      cursorY += pillHeight + 12;
     }
 
     if (flyerLoc) {
       drawPill(flyerLoc, marginX, cursorY);
-      cursorY += pillHeight + 24;
+      cursorY += pillHeight + 12;
     }
 
-    // Description — only render lines that comfortably fit above footer QR & watermark
-    const footerSafeY = height - 205;
-    if (bodyText && cursorY + 34 < footerSafeY) {
+    // Draw Description
+    if (descLines.length > 0) {
       ctx.font = `400 25px "${font}", sans-serif`;
       ctx.fillStyle = `rgba(255,255,255,${tmpl.bodyOpacity})`;
-      const availableLines = Math.min(formatId === 'story' ? 6 : 4, Math.max(1, Math.floor((footerSafeY - cursorY) / 38)));
-      const descLines = wrapCanvasLines(ctx, bodyText.replace(/[*#_`]/g, ''), maxW, availableLines);
-      let descY = cursorY + 26;
+      let descY = cursorY + gapPillsToDesc + 14;
       for (const dLine of descLines) {
         if (descY > footerSafeY) break;
         ctx.fillText(dLine, marginX, descY);
-        descY += 38;
+        descY += descLineH;
       }
     }
 
-    // Optional QR Code badge in bottom-left + Watermark in bottom-right
+    // Crisp scannable QR Code badge in bottom-left + Watermark in bottom-right
     if (qrCodeDataUrl) {
       await new Promise((resolve) => {
         const qrImg = new Image();
         qrImg.onload = () => {
+          const boxY = height - qrBoxSize - 56;
           ctx.fillStyle = '#ffffff';
           ctx.beginPath();
-          ctx.roundRect(marginX, height - 160, 108, 108, 12);
+          ctx.roundRect(marginX, boxY, qrBoxSize, qrBoxSize, 14);
           ctx.fill();
-          ctx.drawImage(qrImg, marginX + 6, height - 154, 96, 96);
+          ctx.drawImage(qrImg, marginX + 6, boxY + 6, qrBoxSize - 12, qrBoxSize - 12);
+          ctx.font = `700 22px "${font}", sans-serif`;
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.textAlign = 'left';
+          ctx.fillText('Scan to RSVP', marginX + qrBoxSize + 20, boxY + qrBoxSize - 42);
+          ctx.font = `500 18px "${font}", sans-serif`;
+          ctx.fillStyle = 'rgba(255,255,255,0.52)';
+          ctx.fillText('morecommunity.app', marginX + qrBoxSize + 20, boxY + qrBoxSize - 14);
           resolve();
         };
         qrImg.onerror = () => resolve();
@@ -438,9 +534,9 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
     }
 
     ctx.font = `700 28px "${font}", sans-serif`;
-    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    ctx.fillStyle = 'rgba(255,255,255,0.42)';
     ctx.textAlign = 'right';
-    ctx.fillText('More Community', width - marginX, height - 62);
+    ctx.fillText('More Community', width - marginX, height - 66);
 
     return canvas;
   };
@@ -466,7 +562,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
       console.error('PNG export failed:', err);
       setExportStatus(null);
     }
-  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, autoScale, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
+  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
 
   const shareNativeImage = useCallback(async () => {
     setExportStatus('share');
@@ -501,7 +597,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
     } finally {
       setExportStatus(null);
     }
-  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, autoScale, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
+  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
 
   const exportAsPdf = useCallback(async () => {
     setExportStatus('pdf');
@@ -520,7 +616,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
       console.error('PDF export failed:', err);
       setExportStatus(null);
     }
-  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, autoScale, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
+  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
 
   const copyToClipboard = useCallback(async () => {
     setExportStatus('copy');
@@ -535,9 +631,13 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
       console.error('Copy failed:', err);
       setExportStatus(null);
     }
-  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, autoScale, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
+  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
 
-  const previewTitlePx = Math.max(15, Math.min(34, Math.round(tmpl.basePreviewPx * titleSizeMultiplier * autoScale)));
+  const previewTitlePx = Math.max(12, Math.round(fittedTitle.fontSize * previewScale));
+  const previewPadPx = Math.max(16, Math.round(88 * previewScale));
+  const previewPillPx = Math.max(9.5, +(25 * previewScale).toFixed(1));
+  const previewBodyPx = Math.max(9.5, +(25 * previewScale).toFixed(1));
+  const previewQrPx = Math.max(36, Math.round(144 * previewScale));
 
   const PanelButton = ({ id, icon: Icon, label }) => (
     <button
@@ -756,7 +856,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                 }}
               />
 
-              {/* Content inside strict flex column so NOTHING ever overlaps or spills */}
+              {/* Content inside strict flex column scaled 1:1 with canvas export so NOTHING ever overlaps or spills */}
               <div
                 style={{
                   position: 'relative',
@@ -765,7 +865,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                   display: 'flex',
                   flexDirection: 'column',
                   justifyContent: 'space-between',
-                  padding: '22px',
+                  padding: `${previewPadPx}px`,
                   boxSizing: 'border-box',
                   overflow: 'hidden',
                 }}
@@ -777,8 +877,8 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                       src={community.image || community.cover_image}
                       alt=""
                       style={{
-                        width: '24px',
-                        height: '24px',
+                        width: '22px',
+                        height: '22px',
                         borderRadius: '6px',
                         objectFit: 'cover',
                         border: '1px solid rgba(255,255,255,0.22)',
@@ -789,11 +889,11 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                   <span
                     style={{
                       fontFamily: `"${font}", sans-serif`,
-                      fontSize: '0.66rem',
+                      fontSize: '0.62rem',
                       fontWeight: 700,
-                      color: 'rgba(255,255,255,0.82)',
+                      color: 'rgba(255,255,255,0.84)',
                       textTransform: 'uppercase',
-                      letterSpacing: '0.07em',
+                      letterSpacing: '0.06em',
                       whiteSpace: 'nowrap',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
@@ -811,7 +911,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                     justifyContent: template === 'photo' ? 'flex-end' : 'center',
                     flex: 1,
                     minHeight: 0,
-                    padding: '10px 0',
+                    padding: '8px 0',
                     overflow: 'hidden',
                   }}
                 >
@@ -822,12 +922,12 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                       fontSize: `${previewTitlePx}px`,
                       fontWeight: tmpl.titleWeight,
                       color: titleColor,
-                      margin: '0 0 11px 0',
-                      lineHeight: 1.12,
+                      margin: '0 0 9px 0',
+                      lineHeight: 1.14,
                       wordBreak: 'break-word',
                       overflowWrap: 'anywhere',
                       display: '-webkit-box',
-                      WebkitLineClamp: 3,
+                      WebkitLineClamp: activeFormat.maxTitleLines || 3,
                       WebkitBoxOrient: 'vertical',
                       overflow: 'hidden',
                       textShadow: template === 'photo' ? '0 2px 14px rgba(0,0,0,0.55)' : 'none',
@@ -837,26 +937,26 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                   </h1>
 
                   {/* Info Pills */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '10px', maxWidth: '100%' }}>
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', maxWidth: '100%' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', marginBottom: '8px', maxWidth: '100%' }}>
+                    <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', maxWidth: '100%' }}>
                       {event?.date && (
                         <div
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
-                            gap: '5px',
+                            gap: '4px',
                             background: tmpl.infoBg,
                             backdropFilter: 'blur(8px)',
-                            padding: '5px 10px',
-                            borderRadius: '8px',
+                            padding: '4px 8px',
+                            borderRadius: '7px',
                             fontFamily: `"${font}", sans-serif`,
-                            fontSize: '0.68rem',
+                            fontSize: `${previewPillPx}px`,
                             fontWeight: 600,
                             color: tmpl.infoColor,
                             maxWidth: '100%',
                           }}
                         >
-                          <Calendar size={11} style={{ opacity: 0.85, flexShrink: 0 }} />
+                          <Calendar size={10} style={{ opacity: 0.85, flexShrink: 0 }} />
                           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {formatDate(event.date)}
                           </span>
@@ -867,18 +967,18 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                           style={{
                             display: 'inline-flex',
                             alignItems: 'center',
-                            gap: '5px',
+                            gap: '4px',
                             background: tmpl.infoBg,
                             backdropFilter: 'blur(8px)',
-                            padding: '5px 10px',
-                            borderRadius: '8px',
+                            padding: '4px 8px',
+                            borderRadius: '7px',
                             fontFamily: `"${font}", sans-serif`,
-                            fontSize: '0.68rem',
+                            fontSize: `${previewPillPx}px`,
                             fontWeight: 600,
                             color: tmpl.infoColor,
                           }}
                         >
-                          <Clock size={11} style={{ opacity: 0.85, flexShrink: 0 }} />
+                          <Clock size={10} style={{ opacity: 0.85, flexShrink: 0 }} />
                           <span>{event.time}</span>
                         </div>
                       )}
@@ -887,20 +987,20 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: '5px',
+                        gap: '4px',
                         background: tmpl.infoBg,
                         backdropFilter: 'blur(8px)',
-                        padding: '5px 10px',
-                        borderRadius: '8px',
+                        padding: '4px 8px',
+                        borderRadius: '7px',
                         fontFamily: `"${font}", sans-serif`,
-                        fontSize: '0.68rem',
+                        fontSize: `${previewPillPx}px`,
                         fontWeight: 600,
                         color: tmpl.infoColor,
                         maxWidth: '100%',
                         alignSelf: 'flex-start',
                       }}
                     >
-                      <MapPin size={11} style={{ opacity: 0.85, flexShrink: 0 }} />
+                      <MapPin size={10} style={{ opacity: 0.85, flexShrink: 0 }} />
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {formatShareLocation(event?.location, 'Local Venue')}
                       </span>
@@ -912,12 +1012,12 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                     <p
                       style={{
                         fontFamily: `"${font}", sans-serif`,
-                        fontSize: '0.72rem',
+                        fontSize: `${previewBodyPx}px`,
                         color: `rgba(255,255,255,${tmpl.bodyOpacity})`,
-                        lineHeight: 1.45,
+                        lineHeight: 1.42,
                         margin: 0,
                         display: '-webkit-box',
-                        WebkitLineClamp: 3,
+                        WebkitLineClamp: activeFormat.maxDescLines || 3,
                         WebkitBoxOrient: 'vertical',
                         overflow: 'hidden',
                         wordBreak: 'break-word',
@@ -928,11 +1028,21 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                   )}
                 </div>
 
-                {/* Bottom Footer (QR + Watermark) */}
-                <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '10px', flexShrink: 0, paddingTop: '6px' }}>
+                {/* Bottom Footer (Scannable QR + Watermark) */}
+                <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: '8px', flexShrink: 0, paddingTop: '6px' }}>
                   {qrCodeDataUrl ? (
-                    <div style={{ background: '#ffffff', padding: '3px', borderRadius: '6px', lineHeight: 0 }}>
-                      <img src={qrCodeDataUrl} alt="Event QR" style={{ width: '36px', height: '36px', display: 'block' }} />
+                    <div style={{ display: 'flex', alignItems: 'flex-end', gap: '6px', minWidth: 0 }}>
+                      <div style={{ background: '#ffffff', padding: '3px', borderRadius: '6px', lineHeight: 0, flexShrink: 0 }}>
+                        <img src={qrCodeDataUrl} alt="Event QR" style={{ width: `${previewQrPx}px`, height: `${previewQrPx}px`, display: 'block' }} />
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', paddingBottom: '2px', minWidth: 0 }}>
+                        <span style={{ fontFamily: `"${font}", sans-serif`, fontSize: '0.56rem', fontWeight: 700, color: 'rgba(255,255,255,0.86)', whiteSpace: 'nowrap' }}>
+                          Scan to RSVP
+                        </span>
+                        <span style={{ fontFamily: `"${font}", sans-serif`, fontSize: '0.48rem', fontWeight: 500, color: 'rgba(255,255,255,0.55)', whiteSpace: 'nowrap' }}>
+                          morecommunity.app
+                        </span>
+                      </div>
                     </div>
                   ) : (
                     <div style={{ width: '40px', height: '3px', borderRadius: '99px', background: template === 'minimal' ? accent : 'rgba(255,255,255,0.35)' }} />
@@ -940,10 +1050,12 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                   <div
                     style={{
                       fontFamily: `"${font}", sans-serif`,
-                      fontSize: '0.7rem',
+                      fontSize: '0.62rem',
                       fontWeight: 700,
-                      color: 'rgba(255,255,255,0.38)',
+                      color: 'rgba(255,255,255,0.44)',
                       letterSpacing: '0.02em',
+                      whiteSpace: 'nowrap',
+                      flexShrink: 0,
                     }}
                   >
                     More Community
@@ -1234,16 +1346,19 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                 <textarea
                   value={bodyText}
                   onChange={(e) => setBodyText(e.target.value)}
-                  rows={2}
+                  rows={4}
+                  placeholder="Write a crisp hook, meeting instructions, or what to bring..."
                   style={{
                     width: '100%',
+                    minHeight: '108px',
                     boxSizing: 'border-box',
-                    padding: '9px 12px',
+                    padding: '10px 12px',
                     borderRadius: '10px',
                     background: 'var(--surface-elevated)',
                     border: '1px solid var(--hairline-border-strong)',
                     color: 'var(--ink-primary)',
-                    fontSize: '0.83rem',
+                    fontSize: '0.85rem',
+                    lineHeight: 1.5,
                     resize: 'vertical',
                     fontFamily: 'inherit',
                   }}

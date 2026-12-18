@@ -634,7 +634,7 @@ export default function HomeFeed() {
       .slice(0, 2);
 
     if (feedSponsors.length > 0 && activeFeedTab === 'Feed') {
-      const insertOffsets = [1, 5];
+      const insertOffsets = [1, 3];
       feedSponsors.forEach((sp, idx) => {
         const sponsoredPost = {
           type: 'sponsored_post',
@@ -655,7 +655,7 @@ export default function HomeFeed() {
         const targetPos = insertOffsets[idx] ?? sortedItems.length;
         if (sortedItems.length >= targetPos) {
           sortedItems.splice(targetPos, 0, sponsoredPost);
-        } else if (idx === 0 || sortedItems.length >= 3) {
+        } else if (idx === 0 || sortedItems.length >= 2) {
           sortedItems.push(sponsoredPost);
         }
       });
@@ -1960,16 +1960,6 @@ export default function HomeFeed() {
                           </div>
                         </div>
                       </div>
-                      <div
-                        style={{
-                          padding: '0 16px 14px',
-                          color: 'var(--ink-secondary)',
-                          fontSize: '0.92rem',
-                          lineHeight: 1.55,
-                        }}
-                      >
-                        {post.text}
-                      </div>
                       {post.media ? (
                         <div style={{ width: '100%', background: '#000000', position: 'relative' }}>
                           <video
@@ -2006,6 +1996,16 @@ export default function HomeFeed() {
                           />
                         </div>
                       ) : null}
+                      <div
+                        style={{
+                          padding: '14px 16px',
+                          color: 'var(--ink-secondary)',
+                          fontSize: '0.92rem',
+                          lineHeight: 1.55,
+                        }}
+                      >
+                        {post.text}
+                      </div>
                       <div
                         style={{
                           padding: '14px 16px',

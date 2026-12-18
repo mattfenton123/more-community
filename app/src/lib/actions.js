@@ -482,7 +482,7 @@ export async function createCommunityAction(communityData, token) {
       type: 'community',
       title: `🆕 New Group Created: ${data.name}`,
       message: `${creatorName} created "${data.name}". Tap to review details and verify the group.`,
-      link: `/admin?tab=communities&filter=unverified`,
+      link: `/admin?tab=communities&community=${encodeURIComponent(data.id)}&q=${encodeURIComponent(data.name)}`,
       tag: `admin-new-group-${data.id}`,
     });
 

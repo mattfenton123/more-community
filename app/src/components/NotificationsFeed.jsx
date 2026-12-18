@@ -69,6 +69,14 @@ export function normalizeNotificationLink(rawLink, notification = null) {
     return '/app';
   }
   if (link.startsWith('/admin')) {
+    if (title.includes('new group created')) {
+      const groupNameMatch = String(notification?.title || '').match(/new group created:\s*(.+)$/i);
+      const groupName = groupNameMatch?.[1]?.trim();
+      if (groupName && !/[?&](?:q|community)=/i.test(link)) {
+        return `/admin?tab=communities&q=${encodeURIComponent(groupName)}`;
+      }
+      return link.replace(/&?filter=unverified/i, '');
+    }
     return link.replace(/([?&])tab=errors\b/gi, '$1tab=config') + (/[?&]tab=errors\b/i.test(link) && !link.includes('#') ? '#error-monitor' : '');
   }
   const legacyAdminMatch = link.match(/^\/community\/([^/?#]+)\/admin/i);
@@ -198,7 +206,7 @@ function getNotificationAction(n) {
     return { label: '🚩 Review Report', url: rawLink, accent: '#dc2626' };
   }
   if (title.includes('new group created') || rawLink.includes('filter=unverified')) {
-    return { label: '✓ Review & Verify', url: rawLink, accent: '#2563eb' };
+    return { label: 'Open Group →', url: rawLink, accent: '#2563eb' };
   }
   if (rawLink.includes('payProposal=') || (title.includes('approved your sponsorship') && rawLink.startsWith('/partner'))) {
     return { label: '💳 Complete Sponsorship', url: rawLink, accent: '#16a34a' };

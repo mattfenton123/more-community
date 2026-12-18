@@ -232,20 +232,47 @@ export default function AdminDashboard() {
   const [authEmailMap, setAuthEmailMap] = useState({});
   const [safetyReports, setSafetyReports] = useState([]);
 
-  // Keep activeTab & communityFilter in sync with deep-linked URL params (?tab=...&filter=...)
+  // Keep activeTab, communityFilter, search & expanded item in sync with deep-linked URL params (?tab=...&filter=...&q=...&community=...)
+  // Guarded with refs so later clicks or community updates inside /admin never snap filters back to the initial URL params.
   const urlTabParam = searchParams.get('tab');
   const urlFilterParam = searchParams.get('filter');
+  const urlQueryParam = searchParams.get('q');
+  const urlCommunityParam = searchParams.get('community');
+  const appliedUrlSigRef = React.useRef('');
+  const resolvedCommunitiesSigRef = React.useRef('');
   React.useEffect(() => {
-    if (urlTabParam) setActiveTab(normalizeAdminTab(urlTabParam));
-    if (urlFilterParam && (urlTabParam === 'communities' || !urlTabParam)) {
-      setCommunityFilter(urlFilterParam);
+    const sig = `${urlTabParam || ''}|${urlFilterParam || ''}|${urlQueryParam || ''}|${urlCommunityParam || ''}`;
+    if (appliedUrlSigRef.current !== sig) {
+      appliedUrlSigRef.current = sig;
+      if (urlTabParam) setActiveTab(normalizeAdminTab(urlTabParam));
+      if (urlCommunityParam || urlQueryParam) {
+        setActiveTab('communities');
+        setCommunityFilter('all');
+        if (urlQueryParam) setSearchTerm(urlQueryParam);
+        if (urlCommunityParam) setExpandedId(urlCommunityParam);
+      } else if (urlFilterParam && (urlTabParam === 'communities' || !urlTabParam)) {
+        setCommunityFilter(urlFilterParam);
+      }
+      if (typeof window !== 'undefined' && (urlTabParam === 'errors' || window.location.hash === '#error-monitor')) {
+        setTimeout(() => {
+          document.getElementById('error-monitor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 220);
+      }
     }
-    if (typeof window !== 'undefined' && (urlTabParam === 'errors' || window.location.hash === '#error-monitor')) {
-      setTimeout(() => {
-        document.getElementById('error-monitor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 220);
+
+    if (communities.length > 0 && resolvedCommunitiesSigRef.current !== sig) {
+      resolvedCommunitiesSigRef.current = sig;
+      if (!urlCommunityParam && urlQueryParam) {
+        const needle = urlQueryParam.toLowerCase().trim();
+        const exact = communities.find((c) => String(c.name || '').toLowerCase().trim() === needle);
+        if (exact?.id) setExpandedId(exact.id);
+      } else if (!urlCommunityParam && !urlQueryParam && urlFilterParam === 'unverified') {
+        if (!communities.some((c) => !c.verified)) {
+          setCommunityFilter('all');
+        }
+      }
     }
-  }, [urlTabParam, urlFilterParam]);
+  }, [urlTabParam, urlFilterParam, urlQueryParam, urlCommunityParam, communities]);
 
   React.useEffect(() => {
     const hasAdminAccess = realUser?.isAdmin || user?.isAdmin;

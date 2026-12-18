@@ -1787,15 +1787,17 @@ export default function Discover() {
                 {(showFeatured && featuredCommunities.length === 1 && featuredCommunity
                   ? filteredCommunities.filter((c) => c.id !== featuredCommunity.id)
                   : filteredCommunities
-                ).map((community, index) => {
+                ).map((community, index, list) => {
                   const isMember = Boolean(user?.joinedCommunities?.includes(community.id));
                   const isSaved = (savedItems || []).includes(community.id);
                   const primaryTag = community.category || community.tags?.[0] || null;
+                  const firstAdIndex = list.length > 1 ? 1 : 0;
+                  const secondAdIndex = list.length >= 4 ? 3 : list.length === 3 ? 2 : -1;
                   const injectedAd =
                     activePill === 'All'
-                      ? index === 1
+                      ? index === firstAdIndex
                         ? platformAdverts[0] || null
-                        : index === 5
+                        : index === secondAdIndex
                           ? platformAdverts[1] || null
                           : null
                       : null;
@@ -1824,20 +1826,34 @@ export default function Discover() {
                             style={{
                               width: '100%',
                               aspectRatio: '16 / 9',
-                              background: adHero
-                                ? `var(--surface-elevated) url("${adHero}") center center/cover no-repeat`
-                                : 'var(--surface-elevated)',
+                              background: 'var(--surface-elevated)',
                               position: 'relative',
+                              overflow: 'visible',
                             }}
                           >
-                            <div
-                              style={{
-                                position: 'absolute',
-                                inset: 0,
-                                background:
-                                  'linear-gradient(to top, rgba(18,18,18,0.48) 0%, transparent 55%)',
-                              }}
-                            />
+                            <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+                              {adHero && (
+                                <img
+                                  src={adHero}
+                                  alt={injectedAd.name}
+                                  loading="lazy"
+                                  style={{
+                                    width: '100%',
+                                    height: '100%',
+                                    objectFit: 'cover',
+                                    display: 'block',
+                                  }}
+                                />
+                              )}
+                              <div
+                                style={{
+                                  position: 'absolute',
+                                  inset: 0,
+                                  background:
+                                    'linear-gradient(to top, rgba(18,18,18,0.48) 0%, transparent 55%)',
+                                }}
+                              />
+                            </div>
                             <div
                               style={{
                                 position: 'absolute',
