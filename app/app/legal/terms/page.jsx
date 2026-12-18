@@ -34,24 +34,32 @@ export default function TermsOfUse() {
           <li><strong>Unattended Events:</strong> No-shows without prior notice are generally non-refundable unless agreed by the organiser.</li>
         </ul>
 
-        <h2 style={{ color: 'var(--brand-accent)', fontSize: '1.12rem', marginTop: '28px', marginBottom: '8px', fontWeight: 700 }}>5. Community Leader Responsibilities</h2>
+        <h2 style={{ color: 'var(--brand-accent)', fontSize: '1.12rem', marginTop: '28px', marginBottom: '8px', fontWeight: 700 }}>5. Community Leader Responsibilities &amp; Multi-Town Chapters</h2>
         <p>Community Leaders and Co-Leaders who organise events or collect ticket revenue agree to:</p>
         <ul style={{ paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
           <li><strong>Duty of Delivery:</strong> Deliver scheduled events as described or promptly refund paid attendees via Stripe.</li>
           <li><strong>Stripe Connect Standard Account:</strong> Maintain accurate identity, bank, and business details with Stripe to receive payouts directly to their UK bank account.</li>
           <li><strong>Taxes &amp; Compliance:</strong> Account for any applicable UK tax, VAT, permits, or insurance requirements relating to their events.</li>
+          <li><strong>Official Chapters:</strong> Volunteer leads running an official chapter of a founding network manage local sessions in good faith while the network’s brand name, logo, and chapter slot remain part of the founding community. Founding HQ may pause, reclaim leadership of, or unlink and de-brand a chapter where needed to protect members or the network brand.</li>
         </ul>
 
-        <h2 style={{ color: 'var(--brand-accent)', fontSize: '1.12rem', marginTop: '28px', marginBottom: '8px', fontWeight: 700 }}>6. Suspension &amp; Removal</h2>
+        <h2 style={{ color: 'var(--brand-accent)', fontSize: '1.12rem', marginTop: '28px', marginBottom: '8px', fontWeight: 700 }}>6. Community Sponsorships, Perks &amp; Non-Circumvention</h2>
+        <ul style={{ paddingLeft: '20px', display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '8px' }}>
+          <li><strong>Revenue Split &amp; Reporting:</strong> Paid club and multi-chapter network sponsorships arranged through More Community allocate <strong>80% to the Community / Network</strong> and <strong>20% to More Community Ltd</strong> to fund platform hosting, Sponsor Portal placements, member perk cards, Stripe billing, and monthly impact reporting. Where a club introduces its own existing partner into More’s Sponsor Portal, a reduced <strong>90% Club / 10% More</strong> split may apply.</li>
+          <li><strong>Pre-Existing Grants &amp; Relationships:</strong> More Community never claims a share of independent grants, charitable donations, or sponsorships arranged entirely outside the platform. However, structured Sponsor Cards, Member Perk Passes, and Email Digest placements on More are reserved for active More Sponsors.</li>
+          <li><strong>12-Month Non-Circumvention:</strong> Where a brand or local business is introduced to a community through More Community (including via our Partner Hub, Network pages, or sponsorship proposals), both the Community Leader and Partner agree not to bypass More Community to transact that sponsorship offline for <strong>12 months</strong> from the introduction or end of the active sponsorship period.</li>
+        </ul>
+
+        <h2 style={{ color: 'var(--brand-accent)', fontSize: '1.12rem', marginTop: '28px', marginBottom: '8px', fontWeight: 700 }}>7. Suspension &amp; Removal</h2>
         <p>To keep communities safe, More Community Ltd reserves the right to suspend or permanently remove any user, member, leader, or partner who violates our Code of Conduct, engages in harassment, endangers participant safety, or engages in fraudulent activity. Where a qualified Co-Leader is active in a community, leadership may be transitioned so scheduled meetups can continue safely.</p>
 
-        <h2 style={{ color: 'var(--brand-accent)', fontSize: '1.12rem', marginTop: '28px', marginBottom: '8px', fontWeight: 700 }}>7. Carpooling &amp; Lift Sharing</h2>
+        <h2 style={{ color: 'var(--brand-accent)', fontSize: '1.12rem', marginTop: '28px', marginBottom: '8px', fontWeight: 700 }}>8. Carpooling &amp; Lift Sharing</h2>
         <p>The in-app Carpool Hub is a free coordination tool for members travelling to the same meetup. More Community Ltd does not process payments for lifts, does not provide transport services, and drivers must ensure they hold valid UK Social, Domestic &amp; Pleasure (SDP) insurance and never charge for profit.</p>
 
-        <h2 style={{ color: 'var(--brand-accent)', fontSize: '1.12rem', marginTop: '28px', marginBottom: '8px', fontWeight: 700 }}>8. Limitation of Liability</h2>
+        <h2 style={{ color: 'var(--brand-accent)', fontSize: '1.12rem', marginTop: '28px', marginBottom: '8px', fontWeight: 700 }}>9. Limitation of Liability</h2>
         <p>More Community Ltd acts as a discovery and coordination platform for independent clubs and organisers. To the maximum extent permitted by UK law, More Community Ltd shall not be liable for indirect, incidental, or consequential damages resulting from event attendance, transport, injuries, or third-party venue conditions.</p>
 
-        <h2 style={{ color: 'var(--brand-accent)', fontSize: '1.12rem', marginTop: '28px', marginBottom: '8px', fontWeight: 700 }}>9. Contact</h2>
+        <h2 style={{ color: 'var(--brand-accent)', fontSize: '1.12rem', marginTop: '28px', marginBottom: '8px', fontWeight: 700 }}>10. Contact</h2>
         <p>For questions about these Terms, safety concerns, or platform support, email us at <strong>hello@morecommunity.co.uk</strong>.</p>
       </div>
     </div>
