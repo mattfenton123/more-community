@@ -1605,7 +1605,13 @@ textarea.form-input {
     width: 380px !important;
     flex-shrink: 0 !important;
     position: sticky !important;
-    top: 24px !important;
+    top: 76px !important;
+    max-height: calc(100vh - 92px) !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding-right: 4px;
+    padding-bottom: 24px;
     display: flex !important;
     flex-direction: column !important;
     gap: 20px !important;
@@ -1844,7 +1850,13 @@ textarea.form-input {
     width: 360px !important;
     flex-shrink: 0 !important;
     position: sticky !important;
-    top: 20px !important;
+    top: 76px !important;
+    max-height: calc(100vh - 92px) !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding-right: 4px;
+    padding-bottom: 28px;
   }
 
   /* Responsive Grids on Desktop */
@@ -2516,7 +2528,13 @@ button:disabled, [role="button"][aria-disabled="true"] {
     flex-direction: column !important;
     gap: 16px !important;
     position: sticky !important;
-    top: 24px !important;
+    top: 76px !important;
+    max-height: calc(100vh - 92px) !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding-right: 4px;
+    padding-bottom: 24px;
     z-index: 50 !important;
   }
 

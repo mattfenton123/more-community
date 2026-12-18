@@ -5,7 +5,7 @@ import { getCommunityPrimarySponsor } from '../../../../src/lib/sponsorEmailLook
 import { formatShareLocation } from '../../../../src/lib/location';
 import { getDefaultAvatar } from '../../../../src/lib/avatar';
 import { findExistingUserByEmail } from '../../../../src/lib/guestDedupe';
-import { checkRateLimit } from '../../../../src/lib/rateLimit';
+import { checkPersistentRateLimit } from '../../../../src/lib/rateLimit';
 import { logAiDiscoveryEvent } from '../../../../src/lib/aiAttribution';
 import { isPlatformAdminEmail } from '../../../../src/lib/adminAuth';
 import { computeWaiverVersion, DEFAULT_CLUB_WAIVER_TEXT } from '../../../../src/lib/communityExtras';
@@ -71,7 +71,7 @@ export async function POST(request) {
       || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
       || request.headers.get('x-real-ip')
       || 'anon';
-    const rate = checkRateLimit(`guest_rsvp_${ip}`, 12, 60000);
+    const rate = await checkPersistentRateLimit(`guest_rsvp_${ip}`, 12, 60000);
     if (!rate.success) {
       return NextResponse.json({ error: 'Too many requests. Please wait a minute and try again.' }, { status: 429 });
     }

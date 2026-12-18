@@ -961,6 +961,7 @@ export function AppProvider({ children }) {
   const usersRef = useRef([]);
   const privateUserFieldsRef = useRef(null);
   const ledCommunitySecretsRef = useRef({});
+  const crewPlansByCommRef = useRef({});
   const joinedCommunitiesRef = useRef(new Set());
   const userIsAdminRef = useRef(false);
   useEffect(() => {
@@ -1101,7 +1102,10 @@ export function AppProvider({ children }) {
           external_links: cleanExternalLinks,
           _handover_invite_entry: handoverInviteEntry,
           waiver_signatures: waiverSigEntry.byUser && typeof waiverSigEntry.byUser === 'object' ? waiverSigEntry.byUser : {},
-          event_crew_plans: crewPlansEntry.byEvent && typeof crewPlansEntry.byEvent === 'object' ? crewPlansEntry.byEvent : {},
+          event_crew_plans: {
+            ...(crewPlansEntry.byEvent && typeof crewPlansEntry.byEvent === 'object' ? crewPlansEntry.byEvent : {}),
+            ...(crewPlansByCommRef.current[c.id] || {}),
+          },
           enabled_modules: Array.isArray(mergedSettings.enabled_modules) ? mergedSettings.enabled_modules : [],
           require_waiver: Boolean(mergedSettings.require_waiver),
           waiver_text: mergedSettings.waiver_text || '',
@@ -1283,13 +1287,13 @@ export function AppProvider({ children }) {
     const fetchAllData = async ({ silent = false } = {}) => {
       if (!silent) setIsLoading(true);
 
-      // Batch 1 (Critical Path — 6 core tables needed for immediate first paint)
-      const [usersRes, commsRes, chanRes, evRes, rsvpRes, memRes] =
+      // Batch 1 (Critical Path — 5 core tables needed for immediate first paint; events bounded to recent 90d + upcoming)
+      const ninetyDaysAgoIso = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const [usersRes, commsRes, evRes, rsvpRes, memRes] =
         await Promise.all([
           supabase.from('users').select(PUBLIC_USER_COLUMNS),
           supabase.from('communities').select(PUBLIC_COMMUNITY_COLUMNS),
-          supabase.from('channels').select('*'),
-          supabase.from('events').select(PUBLIC_EVENT_COLUMNS),
+          supabase.from('events').select(PUBLIC_EVENT_COLUMNS).gte('date', ninetyDaysAgoIso),
           supabase.from('event_rsvps').select(PUBLIC_EVENT_RSVP_COLUMNS),
           supabase.from('community_memberships').select('*'),
         ]);
@@ -1335,7 +1339,6 @@ export function AppProvider({ children }) {
       }
 
       if (commsRes.data) hydrateCommunities(commsRes.data, memRes?.data || null);
-      if (chanRes.data) setChannels(chanRes.data.map(parseChannel).filter(Boolean));
       if (evRes.data) hydrateEvents(evRes.data);
       if (rsvpRes.data) hydrateEventRsvps(rsvpRes.data);
       if (memRes.data) hydrateMemberships(memRes.data);
@@ -1346,9 +1349,10 @@ export function AppProvider({ children }) {
       // Experiences marketplace is paused while multi-supplier catalog is prepared
       setExperiences(initialExperiences);
 
-      // Batch 2 (Non-blocking background hydration of secondary tables + live sponsors + auth notifications)
+      // Batch 2 (Non-blocking background hydration of secondary tables + crew shifts + live sponsors + auth notifications)
       const rawUsersList = usersRes?.data || usersRef.current;
       Promise.all([
+        supabase.from('channels').select('*'),
         supabase.from('reviews').select('*'),
         supabase.from('polls').select('*'),
         supabase.from('poll_votes').select('*'),
@@ -1358,9 +1362,14 @@ export function AppProvider({ children }) {
         supabase.from('sponsors').select(PUBLIC_SPONSOR_COLUMNS),
         supabase.from('sponsorship_assignments').select('*'),
         supabase.from('prescribing_links').select('*').order('created_at', { ascending: false }),
+        supabase.from('event_crew_plans').select('event_id, community_id, roles, tasks, updated_at'),
+        supabase.from('event_crew_signups').select('event_id, community_id, role_id, user_id, user_name, signed_up_at'),
       ])
-        .then(([revRes, pollsRes, pollVotesRes, cpRes, cpPassRes, evCommentsRes, sponsorsRes, assignRes, rxLinksRes]) => {
+        .then(([chanRes, revRes, pollsRes, pollVotesRes, cpRes, cpPassRes, evCommentsRes, sponsorsRes, assignRes, rxLinksRes, crewPlansRes, crewSignupsRes]) => {
           if (!isMounted) return;
+          if (chanRes && !chanRes.error && Array.isArray(chanRes.data)) {
+            setChannels(chanRes.data.map(parseChannel).filter(Boolean));
+          }
           if (revRes && revRes.data) setReviews(revRes.data);
           if (pollsRes && pollsRes.data) setPolls(pollsRes.data);
           if (pollVotesRes && pollVotesRes.data) {
@@ -1393,6 +1402,40 @@ export function AppProvider({ children }) {
                 uses: Number(row.uses || 0),
                 created: row.created_at ? String(row.created_at).slice(0, 10) : '',
               }))
+            );
+          }
+          if (crewPlansRes && !crewPlansRes.error && Array.isArray(crewPlansRes.data) && crewPlansRes.data.length > 0) {
+            const signupsByEventRole = {};
+            (crewSignupsRes?.data || []).forEach((s) => {
+              if (!s?.event_id || !s?.role_id || !s?.user_id) return;
+              const k = `${s.event_id}::${s.role_id}`;
+              if (!signupsByEventRole[k]) signupsByEventRole[k] = [];
+              signupsByEventRole[k].push({
+                userId: s.user_id,
+                name: s.user_name || 'Volunteer',
+                signedUpAt: s.signed_up_at || new Date().toISOString(),
+              });
+            });
+            const byComm = {};
+            crewPlansRes.data.forEach((row) => {
+              if (!row?.community_id || !row?.event_id) return;
+              if (!byComm[row.community_id]) byComm[row.community_id] = {};
+              byComm[row.community_id][row.event_id] = {
+                roles: (Array.isArray(row.roles) ? row.roles : []).map((r) => ({
+                  ...r,
+                  volunteers: signupsByEventRole[`${row.event_id}::${r.id}`] || [],
+                })),
+                tasks: Array.isArray(row.tasks) ? row.tasks : [],
+                updatedAt: row.updated_at || new Date().toISOString(),
+              };
+            });
+            crewPlansByCommRef.current = byComm;
+            setCommunities((prev) =>
+              prev.map((c) =>
+                byComm[c.id]
+                  ? { ...c, event_crew_plans: { ...(c.event_crew_plans || {}), ...byComm[c.id] } }
+                  : c
+              )
             );
           }
         })
@@ -4259,6 +4302,10 @@ export function AppProvider({ children }) {
         const token = await getActiveToken();
         const res = await saveEventCrewPlanAction(communityId, eventId, plan, token);
         if (res?.plan) {
+          crewPlansByCommRef.current[communityId] = {
+            ...(crewPlansByCommRef.current[communityId] || {}),
+            [eventId]: res.plan,
+          };
           setCommunities((prev) =>
             prev.map((c) =>
               c.id === communityId
@@ -4273,6 +4320,10 @@ export function AppProvider({ children }) {
         const token = await getActiveToken();
         const res = await toggleCrewShiftSignupAction(communityId, eventId, roleId, token);
         if (res?.plan) {
+          crewPlansByCommRef.current[communityId] = {
+            ...(crewPlansByCommRef.current[communityId] || {}),
+            [eventId]: res.plan,
+          };
           setCommunities((prev) =>
             prev.map((c) =>
               c.id === communityId
@@ -4287,6 +4338,10 @@ export function AppProvider({ children }) {
         const token = await getActiveToken();
         const res = await toggleCrewTaskDoneAction(communityId, eventId, taskId, token);
         if (res?.plan) {
+          crewPlansByCommRef.current[communityId] = {
+            ...(crewPlansByCommRef.current[communityId] || {}),
+            [eventId]: res.plan,
+          };
           setCommunities((prev) =>
             prev.map((c) =>
               c.id === communityId

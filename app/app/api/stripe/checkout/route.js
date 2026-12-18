@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
-import { checkRateLimit } from '../../../../src/lib/rateLimit';
+import { checkPersistentRateLimit } from '../../../../src/lib/rateLimit';
 import { isPlatformAdminEmail } from '../../../../src/lib/adminAuth';
 
 const stripeKey = process.env.STRIPE_SECRET_KEY;
@@ -46,7 +46,7 @@ export async function POST(req) {
   try {
     // 1. Rate limiting guard
     const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || req.headers.get('x-real-ip') || 'anon';
-    const rateCheck = checkRateLimit(`checkout_${ip}`, 25, 60000);
+    const rateCheck = await checkPersistentRateLimit(`checkout_${ip}`, 25, 60000);
     if (!rateCheck.success) {
       return NextResponse.json({ error: 'Too many checkout requests. Please wait a moment.' }, { status: 429 });
     }

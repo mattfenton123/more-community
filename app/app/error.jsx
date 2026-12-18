@@ -1,20 +1,67 @@
 "use client";
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Warning as AlertTriangle, ArrowsClockwise as RefreshCw, Compass } from '@phosphor-icons/react';
 import { reportClientError } from '../src/lib/clientMonitoring';
 
+function isStaleChunkError(err) {
+  const txt = `${err?.name || ''} ${err?.message || ''} ${err?.stack || ''}`;
+  return /ChunkLoadError|Loading chunk \d+ failed|Failed to fetch dynamically imported module|Importing a module script failed/i.test(txt);
+}
+
 export default function AppErrorBoundary({ error, reset }) {
+  const [isAutoReloading, setIsAutoReloading] = useState(false);
+
   useEffect(() => {
     console.error('More Community route error:', error);
+
+    // Gracefully recover from Next.js post-deploy stale chunk mismatches with a single guarded reload
+    if (isStaleChunkError(error) && typeof window !== 'undefined') {
+      try {
+        const lastReload = Number(sessionStorage.getItem('more_chunk_reload_at') || 0);
+        if (!lastReload || Date.now() - lastReload > 30_000) {
+          sessionStorage.setItem('more_chunk_reload_at', String(Date.now()));
+          setIsAutoReloading(true);
+          window.location.reload();
+          return;
+        }
+      } catch {}
+    }
+
     reportClientError({
       source: 'client_boundary',
-      severity: 'error',
+      severity: isStaleChunkError(error) ? 'warn' : 'error',
       message: error?.message || String(error || 'Route error'),
       stack: error?.stack || '',
       meta: error?.digest ? { digest: error.digest } : {},
     });
   }, [error]);
+
+  if (isAutoReloading) {
+    return (
+      <div
+        role="status"
+        style={{
+          minHeight: '100dvh',
+          background: 'var(--surface-canvas)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '32px 20px',
+          textAlign: 'center',
+          color: 'var(--ink-primary)',
+        }}
+      >
+        <div style={{ fontSize: '0.95rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+          Updating to the latest version…
+        </div>
+        <div style={{ fontSize: '0.82rem', color: 'var(--ink-secondary)', marginTop: '6px' }}>
+          Refreshing this page automatically.
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

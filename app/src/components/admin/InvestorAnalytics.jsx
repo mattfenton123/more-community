@@ -189,7 +189,10 @@ export default function InvestorAnalytics({
       }
     });
 
-    let runningTotal = 1;
+    const windowStartIso = daysList[0]?.dateStr || '';
+    let runningTotal = Object.entries(usersByDay).reduce((sum, [dayKey, count]) => {
+      return windowStartIso && dayKey < windowStartIso ? sum + count : sum;
+    }, 0);
 
     const timeSeries = daysList.map((day) => {
       const realNewUsers = usersByDay[day.dateStr] || 0;
@@ -360,47 +363,55 @@ Key Metrics:
   };
 
   // ─── Custom Tooltip Component ─────────────────────────────
-  const CustomChartTooltip = ({ active, payload, label }) => {
+  const CustomChartTooltip = ({ active, payload }) => {
     if (!active || !payload || !payload.length) return null;
-    const data = payload[0].payload;
+    const data = payload[0]?.payload;
+    if (!data) return null;
     return (
       <div style={{
-        background: 'rgba(27, 27, 27, 0.96)',
-        backdropFilter: 'blur(12px)',
-        border: '1px solid rgba(255, 255, 255, 0.12)',
+        background: 'var(--surface-card)',
+        border: '1px solid var(--hairline-border-strong)',
         borderRadius: '12px',
         padding: '12px 14px',
-        boxShadow: '0 12px 30px rgba(0, 0, 0, 0.5)',
-        minWidth: '180px'
+        boxShadow: '0 12px 30px rgba(0, 0, 0, 0.25)',
+        minWidth: '195px',
+        color: 'var(--ink-primary)'
       }}>
-        <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--slate-400)', marginBottom: '8px' }}>
+        <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--ink-muted)', marginBottom: '8px' }}>
           {data.fullDate}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-            <span style={{ fontSize: '0.8rem', color: '#3A8E76', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <span style={{ fontSize: '0.8rem', color: '#3A8E76', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '5px' }}>
               <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#3A8E76' }}></span>
               New Signups:
             </span>
-            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--white)' }}>+{data.newUsers}</span>
+            <span style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--ink-primary)' }}>+{data.newUsers ?? 0}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-            <span style={{ fontSize: '0.8rem', color: '#22c55e', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <span style={{ fontSize: '0.8rem', color: '#16a34a', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '5px' }}>
               <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#22c55e' }}></span>
               Active Logins (DAU):
             </span>
-            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--white)' }}>{data.activeLogins}</span>
+            <span style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--ink-primary)' }}>{data.activeLogins ?? 0}</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
-            <span style={{ fontSize: '0.8rem', color: '#a855f7', display: 'flex', alignItems: 'center', gap: '4px' }}>
-              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#a855f7' }}></span>
-              Cumulative Users:
+            <span style={{ fontSize: '0.8rem', color: '#8b5cf6', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '5px' }}>
+              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#8b5cf6' }}></span>
+              Cumulative Members:
             </span>
-            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--white)' }}>{data.totalUsers}</span>
+            <span style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--ink-primary)' }}>{data.totalUsers ?? 0}</span>
           </div>
-          <div style={{ marginTop: '4px', paddingTop: '6px', borderTop: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem' }}>
-            <span style={{ color: 'var(--slate-400)' }}>Stickiness (DAU/Base):</span>
-            <span style={{ color: '#f59e0b', fontWeight: 600 }}>{data.stickiness}%</span>
+          {chartView === 'breakdown' && (
+            <div style={{ marginTop: '2px', paddingTop: '6px', borderTop: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '0.76rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: '#3b82f6', fontWeight: 600 }}>Chat Messages:</span><strong style={{ color: 'var(--ink-primary)' }}>{data.messagesSent ?? 0}</strong></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: '#EB5738', fontWeight: 600 }}>Event RSVPs:</span><strong style={{ color: 'var(--ink-primary)' }}>{data.eventRsvps ?? 0}</strong></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ color: '#a855f7', fontWeight: 600 }}>Community Joins:</span><strong style={{ color: 'var(--ink-primary)' }}>{data.communityJoins ?? 0}</strong></div>
+            </div>
+          )}
+          <div style={{ marginTop: '4px', paddingTop: '6px', borderTop: '1px solid var(--hairline-border)', display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem' }}>
+            <span style={{ color: 'var(--ink-muted)' }}>Stickiness (DAU/Base):</span>
+            <span style={{ color: '#d97706', fontWeight: 700 }}>{data.stickiness ?? 0}%</span>
           </div>
         </div>
       </div>
@@ -652,11 +663,11 @@ Key Metrics:
                     <stop offset="95%" stopColor="#3A8E76" stopOpacity={0.0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--hairline-border)" vertical={false} />
                 <XAxis 
                   dataKey="label" 
-                  stroke="rgba(255,255,255,0.25)" 
-                  fontSize={11} 
+                  stroke="var(--ink-muted)" 
+                  tick={{ fill: 'var(--ink-muted)', fontSize: 11 }}
                   tickLine={false} 
                   axisLine={false}
                   interval={daysCount > 30 ? 6 : daysCount > 14 ? 2 : 0}
@@ -664,19 +675,19 @@ Key Metrics:
                 <YAxis 
                   yAxisId="right"
                   orientation="right"
-                  stroke="rgba(255,255,255,0.25)" 
-                  fontSize={11} 
+                  stroke="var(--ink-muted)" 
+                  tick={{ fill: 'var(--ink-muted)', fontSize: 11 }}
                   tickLine={false} 
                   axisLine={false} 
                 />
                 <YAxis 
                   yAxisId="left"
-                  stroke="rgba(255,255,255,0.25)" 
-                  fontSize={11} 
+                  stroke="var(--ink-muted)" 
+                  tick={{ fill: 'var(--ink-muted)', fontSize: 11 }}
                   tickLine={false} 
                   axisLine={false} 
                 />
-                <RechartsTooltip content={<CustomChartTooltip />} />
+                <RechartsTooltip content={<CustomChartTooltip />} wrapperStyle={{ zIndex: 30, pointerEvents: 'none' }} />
                 <Legend 
                   verticalAlign="top" 
                   height={36} 
@@ -718,22 +729,22 @@ Key Metrics:
                     <stop offset="95%" stopColor="#22c55e" stopOpacity={0.0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--hairline-border)" vertical={false} />
                 <XAxis 
                   dataKey="label" 
-                  stroke="rgba(255,255,255,0.25)" 
-                  fontSize={11} 
+                  stroke="var(--ink-muted)" 
+                  tick={{ fill: 'var(--ink-muted)', fontSize: 11 }}
                   tickLine={false} 
                   axisLine={false}
                   interval={daysCount > 30 ? 6 : daysCount > 14 ? 2 : 0}
                 />
                 <YAxis 
-                  stroke="rgba(255,255,255,0.25)" 
-                  fontSize={11} 
+                  stroke="var(--ink-muted)" 
+                  tick={{ fill: 'var(--ink-muted)', fontSize: 11 }}
                   tickLine={false} 
                   axisLine={false} 
                 />
-                <RechartsTooltip content={<CustomChartTooltip />} />
+                <RechartsTooltip content={<CustomChartTooltip />} wrapperStyle={{ zIndex: 30, pointerEvents: 'none' }} />
                 <Legend 
                   verticalAlign="top" 
                   height={36} 
@@ -758,22 +769,22 @@ Key Metrics:
           <div style={{ height: '300px', width: '100%' }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={analyticsData.timeSeries} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" vertical={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--hairline-border)" vertical={false} />
                 <XAxis 
                   dataKey="label" 
-                  stroke="rgba(255,255,255,0.25)" 
-                  fontSize={11} 
+                  stroke="var(--ink-muted)" 
+                  tick={{ fill: 'var(--ink-muted)', fontSize: 11 }}
                   tickLine={false} 
                   axisLine={false}
                   interval={daysCount > 30 ? 6 : daysCount > 14 ? 2 : 0}
                 />
                 <YAxis 
-                  stroke="rgba(255,255,255,0.25)" 
-                  fontSize={11} 
+                  stroke="var(--ink-muted)" 
+                  tick={{ fill: 'var(--ink-muted)', fontSize: 11 }}
                   tickLine={false} 
                   axisLine={false} 
                 />
-                <RechartsTooltip content={<CustomChartTooltip />} />
+                <RechartsTooltip content={<CustomChartTooltip />} wrapperStyle={{ zIndex: 30, pointerEvents: 'none' }} />
                 <Legend 
                   verticalAlign="top" 
                   height={36} 

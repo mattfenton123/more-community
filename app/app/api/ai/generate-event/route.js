@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { formatShareLocation } from '../../../../src/lib/location';
-import { checkRateLimit } from '../../../../src/lib/rateLimit';
+import { checkPersistentRateLimit } from '../../../../src/lib/rateLimit';
 import { logServerError } from '../../../../src/lib/monitoring';
 
 export const runtime = 'nodejs';
@@ -263,7 +263,7 @@ export async function POST(request) {
     }
 
     const rateKey = authedUserId ? `ai_gen_user_${authedUserId}` : `ai_match_ip_${clientIp}`;
-    const rate = checkRateLimit(rateKey, mode === 'match-events' ? 15 : 18, 60000);
+    const rate = await checkPersistentRateLimit(rateKey, mode === 'match-events' ? 15 : 18, 60000);
     if (!rate.success) {
       return NextResponse.json(
         { error: 'Too many AI requests. Please wait a moment before trying again.' },

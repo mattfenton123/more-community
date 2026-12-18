@@ -196,6 +196,7 @@ export default function MapView({
   const hasInitializedBoundsRef = useRef(false);
   const ignoreIdleUntilRef = useRef(Date.now() + 1400);
   const lastCameraRef = useRef(null);
+  const lastMarkerClickAtRef = useRef(0);
 
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState('');
@@ -422,6 +423,7 @@ export default function MapView({
         });
 
         map.addListener('click', () => {
+          if (Date.now() - lastMarkerClickAtRef.current < 200) return;
           infoWindowRef.current?.close();
         });
 
@@ -534,6 +536,7 @@ export default function MapView({
 
     const openInfo = (marker, html) => {
       if (!infoWindowRef.current) return;
+      lastMarkerClickAtRef.current = Date.now();
       infoWindowRef.current.setContent(html);
       infoWindowRef.current.open({ anchor: marker, map });
     };
@@ -594,24 +597,28 @@ export default function MapView({
 
     const buildMultiPinPopup = (points) => {
       const rows = points
-        .slice(0, 6)
+        .slice(0, 12)
         .map((p) => {
           if (p.type === 'community') {
-            return `<button onclick="window.__moreNavigateCommunity('${escapeHtml(p.item.id)}')" style="width:100%;text-align:left;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:7px 9px;color:#fff;cursor:pointer;margin-bottom:5px;display:block;">
-              <div style="font-size:0.64rem;color:#F27257;font-weight:700;text-transform:uppercase;">Group</div>
-              <div style="font-size:0.8rem;font-weight:700;">${escapeHtml(p.item.name)}</div>
+            const locText = cleanLocationName(p.item.location_name || p.item.location) || '';
+            return `<button onclick="window.__moreNavigateCommunity('${escapeHtml(p.item.id)}')" style="width:100%;text-align:left;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;color:#fff;cursor:pointer;margin-bottom:6px;display:block;">
+              <div style="font-size:0.64rem;color:#F27257;font-weight:700;text-transform:uppercase;">Community Group</div>
+              <div style="font-size:0.84rem;font-weight:700;line-height:1.25;">${escapeHtml(p.item.name)}</div>
+              ${locText ? `<div style="font-size:0.7rem;color:#94a3b8;margin-top:2px;">📍 ${escapeHtml(locText)}</div>` : ''}
             </button>`;
           }
-          return `<button onclick="window.__moreNavigateEvent('${escapeHtml(p.item.id)}')" style="width:100%;text-align:left;background:rgba(168,85,247,0.14);border:1px solid rgba(168,85,247,0.3);border-radius:8px;padding:7px 9px;color:#fff;cursor:pointer;margin-bottom:5px;display:block;">
+          return `<button onclick="window.__moreNavigateEvent('${escapeHtml(p.item.id)}')" style="width:100%;text-align:left;background:rgba(168,85,247,0.14);border:1px solid rgba(168,85,247,0.3);border-radius:8px;padding:8px 10px;color:#fff;cursor:pointer;margin-bottom:6px;display:block;">
             <div style="font-size:0.64rem;color:#d8b4fe;font-weight:700;text-transform:uppercase;">Event · ${escapeHtml(formatShortDate(p.item.date, p.item.time))}</div>
-            <div style="font-size:0.8rem;font-weight:700;">${escapeHtml(p.item.title)}${p.community ? ` (${escapeHtml(p.community.name)})` : ''}</div>
+            <div style="font-size:0.84rem;font-weight:700;line-height:1.25;">${escapeHtml(p.item.title)}${p.community ? ` (${escapeHtml(p.community.name)})` : ''}</div>
           </button>`;
         })
         .join('');
+      const extraCount = points.length > 12 ? `<div style="font-size:0.7rem;color:#94a3b8;text-align:center;margin-top:4px;">+${points.length - 12} more nearby — zoom in to view all</div>` : '';
       return `
-        <div style="background:#18181B;color:#fff;padding:11px 12px;border-radius:12px;min-width:225px;max-width:270px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-          <div style="font-size:0.74rem;font-weight:700;color:#94a3b8;margin-bottom:7px;">${points.length} items at this spot</div>
+        <div style="background:#18181B;color:#fff;padding:12px 13px;border-radius:12px;min-width:235px;max-width:280px;max-height:300px;overflow-y:auto;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+          <div style="font-size:0.74rem;font-weight:700;color:#94a3b8;margin-bottom:8px;">${points.length} ${points.length === 1 ? 'item' : 'groups & events'} here</div>
           ${rows}
+          ${extraCount}
         </div>
       `;
     };
@@ -625,28 +632,33 @@ export default function MapView({
           map,
           position: { lat: cl.lat, lng: cl.lng },
           title: `${cl.points.length} groups & events`,
+          gmpClickable: true,
         });
         marker.append(el);
 
-        marker.addEventListener('gmp-click', () => {
-          if (shouldCluster) {
-            const b = new maps.LatLngBounds();
-            cl.points.forEach((p) => b.extend({ lat: p.lat, lng: p.lng }));
-            const ne = b.getNorthEast();
-            const sw = b.getSouthWest();
-            const spanMiles = haversineMiles(sw.lat(), sw.lng(), ne.lat(), ne.lng()) || 0;
-            if (spanMiles < 0.2) {
-              openInfo(marker, buildMultiPinPopup(cl.points));
-            } else {
-              ignoreIdleUntilRef.current = 0;
-              map.fitBounds(b, 60);
-              const nextZoom = map.getZoom();
-              if (nextZoom && nextZoom > 14) map.setZoom(14);
-            }
-          } else {
+        const handleClusterClick = () => {
+          lastMarkerClickAtRef.current = Date.now();
+          const b = new maps.LatLngBounds();
+          cl.points.forEach((p) => b.extend({ lat: p.lat, lng: p.lng }));
+          const ne = b.getNorthEast();
+          const sw = b.getSouthWest();
+          const spanMiles = haversineMiles(sw.lat(), sw.lng(), ne.lat(), ne.lng()) || 0;
+
+          // Always open the clickable list immediately for small/tight clusters (<= 6 items or within 0.6 mi)
+          if (!shouldCluster || cl.points.length <= 6 || spanMiles < 0.6) {
             openInfo(marker, buildMultiPinPopup(cl.points));
+            return;
           }
-        });
+
+          ignoreIdleUntilRef.current = 0;
+          map.fitBounds(b, 64);
+          maps.event.addListenerOnce(map, 'idle', () => {
+            const z = map.getZoom();
+            if (typeof z === 'number' && z > 14) map.setZoom(14);
+          });
+        };
+
+        marker.addEventListener('gmp-click', handleClusterClick);
         activeMarkersRef.current.push(marker);
         return;
       }
@@ -668,6 +680,7 @@ export default function MapView({
           map,
           position: { lat: pt.lat, lng: pt.lng },
           title: comm.name || 'Community',
+          gmpClickable: true,
         });
         marker.append(el);
 
@@ -710,6 +723,7 @@ export default function MapView({
           map,
           position: { lat: pt.lat, lng: pt.lng },
           title: ev.title || 'Event',
+          gmpClickable: true,
         });
         marker.append(el);
 

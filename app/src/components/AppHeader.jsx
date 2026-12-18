@@ -41,7 +41,8 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
   };
   const navigate = useNavigate();
   const currentPath = usePathname();
-  const { user, users = [], channels = [], events = [], eventRsvps = {}, eventComments = {}, isUserBlocked, notifications, theme, setTheme } = useAppContext();
+  const { user, realUser, users = [], channels = [], events = [], eventRsvps = {}, eventComments = {}, isUserBlocked, notifications, theme, setTheme } = useAppContext();
+  const isPlatformAdmin = Boolean(realUser?.isAdmin || user?.isAdmin);
   const chatCtx = useChat() || {};
   const directMessages = Array.isArray(chatCtx.directMessages) ? chatCtx.directMessages : [];
   const messages = Array.isArray(chatCtx.messages) ? chatCtx.messages : [];
@@ -180,6 +181,35 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
           aria-label="Share My QR"
         >
           <MoreIcon name="qr" size={18} color={theme === 'light' ? '#4A433B' : 'var(--slate-300)'} />
+        </button>
+      )}
+      {!isDesktop && isPlatformAdmin && (
+        <button
+          type="button"
+          className="interactive-press"
+          onClick={() => navigate.push('/admin')}
+          style={{
+            background: currentPath?.startsWith('/admin') ? 'rgba(59, 130, 246, 0.2)' : 'rgba(59, 130, 246, 0.1)',
+            border: '1px solid rgba(59, 130, 246, 0.34)',
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '4px',
+            color: '#60a5fa',
+            minWidth: '32px',
+            minHeight: '32px',
+            padding: '0 8px',
+            borderRadius: '999px',
+            fontSize: '0.72rem',
+            fontWeight: 700,
+            flexShrink: 0,
+          }}
+          title="Platform Admin"
+          aria-label="Open Platform Admin"
+        >
+          <MoreIcon name="admin" size={14} tone="spruce" />
+          <span>Admin</span>
         </button>
       )}
       {!isDesktop && (
@@ -408,7 +438,7 @@ export default function AppHeader({ title, subtitle, rightElement, showBack = fa
               {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
               {theme === 'light' ? 'Dark Mode' : 'Light Mode'}
             </button>
-            {user?.isAdmin && (
+            {isPlatformAdmin && (
               <button
                 type="button"
                 onClick={() => {

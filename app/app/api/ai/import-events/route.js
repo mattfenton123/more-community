@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { safeFetchPublicText } from '../../../../src/lib/ssrfGuard';
-import { checkRateLimit } from '../../../../src/lib/rateLimit';
+import { checkPersistentRateLimit } from '../../../../src/lib/rateLimit';
 import { isPlatformAdminEmail } from '../../../../src/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
@@ -383,7 +383,7 @@ export async function POST(request) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
 
-    const rate = checkRateLimit(`import_events_${auth.user.id}`, 15, 60 * 60 * 1000);
+    const rate = await checkPersistentRateLimit(`import_events_${auth.user.id}`, 15, 60 * 60 * 1000);
     if (!rate.success) {
       return NextResponse.json(
         { error: 'Hourly import limit reached (15/hour). Please try again shortly.' },

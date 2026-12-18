@@ -2,12 +2,27 @@
 import { useEffect } from 'react';
 import { reportClientError } from '../src/lib/clientMonitoring';
 
+function isStaleChunkError(err) {
+  const txt = `${err?.name || ''} ${err?.message || ''} ${err?.stack || ''}`;
+  return /ChunkLoadError|Loading chunk \d+ failed|Failed to fetch dynamically imported module|Importing a module script failed/i.test(txt);
+}
+
 export default function GlobalError({ error, reset }) {
   useEffect(() => {
     console.error('More Community global error:', error);
+    if (isStaleChunkError(error) && typeof window !== 'undefined') {
+      try {
+        const lastReload = Number(sessionStorage.getItem('more_chunk_reload_at') || 0);
+        if (!lastReload || Date.now() - lastReload > 30_000) {
+          sessionStorage.setItem('more_chunk_reload_at', String(Date.now()));
+          window.location.reload();
+          return;
+        }
+      } catch {}
+    }
     reportClientError({
       source: 'global_boundary',
-      severity: 'fatal',
+      severity: isStaleChunkError(error) ? 'warn' : 'fatal',
       message: error?.message || String(error || 'Global layout error'),
       stack: error?.stack || '',
       meta: error?.digest ? { digest: error.digest } : {},

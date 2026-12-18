@@ -14,6 +14,7 @@ import {
   getWhat3WordsUrl,
   hasCommunityModule,
   getUserWaiverStatus,
+  getEventCrewPlan,
 } from '../../../src/lib/communityExtras';
 import { ClubWaiverModal } from '../../../src/components/CommunityModulesSection';
 import InfoExplainer from '../../../src/components/InfoExplainer';
@@ -392,14 +393,24 @@ export default function EventClient({ id }) {
   const [rsvpEmergencyError, setRsvpEmergencyError] = useState('');
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [uploadProgressText, setUploadProgressText] = useState('');
-  const [eventTab, setEventTab] = useState('details'); // 'details' | 'chat' | 'photos'
+  const [eventTab, setEventTab] = useState('details'); // 'details' | 'crew' | 'chat' | 'photos'
   const [isOffline, setIsOffline] = useState(typeof navigator !== 'undefined' ? !navigator.onLine : false);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const syncTabFromHash = () => {
       const h = (window.location.hash || '').toLowerCase();
-      if (h === '#carpool' || h === '#discussion' || h === '#qna') {
+      if (h === '#crew' || h === '#shifts') {
+        setEventTab('crew');
+        setTimeout(() => {
+          document.getElementById('event-crew-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 140);
+      } else if (h === '#carpool') {
+        setEventTab(hasCommunityModule(community, 'crew_roster') ? 'crew' : 'chat');
+        setTimeout(() => {
+          document.getElementById('carpool')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 140);
+      } else if (h === '#discussion' || h === '#qna') {
         setEventTab('chat');
         const targetId = h.slice(1);
         setTimeout(() => {
@@ -415,7 +426,7 @@ export default function EventClient({ id }) {
     syncTabFromHash();
     window.addEventListener('hashchange', syncTabFromHash);
     return () => window.removeEventListener('hashchange', syncTabFromHash);
-  }, []);
+  }, [community]);
 
   useEffect(() => {
     const handleOnline = () => setIsOffline(false);
@@ -1319,8 +1330,25 @@ export default function EventClient({ id }) {
   const visibleDiscussionCount = (eventComments?.[event.id] || []).filter(
     (c) => !String(c.text || '').startsWith('[LIVE_HOST_UPDATE|') && !String(c.text || '').startsWith('[ARRIVAL_BEACON|')
   ).length;
+  const isCrewEnabled = Boolean(hasCommunityModule(community, 'crew_roster'));
+  const crewPlanSummary = (() => {
+    if (!isCrewEnabled || !event?.id) return { roleCount: 0, totalSlots: 0, filledSlots: 0, openSlots: 0 };
+    const plan = getEventCrewPlan(community, event.id);
+    const totalSlots = (plan.roles || []).reduce((acc, r) => acc + Math.max(1, Number(r.slots) || 1), 0);
+    const filledSlots = (plan.roles || []).reduce(
+      (acc, r) => acc + (Array.isArray(r.volunteers) ? r.volunteers.length : 0),
+      0
+    );
+    return {
+      roleCount: (plan.roles || []).length,
+      totalSlots,
+      filledSlots,
+      openSlots: Math.max(0, totalSlots - filledSlots),
+    };
+  })();
   const carpoolCount = isCarpoolEnabled ? (carpools?.[event.id] || []).length : 0;
-  const chatTabCount = visibleDiscussionCount + carpoolCount;
+  const crewTabCount = isCrewEnabled ? crewPlanSummary.openSlots || crewPlanSummary.filledSlots + carpoolCount : 0;
+  const chatTabCount = isCrewEnabled ? visibleDiscussionCount : visibleDiscussionCount + carpoolCount;
   const photosTabCount = event.galleryImages?.length || 0;
 
   const eventShareRef = user?.name ? String(user.name).trim().split(/\s+/)[0].replace(/[^a-zA-Z0-9'-]/g, '') : undefined;
@@ -1339,9 +1367,10 @@ export default function EventClient({ id }) {
     origin: typeof window !== 'undefined' ? window.location.origin : undefined,
     ref: eventShareRef || undefined,
   });
+  const fallbackTownLabel = cleanLocationName(community?.location || '') || 'United Kingdom';
   const shareLocationLabel = canSeeSecretLocation
-    ? formatShareLocation(event.location, 'Tunbridge Wells')
-    : 'Tunbridge Wells, Kent (Exact pin revealed upon RSVP approval)';
+    ? formatShareLocation(event.location, fallbackTownLabel)
+    : `${fallbackTownLabel} (Exact pin revealed upon RSVP approval)`;
   const eventShareText = `Join us for ${event.title}${community?.name ? ` with ${community.name}` : ''}!\n📅 ${event.date} at ${event.time || '10:00'}\n📍 ${shareLocationLabel}`;
 
   const renderSeriesDatesSection = (extraMarginTop = '16px') =>
@@ -3466,15 +3495,43 @@ export default function EventClient({ id }) {
             </div>
           )}
 
-          {/* Optional Module #7: Event Crew, Marshal Shifts & Committee Checklist */}
-          {hasCommunityModule(community, 'crew_roster') && (
-            <div style={{ marginTop: '14px' }}>
-              <EventCrewPanel
-                community={community}
-                event={event}
-                isLeader={Boolean(isLeader || user?.isAdmin)}
-              />
-            </div>
+          {/* Compact 1-line Crew Shifts callout when Module #7 is active (full panel lives cleanly inside the Crew tab) */}
+          {isCrewEnabled && eventTab !== 'crew' && (
+            <button
+              type="button"
+              onClick={() => setEventTab('crew')}
+              className="interactive-press"
+              style={{
+                width: '100%',
+                marginTop: '14px',
+                padding: '10px 14px',
+                borderRadius: '14px',
+                background: crewPlanSummary.openSlots > 0 ? 'rgba(245, 158, 11, 0.1)' : 'rgba(16, 185, 129, 0.08)',
+                border: crewPlanSummary.openSlots > 0 ? '1px solid rgba(245, 158, 11, 0.34)' : '1px solid rgba(16, 185, 129, 0.28)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+                cursor: 'pointer',
+                textAlign: 'left',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                <span style={{ fontSize: '1rem', flexShrink: 0 }}>🦺</span>
+                <div style={{ fontSize: '0.82rem', color: 'var(--ink-primary)', fontWeight: 700, lineHeight: 1.3 }}>
+                  {crewPlanSummary.totalSlots > 0
+                    ? crewPlanSummary.openSlots > 0
+                      ? `Volunteers needed: ${crewPlanSummary.filledSlots}/${crewPlanSummary.totalSlots} crew filled · ${crewPlanSummary.openSlots} open`
+                      : `Event crew full (${crewPlanSummary.filledSlots}/${crewPlanSummary.totalSlots} marshals & helpers)`
+                    : isLeader
+                      ? 'Set up volunteer shifts & committee checklist'
+                      : 'Event Crew & Volunteer Shifts'}
+                </div>
+              </div>
+              <span style={{ fontSize: '0.76rem', fontWeight: 800, color: crewPlanSummary.openSlots > 0 ? '#F59E0B' : '#10B981', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                {crewPlanSummary.openSlots > 0 ? 'Sign up' : 'Open'} <ChevronRight size={13} />
+              </span>
+            </button>
           )}
 
           {/* Familiar Faces Social Proof Nudge */}
@@ -3532,16 +3589,20 @@ export default function EventClient({ id }) {
             />
           )}
 
-          {/* Clean 3-Tab Event Content Switcher */}
+          {/* Sticky Mobile-Friendly Event Content Switcher */}
           <div
             role="tablist"
             aria-label="Event sections"
             className="no-scrollbar"
             style={{
+              position: 'sticky',
+              top: '56px',
+              zIndex: 20,
+              background: 'var(--surface-canvas)',
               display: 'flex',
               gap: '8px',
-              margin: '20px 0 22px 0',
-              paddingBottom: '4px',
+              margin: '18px 0 20px 0',
+              padding: '8px 0 6px 0',
               overflowX: 'auto',
               WebkitOverflowScrolling: 'touch',
               borderBottom: '1px solid var(--hairline-border)',
@@ -3549,7 +3610,21 @@ export default function EventClient({ id }) {
           >
             {[
               { id: 'details', label: 'Details', Icon: Info, count: 0 },
-              { id: 'chat', label: isCarpoolEnabled ? 'Chat & Lifts' : 'Discussion', Icon: MessageSquare, count: chatTabCount },
+              ...(isCrewEnabled
+                ? [{
+                    id: 'crew',
+                    label: isCarpoolEnabled ? 'Crew & Lifts' : 'Crew',
+                    Icon: Users,
+                    count: crewTabCount,
+                    badgeLabel: crewPlanSummary.openSlots > 0 ? `${crewPlanSummary.openSlots} open` : null,
+                  }]
+                : []),
+              {
+                id: 'chat',
+                label: !isCrewEnabled && isCarpoolEnabled ? 'Chat & Lifts' : 'Discussion',
+                Icon: MessageSquare,
+                count: chatTabCount,
+              },
               { id: 'photos', label: 'Photos', Icon: Camera, count: photosTabCount },
             ].map((tab) => {
               const isActive = eventTab === tab.id;
@@ -3565,8 +3640,8 @@ export default function EventClient({ id }) {
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '7px',
-                    padding: '9px 15px',
-                    marginBottom: '8px',
+                    padding: '9px 14px',
+                    marginBottom: '4px',
                     borderRadius: '999px',
                     border: '1px solid',
                     borderColor: isActive ? 'var(--brand-accent)' : 'var(--hairline-border-strong)',
@@ -3581,18 +3656,18 @@ export default function EventClient({ id }) {
                 >
                   <tab.Icon size={15} />
                   <span>{tab.label}</span>
-                  {tab.count > 0 && (
+                  {(tab.badgeLabel || tab.count > 0) && (
                     <span
                       style={{
                         padding: '1px 7px',
                         borderRadius: '999px',
                         fontSize: '0.72rem',
                         fontWeight: 800,
-                        background: isActive ? 'rgba(255,255,255,0.22)' : 'var(--surface-elevated)',
-                        color: isActive ? '#FFFFFF' : 'var(--ink-primary)',
+                        background: isActive ? 'rgba(255,255,255,0.22)' : tab.badgeLabel ? 'rgba(245, 158, 11, 0.16)' : 'var(--surface-elevated)',
+                        color: isActive ? '#FFFFFF' : tab.badgeLabel ? '#D97706' : 'var(--ink-primary)',
                       }}
                     >
-                      {tab.count}
+                      {tab.badgeLabel || tab.count}
                     </span>
                   )}
                 </button>
@@ -3611,10 +3686,21 @@ export default function EventClient({ id }) {
             </>
           )}
 
+          {eventTab === 'crew' && isCrewEnabled && (
+            <div id="event-crew-panel">
+              <EventCrewPanel
+                community={community}
+                event={event}
+                isLeader={Boolean(isLeader || user?.isAdmin)}
+              />
+              {carpoolEl && <div style={{ marginTop: '24px' }}>{carpoolEl}</div>}
+            </div>
+          )}
+
           {eventTab === 'chat' && (
             <>
               {discussionEl}
-              {carpoolEl && <div style={{ marginTop: '24px' }}>{carpoolEl}</div>}
+              {!isCrewEnabled && carpoolEl && <div style={{ marginTop: '24px' }}>{carpoolEl}</div>}
             </>
           )}
 
@@ -4522,7 +4608,7 @@ export default function EventClient({ id }) {
 
                     const openCarpoolSection = (triggerOffer = false) => {
                       setShowRsvpSuccessModal(false);
-                      setEventTab('chat');
+                      setEventTab(isCrewEnabled ? 'crew' : 'chat');
                       if (triggerOffer) setOpenCarpoolOfferSignal(n => n + 1);
                       setTimeout(() => {
                         document.getElementById('carpool')?.scrollIntoView({ behavior: 'smooth', block: 'center' });

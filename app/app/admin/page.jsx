@@ -207,7 +207,8 @@ export default function AdminDashboard() {
   const { toast } = useToast();
   const searchParams = useSearchParams();
 
-  const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'overview');
+  const normalizeAdminTab = (raw) => (raw === 'errors' ? 'config' : raw || 'overview');
+  const [activeTab, setActiveTab] = useState(normalizeAdminTab(searchParams.get('tab')));
   const [searchTerm, setSearchTerm] = useState('');
   const [globalSearchQuery, setGlobalSearchQuery] = useState('');
   const [showSimulateModal, setShowSimulateModal] = useState(false);
@@ -235,9 +236,14 @@ export default function AdminDashboard() {
   const urlTabParam = searchParams.get('tab');
   const urlFilterParam = searchParams.get('filter');
   React.useEffect(() => {
-    if (urlTabParam) setActiveTab(urlTabParam);
+    if (urlTabParam) setActiveTab(normalizeAdminTab(urlTabParam));
     if (urlFilterParam && (urlTabParam === 'communities' || !urlTabParam)) {
       setCommunityFilter(urlFilterParam);
+    }
+    if (typeof window !== 'undefined' && (urlTabParam === 'errors' || window.location.hash === '#error-monitor')) {
+      setTimeout(() => {
+        document.getElementById('error-monitor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 220);
     }
   }, [urlTabParam, urlFilterParam]);
 
@@ -2659,7 +2665,9 @@ function extractUserEmail(u) {
             </div>
 
             {/* Live Production Health & Error Monitor */}
-            <ErrorMonitorPanel toast={toast} />
+            <div id="error-monitor" style={{ scrollMarginTop: '80px' }}>
+              <ErrorMonitorPanel toast={toast} />
+            </div>
 
             {/* Database Health Live Counters */}
             <div>

@@ -16,7 +16,11 @@ import {
   CaretLeft as ChevronLeft,
   CalendarBlank as Calendar,
   Check,
+  Checks as CheckCheck,
+  BellSlash,
+  Bell,
 } from '@phosphor-icons/react';
+import { getMutedChatCommunityIds, setMutedChatCommunityIds } from '../../src/lib/chatUnread';
 import AppHeader from '../../src/components/AppHeader';
 import InfoExplainer from '../../src/components/InfoExplainer';
 import { FALLBACK_IMAGES } from '../../src/lib/constants';
@@ -72,6 +76,25 @@ export default function ChatIndex() {
   const [selectedMembers, setSelectedMembers] = useState([]);
   const [userSearchTerm, setUserSearchTerm] = useState('');
   const [isCreating, setIsCreating] = useState(false);
+  const [mutedClubIds, setMutedClubIds] = useState(() => getMutedChatCommunityIds());
+
+  const toggleMuteClub = (communityId, clubName) => {
+    if (!communityId) return;
+    setMutedClubIds((prev) => {
+      const next = new Set(prev);
+      const willMute = !next.has(communityId);
+      if (willMute) next.add(communityId);
+      else next.delete(communityId);
+      setMutedChatCommunityIds(next);
+      toast.success(
+        willMute ? 'Club Chat Muted' : 'Club Chat Unmuted',
+        willMute
+          ? `${clubName || 'This club'} will no longer add unread badges (messages still visible here).`
+          : `Unread badges restored for ${clubName || 'this club'}.`
+      );
+      return next;
+    });
+  };
 
   const myCommunities = useMemo(
     () => (communities || []).filter((c) => user?.joinedCommunities?.includes(c.id)),
@@ -395,13 +418,16 @@ export default function ChatIndex() {
           const commLastReadMs = (chatReadReceipts || [])
             .filter((r) => r.community_id === item.comm.id && r.channel_id === item.id)
             .reduce((max, r) => Math.max(max, new Date(r.last_read_at || 0).getTime()), 0);
-          unreadCount = itemMessages.filter(
-            (m) =>
-              m.authorId !== user?.id &&
-              m.senderId !== user?.id &&
-              (!commLastReadMs ||
-                commLastReadMs < new Date(m.createdAt || m.created_at || 0).getTime())
-          ).length;
+          const isMutedClub = Boolean(item.comm?.id && mutedClubIds.has(item.comm.id) && !item.isPrivateGroup);
+          unreadCount = isMutedClub
+            ? 0
+            : itemMessages.filter(
+                (m) =>
+                  m.authorId !== user?.id &&
+                  m.senderId !== user?.id &&
+                  (!commLastReadMs ||
+                    commLastReadMs < new Date(m.createdAt || m.created_at || 0).getTime())
+              ).length;
           hasUnread = unreadCount > 0;
         }
 
@@ -481,7 +507,20 @@ export default function ChatIndex() {
     eventComments,
     communities,
     metInPersonMap,
+    mutedClubIds,
   ]);
+
+  const handleMarkAllChatsRead = () => {
+    if (!markChatRead) return;
+    const unreadItems = allEnrichedItems.filter((item) => item.hasUnread);
+    if (unreadItems.length === 0) return;
+    unreadItems.forEach((item) => {
+      if (item.type === 'dm') markChatRead(null, item.id);
+      else if (item.type === 'event_qna') markChatRead('event_qna', item.id);
+      else if (item.comm?.id) markChatRead(item.comm.id, item.id);
+    });
+    toast.success('All caught up ✓', `Marked ${unreadItems.length} thread${unreadItems.length === 1 ? '' : 's'} as read.`);
+  };
 
   const tabUnreadCounts = useMemo(() => {
     const counts = { All: 0, Clubs: 0, Events: 0, People: 0 };
@@ -780,25 +819,50 @@ export default function ChatIndex() {
               >
                 Messages
               </h1>
-              <button
-                onClick={() => {
-                  resetModalState();
-                  setShowCreateModal(true);
-                }}
-                className="btn btn-primary interactive-press"
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: '999px',
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                  color: '#FFFFFF',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                }}
-              >
-                <Plus size={15} /> New Chat
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {tabUnreadCounts.All > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleMarkAllChatsRead}
+                    className="interactive-press"
+                    style={{
+                      padding: '7px 12px',
+                      borderRadius: '999px',
+                      fontSize: '0.76rem',
+                      fontWeight: 700,
+                      background: 'var(--surface-card)',
+                      border: '1px solid var(--hairline-border-strong)',
+                      color: 'var(--ink-secondary)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      cursor: 'pointer',
+                    }}
+                    title="Mark all unread chats as read"
+                  >
+                    <CheckCheck size={14} /> Mark all read
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    resetModalState();
+                    setShowCreateModal(true);
+                  }}
+                  className="btn btn-primary interactive-press"
+                  style={{
+                    padding: '8px 14px',
+                    borderRadius: '999px',
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    color: '#FFFFFF',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <Plus size={15} /> New Chat
+                </button>
+              </div>
             </div>
 
             {/* Active Community Filter Banner */}
@@ -1152,17 +1216,41 @@ export default function ChatIndex() {
                           >
                             {item.displayTitle}
                           </div>
-                          <div
-                            style={{
-                              fontSize: '0.72rem',
-                              color: item.hasUnread ? 'var(--teal-300)' : 'var(--ink-muted)',
-                              fontWeight: item.hasUnread ? 700 : 500,
-                              whiteSpace: 'nowrap',
-                              flexShrink: 0,
-                              paddingTop: '2px',
-                            }}
-                          >
-                            {formatChatTime(shownMsg)}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                            {item.type === 'channel' && !item.isPrivateGroup && item.comm?.id && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleMuteClub(item.comm.id, item.comm.name);
+                                }}
+                                title={mutedClubIds.has(item.comm.id) ? 'Unmute club badges' : 'Mute club badges (great if you use WhatsApp)'}
+                                aria-label={mutedClubIds.has(item.comm.id) ? 'Unmute club chat' : 'Mute club chat'}
+                                style={{
+                                  background: 'transparent',
+                                  border: 'none',
+                                  padding: '3px',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  color: mutedClubIds.has(item.comm.id) ? 'var(--brand-accent)' : 'var(--ink-muted)',
+                                  opacity: mutedClubIds.has(item.comm.id) ? 1 : 0.55,
+                                }}
+                              >
+                                {mutedClubIds.has(item.comm.id) ? <BellSlash size={14} /> : <Bell size={13} />}
+                              </button>
+                            )}
+                            <div
+                              style={{
+                                fontSize: '0.72rem',
+                                color: item.hasUnread ? 'var(--teal-300)' : 'var(--ink-muted)',
+                                fontWeight: item.hasUnread ? 700 : 500,
+                                whiteSpace: 'nowrap',
+                                paddingTop: '2px',
+                              }}
+                            >
+                              {formatChatTime(shownMsg)}
+                            </div>
                           </div>
                         </div>
 

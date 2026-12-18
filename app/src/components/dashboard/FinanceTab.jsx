@@ -20,6 +20,7 @@ import { getEnabledModules, sanitizeExternalUrl } from '../../lib/communityExtra
 
 export default function FinanceTab({
   community,
+  user = null,
   onOpenModules,
   updateCommunity,
   toast,
@@ -36,6 +37,14 @@ export default function FinanceTab({
   publishedEvents,
   getEventRevenue,
 }) {
+  const isPrimaryLeader = Boolean(
+    !user ||
+    user.isAdmin ||
+    !community?.leader_id ||
+    community.leader_id === user.id ||
+    community.creator_id === user.id ||
+    community.creatorId === user.id
+  );
   const [financeEventFilter, setFinanceEventFilter] = useState('paid'); // 'paid' | 'all'
   const [donateUrlDraft, setDonateUrlDraft] = useState(community?.donate_url || '');
   const [shopUrlDraft, setShopUrlDraft] = useState(community?.shop_url || '');
@@ -179,7 +188,8 @@ export default function FinanceTab({
               </div>
               <button
                 onClick={() => handleConnectStripe('manage')}
-                disabled={isConnectingStripe}
+                disabled={isConnectingStripe || !isPrimaryLeader}
+                title={!isPrimaryLeader ? 'Only the Primary Leader can manage Stripe bank payouts' : undefined}
                 className="interactive-press"
                 style={{
                   padding: '7px 12px',
@@ -189,10 +199,11 @@ export default function FinanceTab({
                   color: 'var(--ink-primary)',
                   fontSize: '0.78rem',
                   fontWeight: 600,
-                  cursor: 'pointer',
+                  cursor: !isPrimaryLeader ? 'not-allowed' : 'pointer',
+                  opacity: !isPrimaryLeader ? 0.55 : 1,
                 }}
               >
-                {isConnectingStripe ? 'Opening Payouts...' : 'Manage Payouts'}
+                {!isPrimaryLeader ? '🔒 Primary Leader Only' : isConnectingStripe ? 'Opening Payouts...' : 'Manage Payouts'}
               </button>
             </div>
           ) : (
@@ -271,7 +282,8 @@ export default function FinanceTab({
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               <button
                 onClick={handleConnectStripe}
-                disabled={isConnectingStripe}
+                disabled={isConnectingStripe || !isPrimaryLeader}
+                title={!isPrimaryLeader ? 'Only the Primary Leader can connect a Stripe bank payout account' : undefined}
                 className="btn btn-primary interactive-press"
                 style={{
                   padding: '10px 18px',
@@ -282,11 +294,18 @@ export default function FinanceTab({
                   fontSize: '0.86rem',
                   fontWeight: 700,
                   color: '#FFFFFF',
-                  cursor: isConnectingStripe ? 'not-allowed' : 'pointer',
+                  cursor: isConnectingStripe || !isPrimaryLeader ? 'not-allowed' : 'pointer',
+                  opacity: !isPrimaryLeader ? 0.55 : 1,
                 }}
               >
                 <PoundSterling size={16} />
-                {isConnectingStripe ? 'Opening Stripe...' : isFreeClub ? 'Connect Bank (Optional)' : 'Register Payout Account'}
+                {!isPrimaryLeader
+                  ? '🔒 Primary Leader Only'
+                  : isConnectingStripe
+                    ? 'Opening Stripe...'
+                    : isFreeClub
+                      ? 'Connect Bank (Optional)'
+                      : 'Register Payout Account'}
               </button>
               <button
                 type="button"

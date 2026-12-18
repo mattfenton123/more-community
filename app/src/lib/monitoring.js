@@ -98,7 +98,7 @@ async function sendAdminErrorAlertEmail({ source, severity, route, message, stac
 
   const envLabel = isStaging ? 'STAGING' : 'PRODUCTION';
   const subject = `[More ${envLabel} ${severity.toUpperCase()}] ${source}${route ? ` · ${route}` : ''}`;
-  const adminUrl = `${SITE_ORIGIN}/admin`;
+  const adminUrl = `${SITE_ORIGIN}/admin?tab=config#error-monitor`;
 
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; background: #141210; color: #F4F1EA; border-radius: 16px;">
@@ -250,7 +250,7 @@ export async function logServerError({
                 type: 'alert',
                 title: `⚠️ New ${safeSeverity.toUpperCase()} logged (${safeSource})`,
                 message: `${safeRoute ? `${safeRoute}: ` : ''}${safeMessage.slice(0, 140)}`,
-                link: '/admin',
+                link: '/admin?tab=config#error-monitor',
                 is_read: false,
               }))
             );

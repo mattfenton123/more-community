@@ -1,6 +1,27 @@
 import { parseChannel } from './channelMeta';
 import { isEventUpcoming } from './calendar';
 
+const MUTED_CHAT_CLUBS_KEY = 'more_muted_chat_clubs_v1';
+
+export function getMutedChatCommunityIds() {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = localStorage.getItem(MUTED_CHAT_CLUBS_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return new Set(Array.isArray(parsed) ? parsed.filter(Boolean) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function setMutedChatCommunityIds(idSet) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(MUTED_CHAT_CLUBS_KEY, JSON.stringify(Array.from(idSet || [])));
+  } catch {}
+}
+
 /**
  * Counts unread chat threads (DMs + joined community channels + private side-groups + event Q&A)
  * using the exact same read-receipt rules as /chat so Desktop Header, Mobile BottomNav, and Chat Inbox stay 100% in sync.
@@ -15,8 +36,10 @@ export function countUnreadChatThreads({
   eventComments = {},
   chatReadReceipts = [],
   isUserBlocked,
+  mutedCommunityIds = null,
 }) {
   if (!user?.id) return 0;
+  const mutedSet = mutedCommunityIds instanceof Set ? mutedCommunityIds : getMutedChatCommunityIds();
 
   const isBlocked = (uid) => Boolean(!user.isAdmin && uid && typeof isUserBlocked === 'function' && isUserBlocked(uid));
 
@@ -57,7 +80,7 @@ export function countUnreadChatThreads({
   const joinedIds = Array.isArray(user.joinedCommunities) ? user.joinedCommunities : [];
 
   joinedIds.forEach((communityId) => {
-    if (!communityId) return;
+    if (!communityId || mutedSet.has(communityId)) return;
     const openChannels = parsedChannels.filter((ch) => ch.communityId === communityId && !ch.isPrivateGroup);
     if (openChannels.length === 0) {
       visibleChannelKeys.add(`${communityId}::general`);

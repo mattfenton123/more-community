@@ -151,6 +151,10 @@ export default function LeaderDashboard({ initialCommunityId }) {
     }
     const comm = searchParams?.get('community');
     if (comm) setActiveCommunityId(comm);
+    const section = searchParams?.get('section');
+    if (section) {
+      setOpenSettingsGroup(section);
+    }
     if (searchParams?.get('shield') === 'success') {
       toast.success('Club Safety Vault Ready! 🛡️', 'Record your independent PLI details or download free RAMS safety packs anytime.');
     }
@@ -2417,6 +2421,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
           {activeTab === 'monetisation' && (
             <FinanceTab
               community={community}
+              user={user}
               onOpenModules={() => executeLeaderGuideAction({ type: 'activate_module', moduleId: 'fundraising' })}
               updateCommunity={updateCommunity}
               toast={toast}

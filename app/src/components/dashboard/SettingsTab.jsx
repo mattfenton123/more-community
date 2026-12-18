@@ -130,6 +130,13 @@ export default function SettingsTab({
   whatsappSettings
 }) {
   const { confirm, confirmDialogProps } = useConfirmDialog();
+  const isPrimaryLeader = Boolean(
+    user?.isAdmin ||
+    !community?.leader_id ||
+    community.leader_id === user?.id ||
+    community.creator_id === user?.id ||
+    community.creatorId === user?.id
+  );
   const [handoverKeepCoLeader, setHandoverKeepCoLeader] = useState(true);
   const [handoverLink, setHandoverLink] = useState('');
   const [isGeneratingHandover, setIsGeneratingHandover] = useState(false);
@@ -1562,13 +1569,19 @@ export default function SettingsTab({
                     <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.94rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
                       Hand Over Community Ownership
                     </div>
+                    {!isPrimaryLeader && (
+                      <span style={{ marginLeft: 'auto', fontSize: '0.68rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'rgba(245, 158, 11, 0.14)', color: '#d97706', border: '1px solid rgba(245, 158, 11, 0.3)' }}>
+                        🔒 Primary Leader only
+                      </span>
+                    )}
                   </div>
                   <p style={{ margin: 0, fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
                     Built this page, branding, and events on someone&apos;s behalf — or ready to pass the baton? Generate a single-use handover link so the new leader can claim full ownership in one click. <strong style={{ color: 'var(--ink-primary)' }}>Works for both existing More users and brand-new signups</strong> — existing accounts just sign in (or click accept if already logged in).
                   </p>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--ink-primary)', cursor: 'pointer' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8rem', color: 'var(--ink-primary)', cursor: isPrimaryLeader ? 'pointer' : 'not-allowed', opacity: isPrimaryLeader ? 1 : 0.6 }}>
                     <input
                       type="checkbox"
+                      disabled={!isPrimaryLeader}
                       checked={handoverKeepCoLeader}
                       onChange={(e) => setHandoverKeepCoLeader(e.target.checked)}
                     />
@@ -1576,12 +1589,13 @@ export default function SettingsTab({
                   </label>
                   <button
                     type="button"
-                    disabled={isGeneratingHandover}
+                    disabled={isGeneratingHandover || !isPrimaryLeader}
                     onClick={handleGenerateHandoverLink}
+                    title={!isPrimaryLeader ? 'Only the Primary Leader can generate an ownership handover link' : undefined}
                     className="btn btn-outline interactive-press"
-                    style={{ width: '100%', padding: '11px 14px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontWeight: 700, fontSize: '0.84rem', color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.4)' }}
+                    style={{ width: '100%', padding: '11px 14px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontWeight: 700, fontSize: '0.84rem', color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.4)', opacity: !isPrimaryLeader ? 0.55 : 1, cursor: !isPrimaryLeader ? 'not-allowed' : 'pointer' }}
                   >
-                    <Copy size={15} /> {isGeneratingHandover ? 'Generating Secure Link...' : 'Generate & Copy 1-Click Handover Link'}
+                    <Copy size={15} /> {isGeneratingHandover ? 'Generating Secure Link...' : !isPrimaryLeader ? '🔒 Primary Leader Only' : 'Generate & Copy 1-Click Handover Link'}
                   </button>
                   {handoverLink && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px', borderRadius: '8px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>
@@ -1652,17 +1666,26 @@ export default function SettingsTab({
                     <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 700, color: '#ef4444', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
                       Danger Zone
                     </div>
+                    {!isPrimaryLeader && (
+                      <span style={{ marginLeft: 'auto', fontSize: '0.68rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'rgba(245, 158, 11, 0.14)', color: '#d97706', border: '1px solid rgba(245, 158, 11, 0.3)' }}>
+                        🔒 Primary Leader only
+                      </span>
+                    )}
                   </div>
                   <p style={{ fontFamily: 'var(--font-body)', color: 'var(--ink-secondary)', fontSize: '0.84rem', margin: '0 0 14px 0', lineHeight: 1.5 }}>
-                    Permanently delete this community, its upcoming events, tickets, discussion channels, and member relationships.
+                    {isPrimaryLeader
+                      ? 'Permanently delete this community, its upcoming events, tickets, discussion channels, and member relationships.'
+                      : 'As a Co-Leader you can manage events and members, while only the Primary Leader can permanently delete this community.'}
                   </p>
                   <button 
                     type="button"
-                    onClick={() => { setIsDeleteModalOpen(true); setDeleteConfirmText(''); setDeleteConfirmChecked(false); }} 
+                    disabled={!isPrimaryLeader}
+                    title={!isPrimaryLeader ? 'Only the Primary Leader can delete this community' : undefined}
+                    onClick={() => { if (!isPrimaryLeader) return; setIsDeleteModalOpen(true); setDeleteConfirmText(''); setDeleteConfirmChecked(false); }} 
                     className="btn btn-danger interactive-press" 
-                    style={{ width: '100%', padding: '12px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontWeight: 600, fontFamily: 'var(--font-body)', fontSize: '0.88rem' }}
+                    style={{ width: '100%', padding: '12px', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontWeight: 600, fontFamily: 'var(--font-body)', fontSize: '0.88rem', opacity: !isPrimaryLeader ? 0.5 : 1, cursor: !isPrimaryLeader ? 'not-allowed' : 'pointer' }}
                   >
-                    <Trash2 size={16} /> Delete Community
+                    <Trash2 size={16} /> {!isPrimaryLeader ? '🔒 Primary Leader Only' : 'Delete Community'}
                   </button>
                 </div>
               )}

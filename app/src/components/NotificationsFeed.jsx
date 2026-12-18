@@ -53,12 +53,30 @@ const TYPE_CONFIG = {
 
 export function normalizeNotificationLink(rawLink, notification = null) {
   const link = String(rawLink || '').trim();
+  const title = String(notification?.title || '').toLowerCase();
+  const msg = String(notification?.message || '').toLowerCase();
+
+  // Route system error alerts straight to Platform Admin → System & Exports → Live Error Monitor
+  if (
+    title.includes('error logged') ||
+    title.includes('fatal logged') ||
+    (link === '/admin' && (notification?.type === 'alert' || title.includes('⚠️')))
+  ) {
+    return '/admin?tab=config#error-monitor';
+  }
+
   if (!link || link === '/') {
     return '/app';
+  }
+  if (link.startsWith('/admin')) {
+    return link.replace(/([?&])tab=errors\b/gi, '$1tab=config') + (/[?&]tab=errors\b/i.test(link) && !link.includes('#') ? '#error-monitor' : '');
   }
   const legacyAdminMatch = link.match(/^\/community\/([^/?#]+)\/admin/i);
   if (legacyAdminMatch) {
     return `/dashboard?tab=overview&community=${legacyAdminMatch[1]}`;
+  }
+  if (link.startsWith('/events/') && (title.includes('crew briefing') || title.includes('marshal') || msg.includes('crew shift')) && !link.includes('#')) {
+    return `${link}#crew`;
   }
   if (link.startsWith('/dashboard')) {
     let normalized = link
@@ -66,10 +84,21 @@ export function normalizeNotificationLink(rawLink, notification = null) {
       .replace(/([?&])tab=network\b/gi, '$1tab=events')
       .replace(/([?&])tab=experiences\b/gi, '$1tab=events')
       .replace(/([?&])tab=pitches\b/gi, '$1tab=overview')
-      .replace(/([?&])tab=chapters\b/gi, '$1tab=settings');
-    const title = String(notification?.title || '').toLowerCase();
-    if (!/[?&]tab=/i.test(normalized) && title.includes('chapter application')) {
-      normalized += (normalized.includes('?') ? '&' : '?') + 'tab=settings';
+      .replace(/([?&])tab=chapters\b/gi, '$1tab=settings&section=chapters');
+    if (title.includes('chapter application') || title.includes('chapter returned')) {
+      if (!/[?&]tab=/i.test(normalized)) {
+        normalized += (normalized.includes('?') ? '&' : '?') + 'tab=settings';
+      }
+      if (!/[?&]section=/i.test(normalized)) {
+        normalized += '&section=chapters';
+      }
+    } else if (title.includes('claim request') || title.includes('removal request')) {
+      if (!/[?&]tab=/i.test(normalized)) {
+        normalized += (normalized.includes('?') ? '&' : '?') + 'tab=settings';
+      }
+      if (!/[?&]section=/i.test(normalized)) {
+        normalized += '&section=advanced';
+      }
     }
     return normalized;
   }
@@ -162,11 +191,32 @@ function getNotificationAction(n) {
   if (title.includes('spot opened')) {
     return { label: '⚡ Claim Spot', url: rawLink, accent: '#d97706' };
   }
+  if (title.includes('error logged') || title.includes('fatal logged') || rawLink.includes('#error-monitor')) {
+    return { label: '🔧 Inspect Error', url: rawLink, accent: '#dc2626' };
+  }
   if (title.includes('safety report') || rawLink.includes('/admin?tab=moderation')) {
     return { label: '🚩 Review Report', url: rawLink, accent: '#dc2626' };
   }
   if (title.includes('new group created') || rawLink.includes('filter=unverified')) {
     return { label: '✓ Review & Verify', url: rawLink, accent: '#2563eb' };
+  }
+  if (rawLink.includes('payProposal=') || (title.includes('approved your sponsorship') && rawLink.startsWith('/partner'))) {
+    return { label: '💳 Complete Sponsorship', url: rawLink, accent: '#16a34a' };
+  }
+  if (rawLink.includes('open=pitches')) {
+    return { label: '🤝 Review Pitch', url: rawLink, accent: '#EB5738' };
+  }
+  if (title.includes('claim request') || title.includes('removal request')) {
+    return { label: '🏛️ Manage Ownership', url: rawLink, accent: '#2563eb' };
+  }
+  if (title.includes('crew briefing') || rawLink.includes('#crew')) {
+    return { label: '🦺 View Crew Shifts', url: rawLink, accent: '#d97706' };
+  }
+  if (type === 'carpool' || rawLink.includes('#carpool')) {
+    return { label: '🚗 View Lift', url: rawLink, accent: '#C85A32' };
+  }
+  if (title.includes('handover') || title.includes('you now lead')) {
+    return { label: '👑 Open Leader Hub', url: rawLink, accent: '#2563eb' };
   }
   if (title.includes('how was ') || rawLink.includes('prompt=review')) {
     return { label: '⭐ Rate Meetup', url: withPrompt(rawLink, 'review', false), accent: '#d97706', promptType: 'review' };
