@@ -27,10 +27,60 @@ import {
   Trash as Trash2,
   Users,
 } from '@phosphor-icons/react';
-import { PREMADE_GUIDELINE_PACKS, QUICK_INSPIRATION_RULES } from '../../lib/guidelinesPacks';
 import { getCommunitySlug } from '../../lib/communityLinks';
 import { getEnabledModules } from '../../lib/communityExtras';
 import ConfirmDialog, { useConfirmDialog } from '../ui/ConfirmDialog';
+
+function draftSmartClubRules(community) {
+  const haystack = [
+    community?.name,
+    community?.category,
+    community?.description,
+    community?.target_audience,
+    ...(Array.isArray(community?.tags) ? community.tags : []),
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+  const rules = [
+    'Welcome solo newcomers — zero cliques, zero hierarchy, everyone belongs.',
+  ];
+
+  if (/cold\s*water|swim|dip|ice\s*breaker|sea|river|lake|sauna/.test(haystack)) {
+    rules.push(
+      'Enter the water slowly, listen to your body, and never dip alone.',
+      'Respect the water, wildlife, and fellow swimmers — leave the spot cleaner than we found it.',
+      'Keep personal conversations shared by the water or fire confidential and judgement-free.'
+    );
+  } else if (/dog|hound|pup|pet|canine/.test(haystack)) {
+    rules.push(
+      'Keep dogs under close control and ask before letting dogs greet each other off-lead.',
+      'Always carry waste bags, fresh water, and leave parks and trails spotless.',
+      'Look out for nervous or reactive dogs and give them space when asked.'
+    );
+  } else if (/run|jog|trail|hike|walk|rambl|cycl|bike|climb|outdoor|fitness/.test(haystack)) {
+    rules.push(
+      'No one gets left behind — we regroup regularly and match the pace of the group.',
+      'Wear suitable footwear, weather layers, and visibility gear for dusk or winter sessions.',
+      'Follow the Countryside Code, share paths politely, and respect local wildlife.'
+    );
+  } else if (/men|women|wellbeing|mental|support|breath|yoga|meditat|mindful/.test(haystack)) {
+    rules.push(
+      'Listen without fixing — what is shared in the group stays in the group.',
+      'Participate at your own comfort level; there is never any pressure to share or perform.',
+      'Look out for one another and flag any safety or wellbeing concern to a host privately.'
+    );
+  } else {
+    rules.push(
+      'Treat everyone with warmth and respect — leave ego and hard-selling at the door.',
+      'Update your RSVP early if plans change so hosts and venues know exact numbers.',
+      'Arrive on time where you can, or drop a quick note in the event chat if you are running late.'
+    );
+  }
+
+  return rules;
+}
 
 const LeaderEmailStudio = dynamic(() => import('./LeaderEmailStudio'), { ssr: false });
 
@@ -362,254 +412,82 @@ export default function SettingsTab({
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '2px' }}>
                       <span style={{ fontFamily: 'var(--font-heading)', fontWeight: 600, color: 'var(--ink-primary)', fontSize: '0.98rem' }}>
-                        Community Guidelines & Norms
+                        Club Rules &amp; Norms
                       </span>
                       {guidelinesDraft.length > 0 ? (
                         <span style={{ fontFamily: 'var(--font-body)', fontSize: '0.72rem', padding: '2px 8px', borderRadius: '999px', background: 'rgba(235, 87, 56,0.2)', color: 'var(--teal-300)', fontWeight: 600 }}>
-                          {guidelinesDraft.length} {guidelinesDraft.length === 1 ? 'Rule' : 'Rules'} Active
+                          {guidelinesDraft.length} {guidelinesDraft.length === 1 ? 'Rule' : 'Rules'}
                         </span>
                       ) : (
-                        <span style={{ fontFamily: 'var(--font-body)', fontSize: '0.72rem', padding: '2px 8px', borderRadius: '999px', background: 'rgba(245,158,11,0.2)', color: '#fbbf24', fontWeight: 600 }}>
-                          Not Set
+                        <span style={{ fontFamily: 'var(--font-body)', fontSize: '0.72rem', padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                          Optional
                         </span>
                       )}
                     </div>
                     <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
-                      Set safety expectations, pet etiquette, and welcoming norms
+                      3–5 short house rules shown on your community page
                     </div>
                   </div>
                   {isGuidelinesExpanded ? <ChevronUp size={18} color="var(--ink-secondary)" style={{ flexShrink: 0 }} /> : <ChevronDown size={18} color="var(--ink-secondary)" style={{ flexShrink: 0 }} />}
                 </button>
 
                 {isGuidelinesExpanded && (
-                  <div style={{ padding: '0 18px 20px 18px', borderTop: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '16px', paddingTop: '16px' }}>
-                    {/* Pre-made template pack selector */}
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'wrap', gap: '4px' }}>
-                        <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.8rem', fontWeight: 700, color: 'var(--teal-300)', textTransform: 'uppercase', letterSpacing: '0.04em', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <Sparkles size={14} /> Starter Rule Packs
-                        </span>
-                        <span style={{ fontFamily: 'var(--font-body)', fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>Pick a pack to load pre-written rules, then customize them below</span>
+                  <div style={{ padding: '14px 16px 18px', borderTop: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    {/* Active Rules List (content first) */}
+                    {guidelinesDraft.length === 0 ? (
+                      <div style={{ padding: '14px 16px', borderRadius: '10px', background: 'var(--surface-card)', border: '1px dashed var(--hairline-border-strong)', textAlign: 'center', color: 'var(--ink-secondary)', fontFamily: 'var(--font-body)', fontSize: '0.8rem' }}>
+                        No house rules yet — add a quick line below or load a starter template.
                       </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '8px' }}>
-                        {PREMADE_GUIDELINE_PACKS.map(pack => {
-                          const isRecommended = (pack.id === 'dogs' && (
-                            (community?.name || '').toLowerCase().includes('dog') || 
-                            (community?.name || '').toLowerCase().includes('golden') ||
-                            (community?.tags || []).some(t => t.toLowerCase().includes('dog') || t.toLowerCase().includes('pet'))
-                          ));
-                          const isSelected = selectedPackId === pack.id;
-                          return (
-                            <div
-                              key={pack.id}
-                              style={{
-                                padding: '12px',
-                                background: isSelected ? 'rgba(235, 87, 56,0.12)' : isRecommended ? 'rgba(245,158,11,0.08)' : 'rgba(255,255,255,0.02)',
-                                border: isSelected ? '1px solid var(--teal-500)' : isRecommended ? '1px solid rgba(245,158,11,0.4)' : '1px solid rgba(255,255,255,0.05)',
-                                borderRadius: '10px',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                justifyContent: 'space-between',
-                                gap: '8px'
-                              }}
-                            >
-                              <div>
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
-                                  <span style={{ fontFamily: 'var(--font-heading)', fontWeight: 600, fontSize: '0.85rem', color: 'var(--ink-primary)' }}>{pack.name}</span>
-                                  {isRecommended && (
-                                    <span style={{ fontFamily: 'var(--font-body)', fontSize: '0.68rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(245,158,11,0.25)', color: '#fbbf24', fontWeight: 700 }}>
-                                      Best Fit
-                                    </span>
-                                  )}
-                                </div>
-                                <p style={{ fontFamily: 'var(--font-body)', fontSize: '0.75rem', color: 'var(--ink-secondary)', margin: '0 0 6px 0', lineHeight: 1.4 }}>{pack.desc}</p>
-                                <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
-                                  • {pack.rules.length} pre-written rules
-                                </div>
-                              </div>
-                              <div style={{ marginTop: '8px' }}>
-                                {guidelinesDraft.length === 0 ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleApplyPresetPack(pack, true)}
-                                    className="interactive-press"
-                                    style={{
-                                      width: '100%', padding: '8px 12px', borderRadius: '8px', border: 'none',
-                                      background: isSelected ? 'var(--teal-500)' : 'rgba(235, 87, 56,0.2)',
-                                      color: isSelected ? '#000' : 'var(--teal-300)',
-                                      fontFamily: 'var(--font-body)', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer',
-                                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px'
-                                    }}
-                                  >
-                                    <Check size={13} /> Load Starter Rules ({pack.rules.length})
-                                  </button>
-                                ) : (
-                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleApplyPresetPack(pack, false)}
-                                      className="interactive-press"
-                                      style={{
-                                        width: '100%', padding: '7px 10px', borderRadius: '6px',
-                                        border: '1px solid rgba(235, 87, 56,0.3)',
-                                        background: 'rgba(235, 87, 56,0.15)',
-                                        color: 'var(--teal-300)',
-                                        fontFamily: 'var(--font-body)', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer',
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px'
-                                      }}
-                                    >
-                                      <Plus size={13} /> + Add to My Rules
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={async () => {
-                                        const confirmed = await confirm({
-                                          title: `Replace ${guidelinesDraft.length} current rules?`,
-                                          description: `This will replace your current draft rules with the ${pack.rules.length} rules from "${pack.name}".`,
-                                          confirmLabel: 'Replace rules',
-                                          tone: 'warning',
-                                        });
-                                        if (confirmed) {
-                                          handleApplyPresetPack(pack, true);
-                                        }
-                                      }}
-                                      className="interactive-press"
-                                      style={{
-                                        width: '100%', padding: '5px 8px', borderRadius: '6px',
-                                        border: '1px solid var(--hairline-border)',
-                                        background: 'var(--surface-elevated)',
-                                        color: 'var(--ink-secondary)',
-                                        fontFamily: 'var(--font-body)', fontSize: '0.72rem', fontWeight: 500, cursor: 'pointer',
-                                        textAlign: 'center'
-                                      }}
-                                    >
-                                      Replace all with this template
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Quick Inspiration Chips */}
-                    <div>
-                      <div style={{ fontFamily: 'var(--font-heading)', fontSize: '0.78rem', fontWeight: 600, color: 'var(--ink-secondary)', marginBottom: '8px' }}>
-                        💡 Tap any rule to add instantly:
-                      </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                        {QUICK_INSPIRATION_RULES.map((rule, idx) => {
-                          const isAlreadyAdded = guidelinesDraft.some(r => r.toLowerCase().trim() === rule.toLowerCase().trim());
-                          return (
-                            <button
-                              key={idx}
-                              type="button"
-                              onClick={() => handleAddInspirationRule(rule)}
-                              disabled={isAlreadyAdded}
-                              className="interactive-press"
-                              style={{
-                                padding: '6px 12px',
-                                borderRadius: '999px',
-                                border: isAlreadyAdded ? '1px solid rgba(255,255,255,0.04)' : '1px solid rgba(235, 87, 56,0.3)',
-                                background: isAlreadyAdded ? 'rgba(255,255,255,0.02)' : 'rgba(235, 87, 56,0.08)',
-                                color: isAlreadyAdded ? 'var(--ink-muted)' : 'var(--teal-300)',
-                                fontFamily: 'var(--font-body)', fontSize: '0.75rem',
-                                cursor: isAlreadyAdded ? 'default' : 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px'
-                              }}
-                            >
-                              {isAlreadyAdded ? <Check size={12} /> : <Plus size={12} />}
-                              <span>{rule}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Active Guidelines Draft List */}
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                        <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.85rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                          Your Group Guidelines ({guidelinesDraft.length})
-                        </span>
-                        {guidelinesDraft.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const confirmed = await confirm({
-                                title: 'Clear all draft guidelines?',
-                                description: 'All unsaved guideline rules in your draft list will be cleared.',
-                                confirmLabel: 'Clear all',
-                                tone: 'danger',
-                              });
-                              if (confirmed) setGuidelinesDraft([]);
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        {guidelinesDraft.map((rule, idx) => (
+                          <div
+                            key={idx}
+                            style={{
+                              display: 'flex', alignItems: 'center', gap: '8px',
+                              padding: '8px 12px', background: 'var(--surface-card)',
+                              border: '1px solid var(--hairline-border)', borderRadius: '10px'
                             }}
-                            style={{ background: 'none', border: 'none', color: 'var(--rose-400)', fontFamily: 'var(--font-body)', fontSize: '0.75rem', cursor: 'pointer', padding: 0 }}
                           >
-                            Clear all
-                          </button>
-                        )}
-                      </div>
-
-                      {guidelinesDraft.length === 0 ? (
-                        <div style={{ padding: '20px', borderRadius: '10px', background: 'var(--surface-elevated)', border: '1px dashed var(--hairline-border-strong)', textAlign: 'center', color: 'var(--ink-secondary)', fontFamily: 'var(--font-body)', fontSize: '0.82rem' }}>
-                          No guidelines set yet. Choose a starter pack above or type a custom rule below.
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                          {guidelinesDraft.map((rule, idx) => (
-                            <div
-                              key={idx}
-                              style={{
-                                display: 'flex', alignItems: 'center', gap: '10px',
-                                padding: '10px 14px', background: 'var(--surface-elevated)',
-                                border: '1px solid var(--hairline-border)', borderRadius: '10px'
+                            <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.76rem', fontWeight: 700, color: 'var(--brand-accent)', minWidth: '20px' }}>
+                              {idx + 1}.
+                            </span>
+                            <input
+                              type="text"
+                              value={rule}
+                              onChange={e => {
+                                const newVal = e.target.value;
+                                setGuidelinesDraft(prev => prev.map((r, i) => i === idx ? newVal : r));
                               }}
+                              style={{
+                                flex: 1, background: 'transparent', border: 'none',
+                                color: 'var(--ink-primary)', fontFamily: 'var(--font-body)', fontSize: '0.84rem', outline: 'none'
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setGuidelinesDraft(prev => prev.filter((_, i) => i !== idx))}
+                              style={{ background: 'none', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' }}
+                              title="Remove rule"
                             >
-                              <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.78rem', fontWeight: 700, color: 'var(--teal-400)', minWidth: '22px' }}>
-                                #{idx + 1}
-                              </span>
-                              <input
-                                type="text"
-                                value={rule}
-                                onChange={e => {
-                                  const newVal = e.target.value;
-                                  setGuidelinesDraft(prev => prev.map((r, i) => i === idx ? newVal : r));
-                                }}
-                                style={{
-                                  flex: 1, background: 'transparent', border: 'none',
-                                  color: 'var(--ink-primary)', fontFamily: 'var(--font-body)', fontSize: '0.85rem', outline: 'none'
-                                }}
-                              />
-                              <button
-                                type="button"
-                                onClick={() => setGuidelinesDraft(prev => prev.filter((_, i) => i !== idx))}
-                                style={{ background: 'none', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer', padding: '4px', display: 'flex', alignItems: 'center' }}
-                                title="Remove rule"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
-                    {/* Add Custom Rule Input */}
+                    {/* Single Inline Add Rule Input */}
                     <form onSubmit={handleAddCustomGuideline} style={{ display: 'flex', gap: '8px' }}>
                       <input
                         type="text"
                         value={newGuidelineInput}
                         onChange={e => setNewGuidelineInput(e.target.value)}
-                        placeholder="Type a custom guideline (e.g. Bring dog waste bags & water)..."
+                        placeholder="Add a short rule (e.g. Zero cliques — welcome everyone equally)..."
                         style={{
-                          flex: 1, padding: '10px 14px', background: 'var(--surface-elevated)',
-                          border: '1px solid var(--hairline-border-strong)', borderRadius: '8px',
-                          color: 'var(--ink-primary)', fontFamily: 'var(--font-body)', fontSize: '0.85rem', outline: 'none'
+                          flex: 1, padding: '9px 12px', background: 'var(--surface-card)',
+                          border: '1px solid var(--hairline-border-strong)', borderRadius: '9px',
+                          color: 'var(--ink-primary)', fontFamily: 'var(--font-body)', fontSize: '0.84rem', outline: 'none'
                         }}
                       />
                       <button
@@ -617,10 +495,10 @@ export default function SettingsTab({
                         disabled={!newGuidelineInput.trim()}
                         className="interactive-press"
                         style={{
-                          padding: '0 16px', background: newGuidelineInput.trim() ? 'rgba(235, 87, 56,0.2)' : 'rgba(255,255,255,0.05)',
-                          border: newGuidelineInput.trim() ? '1px solid rgba(235, 87, 56,0.4)' : '1px solid rgba(255,255,255,0.08)',
-                          borderRadius: '8px', color: newGuidelineInput.trim() ? 'var(--teal-300)' : 'var(--ink-muted)',
-                          fontFamily: 'var(--font-body)', fontSize: '0.82rem', fontWeight: 700, cursor: newGuidelineInput.trim() ? 'pointer' : 'default',
+                          padding: '0 14px', background: newGuidelineInput.trim() ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
+                          border: newGuidelineInput.trim() ? '1px solid rgba(235, 87, 56, 0.4)' : '1px solid var(--hairline-border)',
+                          borderRadius: '9px', color: newGuidelineInput.trim() ? 'var(--brand-accent)' : 'var(--ink-muted)',
+                          fontFamily: 'var(--font-body)', fontSize: '0.8rem', fontWeight: 700, cursor: newGuidelineInput.trim() ? 'pointer' : 'default',
                           display: 'flex', alignItems: 'center', gap: '4px'
                         }}
                       >
@@ -628,22 +506,75 @@ export default function SettingsTab({
                       </button>
                     </form>
 
-                    {/* Save Guidelines Action Bar */}
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '8px', borderTop: '1px solid var(--hairline-border)' }}>
-                      <span style={{ fontFamily: 'var(--font-body)', fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>
-                        Changes are published to your public community page immediately.
-                      </span>
+                    {/* Compact Footer: 1-Tap Auto-Draft + Clear + Save */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', paddingTop: '8px', borderTop: '1px solid var(--hairline-border)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const suggested = draftSmartClubRules(community);
+                            if (guidelinesDraft.length === 0) {
+                              setGuidelinesDraft(suggested);
+                              toast.success('Rules Drafted ✨', 'Tailored 4 rules to your club — edit any line and click Save Rules.');
+                            } else {
+                              const confirmed = await confirm({
+                                title: 'Replace current rules with smart suggestions?',
+                                description: `This will replace your ${guidelinesDraft.length} draft rules with 4 rules tailored to ${community?.name || 'your club'}.`,
+                                confirmLabel: 'Replace with Draft',
+                                tone: 'warning',
+                              });
+                              if (confirmed) {
+                                setGuidelinesDraft(suggested);
+                                toast.success('Rules Drafted ✨', 'Review and tweak above, then click Save Rules.');
+                              }
+                            }
+                          }}
+                          className="btn btn-outline interactive-press"
+                          style={{
+                            padding: '7px 12px',
+                            borderRadius: '8px',
+                            fontSize: '0.78rem',
+                            fontWeight: 700,
+                            color: '#a78bfa',
+                            borderColor: 'rgba(139, 92, 246, 0.38)',
+                            background: 'rgba(139, 92, 246, 0.08)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                          }}
+                        >
+                          <Sparkles size={13} /> Auto-Draft for My Club
+                        </button>
+                        {guidelinesDraft.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const confirmed = await confirm({
+                                title: 'Clear all rules?',
+                                description: 'All rules in your draft list will be cleared.',
+                                confirmLabel: 'Clear all',
+                                tone: 'danger',
+                              });
+                              if (confirmed) setGuidelinesDraft([]);
+                            }}
+                            style={{ background: 'none', border: 'none', color: '#f87171', fontFamily: 'var(--font-body)', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+
                       <button
                         type="button"
                         onClick={handleSaveGuidelines}
                         disabled={isSavingGuidelines}
                         className="btn btn-primary interactive-press"
                         style={{
-                          padding: '8px 18px', fontSize: '0.85rem', borderRadius: '8px',
-                          display: 'flex', alignItems: 'center', gap: '6px'
+                          padding: '8px 16px', fontSize: '0.82rem', fontWeight: 700, borderRadius: '9px',
+                          display: 'flex', alignItems: 'center', gap: '6px', color: '#FFFFFF'
                         }}
                       >
-                        <Check size={14} /> {isSavingGuidelines ? 'Saving...' : 'Save Guidelines'}
+                        <Check size={14} /> {isSavingGuidelines ? 'Saving...' : 'Save Rules'}
                       </button>
                     </div>
                   </div>
