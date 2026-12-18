@@ -90,39 +90,75 @@ const COLOUR_PRESETS = [
   { name: 'White', value: '#ffffff' },
 ];
 
+function parseHexRgb(hex, fallback = { r: 235, g: 87, b: 56 }) {
+  const raw = String(hex || '').replace('#', '').trim();
+  const full = raw.length === 3 ? raw.split('').map((c) => c + c).join('') : raw;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return fallback;
+  return {
+    r: parseInt(full.slice(0, 2), 16),
+    g: parseInt(full.slice(2, 4), 16),
+    b: parseInt(full.slice(4, 6), 16),
+  };
+}
+
+function hexToRgba(hex, alpha = 1) {
+  const { r, g, b } = parseHexRgb(hex, { r: 255, g: 255, b: 255 });
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function isDarkHex(hex) {
+  const { r, g, b } = parseHexRgb(hex, { r: 255, g: 255, b: 255 });
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.42;
+}
+
 const TEMPLATES = {
   bold: {
     name: 'Bold',
     description: 'Vivid gradient, bold title',
-    overlay: (accent) => `linear-gradient(160deg, ${accent}dd 0%, rgba(12,12,14,0.58) 52%, rgba(0,0,0,0.92) 100%)`,
+    overlay: (accent) => `linear-gradient(160deg, ${hexToRgba(accent, 0.88)} 0%, rgba(12,12,14,0.58) 52%, rgba(0,0,0,0.92) 100%)`,
     baseCanvasSize: 72,
     basePreviewPx: 22,
     titleWeight: 800,
-    bodyOpacity: 0.9,
-    infoBg: 'rgba(255,255,255,0.16)',
-    infoColor: 'white',
+    bodyOpacity: 0.92,
+    infoBg: (accent, darkText) => (darkText ? 'rgba(255,255,255,0.84)' : 'rgba(255,255,255,0.16)'),
+    infoBorder: (accent, darkText) => (darkText ? hexToRgba(accent, 0.35) : hexToRgba(accent, 0.4)),
   },
   minimal: {
     name: 'Minimal',
     description: 'Clean, typography-focused',
-    overlay: () => 'linear-gradient(180deg, rgba(27, 27, 27,0.95) 0%, rgba(27, 27, 27,0.98) 100%)',
+    overlay: (accent) => {
+      const { r, g, b } = parseHexRgb(accent);
+      const deepR = Math.round(r * 0.12 + 16);
+      const deepG = Math.round(g * 0.12 + 16);
+      const deepB = Math.round(b * 0.12 + 18);
+      return `radial-gradient(circle at 92% 10%, ${hexToRgba(accent, 0.32)} 0%, transparent 56%), linear-gradient(180deg, rgba(${deepR},${deepG},${deepB},0.94) 0%, rgba(18,18,20,0.98) 100%)`;
+    },
     baseCanvasSize: 68,
     basePreviewPx: 21,
     titleWeight: 700,
-    bodyOpacity: 0.78,
-    infoBg: 'rgba(255,255,255,0.08)',
-    infoColor: 'rgba(255,255,255,0.88)',
+    bodyOpacity: 0.86,
+    infoBg: (accent, darkText) => (darkText ? 'rgba(255,255,255,0.86)' : hexToRgba(accent, 0.22)),
+    infoBorder: (accent) => hexToRgba(accent, 0.52),
   },
   photo: {
     name: 'Photo',
-    description: 'Full-bleed image, clean footer',
-    overlay: () => 'linear-gradient(180deg, rgba(0,0,0,0.18) 0%, rgba(0,0,0,0.38) 45%, rgba(0,0,0,0.92) 100%)',
+    description: 'Full-bleed image, colour scrim',
+    overlay: (accent) => {
+      const { r, g, b } = parseHexRgb(accent);
+      const midR = Math.round(r * 0.24);
+      const midG = Math.round(g * 0.24);
+      const midB = Math.round(b * 0.24);
+      const botR = Math.round(r * 0.32);
+      const botG = Math.round(g * 0.32);
+      const botB = Math.round(b * 0.32);
+      return `linear-gradient(180deg, rgba(0,0,0,0.14) 0%, rgba(${midR},${midG},${midB},0.46) 46%, rgba(${botR},${botG},${botB},0.94) 100%)`;
+    },
     baseCanvasSize: 64,
     basePreviewPx: 20,
     titleWeight: 700,
-    bodyOpacity: 0.88,
-    infoBg: 'rgba(255,255,255,0.14)',
-    infoColor: 'white',
+    bodyOpacity: 0.9,
+    infoBg: (accent, darkText) => (darkText ? 'rgba(255,255,255,0.84)' : hexToRgba(accent, 0.24)),
+    infoBorder: (accent) => hexToRgba(accent, 0.55),
   },
 };
 
@@ -211,6 +247,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
   const [isUploading, setIsUploading] = useState(false);
   const [exportStatus, setExportStatus] = useState(null);
   const [titleColor, setTitleColor] = useState('#ffffff');
+  const [bodyColor, setBodyColor] = useState('#ffffff');
   const [titleSizeMultiplier, setTitleSizeMultiplier] = useState(1);
   const [overlayOpacity, setOverlayOpacity] = useState(0.85);
   const [activePanel, setActivePanel] = useState('template');
@@ -337,16 +374,9 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
       });
     }
 
-    // Draw overlay gradient
-    const hexToRgb = (hex) => {
-      const cleanHex = String(hex || '#EB5738').replace('#', '');
-      return {
-        r: parseInt(cleanHex.slice(0, 2), 16) || 235,
-        g: parseInt(cleanHex.slice(2, 4), 16) || 87,
-        b: parseInt(cleanHex.slice(4, 6), 16) || 56,
-      };
-    };
-    const accentRgb = hexToRgb(accent);
+    // Draw overlay gradient + layout-specific accent styling
+    const accentRgb = parseHexRgb(accent);
+    const bodyIsDark = isDarkHex(bodyColor);
 
     ctx.save();
     ctx.globalAlpha = overlayOpacity;
@@ -356,27 +386,62 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
       grad.addColorStop(0.52, 'rgba(12,12,14,0.62)');
       grad.addColorStop(1, 'rgba(0,0,0,0.93)');
       ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
     } else if (template === 'minimal') {
-      ctx.fillStyle = 'rgba(27, 27, 27, 0.96)';
+      const deepR = Math.round(accentRgb.r * 0.12 + 16);
+      const deepG = Math.round(accentRgb.g * 0.12 + 16);
+      const deepB = Math.round(accentRgb.b * 0.12 + 18);
+      const baseGrad = ctx.createLinearGradient(0, 0, 0, height);
+      baseGrad.addColorStop(0, `rgba(${deepR},${deepG},${deepB},0.94)`);
+      baseGrad.addColorStop(1, 'rgba(18,18,20,0.98)');
+      ctx.fillStyle = baseGrad;
+      ctx.fillRect(0, 0, width, height);
+
+      const glow = ctx.createRadialGradient(width * 0.92, height * 0.1, 10, width * 0.92, height * 0.1, width * 0.72);
+      glow.addColorStop(0, `rgba(${accentRgb.r},${accentRgb.g},${accentRgb.b},0.34)`);
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, width, height);
     } else {
+      const midR = Math.round(accentRgb.r * 0.24);
+      const midG = Math.round(accentRgb.g * 0.24);
+      const midB = Math.round(accentRgb.b * 0.24);
+      const botR = Math.round(accentRgb.r * 0.32);
+      const botG = Math.round(accentRgb.g * 0.32);
+      const botB = Math.round(accentRgb.b * 0.32);
       const grad = ctx.createLinearGradient(0, 0, 0, height);
-      grad.addColorStop(0, 'rgba(0,0,0,0.18)');
-      grad.addColorStop(0.45, 'rgba(0,0,0,0.42)');
-      grad.addColorStop(1, 'rgba(0,0,0,0.92)');
+      grad.addColorStop(0, 'rgba(0,0,0,0.14)');
+      grad.addColorStop(0.46, `rgba(${midR},${midG},${midB},0.46)`);
+      grad.addColorStop(1, `rgba(${botR},${botG},${botB},0.94)`);
       ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
     }
-    ctx.fillRect(0, 0, width, height);
     ctx.restore();
+
+    // Crisp top accent bar for Minimal & Photo layouts
+    if (template === 'minimal' || template === 'photo') {
+      ctx.fillStyle = accent;
+      ctx.fillRect(0, 0, width, template === 'minimal' ? 14 : 10);
+    }
 
     const marginX = 88;
     const maxW = width - marginX * 2; // 904px safe inner width
 
     // Top Community Subtitle Badge
     ctx.font = `700 28px "${font}", sans-serif`;
-    ctx.fillStyle = 'rgba(255,255,255,0.82)';
+    ctx.fillStyle = template === 'minimal' ? accent : hexToRgba(bodyColor, 0.88);
     ctx.textAlign = 'left';
     const safeSub = truncateCanvasText(ctx, String(subtitleText || '').toUpperCase(), maxW);
-    ctx.fillText(safeSub, marginX, 118);
+    if (template === 'minimal') {
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.roundRect(marginX, 92, 10, 32, 5);
+      ctx.fill();
+      ctx.fillStyle = hexToRgba(bodyColor, 0.9);
+      ctx.fillText(safeSub, marginX + 24, 118);
+    } else {
+      ctx.fillText(safeSub, marginX, 118);
+    }
 
     // Measure Title, Info Pills & Description first so the full stack fits cleanly inside [topSafeY, footerSafeY]
     const topSafeY = 178;
@@ -458,11 +523,14 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
     const drawPill = (text, x, y) => {
       const textW = ctx.measureText(text).width;
       const boxW = Math.min(maxW, textW + pillPadX * 2);
-      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillStyle = tmpl.infoBg(accent, bodyIsDark);
+      ctx.strokeStyle = tmpl.infoBorder(accent, bodyIsDark);
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.roundRect(x, y, boxW, pillHeight, 12);
       ctx.fill();
-      ctx.fillStyle = '#ffffff';
+      ctx.stroke();
+      ctx.fillStyle = bodyColor;
       ctx.fillText(text, x + pillPadX, y + 31);
       return boxW;
     };
@@ -494,7 +562,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
     // Draw Description
     if (descLines.length > 0) {
       ctx.font = `400 25px "${font}", sans-serif`;
-      ctx.fillStyle = `rgba(255,255,255,${tmpl.bodyOpacity})`;
+      ctx.fillStyle = hexToRgba(bodyColor, tmpl.bodyOpacity);
       let descY = cursorY + gapPillsToDesc + 14;
       for (const dLine of descLines) {
         if (descY > footerSafeY) break;
@@ -515,11 +583,11 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
           ctx.fill();
           ctx.drawImage(qrImg, marginX + 6, boxY + 6, qrBoxSize - 12, qrBoxSize - 12);
           ctx.font = `700 22px "${font}", sans-serif`;
-          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.fillStyle = hexToRgba(bodyColor, 0.9);
           ctx.textAlign = 'left';
           ctx.fillText('Scan to RSVP', marginX + qrBoxSize + 20, boxY + qrBoxSize - 42);
           ctx.font = `500 18px "${font}", sans-serif`;
-          ctx.fillStyle = 'rgba(255,255,255,0.52)';
+          ctx.fillStyle = hexToRgba(bodyColor, 0.58);
           ctx.fillText('morecommunity.app', marginX + qrBoxSize + 20, boxY + qrBoxSize - 14);
           resolve();
         };
@@ -527,14 +595,14 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
         qrImg.src = qrCodeDataUrl;
       });
     } else {
-      ctx.fillStyle = template === 'minimal' ? accent : 'rgba(255,255,255,0.35)';
+      ctx.fillStyle = accent;
       ctx.beginPath();
       ctx.roundRect(marginX, height - 110, 64, 4, 2);
       ctx.fill();
     }
 
     ctx.font = `700 28px "${font}", sans-serif`;
-    ctx.fillStyle = 'rgba(255,255,255,0.42)';
+    ctx.fillStyle = hexToRgba(bodyColor, 0.48);
     ctx.textAlign = 'right';
     ctx.fillText('More Community', width - marginX, height - 66);
 
@@ -562,7 +630,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
       console.error('PNG export failed:', err);
       setExportStatus(null);
     }
-  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
+  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, titleSizeMultiplier, titleColor, bodyColor, overlayOpacity, qrCodeDataUrl]);
 
   const shareNativeImage = useCallback(async () => {
     setExportStatus('share');
@@ -597,7 +665,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
     } finally {
       setExportStatus(null);
     }
-  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
+  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, titleSizeMultiplier, titleColor, bodyColor, overlayOpacity, qrCodeDataUrl]);
 
   const exportAsPdf = useCallback(async () => {
     setExportStatus('pdf');
@@ -616,7 +684,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
       console.error('PDF export failed:', err);
       setExportStatus(null);
     }
-  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
+  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, titleSizeMultiplier, titleColor, bodyColor, overlayOpacity, qrCodeDataUrl]);
 
   const copyToClipboard = useCallback(async () => {
     setExportStatus('copy');
@@ -631,13 +699,16 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
       console.error('Copy failed:', err);
       setExportStatus(null);
     }
-  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, titleSizeMultiplier, titleColor, overlayOpacity, qrCodeDataUrl]);
+  }, [titleText, subtitleText, bodyText, accent, font, bgImage, template, formatId, activeFormat, event, tmpl, titleSizeMultiplier, titleColor, bodyColor, overlayOpacity, qrCodeDataUrl]);
 
   const previewTitlePx = Math.max(12, Math.round(fittedTitle.fontSize * previewScale));
   const previewPadPx = Math.max(16, Math.round(88 * previewScale));
   const previewPillPx = Math.max(9.5, +(25 * previewScale).toFixed(1));
   const previewBodyPx = Math.max(9.5, +(25 * previewScale).toFixed(1));
   const previewQrPx = Math.max(36, Math.round(144 * previewScale));
+  const previewBodyIsDark = isDarkHex(bodyColor);
+  const previewPillBg = tmpl.infoBg(accent, previewBodyIsDark);
+  const previewPillBorder = tmpl.infoBorder(accent, previewBodyIsDark);
 
   const PanelButton = ({ id, icon: Icon, label }) => (
     <button
@@ -856,6 +927,21 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                 }}
               />
 
+              {/* Top Accent Bar for Minimal & Photo */}
+              {(template === 'minimal' || template === 'photo') && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: template === 'minimal' ? '4px' : '3px',
+                    background: accent,
+                    zIndex: 2,
+                  }}
+                />
+              )}
+
               {/* Content inside strict flex column scaled 1:1 with canvas export so NOTHING ever overlaps or spills */}
               <div
                 style={{
@@ -872,6 +958,17 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
               >
                 {/* Top Community Badge */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, maxWidth: '100%', flexShrink: 0 }}>
+                  {template === 'minimal' && (
+                    <span
+                      style={{
+                        width: '3px',
+                        height: '14px',
+                        borderRadius: '99px',
+                        background: accent,
+                        flexShrink: 0,
+                      }}
+                    />
+                  )}
                   {(community?.image || community?.cover_image) && (
                     <img
                       src={community.image || community.cover_image}
@@ -881,7 +978,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                         height: '22px',
                         borderRadius: '6px',
                         objectFit: 'cover',
-                        border: '1px solid rgba(255,255,255,0.22)',
+                        border: `1px solid ${hexToRgba(accent, 0.55)}`,
                         flexShrink: 0,
                       }}
                     />
@@ -891,7 +988,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                       fontFamily: `"${font}", sans-serif`,
                       fontSize: '0.62rem',
                       fontWeight: 700,
-                      color: 'rgba(255,255,255,0.84)',
+                      color: hexToRgba(bodyColor, 0.9),
                       textTransform: 'uppercase',
                       letterSpacing: '0.06em',
                       whiteSpace: 'nowrap',
@@ -945,18 +1042,19 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '4px',
-                            background: tmpl.infoBg,
+                            background: previewPillBg,
+                            border: `1px solid ${previewPillBorder}`,
                             backdropFilter: 'blur(8px)',
                             padding: '4px 8px',
                             borderRadius: '7px',
                             fontFamily: `"${font}", sans-serif`,
                             fontSize: `${previewPillPx}px`,
                             fontWeight: 600,
-                            color: tmpl.infoColor,
+                            color: bodyColor,
                             maxWidth: '100%',
                           }}
                         >
-                          <Calendar size={10} style={{ opacity: 0.85, flexShrink: 0 }} />
+                          <Calendar size={10} style={{ color: template === 'bold' ? bodyColor : accent, opacity: 0.9, flexShrink: 0 }} />
                           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                             {formatDate(event.date)}
                           </span>
@@ -968,17 +1066,18 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '4px',
-                            background: tmpl.infoBg,
+                            background: previewPillBg,
+                            border: `1px solid ${previewPillBorder}`,
                             backdropFilter: 'blur(8px)',
                             padding: '4px 8px',
                             borderRadius: '7px',
                             fontFamily: `"${font}", sans-serif`,
                             fontSize: `${previewPillPx}px`,
                             fontWeight: 600,
-                            color: tmpl.infoColor,
+                            color: bodyColor,
                           }}
                         >
-                          <Clock size={10} style={{ opacity: 0.85, flexShrink: 0 }} />
+                          <Clock size={10} style={{ color: template === 'bold' ? bodyColor : accent, opacity: 0.9, flexShrink: 0 }} />
                           <span>{event.time}</span>
                         </div>
                       )}
@@ -988,19 +1087,20 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: '4px',
-                        background: tmpl.infoBg,
+                        background: previewPillBg,
+                        border: `1px solid ${previewPillBorder}`,
                         backdropFilter: 'blur(8px)',
                         padding: '4px 8px',
                         borderRadius: '7px',
                         fontFamily: `"${font}", sans-serif`,
                         fontSize: `${previewPillPx}px`,
                         fontWeight: 600,
-                        color: tmpl.infoColor,
+                        color: bodyColor,
                         maxWidth: '100%',
                         alignSelf: 'flex-start',
                       }}
                     >
-                      <MapPin size={10} style={{ opacity: 0.85, flexShrink: 0 }} />
+                      <MapPin size={10} style={{ color: template === 'bold' ? bodyColor : accent, opacity: 0.9, flexShrink: 0 }} />
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {formatShareLocation(event?.location, 'Local Venue')}
                       </span>
@@ -1013,7 +1113,7 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                       style={{
                         fontFamily: `"${font}", sans-serif`,
                         fontSize: `${previewBodyPx}px`,
-                        color: `rgba(255,255,255,${tmpl.bodyOpacity})`,
+                        color: hexToRgba(bodyColor, tmpl.bodyOpacity),
                         lineHeight: 1.42,
                         margin: 0,
                         display: '-webkit-box',
@@ -1036,23 +1136,23 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                         <img src={qrCodeDataUrl} alt="Event QR" style={{ width: `${previewQrPx}px`, height: `${previewQrPx}px`, display: 'block' }} />
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', paddingBottom: '2px', minWidth: 0 }}>
-                        <span style={{ fontFamily: `"${font}", sans-serif`, fontSize: '0.56rem', fontWeight: 700, color: 'rgba(255,255,255,0.86)', whiteSpace: 'nowrap' }}>
+                        <span style={{ fontFamily: `"${font}", sans-serif`, fontSize: '0.56rem', fontWeight: 700, color: hexToRgba(bodyColor, 0.9), whiteSpace: 'nowrap' }}>
                           Scan to RSVP
                         </span>
-                        <span style={{ fontFamily: `"${font}", sans-serif`, fontSize: '0.48rem', fontWeight: 500, color: 'rgba(255,255,255,0.55)', whiteSpace: 'nowrap' }}>
+                        <span style={{ fontFamily: `"${font}", sans-serif`, fontSize: '0.48rem', fontWeight: 500, color: hexToRgba(bodyColor, 0.58), whiteSpace: 'nowrap' }}>
                           morecommunity.app
                         </span>
                       </div>
                     </div>
                   ) : (
-                    <div style={{ width: '40px', height: '3px', borderRadius: '99px', background: template === 'minimal' ? accent : 'rgba(255,255,255,0.35)' }} />
+                    <div style={{ width: '40px', height: '3px', borderRadius: '99px', background: accent }} />
                   )}
                   <div
                     style={{
                       fontFamily: `"${font}", sans-serif`,
                       fontSize: '0.62rem',
                       fontWeight: 700,
-                      color: 'rgba(255,255,255,0.44)',
+                      color: hexToRgba(bodyColor, 0.5),
                       letterSpacing: '0.02em',
                       whiteSpace: 'nowrap',
                       flexShrink: 0,
@@ -1189,16 +1289,26 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
                     style={{ width: '100%', accentColor: 'var(--brand-accent)', cursor: 'pointer' }}
                   />
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <label style={{ fontSize: '0.74rem', color: 'var(--ink-secondary)', fontWeight: 700 }}>Title Colour</label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--surface-elevated)', padding: '4px 8px', borderRadius: '8px', border: '1px solid var(--hairline-border)' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--surface-elevated)', padding: '6px 9px', borderRadius: '9px', border: '1px solid var(--hairline-border)' }}>
+                    <label style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', fontWeight: 700 }}>Title</label>
                     <input
                       type="color"
                       value={titleColor}
                       onChange={(e) => setTitleColor(e.target.value)}
+                      title="Title text colour"
                       style={{ width: '26px', height: '26px', padding: 0, border: 'none', borderRadius: '6px', cursor: 'pointer', background: 'transparent' }}
                     />
-                    <span style={{ fontSize: '0.74rem', color: 'var(--ink-secondary)', fontFamily: 'monospace' }}>{titleColor.toUpperCase()}</span>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'var(--surface-elevated)', padding: '6px 9px', borderRadius: '9px', border: '1px solid var(--hairline-border)' }}>
+                    <label style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', fontWeight: 700 }}>Body &amp; Details</label>
+                    <input
+                      type="color"
+                      value={bodyColor}
+                      onChange={(e) => setBodyColor(e.target.value)}
+                      title="Group, pills & description colour"
+                      style={{ width: '26px', height: '26px', padding: 0, border: 'none', borderRadius: '6px', cursor: 'pointer', background: 'transparent' }}
+                    />
                   </div>
                 </div>
               </div>
@@ -1206,38 +1316,108 @@ export default function EventFlyerGenerator({ event, community, onClose, uploadI
 
             {/* Colour Panel */}
             {activePanel === 'colour' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  {COLOUR_PRESETS.map((c) => (
-                    <button
-                      key={c.value}
-                      type="button"
-                      onClick={() => {
-                        setAccent(c.value);
-                        setCustomColour(c.value);
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '6px' }}>
+                    Theme &amp; Accent Colour
+                  </div>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    {COLOUR_PRESETS.map((c) => (
+                      <button
+                        key={c.value}
+                        type="button"
+                        onClick={() => {
+                          setAccent(c.value);
+                          setCustomColour(c.value);
+                        }}
+                        className="interactive-press"
+                        title={c.name}
+                        style={{
+                          width: '32px',
+                          height: '32px',
+                          borderRadius: '9px',
+                          background: c.value,
+                          border: accent === c.value ? '2px solid var(--ink-primary)' : '1px solid var(--hairline-border-strong)',
+                          cursor: 'pointer',
+                        }}
+                      />
+                    ))}
+                    <input
+                      type="color"
+                      value={customColour}
+                      title="Custom accent colour"
+                      onChange={(e) => {
+                        setCustomColour(e.target.value);
+                        setAccent(e.target.value);
                       }}
-                      className="interactive-press"
-                      title={c.name}
-                      style={{
-                        width: '32px',
-                        height: '32px',
-                        borderRadius: '9px',
-                        background: c.value,
-                        border: accent === c.value ? '2px solid var(--ink-primary)' : '1px solid var(--hairline-border-strong)',
-                        cursor: 'pointer',
-                      }}
+                      style={{ width: '32px', height: '32px', border: 'none', borderRadius: '9px', cursor: 'pointer', background: 'none' }}
                     />
-                  ))}
-                  <input
-                    type="color"
-                    value={customColour}
-                    title="Custom colour"
-                    onChange={(e) => {
-                      setCustomColour(e.target.value);
-                      setAccent(e.target.value);
-                    }}
-                    style={{ width: '32px', height: '32px', border: 'none', borderRadius: '9px', cursor: 'pointer', background: 'none' }}
-                  />
+                  </div>
+                </div>
+
+                {/* Title & Body Text Colours */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                  <div style={{ background: 'var(--surface-elevated)', padding: '8px 10px', borderRadius: '10px', border: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>Title Text</span>
+                      <input
+                        type="color"
+                        value={titleColor}
+                        onChange={(e) => setTitleColor(e.target.value)}
+                        style={{ width: '24px', height: '24px', padding: 0, border: 'none', borderRadius: '6px', cursor: 'pointer', background: 'transparent' }}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
+                      {['#ffffff', '#F4EFE6', '#FDE68A', accent, '#18181B'].map((sw, i) => (
+                        <button
+                          key={`tc-${i}-${sw}`}
+                          type="button"
+                          onClick={() => setTitleColor(sw)}
+                          title={`Set title colour ${sw}`}
+                          style={{
+                            width: '18px',
+                            height: '18px',
+                            borderRadius: '5px',
+                            background: sw,
+                            border: titleColor.toLowerCase() === sw.toLowerCase() ? '2px solid var(--brand-accent)' : '1px solid var(--hairline-border-strong)',
+                            cursor: 'pointer',
+                            padding: 0,
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div style={{ background: 'var(--surface-elevated)', padding: '8px 10px', borderRadius: '10px', border: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>Body &amp; Details</span>
+                      <input
+                        type="color"
+                        value={bodyColor}
+                        onChange={(e) => setBodyColor(e.target.value)}
+                        style={{ width: '24px', height: '24px', padding: 0, border: 'none', borderRadius: '6px', cursor: 'pointer', background: 'transparent' }}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
+                      {['#ffffff', '#F4EFE6', '#FDE68A', accent, '#18181B'].map((sw, i) => (
+                        <button
+                          key={`bc-${i}-${sw}`}
+                          type="button"
+                          onClick={() => setBodyColor(sw)}
+                          title={`Set body & details colour ${sw}`}
+                          style={{
+                            width: '18px',
+                            height: '18px',
+                            borderRadius: '5px',
+                            background: sw,
+                            border: bodyColor.toLowerCase() === sw.toLowerCase() ? '2px solid var(--brand-accent)' : '1px solid var(--hairline-border-strong)',
+                            cursor: 'pointer',
+                            padding: 0,
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
                 </div>
 
                 <div style={{ background: 'var(--surface-elevated)', padding: '10px 12px', borderRadius: '11px', border: '1px solid var(--hairline-border)' }}>
