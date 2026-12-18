@@ -2007,10 +2007,10 @@ export default function LeaderDashboard({ initialCommunityId }) {
               }}
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                <HelpCircle size={15} /> Quick Help
+                <Sparkles size={15} /> Help &amp; AI
               </span>
               <span style={{ fontSize: '0.67rem', fontWeight: 800, padding: '1px 6px', borderRadius: '99px', background: 'rgba(139, 92, 246, 0.2)', color: '#c4b5fd' }}>
-                Find &amp; Do
+                Quick
               </span>
             </button>
           </div>
@@ -2079,25 +2079,6 @@ export default function LeaderDashboard({ initialCommunityId }) {
             ))}
           </div>
           <div style={{ paddingTop: '14px', marginTop: '14px', borderTop: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <button
-              type="button"
-              onClick={() => setShowAICoPilot(true)}
-              className="btn btn-primary interactive-press"
-              style={{
-                width: '100%',
-                padding: '11px 14px',
-                borderRadius: '12px',
-                fontSize: '0.82rem',
-                fontWeight: 700,
-                color: '#FFFFFF',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '7px',
-              }}
-            >
-              <Sparkles size={15} /> AI Draft Studio
-            </button>
             {(() => {
               const isLightSidebar =
                 theme === 'light' ||
@@ -2190,7 +2171,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                     cursor: 'pointer',
                   }}
                 >
-                  <HelpCircle size={13} /> Help
+                  <Sparkles size={13} /> Help &amp; AI
                 </button>
                 {user?.isAdmin && (
                   <button 
@@ -4622,55 +4603,6 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 );
               })}
             </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowMobileMoreMenu(false);
-                openAiGuideHelper('');
-              }}
-              className="interactive-press"
-              style={{
-                width: '100%',
-                padding: '12px 14px',
-                borderRadius: '12px',
-                background: 'rgba(139, 92, 246, 0.12)',
-                border: '1px solid rgba(139, 92, 246, 0.32)',
-                color: '#a78bfa',
-                fontWeight: 800,
-                fontSize: '0.84rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '8px',
-                cursor: 'pointer',
-              }}
-            >
-              <HelpCircle size={17} /> Ask AI: How Do I Do Something?
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setShowMobileMoreMenu(false);
-                setShowAICoPilot(true);
-              }}
-              className="btn btn-primary interactive-press"
-              style={{
-                width: '100%',
-                padding: '11px 14px',
-                borderRadius: '12px',
-                color: '#FFFFFF',
-                fontWeight: 800,
-                fontSize: '0.84rem',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '7px',
-              }}
-            >
-              <Sparkles size={16} /> Open AI Co-Pilot Studio
-            </button>
 
             {(() => {
               const isLightSheet =

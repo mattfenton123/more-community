@@ -4,7 +4,6 @@ import {
   MagnifyingGlass as Search,
   Sparkle as Sparkles,
   ArrowRight,
-  Question as HelpCircle,
   CheckCircle as CheckCircle2,
   Lightning as Zap,
 } from '@phosphor-icons/react';
@@ -153,13 +152,13 @@ const LEADER_GUIDES = [
   },
 ];
 
-const QUICK_CHIPS = [
-  'Set up a waiver',
-  'Create weekly meetup',
-  'Take donations',
-  'Weather swap alert',
-  'Hand over club',
-  'Add co-leader',
+const COMPACT_SHORTCUTS = [
+  { id: 'create_event', icon: '📅', label: 'Create a Meetup or Series', action: { type: 'create_event' } },
+  { id: 'waiver', icon: '🛡️', label: 'Digital Member Waiver & Signed Log', moduleId: 'waiver', action: { type: 'activate_module', moduleId: 'waiver' } },
+  { id: 'fundraising', icon: '💛', label: 'Donate, JustGiving & Merch Links', action: { type: 'tab', tab: 'monetisation' } },
+  { id: 'handover', icon: '🤝', label: 'Hand Over Club or Listing Mode', action: { type: 'settings_group', group: 'advanced' } },
+  { id: 'people', icon: '👥', label: 'Co-Leaders, Members & Waivers', action: { type: 'tab', tab: 'people' } },
+  { id: 'outdoor', icon: '🧭', label: 'what3words & Weather Swap Alerts', moduleId: 'outdoor', action: { type: 'activate_module', moduleId: 'outdoor' } },
 ];
 
 export default function LeaderGuideHelperModal({
@@ -179,10 +178,11 @@ export default function LeaderGuideHelperModal({
   }, [isOpen, initialPrompt]);
 
   const activeModules = getEnabledModules(community);
+  const trimmedQuery = query.trim();
 
   const rankedGuides = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return LEADER_GUIDES.slice(0, 6);
+    const q = trimmedQuery.toLowerCase();
+    if (!q) return [];
     const tokens = q.split(/\s+/).filter((t) => t.length > 1);
     const scored = LEADER_GUIDES.map((g) => {
       const hay = `${g.title} ${g.answer} ${g.keywords.join(' ')}`.toLowerCase();
@@ -196,19 +196,15 @@ export default function LeaderGuideHelperModal({
     })
       .filter((g) => g.score > 0)
       .sort((a, b) => b.score - a.score);
-    return scored.length > 0 ? scored.slice(0, 5) : LEADER_GUIDES.slice(0, 4);
-  }, [query]);
+    return scored.length > 0 ? scored.slice(0, 4) : LEADER_GUIDES.slice(0, 3);
+  }, [trimmedQuery]);
 
   if (!isOpen) return null;
 
   return (
-    <BaseModal isOpen={isOpen} onClose={onClose} maxWidth="600px" title="✨ Leader Help & Quick Actions">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-          Tell me what you want to do — I&apos;ll take you straight to the right screen or turn the tool on for you in one click.
-        </p>
-
-        {/* Search / Ask Box */}
+    <BaseModal isOpen={isOpen} onClose={onClose} maxWidth="520px" title="✨ Help & AI">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        {/* Spotlight Search / Ask Input */}
         <div style={{ position: 'relative' }}>
           <Search
             size={16}
@@ -219,7 +215,7 @@ export default function LeaderGuideHelperModal({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ask e.g. 'How do I add a waiver?' or 'How do I hand over my club?'"
+            placeholder="What do you want to do? (e.g. waiver, event, handover)"
             autoFocus
             style={{
               width: '100%',
@@ -228,115 +224,161 @@ export default function LeaderGuideHelperModal({
               border: '1.5px solid var(--brand-accent)',
               background: 'var(--surface-elevated)',
               color: 'var(--ink-primary)',
-              fontSize: '0.9rem',
+              fontSize: '0.88rem',
               boxSizing: 'border-box',
             }}
           />
         </div>
 
-        {/* Quick Chips */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-          {QUICK_CHIPS.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              onClick={() => setQuery(chip)}
-              style={{
-                padding: '5px 10px',
-                borderRadius: '99px',
-                fontSize: '0.73rem',
-                fontWeight: 700,
-                background: 'var(--surface-elevated)',
-                border: '1px solid var(--hairline-border-strong)',
-                color: 'var(--ink-secondary)',
-                cursor: 'pointer',
-              }}
-            >
-              {chip}
-            </button>
-          ))}
-        </div>
-
-        {/* Matched Guides with 1-Click Executable Actions */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '9px', maxHeight: '380px', overflowY: 'auto', paddingRight: '2px' }}>
-          {rankedGuides.map((g) => (
-            <div
-              key={g.id}
-              style={{
-                padding: '13px 14px',
-                borderRadius: '14px',
-                background: 'var(--surface-elevated)',
-                border: '1px solid var(--hairline-border)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '8px',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, fontSize: '0.88rem', color: 'var(--ink-primary)' }}>
-                  <span style={{ fontSize: '1.1rem' }}>{g.icon}</span>
-                  <span>{g.title}</span>
-                </div>
-                {g.actions.some((a) => a.moduleId && activeModules.includes(a.moduleId)) && (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.67rem', fontWeight: 800, padding: '2px 7px', borderRadius: '99px', background: 'rgba(16, 185, 129, 0.14)', color: '#10b981', whiteSpace: 'nowrap' }}>
-                    <CheckCircle2 size={11} /> Active
+        {/* Default State: Ultra-Clean 1-Line Mobile-Friendly Action Rows */}
+        {!trimmedQuery ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            {COMPACT_SHORTCUTS.map((item) => {
+              const isOn = item.moduleId && activeModules.includes(item.moduleId);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    onExecuteAction?.(item.action);
+                    onClose?.();
+                  }}
+                  className="interactive-press"
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    padding: '11px 13px',
+                    borderRadius: '12px',
+                    background: 'var(--surface-elevated)',
+                    border: '1px solid var(--hairline-border)',
+                    color: 'var(--ink-primary)',
+                    fontSize: '0.84rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                  }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px', minWidth: 0 }}>
+                    <span style={{ fontSize: '1.05rem', flexShrink: 0 }}>{item.icon}</span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
                   </span>
-                )}
-              </div>
-              <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.48 }}>
-                {g.answer}
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px', paddingTop: '2px' }}>
-                {g.actions.map((act, idx) => {
-                  const isModActive = act.moduleId && activeModules.includes(act.moduleId);
-                  const label = isModActive ? act.label.replace(/^Activate\s*&?\s*/i, 'Open ') : act.label;
-                  return (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        onExecuteAction?.(act);
-                        onClose?.();
-                      }}
-                      className={act.primary ? 'btn btn-primary interactive-press' : 'btn btn-outline interactive-press'}
-                      style={{
-                        padding: '6px 12px',
-                        borderRadius: '9px',
-                        fontSize: '0.76rem',
-                        fontWeight: 800,
-                        color: act.primary ? '#FFFFFF' : 'var(--ink-primary)',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                      }}
-                    >
-                      <Zap size={12} /> {label} <ArrowRight size={12} />
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Escalation to Full AI Co-Pilot Studio */}
-        {typeof onOpenFullCoPilot === 'function' && (
-          <div style={{ paddingTop: '10px', borderTop: '1px solid var(--hairline-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
-              <HelpCircle size={14} /> Want AI to write an event, announcement, or safety doc for you?
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                onClose?.();
-                onOpenFullCoPilot();
-              }}
-              className="btn btn-outline interactive-press"
-              style={{ padding: '6px 12px', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px', color: '#a78bfa', borderColor: 'rgba(139, 92, 246, 0.35)' }}
-            >
-              <Sparkles size={13} /> Open Full AI Studio
-            </button>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                    {isOn && (
+                      <span style={{ fontSize: '0.66rem', fontWeight: 800, padding: '2px 6px', borderRadius: '99px', background: 'rgba(16, 185, 129, 0.14)', color: '#10b981' }}>
+                        On
+                      </span>
+                    )}
+                    <ArrowRight size={14} color="var(--ink-muted)" />
+                  </span>
+                </button>
+              );
+            })}
           </div>
+        ) : (
+          /* Typed Query State: Focused 1-Sentence Answers + Direct Action Buttons */
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '340px', overflowY: 'auto' }}>
+            {rankedGuides.map((g) => (
+              <div
+                key={g.id}
+                style={{
+                  padding: '12px 13px',
+                  borderRadius: '13px',
+                  background: 'var(--surface-elevated)',
+                  border: '1px solid var(--hairline-border)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '7px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontWeight: 800, fontSize: '0.86rem', color: 'var(--ink-primary)' }}>
+                    <span>{g.icon}</span>
+                    <span>{g.title}</span>
+                  </div>
+                  {g.actions.some((a) => a.moduleId && activeModules.includes(a.moduleId)) && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.66rem', fontWeight: 800, padding: '2px 7px', borderRadius: '99px', background: 'rgba(16, 185, 129, 0.14)', color: '#10b981', whiteSpace: 'nowrap' }}>
+                      <CheckCircle2 size={11} /> Active
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                  {g.answer}
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                  {g.actions.map((act, idx) => {
+                    const isModActive = act.moduleId && activeModules.includes(act.moduleId);
+                    const label = isModActive ? act.label.replace(/^Activate\s*&?\s*/i, 'Open ') : act.label;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          onExecuteAction?.(act);
+                          onClose?.();
+                        }}
+                        className={act.primary ? 'btn btn-primary interactive-press' : 'btn btn-outline interactive-press'}
+                        style={{
+                          padding: '6px 11px',
+                          borderRadius: '9px',
+                          fontSize: '0.75rem',
+                          fontWeight: 800,
+                          color: act.primary ? '#FFFFFF' : 'var(--ink-primary)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                        }}
+                      >
+                        <Zap size={12} /> {label} <ArrowRight size={12} />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Unified AI Draft Studio Launcher */}
+        {typeof onOpenFullCoPilot === 'function' && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose?.();
+              onOpenFullCoPilot();
+            }}
+            className="interactive-press"
+            style={{
+              width: '100%',
+              marginTop: '2px',
+              padding: '11px 13px',
+              borderRadius: '12px',
+              background: 'rgba(139, 92, 246, 0.1)',
+              border: '1px solid rgba(139, 92, 246, 0.32)',
+              color: '#a78bfa',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              cursor: 'pointer',
+              textAlign: 'left',
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+              <Sparkles size={16} />
+              <span>
+                <span style={{ display: 'block', fontSize: '0.82rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
+                  AI Draft Studio
+                </span>
+                <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--ink-secondary)' }}>
+                  Write an event, announcement, or recap with AI
+                </span>
+              </span>
+            </span>
+            <ArrowRight size={14} color="#a78bfa" />
+          </button>
         )}
       </div>
     </BaseModal>

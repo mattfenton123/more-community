@@ -1,6 +1,6 @@
 "use client";
 import React, { useState, useEffect, useMemo, useId } from 'react';
-import { EnvelopeSimple as Mail, FloppyDisk as Save, PaperPlaneRight as Send, ArrowCounterClockwise as RotateCcw, Eye, Ticket, Users, Clock } from '@phosphor-icons/react';
+import { EnvelopeSimple as Mail, FloppyDisk as Save, PaperPlaneRight as Send, ArrowCounterClockwise as RotateCcw, Eye, Ticket, Clock, CaretDown as ChevronDown, CaretUp as ChevronUp, SlidersHorizontal } from '@phosphor-icons/react';
 import { supabase } from '../../lib/supabaseClient';
 import {
   getCommunityEmailSettingsAction,
@@ -54,6 +54,8 @@ export default function LeaderEmailStudio({
   const [sendingTest, setSendingTest] = useState(false);
   const [sendingNow, setSendingNow] = useState(false);
   const [confirmSendNow, setConfirmSendNow] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
+  const [showAdvancedWording, setShowAdvancedWording] = useState(false);
 
   const communityId = community?.id;
 
@@ -220,47 +222,47 @@ export default function LeaderEmailStudio({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       {/* Sub-tabs + Sunday Auto-Send Switch */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-        <div style={{ display: 'inline-flex', gap: '6px', background: 'var(--surface-elevated)', padding: '4px', borderRadius: '12px', border: '1px solid var(--hairline-border)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+        <div style={{ display: 'inline-flex', gap: '4px', background: 'var(--surface-elevated)', padding: '3px', borderRadius: '11px', border: '1px solid var(--hairline-border)' }}>
           <button
             type="button"
-            onClick={() => setSubTab('roundup')}
+            onClick={() => { setSubTab('roundup'); setConfirmSendNow(false); }}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px',
-              padding: '7px 12px',
-              borderRadius: '9px',
+              gap: '5px',
+              padding: '6px 11px',
+              borderRadius: '8px',
               border: 'none',
               background: subTab === 'roundup' ? 'var(--brand-accent)' : 'transparent',
               color: subTab === 'roundup' ? '#FFFFFF' : 'var(--ink-secondary)',
-              fontSize: '0.78rem',
+              fontSize: '0.76rem',
               fontWeight: 700,
               cursor: 'pointer',
             }}
           >
-            <Mail size={14} /> Weekly Roundup
+            <Mail size={13} /> Sunday Roundup
           </button>
           <button
             type="button"
-            onClick={() => setSubTab('rsvp')}
+            onClick={() => { setSubTab('rsvp'); setConfirmSendNow(false); }}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
-              gap: '6px',
-              padding: '7px 12px',
-              borderRadius: '9px',
+              gap: '5px',
+              padding: '6px 11px',
+              borderRadius: '8px',
               border: 'none',
               background: subTab === 'rsvp' ? 'var(--brand-accent)' : 'transparent',
               color: subTab === 'rsvp' ? '#FFFFFF' : 'var(--ink-secondary)',
-              fontSize: '0.78rem',
+              fontSize: '0.76rem',
               fontWeight: 700,
               cursor: 'pointer',
             }}
           >
-            <Ticket size={14} /> RSVP Confirmation Note
+            <Ticket size={13} /> RSVP Note
           </button>
         </div>
 
@@ -274,13 +276,13 @@ export default function LeaderEmailStudio({
           style={{
             display: 'inline-flex',
             alignItems: 'center',
-            gap: '8px',
-            padding: '6px 12px',
+            gap: '6px',
+            padding: '5px 11px',
             borderRadius: '999px',
             border: config.weeklyEnabled ? '1px solid rgba(22, 163, 74, 0.35)' : '1px solid var(--hairline-border-strong)',
             background: config.weeklyEnabled ? 'rgba(22, 163, 74, 0.12)' : 'var(--surface-elevated)',
             color: config.weeklyEnabled ? '#16a34a' : 'var(--ink-secondary)',
-            fontSize: '0.75rem',
+            fontSize: '0.74rem',
             fontWeight: 700,
             cursor: 'pointer',
           }}
@@ -289,297 +291,287 @@ export default function LeaderEmailStudio({
         </button>
       </div>
 
-      {/* Main 2-column Studio */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))', gap: '18px', alignItems: 'start' }}>
-        {/* Left Column: Editor */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '11px' }}>
-          {subTab === 'roundup' ? (
-            <>
-              <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                Placeholders: <code>{'{name}'}</code>, <code>{'{community}'}</code>, <code>{'{count}'}</code>, <code>{'{meetup_word}'}</code>
-                {lastWeeklySentAt && (
-                  <span> · Last Sunday send: {new Date(lastWeeklySentAt).toLocaleDateString('en-GB')}</span>
-                )}
-              </div>
+      {/* Main Clean Editor */}
+      {subTab === 'roundup' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.48 }}>
+            More automatically emails opted-in members every Sunday with your upcoming sessions.
+            {lastWeeklySentAt && (
+              <span style={{ color: 'var(--ink-muted)' }}> · Last sent {new Date(lastWeeklySentAt).toLocaleDateString('en-GB')}</span>
+            )}
+          </div>
 
-              <div>
-                <label htmlFor={`${idPrefix}-subject`} style={labelStyle}>Email Subject Line</label>
-                <input
-                  id={`${idPrefix}-subject`}
-                  name="subjectTemplate"
-                  type="text"
-                  value={config.subjectTemplate}
-                  onChange={(e) => setConfig((p) => ({ ...p, subjectTemplate: e.target.value }))}
-                  style={inputStyle}
-                />
-              </div>
+          <div>
+            <label htmlFor={`${idPrefix}-leader-note-body`} style={labelStyle}>
+              This Week&apos;s Leader Note (Optional)
+            </label>
+            <textarea
+              id={`${idPrefix}-leader-note-body`}
+              name="leaderNoteBody"
+              rows={3}
+              placeholder="Add an optional personal note, shout-out, or reminder to include in Sunday's roundup — leave blank for the standard email..."
+              value={config.leaderNoteBody}
+              onChange={(e) => setConfig((p) => ({
+                ...p,
+                leaderNoteBody: e.target.value,
+                leaderNoteTitle: p.leaderNoteTitle || (e.target.value.trim() ? 'A Note From Your Host' : ''),
+              }))}
+              style={{ ...inputStyle, resize: 'vertical' }}
+            />
+          </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(140px, 100%), 1fr))', gap: '10px' }}>
-                <div>
-                  <label htmlFor={`${idPrefix}-eyebrow`} style={labelStyle}>Header Label</label>
-                  <input
-                    id={`${idPrefix}-eyebrow`}
-                    name="headerEyebrow"
-                    type="text"
-                    value={config.headerEyebrow}
-                    onChange={(e) => setConfig((p) => ({ ...p, headerEyebrow: e.target.value }))}
-                    style={inputStyle}
-                  />
-                </div>
-                <div>
-                  <label htmlFor={`${idPrefix}-events-heading`} style={labelStyle}>Events Section Heading</label>
-                  <input
-                    id={`${idPrefix}-events-heading`}
-                    name="eventsSectionTitle"
-                    type="text"
-                    value={config.eventsSectionTitle}
-                    onChange={(e) => setConfig((p) => ({ ...p, eventsSectionTitle: e.target.value }))}
-                    style={inputStyle}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor={`${idPrefix}-greeting`} style={labelStyle}>Greeting Headline</label>
-                <input
-                  id={`${idPrefix}-greeting`}
-                  name="greetingTemplate"
-                  type="text"
-                  value={config.greetingTemplate}
-                  onChange={(e) => setConfig((p) => ({ ...p, greetingTemplate: e.target.value }))}
-                  style={inputStyle}
-                />
-              </div>
-
-              <div>
-                <label htmlFor={`${idPrefix}-intro`} style={labelStyle}>Intro Paragraph</label>
-                <textarea
-                  id={`${idPrefix}-intro`}
-                  name="introText"
-                  rows={2}
-                  value={config.introText}
-                  onChange={(e) => setConfig((p) => ({ ...p, introText: e.target.value }))}
-                  style={{ ...inputStyle, resize: 'vertical' }}
-                />
-              </div>
-
-              <div style={{ padding: '12px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <label htmlFor={`${idPrefix}-leader-note-title`} style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--brand-accent)' }}>
-                  Optional Leader&apos;s Note / Weekly Spotlight
-                </label>
-                <input
-                  id={`${idPrefix}-leader-note-title`}
-                  name="leaderNoteTitle"
-                  type="text"
-                  placeholder="Banner title (e.g. This Week's Spotlight — leave blank to hide)"
-                  value={config.leaderNoteTitle}
-                  onChange={(e) => setConfig((p) => ({ ...p, leaderNoteTitle: e.target.value }))}
-                  style={inputStyle}
-                />
-                <textarea
-                  id={`${idPrefix}-leader-note-body`}
-                  name="leaderNoteBody"
-                  aria-label="Optional leader's note or weekly spotlight message"
-                  rows={3}
-                  placeholder="Write a personal note, shout-out, or announcement for your members..."
-                  value={config.leaderNoteBody}
-                  onChange={(e) => setConfig((p) => ({ ...p, leaderNoteBody: e.target.value }))}
-                  style={{ ...inputStyle, resize: 'vertical' }}
-                />
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(140px, 100%), 1fr))', gap: '10px' }}>
-                <div>
-                  <label htmlFor={`${idPrefix}-cta`} style={labelStyle}>Bottom Button Label</label>
-                  <input
-                    id={`${idPrefix}-cta`}
-                    name="ctaButtonText"
-                    type="text"
-                    value={config.ctaButtonText}
-                    onChange={(e) => setConfig((p) => ({ ...p, ctaButtonText: e.target.value }))}
-                    style={inputStyle}
-                  />
-                </div>
-                <div>
-                  <label htmlFor={`${idPrefix}-footer`} style={labelStyle}>Footer Note</label>
-                  <input
-                    id={`${idPrefix}-footer`}
-                    name="footerNote"
-                    type="text"
-                    value={config.footerNote}
-                    onChange={(e) => setConfig((p) => ({ ...p, footerNote: e.target.value }))}
-                    style={inputStyle}
-                  />
-                </div>
-              </div>
-            </>
-          ) : (
-            <>
-              <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-                Add an optional host note that appears automatically inside every <strong>Ticket / RSVP Confirmation email</strong> when someone books an event in <strong>{community?.name}</strong>.
-              </div>
-
-              <div>
-                <label htmlFor={`${idPrefix}-rsvp-title`} style={labelStyle}>Host Note Heading</label>
-                <input
-                  id={`${idPrefix}-rsvp-title`}
-                  name="rsvpNoteTitle"
-                  type="text"
-                  placeholder="A Note From Your Host"
-                  value={config.rsvpNoteTitle}
-                  onChange={(e) => setConfig((p) => ({ ...p, rsvpNoteTitle: e.target.value }))}
-                  style={inputStyle}
-                />
-              </div>
-
-              <div>
-                <label htmlFor={`${idPrefix}-rsvp-body`} style={labelStyle}>Custom RSVP Confirmation Message</label>
-                <textarea
-                  id={`${idPrefix}-rsvp-body`}
-                  name="rsvpNoteBody"
-                  rows={5}
-                  placeholder="e.g. Free parking is available by the main gate. Wear comfy trainers and look for the orange banner — message our group chat if you're running late!"
-                  value={config.rsvpNoteBody}
-                  onChange={(e) => setConfig((p) => ({ ...p, rsvpNoteBody: e.target.value }))}
-                  style={{ ...inputStyle, resize: 'vertical' }}
-                />
-                <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', marginTop: '4px' }}>
-                  Leave blank to hide this box on confirmation emails.
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* Action Buttons */}
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', paddingTop: '6px' }}>
+          {/* Primary Action Row */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             <button
               type="button"
               onClick={handleSave}
               disabled={saving}
               className="btn btn-primary interactive-press"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '10px 15px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700, color: '#FFFFFF' }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 15px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700, color: '#FFFFFF' }}
             >
-              <Save size={14} /> {saving ? 'Saving...' : 'Save Settings'}
+              <Save size={14} /> {saving ? 'Saving...' : 'Save'}
             </button>
 
-            {subTab === 'roundup' && (
-              <>
-                <button
-                  type="button"
-                  onClick={handleSendTest}
-                  disabled={sendingTest}
-                  className="btn btn-outline interactive-press"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '10px 13px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700 }}
-                >
-                  <Send size={14} /> {sendingTest ? 'Sending...' : 'Send Test to Me'}
-                </button>
+            <button
+              type="button"
+              onClick={() => setShowPreview((v) => !v)}
+              className="btn btn-outline interactive-press"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '9px 12px', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 700 }}
+            >
+              <Eye size={14} /> {showPreview ? 'Hide Preview' : 'Preview Email'}
+            </button>
 
-                <button
-                  type="button"
-                  onClick={() => setConfig((prev) => ({ ...DEFAULT_COMMUNITY_EMAIL_CONFIG, rsvpNoteTitle: prev.rsvpNoteTitle, rsvpNoteBody: prev.rsvpNoteBody }))}
-                  className="interactive-press"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    padding: '10px 11px',
-                    borderRadius: '10px',
-                    background: 'transparent',
-                    border: '1px solid var(--hairline-border)',
-                    color: 'var(--ink-secondary)',
-                    fontSize: '0.76rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <RotateCcw size={13} /> Reset
-                </button>
-              </>
+            {!cooldownInfo.active && !confirmSendNow && (
+              <button
+                type="button"
+                onClick={() => setConfirmSendNow(true)}
+                className="interactive-press"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '9px 12px',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(235, 87, 56, 0.38)',
+                  background: 'rgba(235, 87, 56, 0.09)',
+                  color: 'var(--brand-accent)',
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                <Send size={13} /> Send Now
+              </button>
+            )}
+
+            {cooldownInfo.active && (
+              <span style={{ fontSize: '0.73rem', color: 'var(--ink-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <Clock size={12} /> Sent recently ({cooldownInfo.hoursLeft}h cooldown)
+              </span>
             )}
           </div>
 
-          {/* Send Now to Members (2-step confirm + 24h cooldown) */}
-          {subTab === 'roundup' && (
-            <div style={{ marginTop: '4px', padding: '12px 14px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                  <Users size={14} color="var(--brand-accent)" /> Send Now to Members
-                </div>
-                <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  <Clock size={12} /> Max 1 send per 24h · respects unsubscribes
-                </span>
-              </div>
-
-              {cooldownInfo.active ? (
-                <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
-                  Already sent recently — you can send another manual email in about <strong>{cooldownInfo.hoursLeft} hour{cooldownInfo.hoursLeft === 1 ? '' : 's'}</strong>.
-                </div>
-              ) : !confirmSendNow ? (
+          {/* 2-Step Send Confirmation Bar */}
+          {confirmSendNow && !cooldownInfo.active && (
+            <div style={{ padding: '10px 12px', borderRadius: '11px', background: 'rgba(235, 87, 56, 0.08)', border: '1px solid rgba(235, 87, 56, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.78rem', color: 'var(--ink-primary)', fontWeight: 600 }}>
+                Email all opted-in members of {community?.name} now? (Max 1 send per 24h)
+              </span>
+              <div style={{ display: 'flex', gap: '6px' }}>
                 <button
                   type="button"
-                  onClick={() => setConfirmSendNow(true)}
-                  className="interactive-press"
-                  style={{
-                    alignSelf: 'flex-start',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '8px 14px',
-                    borderRadius: '10px',
-                    border: '1px solid rgba(235, 87, 56, 0.4)',
-                    background: 'rgba(235, 87, 56, 0.1)',
-                    color: 'var(--brand-accent)',
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                  }}
+                  onClick={handleSendNow}
+                  disabled={sendingNow}
+                  className="btn btn-primary interactive-press"
+                  style={{ padding: '6px 13px', borderRadius: '8px', fontSize: '0.76rem', fontWeight: 700, color: '#FFFFFF' }}
                 >
-                  <Send size={13} /> Send This Email to Members Now
+                  {sendingNow ? 'Sending...' : 'Confirm & Send'}
                 </button>
-              ) : (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '0.78rem', color: 'var(--ink-primary)', fontWeight: 600 }}>
-                    Ready to email all opted-in members of {community?.name}?
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleSendNow}
-                    disabled={sendingNow}
-                    className="btn btn-primary interactive-press"
-                    style={{ padding: '7px 14px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF' }}
-                  >
-                    {sendingNow ? 'Sending...' : 'Confirm & Send'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmSendNow(false)}
-                    disabled={sendingNow}
-                    style={{
-                      padding: '7px 12px',
-                      borderRadius: '9px',
-                      border: '1px solid var(--hairline-border)',
-                      background: 'transparent',
-                      color: 'var(--ink-secondary)',
-                      fontSize: '0.76rem',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setConfirmSendNow(false)}
+                  disabled={sendingNow}
+                  style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid var(--hairline-border)', background: 'transparent', color: 'var(--ink-secondary)', fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           )}
-        </div>
 
-        {/* Right Column: Live HTML Preview */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <span style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-            <Eye size={13} /> Live Preview ({subTab === 'roundup' ? (usingLiveData ? 'Your Upcoming Events' : 'Sample Events') : 'RSVP Ticket Email'})
+          {/* Collapsed Advanced Template Wording Toggle */}
+          <div style={{ borderTop: '1px solid var(--hairline-border)', paddingTop: '8px' }}>
+            <button
+              type="button"
+              onClick={() => setShowAdvancedWording((v) => !v)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                background: 'none',
+                border: 'none',
+                padding: '2px 0',
+                color: 'var(--ink-secondary)',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              <SlidersHorizontal size={13} />
+              Customise Email Wording &amp; Test (Advanced)
+              {showAdvancedWording ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+            </button>
+
+            {showAdvancedWording && (
+              <div style={{ marginTop: '10px', padding: '12px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div style={{ fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
+                  Available placeholders: <code>{'{name}'}</code>, <code>{'{community}'}</code>, <code>{'{count}'}</code>, <code>{'{meetup_word}'}</code>
+                </div>
+                <div>
+                  <label htmlFor={`${idPrefix}-subject`} style={labelStyle}>Subject Line</label>
+                  <input
+                    id={`${idPrefix}-subject`}
+                    name="subjectTemplate"
+                    type="text"
+                    value={config.subjectTemplate}
+                    onChange={(e) => setConfig((p) => ({ ...p, subjectTemplate: e.target.value }))}
+                    style={inputStyle}
+                  />
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: '8px' }}>
+                  <div>
+                    <label htmlFor={`${idPrefix}-greeting`} style={labelStyle}>Greeting Headline</label>
+                    <input
+                      id={`${idPrefix}-greeting`}
+                      name="greetingTemplate"
+                      type="text"
+                      value={config.greetingTemplate}
+                      onChange={(e) => setConfig((p) => ({ ...p, greetingTemplate: e.target.value }))}
+                      style={inputStyle}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`${idPrefix}-leader-note-title`} style={labelStyle}>Leader Note Heading</label>
+                    <input
+                      id={`${idPrefix}-leader-note-title`}
+                      name="leaderNoteTitle"
+                      type="text"
+                      placeholder="A Note From Your Host"
+                      value={config.leaderNoteTitle}
+                      onChange={(e) => setConfig((p) => ({ ...p, leaderNoteTitle: e.target.value }))}
+                      style={inputStyle}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label htmlFor={`${idPrefix}-intro`} style={labelStyle}>Intro Line</label>
+                  <textarea
+                    id={`${idPrefix}-intro`}
+                    name="introText"
+                    rows={2}
+                    value={config.introText}
+                    onChange={(e) => setConfig((p) => ({ ...p, introText: e.target.value }))}
+                    style={{ ...inputStyle, resize: 'vertical' }}
+                  />
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(150px, 100%), 1fr))', gap: '8px' }}>
+                  <div>
+                    <label htmlFor={`${idPrefix}-cta`} style={labelStyle}>Button Label</label>
+                    <input
+                      id={`${idPrefix}-cta`}
+                      name="ctaButtonText"
+                      type="text"
+                      value={config.ctaButtonText}
+                      onChange={(e) => setConfig((p) => ({ ...p, ctaButtonText: e.target.value }))}
+                      style={inputStyle}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`${idPrefix}-footer`} style={labelStyle}>Footer Note</label>
+                    <input
+                      id={`${idPrefix}-footer`}
+                      name="footerNote"
+                      type="text"
+                      value={config.footerNote}
+                      onChange={(e) => setConfig((p) => ({ ...p, footerNote: e.target.value }))}
+                      style={inputStyle}
+                    />
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', paddingTop: '2px' }}>
+                  <button
+                    type="button"
+                    onClick={handleSendTest}
+                    disabled={sendingTest}
+                    className="btn btn-outline interactive-press"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '7px 11px', borderRadius: '8px', fontSize: '0.75rem', fontWeight: 700 }}
+                  >
+                    <Send size={12} /> {sendingTest ? 'Sending...' : 'Send Test to Me'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfig((prev) => ({ ...DEFAULT_COMMUNITY_EMAIL_CONFIG, rsvpNoteTitle: prev.rsvpNoteTitle, rsvpNoteBody: prev.rsvpNoteBody }))}
+                    className="interactive-press"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '7px 10px', borderRadius: '8px', background: 'transparent', border: '1px solid var(--hairline-border)', color: 'var(--ink-secondary)', fontSize: '0.74rem', fontWeight: 600, cursor: 'pointer' }}
+                  >
+                    <RotateCcw size={12} /> Reset Defaults
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.48 }}>
+            Optional note included automatically in every <strong>booking / RSVP confirmation email</strong> (e.g. parking, where to meet, or what to bring).
+          </div>
+          <div>
+            <label htmlFor={`${idPrefix}-rsvp-body`} style={labelStyle}>Booking Confirmation Note (Optional)</label>
+            <textarea
+              id={`${idPrefix}-rsvp-body`}
+              name="rsvpNoteBody"
+              rows={4}
+              placeholder="e.g. Free parking by the main gate — arrive 5 mins early for a quick welcome chat!"
+              value={config.rsvpNoteBody}
+              onChange={(e) => setConfig((p) => ({
+                ...p,
+                rsvpNoteBody: e.target.value,
+                rsvpNoteTitle: p.rsvpNoteTitle || 'A Note From Your Host',
+              }))}
+              style={{ ...inputStyle, resize: 'vertical' }}
+            />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving}
+              className="btn btn-primary interactive-press"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '9px 15px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700, color: '#FFFFFF' }}
+            >
+              <Save size={14} /> {saving ? 'Saving...' : 'Save Note'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowPreview((v) => !v)}
+              className="btn btn-outline interactive-press"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '9px 12px', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 700 }}
+            >
+              <Eye size={14} /> {showPreview ? 'Hide Preview' : 'Preview Ticket Email'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* On-Demand Email Preview (hidden by default for clean mobile/desktop UX) */}
+      {showPreview && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '4px' }}>
+          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <Eye size={12} /> Preview ({subTab === 'roundup' ? (usingLiveData ? 'Your Upcoming Events' : 'Sample Events') : 'RSVP Confirmation'})
           </span>
           {subTab === 'roundup' && (
-            <div style={{ padding: '8px 12px', borderRadius: '10px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', fontSize: '0.76rem', color: 'var(--ink-secondary)' }}>
+            <div style={{ padding: '7px 11px', borderRadius: '9px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>
               <strong style={{ color: 'var(--ink-primary)' }}>Subject:</strong> {roundupPreview.subject}
             </div>
           )}
@@ -589,14 +581,14 @@ export default function LeaderEmailStudio({
             srcDoc={subTab === 'roundup' ? roundupPreview.html : rsvpPreviewHtml}
             style={{
               width: '100%',
-              height: '540px',
-              borderRadius: '14px',
+              height: '440px',
+              borderRadius: '12px',
               border: '1px solid var(--hairline-border-strong)',
               background: '#0e0e0e',
             }}
           />
         </div>
-      </div>
+      )}
     </div>
   );
 }
