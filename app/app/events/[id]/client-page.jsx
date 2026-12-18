@@ -2612,14 +2612,54 @@ export default function EventClient({ id }) {
                   {canSeeSecretLocation && (eventExtras.w3w || eventExtras.parking || eventExtras.backupVenue || eventExtras.leadOnDuty) && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '6px' }}>
                       {eventExtras.w3w && (
-                        <a
-                          href={getWhat3WordsUrl(eventExtras.w3w)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '99px', background: 'rgba(239, 68, 68, 0.14)', border: '1px solid rgba(239, 68, 68, 0.35)', color: '#f87171', fontSize: '0.72rem', fontWeight: 800, textDecoration: 'none' }}
-                        >
-                          /// {eventExtras.w3w} <ExternalLink size={10} />
-                        </a>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                          <a
+                            href={getWhat3WordsUrl(eventExtras.w3w)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Open exact 3m × 3m meeting pin in what3words"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              padding: '4px 10px',
+                              borderRadius: '99px',
+                              background: 'var(--surface-elevated)',
+                              border: '1px solid rgba(225, 31, 38, 0.45)',
+                              color: 'var(--ink-primary)',
+                              fontSize: '0.74rem',
+                              fontWeight: 700,
+                              textDecoration: 'none',
+                            }}
+                          >
+                            <span style={{ color: '#E11F26', fontWeight: 900, letterSpacing: '-0.04em' }}>///</span>
+                            <span style={{ color: 'var(--ink-muted)', fontWeight: 600 }}>what3words:</span>
+                            <span style={{ fontWeight: 800 }}>{eventExtras.w3w}</span>
+                            <ExternalLink size={11} color="#E11F26" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await navigator.clipboard.writeText(`///${eventExtras.w3w}`);
+                                toast.success('Copied what3words ✓', `///${eventExtras.w3w} copied — paste into what3words or SatNav.`);
+                              } catch {}
+                            }}
+                            title="Copy 3-word address"
+                            style={{
+                              padding: '4px 8px',
+                              borderRadius: '99px',
+                              background: 'var(--surface-elevated)',
+                              border: '1px solid var(--hairline-border-strong)',
+                              color: 'var(--ink-secondary)',
+                              fontSize: '0.7rem',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Copy
+                          </button>
+                        </div>
                       )}
                       {eventExtras.leadOnDuty && (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '99px', background: 'rgba(56, 189, 248, 0.14)', border: '1px solid rgba(56, 189, 248, 0.32)', color: '#38bdf8', fontSize: '0.72rem', fontWeight: 700 }}>

@@ -31,6 +31,8 @@ import {
   UK_NATIONS_AND_REGIONS,
 } from '../lib/location';
 import { getCommunityPath, getCommunitySlug } from '../lib/communityLinks';
+import { getEventPath } from '../lib/eventLinks';
+import { isEventUpcoming } from '../lib/calendar';
 import { isCommunityPubliclyListed, isCommunityDirectory } from '../lib/communityVisibility';
 import { useToast } from '../components/Toast';
 import AppHeader from '../components/AppHeader';
@@ -1139,6 +1141,96 @@ export default function PartnerHub() {
                 </div>
               </div>
             )}
+
+            {/* Multi-Club Collab Events — Sponsor All Co-Hosting Clubs in One Pitch */}
+            {isSponsorTab && (() => {
+              const collabShowcases = (events || [])
+                .filter((ev) => {
+                  if (!ev || ev.status === 'cancelled' || ev.status === 'proposed') return false;
+                  if (!isEventUpcoming(ev)) return false;
+                  const partners = Array.isArray(ev.collabCommunityIds) ? ev.collabCommunityIds.filter(Boolean) : [];
+                  return partners.length > 0;
+                })
+                .map((ev) => {
+                  const clubIds = Array.from(new Set([ev.communityId, ...(ev.collabCommunityIds || [])].filter(Boolean)));
+                  const clubs = clubIds.map((cid) => (communities || []).find((c) => c.id === cid)).filter(Boolean);
+                  const totalReach = clubs.reduce((sum, c) => sum + Number(c.members ?? c.member_count ?? 0), 0);
+                  return { event: ev, clubs, totalReach };
+                })
+                .filter((item) => item.clubs.length >= 2)
+                .slice(0, 3);
+
+              if (collabShowcases.length === 0) return null;
+
+              return (
+                <div style={{ marginBottom: '22px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#f59e0b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                        🤝 Multi-Club Collab Activations
+                      </div>
+                      <h2 style={{ margin: '2px 0 0', fontFamily: 'var(--font-heading)', fontSize: '1.08rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
+                        Sponsor Joint Events Across Multiple Clubs
+                      </h2>
+                    </div>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px' }}>
+                    {collabShowcases.map(({ event: ev, clubs, totalReach }) => (
+                      <div
+                        key={ev.id}
+                        style={{
+                          padding: '15px 16px',
+                          borderRadius: '16px',
+                          background: 'var(--surface-card)',
+                          border: '1.5px solid rgba(245, 158, 11, 0.38)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                        }}
+                      >
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' }}>
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '2px 8px', borderRadius: '99px', background: 'rgba(245, 158, 11, 0.14)', color: '#d97706' }}>
+                              {clubs.length} Collaborating Clubs
+                            </span>
+                            <span style={{ fontSize: '0.72rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+                              📅 {ev.date}
+                            </span>
+                          </div>
+                          <div style={{ fontWeight: 800, fontSize: '0.96rem', color: 'var(--ink-primary)', lineHeight: 1.3 }}>
+                            {ev.title}
+                          </div>
+                          <div style={{ fontSize: '0.77rem', color: 'var(--ink-secondary)', marginTop: '4px', lineHeight: 1.4 }}>
+                            {clubs.map((c) => c.name).join(' × ')}
+                          </div>
+                          <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)', marginTop: '4px' }}>
+                            Combined reach: <strong style={{ color: 'var(--ink-primary)' }}>{totalReach > 0 ? `${totalReach}+ members` : `${clubs.length} active clubs`}</strong> · {cleanLocationName(ev.location) || 'UK'}
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => openSponsorFlow(clubs)}
+                            className="btn btn-primary interactive-press"
+                            style={{ flex: 1, padding: '8px 12px', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 800, color: '#FFFFFF' }}
+                          >
+                            Sponsor All {clubs.length} Clubs →
+                          </button>
+                          <Link
+                            href={getEventPath(ev, events)}
+                            className="btn btn-outline interactive-press"
+                            style={{ padding: '8px 11px', borderRadius: '10px', fontSize: '0.76rem', fontWeight: 700, textDecoration: 'none' }}
+                          >
+                            View Event
+                          </Link>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Search & Filters */}
             <div style={{ display: 'flex', gap: '10px', marginBottom: '12px', flexWrap: 'wrap' }}>

@@ -35,6 +35,7 @@ const ImageCropModal = dynamic(() => import('../../src/components/ImageCropModal
 const EventImporterModal = dynamic(() => import('../../src/components/dashboard/EventImporterModal'), { ssr: false });
 const StripeConnectEmbeddedModal = dynamic(() => import('../../src/components/StripeConnectEmbeddedModal'), { ssr: false });
 const LeaderProposalsInbox = dynamic(() => import('../../src/components/LeaderProposalsInbox'), { ssr: false });
+const EventCrewPanel = dynamic(() => import('../../src/components/EventCrewPanel'), { ssr: false });
 import BaseModal from '../../src/components/ui/BaseModal';
 import ConfirmDialog from '../../src/components/ui/ConfirmDialog';
 
@@ -287,6 +288,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
   const [showScanner, setShowScanner] = useState(false);
   const [expandedEventId, setExpandedEventId] = useState(null);
   const [flyerEvent, setFlyerEvent] = useState(null);
+  const [crewModalEvent, setCrewModalEvent] = useState(null);
   const [reminderModalEvent, setReminderModalEvent] = useState(null);
   const [dashboardEventFilter, setDashboardEventFilter] = useState('upcoming');
   const [linkCopied, setLinkCopied] = useState(false);
@@ -923,23 +925,58 @@ export default function LeaderDashboard({ initialCommunityId }) {
     return { price, rsvpCount: rsvps.length, revenue: price * rsvps.length, checkedIn: rsvps.filter(r => r.checkedIn).length };
   };
 
-  // ─── Member growth data (last 7 weeks) ────────────────────
+  // ─── Member growth data (last 7 weeks — 100% real join timestamps) ───
   const growthData = useMemo(() => {
-    const weeks = [];
     const now = new Date();
+    const fallbackCommTs = community?.created_at || community?.createdAt
+      ? new Date(community.created_at || community.createdAt).getTime()
+      : now.getTime() - 49 * 24 * 60 * 60 * 1000;
+
+    const userCreatedById = new Map();
+    (users || []).forEach((u) => {
+      if (u?.id) {
+        const raw = u.created_at || u.createdAt || u.joinedDate;
+        const ts = raw ? new Date(raw).getTime() : NaN;
+        if (Number.isFinite(ts)) userCreatedById.set(u.id, ts);
+      }
+    });
+
+    const memberTimestamps = (memberList || []).map((m) => {
+      const raw = m.joinedAt || m.createdAt || m.created_at;
+      const ts = raw ? new Date(raw).getTime() : NaN;
+      if (Number.isFinite(ts)) return ts;
+      const userTs = userCreatedById.get(m.userId);
+      if (Number.isFinite(userTs)) return userTs;
+      return Number.isFinite(fallbackCommTs) ? fallbackCommTs : now.getTime();
+    });
+
+    const endOfToday = new Date(now);
+    endOfToday.setHours(23, 59, 59, 999);
+
+    const weeks = [];
     for (let i = 6; i >= 0; i--) {
-      const weekStart = new Date(now);
-      weekStart.setDate(now.getDate() - (i * 7));
-      weekStart.setHours(0, 0, 0, 0);
-      const weekEnd = new Date(weekStart);
-      weekEnd.setDate(weekStart.getDate() + 7);
-      // Count members who "joined" in this week window (simulate from index)
-      const count = Math.max(1, Math.floor(memberList.length * (7 - i) / 7) + (i % 3));
-      weeks.push({ count, label: weekStart.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) });
+      const weekEnd = new Date(endOfToday.getTime() - i * 7 * 24 * 60 * 60 * 1000);
+      const weekStart = new Date(weekEnd.getTime() - 7 * 24 * 60 * 60 * 1000);
+      const endMs = weekEnd.getTime();
+      const startMs = weekStart.getTime();
+
+      let cumulative = 0;
+      let joinedThisWeek = 0;
+      for (const ts of memberTimestamps) {
+        if (ts <= endMs) cumulative += 1;
+        if (ts > startMs && ts <= endMs) joinedThisWeek += 1;
+      }
+
+      weeks.push({
+        count: cumulative,
+        newMembers: joinedThisWeek,
+        label: weekEnd.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
+        fullLabel: weekEnd.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+      });
     }
-    const max = Math.max(...weeks.map(w => w.count), 1);
+    const max = Math.max(...weeks.map((w) => w.count), 1);
     return { weeks, max };
-  }, [memberList]);
+  }, [memberList, users, community?.created_at, community?.createdAt]);
 
   // ─── Recent Activity with Date & Time ──────────────────────
   const formatActivityTime = (rawDate) => {
@@ -1867,12 +1904,23 @@ export default function LeaderDashboard({ initialCommunityId }) {
     toast.success('Pricing updated!', price > 0 ? `Community subscription set to £${price}/month` : 'Community set to free');
   };
 
-  const openEventWizard = (editing = false, event = null, prefillDate = null) => {
+  const openEventWizard = (editing = false, event = null, prefillDate = null, prefillCollabId = null) => {
     if (editing && event) {
       handleEditEvent(event);
     } else {
       setEditingEventId(null);
-      setEventForm(prefillDate ? { ...emptyEventForm, date: prefillDate } : emptyEventForm);
+      const collabComm = prefillCollabId ? (communities || []).find((c) => c.id === prefillCollabId) : null;
+      setEventForm({
+        ...emptyEventForm,
+        ...(prefillDate ? { date: prefillDate } : {}),
+        ...(collabComm
+          ? {
+              collabCommunityIds: [collabComm.id],
+              title: `${community?.name || 'Community'} × ${collabComm.name} Meetup`,
+            }
+          : {}),
+      });
+      setEventModalFocusSection(collabComm ? 'cohost' : null);
       setImageFile(null);
       setModalType('event');
     }
@@ -2398,6 +2446,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
               setExpandedEventId={setExpandedEventId}
               setExperiences={setExperiences}
               setFlyerEvent={setFlyerEvent}
+              onOpenCrewForEvent={(ev) => setCrewModalEvent(ev)}
               setIsDiscoveryModalOpen={setIsDiscoveryModalOpen}
               setNetworkSearchQuery={setNetworkSearchQuery}
               setOpenEventMenuId={setOpenEventMenuId}
@@ -2494,10 +2543,13 @@ export default function LeaderDashboard({ initialCommunityId }) {
           {activeTab === 'modules' && (
             <ModulesTab
               community={community}
+              communityEvents={communityEvents}
               updateCommunity={updateCommunity}
               toast={toast}
               onNavigateTab={(t) => setActiveTab(normalizeDashboardTab(t))}
               onOpenAiHelper={(prompt) => openAiGuideHelper(prompt)}
+              onOpenCrewForEvent={(ev) => setCrewModalEvent(ev)}
+              onCreateEvent={() => openEventWizard()}
               focusModuleId={focusModuleId}
               onClearFocusModule={() => setFocusModuleId(null)}
             />
@@ -4577,6 +4629,27 @@ export default function LeaderDashboard({ initialCommunityId }) {
           onClose={() => setShowAICoPilot(false)}
         />
       )}
+
+      {/* In-Place Event Crew & Volunteer Shifts Modal */}
+      <BaseModal
+        isOpen={Boolean(crewModalEvent)}
+        onClose={() => setCrewModalEvent(null)}
+        size="lg"
+        title={crewModalEvent ? `Event Crew · ${crewModalEvent.title}` : 'Event Crew & Volunteer Shifts'}
+        subtitle={
+          crewModalEvent
+            ? `${crewModalEvent.date || ''}${crewModalEvent.time ? ` · ${crewModalEvent.time}` : ''}`
+            : ''
+        }
+      >
+        {crewModalEvent && community && (
+          <EventCrewPanel
+            community={community}
+            event={crewModalEvent}
+            isLeader={true}
+          />
+        )}
+      </BaseModal>
 
       <ConfirmDialog
         isOpen={showPastDateConfirm}

@@ -99,15 +99,49 @@ export default function HostExperienceModal({ experience, communities, user, onC
           </div>
 
           <div>
-            <label style={{ color: 'var(--slate-300)', fontSize: '0.9rem', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Globe size={14} /> Invite Collabs (Optional)
+            <label style={{ color: 'var(--ink-primary)', fontSize: '0.88rem', fontWeight: 700, marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Globe size={15} color="var(--brand-accent)" /> Pool With Partner Clubs (Fill Group Trips Faster)
             </label>
-            <p style={{ fontSize: '0.75rem', color: 'var(--slate-500)', marginBottom: '8px', lineHeight: 1.4 }}>
-              Select communities to cross-post this event to their feed and merge RSVPs.
+            <p style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', margin: '0 0 10px', lineHeight: 1.45 }}>
+              Invite 1–3 aligned clubs to co-host this trip. You share one combined group minimum ({minGroupSize} spots), split promotion across both feeds, and unlock group travel viability even for smaller clubs.
             </p>
+            {(() => {
+              const primaryComm = communities.find((c) => c.id === communityId);
+              const selectedComms = communities.filter((c) => collabCommunityIds.includes(c.id));
+              const combinedMembers =
+                Number(primaryComm?.members ?? primaryComm?.member_count ?? 0) +
+                selectedComms.reduce((sum, c) => sum + Number(c.members ?? c.member_count ?? 0), 0);
+              return (
+                <div
+                  style={{
+                    marginBottom: '10px',
+                    padding: '9px 12px',
+                    borderRadius: '10px',
+                    background: collabCommunityIds.length > 0 ? 'rgba(16, 185, 129, 0.1)' : 'var(--surface-elevated)',
+                    border: collabCommunityIds.length > 0 ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid var(--hairline-border)',
+                    fontSize: '0.76rem',
+                    color: 'var(--ink-primary)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <span>
+                    <strong>{1 + collabCommunityIds.length} club{collabCommunityIds.length === 0 ? '' : 's'}</strong> pooled ·{' '}
+                    <strong style={{ color: '#10b981' }}>{combinedMembers} combined members</strong>
+                  </span>
+                  <span style={{ fontSize: '0.71rem', color: 'var(--ink-secondary)' }}>
+                    Target minimum: {minGroupSize} guests
+                  </span>
+                </div>
+              );
+            })()}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-              {communities.filter(c => c.id !== communityId).map(c => {
+              {communities.filter(c => c.id !== communityId && c.id !== 'more-leaders-network').map(c => {
                 const isSelected = collabCommunityIds.includes(c.id);
+                const mCount = Number(c.members ?? c.member_count ?? 0);
                 return (
                   <button
                     key={c.id}
@@ -117,20 +151,32 @@ export default function HostExperienceModal({ experience, communities, user, onC
                       else setCollabCommunityIds(prev => [...prev, c.id]);
                     }}
                     style={{
-                      background: isSelected ? 'var(--teal-500)' : 'var(--surface-card)',
+                      background: isSelected ? 'var(--brand-accent)' : 'var(--surface-elevated)',
                       border: '1px solid',
-                      borderColor: isSelected ? 'var(--teal-400)' : 'rgba(255,255,255,0.1)',
-                      color: isSelected ? 'white' : 'var(--slate-300)',
+                      borderColor: isSelected ? 'var(--brand-accent)' : 'var(--hairline-border-strong)',
+                      color: isSelected ? '#FFFFFF' : 'var(--ink-primary)',
                       padding: '6px 12px',
                       borderRadius: '20px',
-                      fontSize: '0.8rem',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
                       cursor: 'pointer'
                     }}
                   >
-                    {c.name}
+                    {isSelected ? '✓ ' : '+ '}{c.name}{mCount > 0 ? ` (${mCount})` : ''}
                   </button>
                 );
               })}
+            </div>
+            <div style={{ marginTop: '8px', fontSize: '0.72rem', color: 'var(--ink-muted)' }}>
+              Planning a bespoke multi-club UK retreat or overseas adventure?{' '}
+              <a
+                href="https://www.inspiredventures.co.uk"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: 'var(--brand-accent)', fontWeight: 700, textDecoration: 'none' }}
+              >
+                Partner with Inspired Ventures ↗
+              </a>
             </div>
           </div>
 

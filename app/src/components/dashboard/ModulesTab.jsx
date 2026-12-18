@@ -18,15 +18,20 @@ import {
   getEffectiveWaiverText,
   computeWaiverVersion,
   sanitizeExternalUrl,
+  getEventCrewPlan,
   WAIVER_VALIDITY_DAYS,
 } from '../../lib/communityExtras';
+import { isEventUpcoming } from '../../lib/calendar';
 
 export default function ModulesTab({
   community,
+  communityEvents = [],
   updateCommunity,
   toast,
   onNavigateTab,
   onOpenAiHelper,
+  onOpenCrewForEvent,
+  onCreateEvent,
   focusModuleId = null,
   onClearFocusModule,
 }) {
@@ -707,26 +712,103 @@ export default function ModulesTab({
             )}
           </div>
         )}
-        {configModuleId === 'crew_roster' && activeModules.includes('crew_roster') && (
-          <div style={{ padding: '18px', borderRadius: '16px', background: 'var(--surface-card)', border: '1.5px solid rgba(249, 115, 22, 0.45)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div style={{ fontWeight: 800, fontSize: '0.94rem', color: 'var(--ink-primary)' }}>
-              🦺 Event Crew &amp; Volunteer Shifts — Active
+        {configModuleId === 'crew_roster' && activeModules.includes('crew_roster') && (() => {
+          const upcomingClubEvents = (communityEvents || [])
+            .filter((e) => e.status !== 'cancelled' && e.status !== 'proposed' && isEventUpcoming(e))
+            .slice(0, 6);
+          return (
+            <div style={{ padding: '18px', borderRadius: '16px', background: 'var(--surface-card)', border: '1.5px solid rgba(249, 115, 22, 0.45)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: '0.96rem', color: 'var(--ink-primary)' }}>
+                  🦺 Event Crew &amp; Volunteer Shifts — Ready to Assign
+                </div>
+                <p style={{ margin: '4px 0 0', fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+                  Pick any upcoming event below to add marshal/steward shifts (or load a 1-tap Bonfire, Fete, or Run template). Volunteers can then claim spots on the event page and receive crew-only briefings.
+                </p>
+              </div>
+
+              {upcomingClubEvents.length > 0 ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <div style={{ fontSize: '0.7rem', fontWeight: 800, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Choose an Upcoming Event ({upcomingClubEvents.length})
+                  </div>
+                  {upcomingClubEvents.map((ev) => {
+                    const plan = getEventCrewPlan(community, ev.id);
+                    const total = (plan?.roles || []).reduce((s, r) => s + Math.max(1, Number(r.slots) || 1), 0);
+                    const filled = (plan?.roles || []).reduce((s, r) => s + (r.volunteers?.length || 0), 0);
+                    const hasCrew = total > 0;
+                    return (
+                      <div
+                        key={ev.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '10px',
+                          flexWrap: 'wrap',
+                          padding: '10px 12px',
+                          borderRadius: '12px',
+                          background: 'var(--surface-elevated)',
+                          border: '1px solid var(--hairline-border)',
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: '1 1 200px' }}>
+                          <div style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--ink-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {ev.title}
+                          </div>
+                          <div style={{ fontSize: '0.73rem', color: 'var(--ink-secondary)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <span>📅 {ev.date}{ev.time ? ` · ${ev.time}` : ''}</span>
+                            <span style={{ fontWeight: 700, color: hasCrew ? (filled >= total ? '#10b981' : '#f97316') : 'var(--ink-muted)' }}>
+                              {hasCrew ? `🦺 ${filled}/${total} shifts filled` : 'No shifts added yet'}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (typeof onOpenCrewForEvent === 'function') onOpenCrewForEvent(ev);
+                            else if (typeof onNavigateTab === 'function') onNavigateTab('events');
+                          }}
+                          className={hasCrew ? 'btn btn-outline interactive-press' : 'btn btn-primary interactive-press'}
+                          style={{
+                            padding: '7px 13px',
+                            borderRadius: '9px',
+                            fontSize: '0.76rem',
+                            fontWeight: 800,
+                            color: hasCrew ? 'var(--ink-primary)' : '#FFFFFF',
+                            whiteSpace: 'nowrap',
+                          }}
+                        >
+                          {hasCrew ? 'Manage Crew →' : 'Set Up Crew →'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px dashed var(--hairline-border-strong)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)' }}>
+                    No upcoming events yet — create your next event first, then tap <strong>🦺 Crew</strong> on it to assign shifts.
+                  </span>
+                  {typeof onCreateEvent === 'function' ? (
+                    <button
+                      type="button"
+                      onClick={onCreateEvent}
+                      className="btn btn-primary interactive-press"
+                      style={{ padding: '7px 13px', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 800, color: '#FFFFFF' }}
+                    >
+                      + Create Event
+                    </button>
+                  ) : null}
+                </div>
+              )}
+
+              <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
+                Tip: You can also manage shifts anytime from the <strong>🦺 Crew</strong> button on any event card in <strong>Events</strong>.
+              </div>
             </div>
-            <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
-              Every event page for your club now includes an interactive <strong>Event Crew &amp; Volunteer Shifts</strong> workspace. Load a 1-tap UK template (<strong>Bonfire Society / Parade</strong>, <strong>Village Fete</strong>, or <strong>Charity Run / Parkrun</strong>), let members grab marshal or setup shifts with live slot caps, tick off pre-event committee checklists, and send <strong>Crew-Only briefings</strong> without spamming normal attendees.
-            </p>
-            {typeof onNavigateTab === 'function' && (
-              <button
-                type="button"
-                onClick={() => onNavigateTab('events')}
-                className="btn btn-outline interactive-press"
-                style={{ alignSelf: 'flex-start', padding: '7px 13px', borderRadius: '10px', fontSize: '0.78rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-              >
-                Open Events to Assign Crew Shifts <ArrowRight size={13} />
-              </button>
-            )}
-          </div>
-        )}
+          );
+        })()}
       </div>
     </div>
   );

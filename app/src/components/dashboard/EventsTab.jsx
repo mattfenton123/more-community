@@ -34,7 +34,8 @@ import {
 } from '@phosphor-icons/react';
 import { isEventUpcoming, isEventPast, parseEventDateTime } from '../../lib/calendar';
 import { getEventPath } from '../../lib/eventLinks';
-import { cleanLocationName } from '../../lib/location';
+import { cleanLocationName, getUkRegionForEntity, haversineMiles } from '../../lib/location';
+import { isCommunityPubliclyListed } from '../../lib/communityVisibility';
 import { isAffiliateExperience } from '../../lib/experiencePricing';
 import { resolveUserAvatar } from '../../lib/avatar';
 import {
@@ -89,6 +90,7 @@ export default function EventsTab({
   setExpandedEventId,
   setExperiences,
   setFlyerEvent,
+  onOpenCrewForEvent,
   setIsDiscoveryModalOpen,
   setNetworkSearchQuery,
   setOpenEventMenuId,
@@ -781,6 +783,29 @@ export default function EventsTab({
                                         🤝 {(event.collabCommunityIds?.length || 0) > 0 ? `Co-Hosts (${event.collabCommunityIds.length})` : 'Co-Host'}
                                       </button>
                                     )}
+                                    {hasCommunityModule(community, 'crew_roster') && typeof onOpenCrewForEvent === 'function' && (() => {
+                                      const plan = getEventCrewPlan(community, event.id);
+                                      const total = (plan?.roles || []).reduce((s, r) => s + Math.max(1, Number(r.slots) || 1), 0);
+                                      const filled = (plan?.roles || []).reduce((s, r) => s + (r.volunteers?.length || 0), 0);
+                                      const hasCrew = total > 0;
+                                      return (
+                                        <button
+                                          type="button"
+                                          onClick={() => onOpenCrewForEvent(event)}
+                                          className="btn btn-outline interactive-press"
+                                          style={{
+                                            padding: '6px 12px',
+                                            fontSize: '0.76rem',
+                                            color: hasCrew ? (filled >= total ? '#10b981' : '#f97316') : '#f97316',
+                                            borderColor: hasCrew ? (filled >= total ? 'rgba(16,185,129,0.4)' : 'rgba(249,115,22,0.45)') : 'rgba(249,115,22,0.45)',
+                                            fontWeight: 700,
+                                          }}
+                                          title="Set up volunteer marshal shifts, tasks & crew briefings"
+                                        >
+                                          🦺 {hasCrew ? `Crew ${filled}/${total}` : 'Set Up Crew'}
+                                        </button>
+                                      );
+                                    })()}
                                     <div style={{ position: 'relative' }}>
                                       <button
                                         type="button"
@@ -1071,15 +1096,190 @@ export default function EventsTab({
 
               {eventsSubTab === 'network' && (
             <div style={{ marginBottom: '24px' }}>
-              <div style={{ marginBottom: '20px' }}>
+              <div style={{ marginBottom: '18px' }}>
                 <h2 style={{ margin: '0 0 8px 0', fontFamily: 'var(--font-heading)', fontSize: '1.2rem', color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Map size={20} color="var(--teal-400)" /> Co-Host Network Events
+                  <Map size={20} color="var(--teal-400)" /> Collabs &amp; Co-Hosting Hub
                 </h2>
-                <p style={{ color: 'var(--ink-secondary)', fontSize: '0.9rem', lineHeight: 1.5, margin: '0 0 10px 0' }}>
-                  Link any upcoming partner event onto your community calendar — both communities share <strong>one RSVP list, one Event Discussion, and joint host branding</strong>.
+                <p style={{ color: 'var(--ink-secondary)', fontSize: '0.88rem', lineHeight: 1.5, margin: '0 0 12px 0' }}>
+                  Team up with complementary local clubs to double turnout, share one RSVP list &amp; carpool, and automatically cross-introduce your members after each session.
                 </p>
+
+                {/* Live Collab Impact Strip */}
+                {(() => {
+                  const collabEventsList = (communityEvents || []).filter(
+                    (e) => e.status !== 'cancelled' && (e.communityId !== community?.id || (e.collabCommunityIds?.length || 0) > 0)
+                  );
+                  const totalCollabRsvps = collabEventsList.reduce(
+                    (sum, ev) => sum + (eventRsvps[ev.id] || []).filter((r) => r.status === 'going').length,
+                    0
+                  );
+                  const partnerIdSet = new Set();
+                  collabEventsList.forEach((ev) => {
+                    if (ev.communityId && ev.communityId !== community?.id) partnerIdSet.add(ev.communityId);
+                    (ev.collabCommunityIds || []).forEach((cid) => {
+                      if (cid && cid !== community?.id) partnerIdSet.add(cid);
+                    });
+                  });
+                  const partnerReach = [...partnerIdSet].reduce((sum, cid) => {
+                    const pc = (communities || []).find((c) => c.id === cid);
+                    return sum + Number(pc?.members ?? pc?.member_count ?? 0);
+                  }, 0);
+                  return (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px', marginBottom: '16px' }}>
+                      <div style={{ padding: '11px 12px', borderRadius: '12px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)' }}>
+                        <div style={{ fontSize: '1.18rem', fontWeight: 800, color: 'var(--brand-accent)' }}>{collabEventsList.length}</div>
+                        <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase' }}>Joint Events</div>
+                      </div>
+                      <div style={{ padding: '11px 12px', borderRadius: '12px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)' }}>
+                        <div style={{ fontSize: '1.18rem', fontWeight: 800, color: '#10b981' }}>{totalCollabRsvps}</div>
+                        <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase' }}>Joint RSVPs</div>
+                      </div>
+                      <div style={{ padding: '11px 12px', borderRadius: '12px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)' }}>
+                        <div style={{ fontSize: '1.18rem', fontWeight: 800, color: '#3b82f6' }}>{partnerReach > 0 ? `${partnerReach}+` : partnerIdSet.size}</div>
+                        <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase' }}>{partnerReach > 0 ? 'Partner Reach' : 'Partner Clubs'}</div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Smart Nearby Collab Matchmaking */}
+                {(() => {
+                  const myRegion = getUkRegionForEntity(community);
+                  const myLat = community?.lat != null ? Number(community.lat) : null;
+                  const myLng = community?.lng != null ? Number(community.lng) : null;
+                  const myRoot = community?.parent_community_id || community?.id;
+                  const myCorpus = `${community?.name || ''} ${community?.category || ''} ${(community?.tags || []).join(' ')}`.toLowerCase();
+
+                  const COMPLEMENTARY_PAIRS = [
+                    { a: /cold|dip|swim|sauna/, b: /breath|run|walk|coffee|men|wellness|yoga/, why: 'Cold dip + warm-up / breathwork match' },
+                    { a: /breath|yoga|wellness|mindful/, b: /cold|dip|walk|run|nature|coffee/, why: 'Wellbeing & movement synergy' },
+                    { a: /dog|retriever|pet/, b: /walk|trail|coffee|pub|social/, why: 'Dog-friendly walk & social match' },
+                    { a: /walk|hike|trail|run/, b: /coffee|pub|cold|breath|music|social|dog/, why: 'Active meetup + social post-walk fit' },
+                    { a: /men|support|mental/, b: /cold|walk|run|breath|coffee|sport/, why: 'High-trust wellbeing collab' },
+                  ];
+
+                  const candidates = (communities || [])
+                    .filter((c) => {
+                      if (!c?.id || c.id === community?.id) return false;
+                      if ((user?.ledCommunities || []).includes(c.id)) return false;
+                      if (c.id === 'more-leaders-network') return false;
+                      if (!isCommunityPubliclyListed(c)) return false;
+                      const cRoot = c.parent_community_id || c.id;
+                      if (cRoot === myRoot) return false;
+                      return true;
+                    })
+                    .map((c) => {
+                      const cLat = c.lat != null ? Number(c.lat) : null;
+                      const cLng = c.lng != null ? Number(c.lng) : null;
+                      const miles =
+                        Number.isFinite(myLat) && Number.isFinite(myLng) && Number.isFinite(cLat) && Number.isFinite(cLng)
+                          ? haversineMiles(myLat, myLng, cLat, cLng)
+                          : null;
+                      const sameRegion = myRegion && getUkRegionForEntity(c) === myRegion;
+                      const cCorpus = `${c.name || ''} ${c.category || ''} ${(c.tags || []).join(' ')}`.toLowerCase();
+                      let score = 0;
+                      let reason = 'Local community collab';
+
+                      if (typeof miles === 'number') {
+                        if (miles <= 10) { score += 50; reason = `${Math.round(miles)} mi away`; }
+                        else if (miles <= 25) { score += 35; reason = `${Math.round(miles)} mi away`; }
+                        else if (miles <= 45) { score += 15; }
+                      } else if (sameRegion) {
+                        score += 25;
+                        reason = `Same region (${myRegion})`;
+                      }
+
+                      for (const pair of COMPLEMENTARY_PAIRS) {
+                        if ((pair.a.test(myCorpus) && pair.b.test(cCorpus)) || (pair.b.test(myCorpus) && pair.a.test(cCorpus))) {
+                          score += 30;
+                          reason = typeof miles === 'number' && miles <= 25 ? `${pair.why} · ${Math.round(miles)} mi` : pair.why;
+                          break;
+                        }
+                      }
+
+                      const members = Number(c.members ?? c.member_count ?? 0);
+                      score += Math.min(20, Math.round(members / 5));
+                      return { club: c, score, reason, members };
+                    })
+                    .sort((a, b) => b.score - a.score)
+                    .slice(0, 4);
+
+                  if (candidates.length === 0) return null;
+                  return (
+                    <div
+                      style={{
+                        marginBottom: '20px',
+                        padding: '15px 16px',
+                        borderRadius: '16px',
+                        background: 'var(--surface-card)',
+                        border: '1.5px solid rgba(235, 87, 56, 0.3)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '11px',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px' }}>
+                        <div>
+                          <div style={{ fontFamily: 'var(--font-heading)', fontWeight: 800, fontSize: '0.96rem', color: 'var(--ink-primary)' }}>
+                            ✨ Suggested Collab Matches Near You
+                          </div>
+                          <div style={{ fontSize: '0.76rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
+                            Pitch a joint meetup in 1 tap — both clubs share RSVPs, and attendees get a post-event prompt to join each other&apos;s club.
+                          </div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '10px' }}>
+                        {candidates.map(({ club, reason, members }) => (
+                          <div
+                            key={club.id}
+                            style={{
+                              padding: '12px',
+                              borderRadius: '13px',
+                              background: 'var(--surface-elevated)',
+                              border: '1px solid var(--hairline-border)',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'space-between',
+                              gap: '10px',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                              {(club.logo_url || club.image || club.cover_image) && (
+                                <img
+                                  src={club.logo_url || club.image || club.cover_image}
+                                  alt={club.name}
+                                  style={{ width: '40px', height: '40px', borderRadius: '10px', objectFit: club.logo_url ? 'contain' : 'cover', background: club.logo_url ? '#ffffff' : 'var(--surface-card)', padding: club.logo_url ? '3px' : 0, flexShrink: 0 }}
+                                />
+                              )}
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div style={{ fontWeight: 800, fontSize: '0.86rem', color: 'var(--ink-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {club.name}
+                                </div>
+                                <div style={{ fontSize: '0.72rem', color: 'var(--brand-accent)', fontWeight: 700, marginTop: '1px' }}>
+                                  {reason}
+                                </div>
+                                <div style={{ fontSize: '0.71rem', color: 'var(--ink-muted)', marginTop: '1px' }}>
+                                  {members > 0 ? `${members} members` : 'Growing club'}{club.location_name ? ` · ${cleanLocationName(club.location_name)}` : ''}
+                                </div>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => openEventWizard(false, null, null, club.id)}
+                              className="btn btn-primary interactive-press"
+                              style={{ width: '100%', padding: '7px 12px', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 800, color: '#FFFFFF' }}
+                            >
+                              🤝 Propose Joint Event
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', borderRadius: '10px', padding: '9px 12px' }}>
-                  💡 <strong>Co-hosting your own event?</strong> Click <strong>🤝 Co-Host</strong> on any event in <strong>My Events</strong> (or pick partner clubs directly in the <strong>Co-Host with Another Community</strong> card when creating an event).
+                  💡 <strong>Or jump onto an existing event below:</strong> Request to co-host any partner club&apos;s published session to put it straight onto your calendar too.
                 </div>
               </div>
 

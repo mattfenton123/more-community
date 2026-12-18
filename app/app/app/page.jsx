@@ -1025,7 +1025,8 @@ export default function HomeFeed() {
                             gap: '5px',
                           }}
                         >
-                          <MapPin size={13} color="var(--brand-accent)" /> {w3wUrl ? `/// ${extras.w3w}` : 'Directions'}
+                          <MapPin size={13} color={w3wUrl ? '#E11F26' : 'var(--brand-accent)'} />{' '}
+                          {w3wUrl ? `what3words · ///${extras.w3w}` : 'Directions'}
                         </a>
                       )}
                       {isTodayMeetup && user?.id && (

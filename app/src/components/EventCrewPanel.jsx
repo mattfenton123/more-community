@@ -5,7 +5,9 @@ import {
   Check,
   CheckCircle as CheckCircle2,
   Clock,
+  Copy,
   Megaphone,
+  Minus,
   Plus,
   Trash as Trash2,
   Users,
@@ -13,6 +15,7 @@ import {
 } from '@phosphor-icons/react';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
+import { getEventUrl } from '../lib/eventLinks';
 import {
   CREW_EVENT_PRESETS,
   getEventCrewPlan,
@@ -184,34 +187,131 @@ export default function EventCrewPanel({ community, event, isLeader = false }) {
           <p style={{ margin: '3px 0 0', fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
             {roles.length > 0
               ? 'Step up for a shift in 1 tap — see who else is on crew and view your zone briefing.'
-              : 'Set up marshal shifts, steward slots, and committee tasks for this event.'}
+              : 'Pick a starter template below or add your own roles — members can then claim shifts in 1 tap.'}
           </p>
         </div>
 
         {isLeader && (
-          <button
-            type="button"
-            onClick={() => {
-              if (isEditing) {
-                setDraftRoles(savedPlan.roles);
-                setDraftTasks(savedPlan.tasks);
-                setIsEditing(false);
-              } else {
-                setIsEditing(true);
-              }
-            }}
-            className="btn btn-outline interactive-press"
-            style={{ padding: '6px 12px', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 700 }}
-          >
-            {isEditing ? 'Cancel Edit' : roles.length > 0 ? 'Edit Crew & Tasks' : 'Set Up Crew Shifts'}
-          </button>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {!isEditing && roles.length > 0 && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://www.morecommunity.app';
+                    const crewUrl = `${getEventUrl(event, { origin })}#crew`;
+                    await navigator.clipboard.writeText(crewUrl);
+                    toast.success('Crew Link Copied! 🔗', 'Paste into WhatsApp or email so volunteers can claim shifts in 1 tap.');
+                  } catch {
+                    toast.info('Share Event Link', 'Share the event page and volunteers can tap the Crew tab.');
+                  }
+                }}
+                className="btn btn-outline interactive-press"
+                style={{ padding: '6px 11px', borderRadius: '9px', fontSize: '0.75rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+              >
+                <Copy size={13} /> Copy Shift Link
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (isEditing) {
+                  setDraftRoles(savedPlan.roles);
+                  setDraftTasks(savedPlan.tasks);
+                  setIsEditing(false);
+                } else {
+                  setIsEditing(true);
+                }
+              }}
+              className="btn btn-outline interactive-press"
+              style={{ padding: '6px 12px', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 700 }}
+            >
+              {isEditing ? 'Cancel Edit' : roles.length > 0 ? 'Edit Crew & Tasks' : 'Customise Manually'}
+            </button>
+          </div>
         )}
       </div>
+
+      {/* Crystal-Clear 3-Step Visual Guide when empty */}
+      {isLeader && roles.length === 0 && tasks.length === 0 && (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))',
+            gap: '8px',
+            padding: '10px 12px',
+            borderRadius: '12px',
+            background: 'var(--surface-elevated)',
+            border: '1px solid var(--hairline-border)',
+          }}
+        >
+          {[
+            { step: '1', title: 'Add Shift Roles', desc: 'Tap a starter template below or add your own marshal/helper roles.' },
+            { step: '2', title: 'Volunteers Sign Up', desc: 'Members see open spots on the event page & grab a shift in 1 tap.' },
+            { step: '3', title: 'Ping Crew Only', desc: 'Send radio checks & briefings to signed-up crew without spamming guests.' },
+          ].map((item) => (
+            <div key={item.step} style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
+              <span
+                style={{
+                  width: '20px',
+                  height: '20px',
+                  borderRadius: '50%',
+                  background: 'rgba(235, 87, 56, 0.16)',
+                  color: 'var(--brand-accent)',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                  marginTop: '1px',
+                }}
+              >
+                {item.step}
+              </span>
+              <div>
+                <div style={{ fontSize: '0.77rem', fontWeight: 800, color: 'var(--ink-primary)' }}>{item.title}</div>
+                <div style={{ fontSize: '0.71rem', color: 'var(--ink-secondary)', lineHeight: 1.35, marginTop: '2px' }}>{item.desc}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Prominent Top Save Banner while editing so leaders NEVER wonder if a preset is live yet */}
+      {isLeader && isEditing && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '10px',
+            padding: '10px 13px',
+            borderRadius: '12px',
+            background: 'rgba(235, 87, 56, 0.1)',
+            border: '1.5px solid rgba(235, 87, 56, 0.42)',
+          }}
+        >
+          <div style={{ fontSize: '0.78rem', color: 'var(--ink-primary)', fontWeight: 700 }}>
+            Editing draft ({draftRoles.length} role{draftRoles.length === 1 ? '' : 's'} · {draftTasks.length} checklist task{draftTasks.length === 1 ? '' : 's'}) — click Save to publish shifts to members.
+          </div>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSavePlan}
+            className="btn btn-primary interactive-press"
+            style={{ padding: '7px 14px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 800, color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}
+          >
+            <Check size={14} /> {saving ? 'Saving...' : 'Save & Publish Shifts'}
+          </button>
+        </div>
+      )}
 
       {/* 1-Tap UK Presets (Leaders in Edit or Empty State) */}
       {isLeader && (isEditing || (roles.length === 0 && tasks.length === 0)) && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
-          <span style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>1-Tap Preset:</span>
+          <span style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--ink-secondary)' }}>Start from template:</span>
           {CREW_EVENT_PRESETS.map((preset) => (
             <button
               key={preset.id}
@@ -229,6 +329,9 @@ export default function EventCrewPanel({ community, event, isLeader = false }) {
       {/* Roles / Shift Cards */}
       {roles.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <div style={{ fontSize: '0.72rem', fontWeight: 800, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+            Volunteer Shifts (Visible on Event Page)
+          </div>
           {roles.map((role) => {
             const vols = Array.isArray(role.volunteers) ? role.volunteers : [];
             const cap = Math.max(1, Number(role.slots) || 1);
@@ -266,7 +369,7 @@ export default function EventCrewPanel({ community, event, isLeader = false }) {
                           color: isFull ? '#10b981' : '#d97706',
                         }}
                       >
-                        {vols.length}/{cap}
+                        {vols.length}/{cap} spots
                       </span>
                     </div>
                     {role.brief && (
@@ -282,14 +385,55 @@ export default function EventCrewPanel({ community, event, isLeader = false }) {
                   </div>
 
                   {isEditing ? (
-                    <button
-                      type="button"
-                      onClick={() => setDraftRoles((prev) => prev.filter((r) => r.id !== role.id))}
-                      style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: '4px' }}
-                      title="Remove shift role"
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                      <div
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          padding: '2px 5px',
+                          borderRadius: '8px',
+                          background: 'var(--surface-card)',
+                          border: '1px solid var(--hairline-border-strong)',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraftRoles((prev) =>
+                              prev.map((r) => (r.id === role.id ? { ...r, slots: Math.max(1, (Number(r.slots) || 1) - 1) } : r))
+                            )
+                          }
+                          aria-label="Decrease spots"
+                          style={{ width: '22px', height: '22px', border: 'none', background: 'transparent', color: 'var(--ink-primary)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                        >
+                          <Minus size={12} />
+                        </button>
+                        <span style={{ fontSize: '0.74rem', fontWeight: 800, minWidth: '20px', textAlign: 'center', color: 'var(--ink-primary)' }}>
+                          {cap}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraftRoles((prev) =>
+                              prev.map((r) => (r.id === role.id ? { ...r, slots: Math.min(200, (Number(r.slots) || 1) + 1) } : r))
+                            )
+                          }
+                          aria-label="Increase spots"
+                          style={{ width: '22px', height: '22px', border: 'none', background: 'transparent', color: 'var(--ink-primary)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                        >
+                          <Plus size={12} />
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setDraftRoles((prev) => prev.filter((r) => r.id !== role.id))}
+                        style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: '4px' }}
+                        title="Remove shift role"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
                   ) : (
                     <button
                       type="button"
@@ -394,7 +538,10 @@ export default function EventCrewPanel({ community, event, isLeader = false }) {
         <div style={{ borderTop: '1px solid var(--hairline-border)', paddingTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
             <span style={{ fontSize: '0.76rem', fontWeight: 800, color: 'var(--ink-primary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Committee Checklist ({doneTasks}/{tasks.length})
+              Private Committee Checklist ({doneTasks}/{tasks.length})
+            </span>
+            <span style={{ fontSize: '0.68rem', color: 'var(--ink-muted)', fontWeight: 600 }}>
+              Visible to leaders &amp; signed-up crew only
             </span>
           </div>
 

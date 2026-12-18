@@ -2318,10 +2318,24 @@ export default function EventStudioModal({
                         🧭 Outdoor Logistics Module
                       </div>
                       <div className="event-studio-two-col">
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                          <label style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                            what3words (/// exact pin)
-                          </label>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                            <label style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                              <span style={{ color: '#E11F26', fontWeight: 900 }}>///</span> what3words Exact Pin
+                            </label>
+                            <a
+                              href={
+                                Array.isArray(eventForm?.coords) && eventForm.coords.length === 2
+                                  ? `https://what3words.com/${eventForm.coords[0]},${eventForm.coords[1]}`
+                                  : 'https://what3words.com/'
+                              }
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ fontSize: '0.7rem', fontWeight: 700, color: '#38bdf8', textDecoration: 'none', whiteSpace: 'nowrap' }}
+                            >
+                              Find 3 words on map ↗
+                            </a>
+                          </div>
                           <input
                             type="text"
                             value={eventForm?.w3w || ''}
@@ -2329,6 +2343,34 @@ export default function EventStudioModal({
                             placeholder="e.g. month.chill.soon"
                             style={fieldStyle}
                           />
+                          {(() => {
+                            const raw = String(eventForm?.w3w || '').trim()
+                              .replace(/^https?:\/\/(www\.)?what3words\.com\//i, '')
+                              .replace(/^\/+/, '')
+                              .trim();
+                            if (!raw) {
+                              return (
+                                <span style={{ fontSize: '0.68rem', color: 'var(--ink-muted)', lineHeight: 1.35 }}>
+                                  Pinpoints an exact 3m × 3m spot (great for beaches, car parks &amp; woods). Enter 3 words separated by dots.
+                                </span>
+                              );
+                            }
+                            const validFormat = /^[^\s./]+\.[^\s./]+\.[^\s./]+$/.test(raw);
+                            return validFormat ? (
+                              <a
+                                href={`https://what3words.com/${encodeURIComponent(raw)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{ fontSize: '0.7rem', fontWeight: 700, color: '#10b981', textDecoration: 'none' }}
+                              >
+                                ✓ Opens what3words map at ///{raw} ↗
+                              </a>
+                            ) : (
+                              <span style={{ fontSize: '0.7rem', fontWeight: 600, color: '#f59e0b' }}>
+                                Use 3 words separated by dots (like month.chill.soon) — you can paste a full what3words link too.
+                              </span>
+                            );
+                          })()}
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                           <label style={{ fontSize: '0.73rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
