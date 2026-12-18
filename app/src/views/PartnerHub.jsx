@@ -1068,7 +1068,7 @@ export default function PartnerHub() {
                       { name: 'Club Supporter', price: '£15/mo', split: '80% (£12) to Club · 20% More', desc: 'Logo, link & member perk on 1 local club page, events & weekly roundups.' },
                       { name: 'Club Headline Partner', price: '£49/mo', split: '80% (£39.20) to Club · 20% More', desc: '1 exclusive headline spot per club + Official Post-Meetup Hub badge.' },
                       { name: 'Multi-Chapter Network', price: '£99/mo', split: '80% (£79.20) to Network · 20% More', desc: 'Headline brand placement across an entire multi-town chapter network (1 HQ approval).' },
-                      { name: 'Town Spotlight (Platform Ad)', price: '£49/mo', split: '100% funds keeping More free', desc: 'Town-wide placement across Discover, Home Feed (Paid Partner) & roundups.' },
+                      { name: 'Town Spotlight (Platform Ad)', price: '£49/mo', split: '100% funds keeping More free', desc: 'Town-wide placement across Discover, Home Feed (Partner · Ad) & roundups.' },
                     ].map((card) => (
                       <div key={card.name} style={{ padding: '12px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '6px', marginBottom: '4px' }}>

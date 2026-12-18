@@ -1858,7 +1858,7 @@ export default function Discover() {
                                 textTransform: 'uppercase',
                               }}
                             >
-                              {isAdvertiser ? 'Sponsored · Ad' : <><BadgeCheck size={12} /> Partner</>}
+                              {isAdvertiser ? 'Partner · Ad' : <><BadgeCheck size={12} /> Partner</>}
                             </div>
                             <div
                               style={{

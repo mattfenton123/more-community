@@ -3098,7 +3098,7 @@ export default function CommunityProfile() {
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
                       <h3 style={{ fontSize: '1.15rem', fontFamily: 'var(--font-heading)', color: 'var(--ink-primary)', margin: 0 }}>Community Supporters</h3>
                       <span style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', padding: '3px 8px', borderRadius: '99px' }}>
-                        Paid Local Sponsors
+                        Local Partners
                       </span>
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '10px' }}>

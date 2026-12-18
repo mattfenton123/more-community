@@ -761,7 +761,7 @@ export default function SponsorCommunityModal({
                     </div>
                     <p style={{ margin: '5px 0 0', fontSize: '0.79rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
                       <strong>Town-wide platform placement (100% funds keeping More Community free).</strong>{' '}
-                      Featured across Discover, Home Feed (<em>Paid Partner · Ad</em>) &amp; opt-in Weekly Local Roundups.
+                      Featured across Discover, Home Feed (<em>Partner · Ad</em>) &amp; opt-in Weekly Local Roundups.
                     </p>
                   </button>
                 </div>
@@ -1133,7 +1133,7 @@ export default function SponsorCommunityModal({
                     }}
                   >
                     <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-muted)', marginBottom: '8px' }}>
-                      Shown on {primaryClub?.name || 'Club'}&apos;s page under &ldquo;Community Supporters · Paid Local Sponsors&rdquo;
+                      Shown on {primaryClub?.name || 'Club'}&apos;s page under &ldquo;Community Supporters · Local Partners&rdquo;
                     </div>
                     <div
                       style={{
@@ -1210,7 +1210,7 @@ export default function SponsorCommunityModal({
                           </div>
                         </div>
                         <span style={{ fontSize: '0.66rem', fontWeight: 800, textTransform: 'uppercase', padding: '3px 8px', borderRadius: '99px', background: '#B45309', color: '#fff', whiteSpace: 'nowrap' }}>
-                          Paid Partner · Ad
+                          Partner · Ad
                         </span>
                       </div>
                       <div style={{ padding: '0 14px 12px', fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>

@@ -106,7 +106,7 @@ export default function SponsorExposureStrip({
             borderRadius: '999px',
           }}
         >
-          Paid Partner
+          Partner
         </span>
       </div>
 

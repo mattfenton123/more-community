@@ -1900,7 +1900,7 @@ export default function HomeFeed() {
                           zIndex: 10,
                         }}
                       >
-                        {sponsor.tier === 'Advertiser' ? 'Sponsored · Ad' : 'Paid Partner · Ad'}
+                        Partner · Ad
                       </div>
                       <div style={{ padding: '16px', display: 'flex', alignItems: 'center', gap: '12px', paddingRight: '130px' }}>
                         <img
