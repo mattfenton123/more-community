@@ -250,7 +250,7 @@ export default function SponsorCommunityModal({
       setSubmittedResult(json.proposals || []);
       onSubmitted?.(json.proposals || []);
       refreshPartnerProposals?.();
-      toast.success('Sponsor offer sent!', 'The club leader has been notified. £0 charged today.');
+      toast.success('Sponsor proposal sent!', 'The club leader has been notified — you only pay once they approve.');
     } catch (err) {
       setErrorMsg(err?.message || 'Submission failed');
       toast.error('Could not submit', err?.message || 'Please try again');
@@ -313,7 +313,7 @@ export default function SponsorCommunityModal({
                 marginBottom: '4px',
               }}
             >
-              <MoreIcon name="store" size={15} tone="amber" /> Back a Local Club · £0 Today
+              <MoreIcon name="store" size={15} tone="amber" /> Sponsor a Local Club
             </div>
             <h1
               id={titleId}
@@ -738,7 +738,7 @@ export default function SponsorCommunityModal({
               >
                 <ShieldCheck size={16} color="#10b981" style={{ flexShrink: 0 }} />
                 <span>
-                  <strong>£0 charged today.</strong> You only pay in-app via Stripe after the club leader approves, and you can cancel anytime.
+                  <strong>Pay only once approved.</strong> Your sponsorship only activates and bills via Stripe after the club leader accepts — cancel anytime.
                 </span>
               </div>
             </>
@@ -1321,7 +1321,7 @@ export default function SponsorCommunityModal({
                 }}
               >
                 {submitting ? <Loader2 size={15} className="spin" /> : <Sparkles size={15} />}
-                {submitting ? 'Sending Offer...' : 'Send Sponsor Offer (£0 Today)'}
+                {submitting ? 'Sending Proposal...' : 'Send Sponsorship Proposal'}
               </button>
             )}
           </div>

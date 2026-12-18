@@ -624,12 +624,12 @@ export default function PartnerHub() {
             >
               {(isSponsorTab
                 ? [
-                    { n: '1', title: 'Pick a club or town (£0 today)', desc: 'Back a specific club (80% to club) or take a £49/mo Town Spotlight.' },
+                    { n: '1', title: 'Pick a club, network, or town', desc: 'Back a specific club (80% to club) or take a £49/mo Town Spotlight.' },
                     { n: '2', title: 'Leader or team approves', desc: '100% leader veto keeps every club trusted and authentic.' },
                     { n: '3', title: 'Pay in-app & go live', desc: 'Seen on club pages, feed, opt-in roundups & monthly summary.' },
                   ]
                 : [
-                    { n: '1', title: 'Pitch your session (£0 upfront)', desc: 'Set your ticket price, group size & club fund share.' },
+                    { n: '1', title: 'Pitch your session', desc: 'Set your ticket price, group size & club fund share.' },
                     { n: '2', title: 'Leader picks a date', desc: 'Published directly to the club calendar & Discover feed.' },
                     { n: '3', title: 'Members book in-app', desc: 'Stripe tickets & QR check-in handled automatically.' },
                   ]
