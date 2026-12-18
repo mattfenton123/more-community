@@ -564,31 +564,137 @@ export default function LeaderEmailStudio({
         </div>
       )}
 
-      {/* On-Demand Email Preview (hidden by default for clean mobile/desktop UX) */}
-      {showPreview && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '4px' }}>
-          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-            <Eye size={12} /> Preview ({subTab === 'roundup' ? (usingLiveData ? 'Your Upcoming Events' : 'Sample Events') : 'RSVP Confirmation'})
-          </span>
-          {subTab === 'roundup' && (
-            <div style={{ padding: '7px 11px', borderRadius: '9px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>
-              <strong style={{ color: 'var(--ink-primary)' }}>Subject:</strong> {roundupPreview.subject}
+      {/* On-Demand Native Email Preview (zero iframe/CSP issues, works cleanly on mobile & desktop) */}
+      {showPreview && (() => {
+        const commName = String(community?.name || 'Your Community').trim();
+        const firstName = String(userName || 'Alex').trim().split(/\s+/)[0] || 'Alex';
+        const evList = previewEvents.slice(0, 4);
+        const interpolate = (tpl) =>
+          String(tpl || '')
+            .replace(/\{name\}/gi, firstName)
+            .replace(/\{community\}/gi, commName)
+            .replace(/\{count\}/gi, String(evList.length))
+            .replace(/\{meetup_word\}/gi, evList.length === 1 ? 'meetup' : 'meetups');
+
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', paddingTop: '4px' }}>
+            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <Eye size={12} /> Preview ({subTab === 'roundup' ? (usingLiveData ? 'Your Upcoming Events' : 'Sample Events') : 'RSVP Confirmation'})
+            </span>
+
+            {subTab === 'roundup' && (
+              <div style={{ padding: '7px 11px', borderRadius: '9px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>
+                <strong style={{ color: 'var(--ink-primary)' }}>Subject:</strong> {roundupPreview.subject}
+              </div>
+            )}
+
+            <div
+              style={{
+                borderRadius: '14px',
+                border: '1px solid var(--hairline-border-strong)',
+                background: '#111111',
+                color: '#F4F1EA',
+                padding: '20px 18px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '14px',
+                fontFamily: 'var(--font-body)',
+              }}
+            >
+              {/* Branded Email Top */}
+              <div style={{ borderBottom: '1px solid rgba(255,255,255,0.09)', paddingBottom: '12px' }}>
+                <div style={{ fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#EB5738', marginBottom: '4px' }}>
+                  {subTab === 'roundup' ? (config.headerEyebrow || 'WEEKLY GROUP UPDATE') : 'BOOKING CONFIRMED'}
+                </div>
+                <div style={{ fontSize: '1.08rem', fontWeight: 800, color: '#FFFFFF', lineHeight: 1.3 }}>
+                  {subTab === 'roundup'
+                    ? interpolate(config.greetingTemplate || DEFAULT_COMMUNITY_EMAIL_CONFIG.greetingTemplate)
+                    : `You're in for ${evList[0]?.title || 'Community Meetup'}!`}
+                </div>
+                {subTab === 'roundup' && (
+                  <p style={{ margin: '6px 0 0', fontSize: '0.8rem', color: '#CBD5E1', lineHeight: 1.5 }}>
+                    {config.introText || DEFAULT_COMMUNITY_EMAIL_CONFIG.introText}
+                  </p>
+                )}
+              </div>
+
+              {subTab === 'roundup' ? (
+                <>
+                  {config.leaderNoteBody?.trim() && (
+                    <div style={{ padding: '12px 14px', borderRadius: '11px', background: 'rgba(235, 87, 56, 0.14)', border: '1px solid rgba(235, 87, 56, 0.35)' }}>
+                      <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#F79984', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '4px' }}>
+                        {config.leaderNoteTitle || 'A Note From Your Host'}
+                      </div>
+                      <div style={{ fontSize: '0.82rem', color: '#F4F1EA', lineHeight: 1.5, whiteSpace: 'pre-line' }}>
+                        {config.leaderNoteBody}
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#EB5738', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '8px' }}>
+                      {config.eventsSectionTitle || 'Upcoming Meetups'}
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {evList.map((ev, idx) => {
+                        const priceNum = Number(ev.ticket_price ?? ev.ticketPrice ?? 0);
+                        const priceLabel = Number.isFinite(priceNum) && priceNum > 0 ? `£${priceNum}` : 'Free';
+                        return (
+                          <div key={ev.id || idx} style={{ padding: '11px 13px', borderRadius: '11px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.09)' }}>
+                            <div style={{ fontSize: '0.67rem', fontWeight: 700, color: '#F79984', textTransform: 'uppercase', marginBottom: '2px' }}>
+                              {commName} · {priceLabel}
+                            </div>
+                            <div style={{ fontSize: '0.9rem', fontWeight: 800, color: '#FFFFFF', marginBottom: '3px' }}>
+                              {ev.title || 'Community Meetup'}
+                            </div>
+                            <div style={{ fontSize: '0.76rem', color: '#CBD5E1', lineHeight: 1.45 }}>
+                              📅 {[ev.date, ev.time].filter(Boolean).join(' · ')}
+                              {ev.location ? ` · 📍 ${String(ev.location).replace(/\s*\[[^\]]+\]/g, '').trim()}` : ''}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div style={{ textAlign: 'center', paddingTop: '4px' }}>
+                    <span style={{ display: 'inline-block', padding: '9px 18px', borderRadius: '999px', background: '#EB5738', color: '#FFFFFF', fontSize: '0.8rem', fontWeight: 800 }}>
+                      {interpolate(config.ctaButtonText || DEFAULT_COMMUNITY_EMAIL_CONFIG.ctaButtonText)}
+                    </span>
+                  </div>
+
+                  <div style={{ fontSize: '0.7rem', color: '#94A3B8', textAlign: 'center', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '10px' }}>
+                    {interpolate(config.footerNote || DEFAULT_COMMUNITY_EMAIL_CONFIG.footerNote)}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div style={{ padding: '12px 14px', borderRadius: '11px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.09)', fontSize: '0.8rem', color: '#CBD5E1', lineHeight: 1.5 }}>
+                    <div style={{ fontWeight: 800, color: '#FFFFFF', marginBottom: '3px' }}>{evList[0]?.title || 'Community Meetup'}</div>
+                    <div>📅 {[evList[0]?.date, evList[0]?.time].filter(Boolean).join(' · ') || 'Upcoming session'}</div>
+                    <div>📍 {String(evList[0]?.location || community?.location_name || 'See event page').replace(/\s*\[[^\]]+\]/g, '').trim()}</div>
+                  </div>
+
+                  {config.rsvpNoteBody?.trim() ? (
+                    <div style={{ padding: '12px 14px', borderRadius: '11px', background: 'rgba(235, 87, 56, 0.14)', border: '1px solid rgba(235, 87, 56, 0.35)' }}>
+                      <div style={{ fontSize: '0.7rem', fontWeight: 800, color: '#F79984', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '4px' }}>
+                        {config.rsvpNoteTitle || 'A Note From Your Host'}
+                      </div>
+                      <div style={{ fontSize: '0.82rem', color: '#F4F1EA', lineHeight: 1.5, whiteSpace: 'pre-line' }}>
+                        {config.rsvpNoteBody}
+                      </div>
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '0.76rem', color: '#94A3B8', fontStyle: 'italic' }}>
+                      Type a host note above to preview how it appears inside booking confirmation emails.
+                    </div>
+                  )}
+                </>
+              )}
             </div>
-          )}
-          <iframe
-            title={subTab === 'roundup' ? 'Community Weekly Roundup Preview' : 'RSVP Confirmation Preview'}
-            sandbox=""
-            srcDoc={subTab === 'roundup' ? roundupPreview.html : rsvpPreviewHtml}
-            style={{
-              width: '100%',
-              height: '440px',
-              borderRadius: '12px',
-              border: '1px solid var(--hairline-border-strong)',
-              background: '#0e0e0e',
-            }}
-          />
-        </div>
-      )}
+          </div>
+        );
+      })()}
     </div>
   );
 }
