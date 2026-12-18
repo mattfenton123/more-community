@@ -57,8 +57,93 @@ export const COMMUNITY_MODULES = [
 
 export const VALID_MODULE_IDS = COMMUNITY_MODULES.map((m) => m.id);
 
-export const DEFAULT_CLUB_WAIVER_TEXT =
-  'I confirm that I am aged 18+ (or accompanied by a responsible parent/guardian where permitted), my participation is voluntary, and I consider myself in suitable physical health to take part. I will follow safety briefings from the volunteer leads, listen to my own body, bring appropriate clothing/kit, and take responsibility for my own safety and belongings. Nothing in this waiver excludes statutory rights or liability for death or personal injury caused by negligence.';
+export const MORE_PLATFORM_WAIVER_NOTICE =
+  'Platform Notice: More Community Ltd provides software tools only and is not the organiser, host, medical adviser, or insurer of any community session or event.';
+
+export const UK_GENERAL_CLUB_WAIVER_TEMPLATE = `PARTICIPATION ACKNOWLEDGEMENT & SAFETY WAIVER (UK)
+
+1. Voluntary Participation & Inherent Risks
+I confirm I am aged 18+ (or accompanied by a responsible parent/guardian where permitted) and am taking part voluntarily at my own risk. I understand this is a peer-led community group run by volunteers, not professional coaches or medical staff, and that physical/social activities carry inherent risks including slips, trips, falls, sprains, exertion-related injury, and changing weather or ground conditions.
+
+2. Health, Readiness & Conduct
+I consider myself in suitable physical health to take part and have sought medical advice from my GP where appropriate for any pre-existing conditions. I will not participate under the influence of alcohol or impairing drugs, will bring appropriate clothing/kit, will listen to my body, and accept an ongoing duty to sit out or update a volunteer lead if my health or circumstances change.
+
+3. Emergency Contact & First Aid Consent
+I have provided an accurate In Case of Emergency (ICE) contact and consent to volunteer leads calling 999, administering basic first aid where trained/appropriate, and sharing my emergency contact details with paramedics or emergency services if needed.
+
+4. Personal Property
+Any personal belongings, valuables, or equipment brought to a session are left entirely at my own risk.
+
+5. Data Protection (UK GDPR) & Photography
+I understand my waiver confirmation and emergency contact are stored securely for club safety and attendance administration only. I can opt out of group photography/social media below or tell a volunteer lead on the day.
+
+6. Statutory Rights & Platform Notice
+Nothing in this acknowledgement excludes or limits statutory rights or liability for death or personal injury caused by negligence (Unfair Contract Terms Act 1977 / Consumer Rights Act 2015). ${MORE_PLATFORM_WAIVER_NOTICE}`;
+
+export const UK_COLD_WATER_WAIVER_TEMPLATE = `COLD-WATER & OUTDOOR PARTICIPATION ACKNOWLEDGEMENT (UK)
+
+1. Voluntary Participation & Inherent Outdoor/Water Risks
+I confirm I am aged 18+ and am taking part voluntarily in cold-water dipping and outdoor sessions at my own risk. I understand this is a peer-led community run by volunteers — not lifeguards, coaches, or medical professionals — and that open-water and outdoor activities involve serious inherent risks including cold-water shock, hypothermia, afterdrop, drowning, currents, tides, waves, submerged hazards, slips/trips on wet or rocky terrain, and waterborne illness or variable water quality.
+
+2. Medical Fitness, Water Confidence & Safe Conduct
+I have consulted my GP before taking part if I have any heart condition, high blood pressure, asthma, epilepsy, Raynaud’s, or other medical condition affected by cold water. I confirm I will not enter the water under the influence of alcohol or impairing drugs, will enter slowly to manage cold-water shock, stay within safe depth for my ability, never dip alone, follow safety briefings from volunteer leads, and accept an ongoing duty to sit out if my health or conditions change.
+
+3. Emergency Contact & First Aid Consent
+I have provided an accurate In Case of Emergency (ICE) contact and consent to volunteer leads calling 999/Coastguard, administering basic first aid or rewarming assistance, and sharing my emergency contact details with paramedics or emergency services if needed.
+
+4. Personal Property
+Clothing, bags, phones, keys, and personal belongings left ashore or at the meeting point are entirely at my own risk.
+
+5. Data Protection (UK GDPR) & Photography
+I understand my waiver record and emergency contact are stored securely solely for session safety and roll-call administration. I may opt out of group photos/social media below or notify a lead on the day.
+
+6. Statutory Rights & Platform Notice
+Nothing in this acknowledgement excludes or limits statutory rights or liability for death or personal injury caused by negligence (Unfair Contract Terms Act 1977 / Consumer Rights Act 2015). ${MORE_PLATFORM_WAIVER_NOTICE}`;
+
+export const WAIVER_TEMPLATES = [
+  {
+    id: 'general',
+    label: 'General Grassroots Club (UK)',
+    description: 'Running, walking, cycling, sports, social & outdoor clubs',
+    text: UK_GENERAL_CLUB_WAIVER_TEMPLATE,
+  },
+  {
+    id: 'cold_water',
+    label: 'Cold-Water & Wild Swimming (UK)',
+    description: 'Includes cold-water shock, hypothermia, afterdrop, tides & water quality clauses',
+    text: UK_COLD_WATER_WAIVER_TEMPLATE,
+  },
+];
+
+export const DEFAULT_CLUB_WAIVER_TEXT = UK_GENERAL_CLUB_WAIVER_TEMPLATE;
+export const WAIVER_VALIDITY_DAYS = 365;
+
+export function getEffectiveWaiverText(community) {
+  const custom = String(community?.waiver_text || '').trim();
+  return custom || DEFAULT_CLUB_WAIVER_TEXT;
+}
+
+/**
+ * Lightweight deterministic fingerprint of normalized waiver text
+ * so any edit to a club's waiver automatically prompts members to re-confirm.
+ */
+export function computeWaiverVersion(text = '') {
+  const normalized = String(text || DEFAULT_CLUB_WAIVER_TEXT)
+    .replace(/\r\n/g, '\n')
+    .replace(/\s+/g, ' ')
+    .trim();
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < normalized.length; i += 1) {
+    const ch = normalized.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= (ch + i);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  const hex = `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
+  return `wv-${hex.slice(0, 10)}`;
+}
 
 export const UK_CRISIS_HELPLINES = [
   { name: 'Samaritans', detail: '116 123 (24/7 free)', href: 'tel:116123' },
@@ -161,14 +246,46 @@ export function applyEventExtrasTags(baseDescription = '', extras = {}) {
   return out;
 }
 
-export function hasUserSignedClubWaiver(community, userId) {
-  if (!community || !userId) return false;
-  const map = community.waiver_signatures || {};
-  return Boolean(map[userId]);
-}
-
 export function getUserWaiverSignature(community, userId) {
   if (!community || !userId) return null;
   const map = community.waiver_signatures || {};
   return map[userId] || null;
+}
+
+export function getUserWaiverStatus(community, userId) {
+  const sig = getUserWaiverSignature(community, userId);
+  const currentVersion = computeWaiverVersion(getEffectiveWaiverText(community));
+  if (!sig || !sig.signed_at) {
+    return {
+      signed: false,
+      current: false,
+      expired: false,
+      versionMismatch: false,
+      needsResign: false,
+      photoOptOut: false,
+      signature: null,
+      currentVersion,
+    };
+  }
+  const signedMs = new Date(sig.signed_at).getTime();
+  const ageDays = Number.isFinite(signedMs) ? (Date.now() - signedMs) / (1000 * 60 * 60 * 24) : 0;
+  const expired = ageDays > WAIVER_VALIDITY_DAYS;
+  const versionMismatch = !sig.waiver_version || sig.waiver_version !== currentVersion;
+  const current = !expired && !versionMismatch;
+  return {
+    signed: true,
+    current,
+    expired,
+    versionMismatch,
+    needsResign: !current,
+    photoOptOut: Boolean(sig.photo_opt_out),
+    typedName: sig.typed_name || sig.name || '',
+    signedAt: sig.signed_at,
+    signature: sig,
+    currentVersion,
+  };
+}
+
+export function hasUserSignedClubWaiver(community, userId) {
+  return getUserWaiverStatus(community, userId).current;
 }

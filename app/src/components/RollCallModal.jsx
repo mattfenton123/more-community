@@ -47,7 +47,7 @@ import {
   formatArrivalBeaconComment,
   getEventCheckInCode,
 } from '../lib/inPersonGraph';
-import { hasCommunityModule, hasUserSignedClubWaiver } from '../lib/communityExtras';
+import { hasCommunityModule, getUserWaiverStatus } from '../lib/communityExtras';
 
 const QRScanner = dynamic(() => import('./QRScanner'), { ssr: false });
 
@@ -1157,7 +1157,10 @@ export default function RollCallModal({ event, onClose }) {
                     Boolean(iceContact) ||
                     eventRequiresIce ||
                     clubRequiresWaiver;
-                  const hasSignedWaiver = clubRequiresWaiver && hasUserSignedClubWaiver(eventCommunity, att.userId);
+                  const waiverStatus = clubRequiresWaiver ? getUserWaiverStatus(eventCommunity, att.userId) : null;
+                  const hasSignedWaiver = Boolean(waiverStatus?.current);
+                  const needsWaiverResign = Boolean(waiverStatus?.needsResign);
+                  const photoOptOut = Boolean(waiverStatus?.photoOptOut);
 
                   return (
                   <div
@@ -1356,7 +1359,13 @@ export default function RollCallModal({ event, onClose }) {
                           )}
                           {clubRequiresWaiver && (
                             <span
-                              title={hasSignedWaiver ? 'Digital participation waiver signed on file' : 'Ask this attendee to confirm waiver before starting'}
+                              title={
+                                hasSignedWaiver
+                                  ? `Waiver signed${waiverStatus?.typedName ? ` by ${waiverStatus.typedName}` : ''}${waiverStatus?.signedAt ? ` on ${new Date(waiverStatus.signedAt).toLocaleDateString('en-GB')}` : ''}`
+                                  : needsWaiverResign
+                                    ? 'Club waiver was updated or expired — ask attendee to re-confirm'
+                                    : 'Ask this attendee to sign the club waiver before starting'
+                              }
                               style={{
                                 fontSize: '0.68rem',
                                 padding: '2px 8px',
@@ -1367,7 +1376,23 @@ export default function RollCallModal({ event, onClose }) {
                                 fontWeight: 800,
                               }}
                             >
-                              {hasSignedWaiver ? '✓ Waiver' : '⚠ No Waiver'}
+                              {hasSignedWaiver ? '✓ Waiver' : needsWaiverResign ? '⚠ Re-sign Waiver' : '⚠ No Waiver'}
+                            </span>
+                          )}
+                          {photoOptOut && (
+                            <span
+                              title="This member opted out of group photos & social media on their waiver"
+                              style={{
+                                fontSize: '0.68rem',
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                background: 'rgba(139, 92, 246, 0.15)',
+                                border: '1px solid rgba(139, 92, 246, 0.38)',
+                                color: '#8b5cf6',
+                                fontWeight: 800,
+                              }}
+                            >
+                              📷 No Photos
                             </span>
                           )}
                           {isHelper && (

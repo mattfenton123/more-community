@@ -13,8 +13,9 @@ import {
   stripEventExtrasTags,
   getWhat3WordsUrl,
   hasCommunityModule,
-  hasUserSignedClubWaiver,
+  getUserWaiverStatus,
 } from '../../../src/lib/communityExtras';
+import { ClubWaiverModal } from '../../../src/components/CommunityModulesSection';
 import InfoExplainer from '../../../src/components/InfoExplainer';
 import { isEventPast, isEventUpcoming, isEventToday, parseEventDateTime, getEventCommGuards, downloadIcs, getGoogleCalendarEventUrl, getWhatsAppShareUrl, getCalendarFeedUrls, getUserCalendarFeedUrls } from '../../../src/lib/calendar';
 import { formatEventDate } from '../../../src/lib/recurrence';
@@ -344,7 +345,7 @@ function EventLocationMap({ location, event, isLocationShielded = false }) {
 
 export default function EventClient({ id }) {
   const router = useRouter();
-  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, deleteEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, trackDirectoryClick, signCommunityWaiver, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData, isLoading: isAppLoading } = useAppContext();
+  const { events, communities, communityMemberships = {}, user, users, reviews = [], eventRsvps, eventComments = {}, rsvpToEvent, updateAttendeeStatus, addEventPhoto, deleteEventPhoto, addEventComment, updateEvent, joinCommunity, checkInMember, trackDirectoryClick, carpools, reserveCarpoolSeat, subscribeToPushNotifications, refreshData, isLoading: isAppLoading } = useAppContext();
   const { toast } = useToast();
   const { confirm, confirmDialogProps } = useConfirmDialog();
   const [event, setEvent] = useState(null);
@@ -369,6 +370,7 @@ export default function EventClient({ id }) {
   const [showRsvpSuccessModal, setShowRsvpSuccessModal] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showFlyerModal, setShowFlyerModal] = useState(false);
+  const [showWaiverModal, setShowWaiverModal] = useState(false);
   const [openCarpoolOfferSignal, setOpenCarpoolOfferSignal] = useState(0);
   const [claimingSeatId, setClaimingSeatId] = useState(null);
   const [hasCheckedInLocally, setHasCheckedInLocally] = useState(false);
@@ -2494,28 +2496,29 @@ export default function EventClient({ id }) {
                 </div>
               </div>
             )}
-            {hasCommunityModule(community, 'waiver') && user?.id && !hasUserSignedClubWaiver(community, user.id) && (
+            {hasCommunityModule(community, 'waiver') && user?.id && !getUserWaiverStatus(community, user.id).current && (
               <div style={{ marginBottom: '14px', padding: '11px 14px', borderRadius: '13px', background: 'rgba(235, 87, 56, 0.08)', border: '1px solid rgba(235, 87, 56, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
                 <div style={{ fontSize: '0.8rem', color: 'var(--ink-primary)', lineHeight: 1.4 }}>
-                  <strong>🛡️ First-Timer Waiver Required:</strong> Sign the 1-time club waiver so your green <strong>✓ Waiver</strong> badge shows on Roll Call.
+                  <strong>🛡️ {getUserWaiverStatus(community, user.id).needsResign ? 'Waiver Updated:' : 'First-Timer Waiver Required:'}</strong>{' '}
+                  Review &amp; sign the 1-time club waiver (with private ICE contact &amp; photo preference) so your green <strong>✓ Waiver</strong> badge shows on Roll Call.
                 </div>
                 <button
                   type="button"
-                  onClick={async () => {
-                    try {
-                      await signCommunityWaiver(community.id);
-                      toast.success('Waiver Signed ✓', 'You are cleared on Roll Call for this club.');
-                    } catch (err) {
-                      toast.error('Could not sign waiver', err?.message || 'Please try again.');
-                    }
-                  }}
+                  onClick={() => setShowWaiverModal(true)}
                   className="btn btn-primary interactive-press"
                   style={{ padding: '6px 12px', borderRadius: '9px', fontSize: '0.76rem', fontWeight: 800, color: '#FFFFFF', flexShrink: 0 }}
                 >
-                  Confirm &amp; Sign Waiver ✓
+                  Read &amp; Sign Waiver
                 </button>
               </div>
             )}
+            <ClubWaiverModal
+              isOpen={showWaiverModal}
+              onClose={() => setShowWaiverModal(false)}
+              community={community}
+              user={user}
+              redirectPath={event ? getEventPath(event, events) : `/events/${id}`}
+            />
             <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: 'clamp(1.65rem, 4vw, 2rem)', color: 'var(--white)', margin: '0 0 14px 0', lineHeight: 1.1 }}>
               {event.title}
             </h1>

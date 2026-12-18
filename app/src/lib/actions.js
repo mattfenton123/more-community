@@ -24,6 +24,10 @@ import {
   SAMPLE_COMMUNITY_EVENTS,
   normalizeCommunityEmailConfig,
 } from './communityEmailTemplate';
+import {
+  DEFAULT_CLUB_WAIVER_TEXT,
+  computeWaiverVersion,
+} from './communityExtras';
 
 function isValidServiceRoleKey(key, url) {
   if (!key) return false;
@@ -5076,6 +5080,38 @@ export async function getEventEmergencyContactsAction(eventId, token) {
       };
     }
   });
+
+  // Also privately pull profile-saved ICE (e.g. captured via Digital Club Waiver) for RSVPed attendees
+  // who do not yet have an event-specific override row. Strictly leader-gated above.
+  try {
+    const { data: rsvpRows } = await supabaseAdmin
+      .from('event_rsvps')
+      .select('user_id')
+      .eq('event_id', eventId)
+      .neq('status', 'declined');
+    const missingUserIds = (rsvpRows || [])
+      .map((r) => r.user_id)
+      .filter((uid) => uid && !contacts[uid]);
+    if (missingUserIds.length > 0) {
+      const { data: userRows } = await supabaseAdmin
+        .from('users')
+        .select('id, emergency_contact_name, emergency_contact_phone')
+        .in('id', missingUserIds);
+      (userRows || []).forEach((u) => {
+        if (u?.id && u.emergency_contact_name && u.emergency_contact_phone && !contacts[u.id]) {
+          contacts[u.id] = {
+            contactName: u.emergency_contact_name,
+            contactPhone: u.emergency_contact_phone,
+            updatedAt: null,
+            source: 'profile',
+          };
+        }
+      });
+    }
+  } catch {
+    // Non-fatal if emergency_contact columns aren't present
+  }
+
   return { contacts };
 }
 
@@ -5925,10 +5961,14 @@ export async function requestCommunityClaimOrRemovalAction(
 
 /**
  * Records a user's 1-time per-club Digital Waiver signature cleanly in communities.external_links
- * ({ __type: 'waiver_signatures', byUser: { [userId]: { signed_at, name } } })
- * so Roll Call & QR Check-In show a verified green ✓ Waiver badge immediately.
+ * ({ __type: 'waiver_signatures', byUser: { [userId]: { signed_at, name, typed_name, photo_opt_out, waiver_version } } })
+ * while saving private ICE contact details ONLY onto the user's private profile (never in public communities rows).
  */
-export async function signCommunityWaiverAction(communityId, token) {
+export async function signCommunityWaiverAction(communityId, payloadOrToken, maybeToken) {
+  const isLegacyCall = typeof payloadOrToken === 'string' && !maybeToken;
+  const payload = isLegacyCall ? {} : (payloadOrToken && typeof payloadOrToken === 'object' ? payloadOrToken : {});
+  const token = isLegacyCall ? payloadOrToken : maybeToken;
+
   const user = await verifyUser(token);
   if (!communityId) throw new Error('Missing community ID');
 
@@ -5940,25 +5980,57 @@ export async function signCommunityWaiverAction(communityId, token) {
       .maybeSingle(),
     supabaseAdmin
       .from('users')
-      .select('name')
+      .select('name, emergency_contact_name, emergency_contact_phone')
       .eq('id', user.id)
       .maybeSingle(),
   ]);
 
   if (commErr || !comm) throw new Error('Community not found');
 
+  const cleanTypedName = String(payload.typedName || userRow?.name || user.user_metadata?.full_name || '').trim().slice(0, 120);
+  if (cleanTypedName.length < 2) {
+    throw new Error('Please type your full name to sign the waiver.');
+  }
+
+  const cleanIceName = String(payload.iceName || '').trim().slice(0, 120);
+  const cleanIcePhone = String(payload.icePhone || '').trim().slice(0, 40);
+  const photoOptOut = Boolean(payload.photoOptOut);
+
   const existingLinks = Array.isArray(comm.external_links) ? comm.external_links : [];
+  const settingsEntry = existingLinks.find((item) => item && item.__type === 'community_settings') || {};
+  const effectiveWaiverText = String(settingsEntry.waiver_text || '').trim() || DEFAULT_CLUB_WAIVER_TEXT;
+  const waiverVersion = computeWaiverVersion(effectiveWaiverText);
+
+  // Store private ICE strictly on the user's private profile record (never in public community rows!)
+  if (cleanIceName && cleanIcePhone.replace(/[^0-9+]/g, '').length >= 6) {
+    try {
+      await supabaseAdmin
+        .from('users')
+        .update({
+          emergency_contact_name: cleanIceName,
+          emergency_contact_phone: cleanIcePhone,
+        })
+        .eq('id', user.id);
+    } catch (iceErr) {
+      console.warn('[signCommunityWaiverAction] Could not save ICE to user profile:', iceErr?.message);
+    }
+  }
+
   const sigEntry = existingLinks.find((item) => item && item.__type === 'waiver_signatures') || {
     __type: 'waiver_signatures',
     byUser: {},
   };
   const signedAt = new Date().toISOString();
+  const signatureRecord = {
+    signed_at: signedAt,
+    name: userRow?.name || user.user_metadata?.full_name || cleanTypedName,
+    typed_name: cleanTypedName,
+    photo_opt_out: photoOptOut,
+    waiver_version: waiverVersion,
+  };
   const nextByUser = {
     ...(sigEntry.byUser && typeof sigEntry.byUser === 'object' ? sigEntry.byUser : {}),
-    [user.id]: {
-      signed_at: signedAt,
-      name: userRow?.name || user.user_metadata?.full_name || 'Member',
-    },
+    [user.id]: signatureRecord,
   };
 
   const nextExternalLinks = [
@@ -5972,7 +6044,14 @@ export async function signCommunityWaiverAction(communityId, token) {
     .eq('id', communityId);
   if (updErr) throw new Error(updErr.message);
 
-  return { signed: true, communityId, userId: user.id, signedAt };
+  return {
+    signed: true,
+    communityId,
+    userId: user.id,
+    signedAt,
+    signature: signatureRecord,
+    iceSaved: Boolean(cleanIceName && cleanIcePhone.replace(/[^0-9+]/g, '').length >= 6),
+  };
 }
 
 /**

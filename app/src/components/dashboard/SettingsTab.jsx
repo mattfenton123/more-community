@@ -19,6 +19,8 @@ import {
   EnvelopeSimple as Mail,
   ChatCircle as MessageCircle,
   Plus,
+  Question as HelpCircle,
+  PuzzlePiece,
   ArrowsClockwise as RefreshCw,
   Shield,
   Sparkle as Sparkles,
@@ -27,11 +29,7 @@ import {
 } from '@phosphor-icons/react';
 import { PREMADE_GUIDELINE_PACKS, QUICK_INSPIRATION_RULES } from '../../lib/guidelinesPacks';
 import { getCommunitySlug } from '../../lib/communityLinks';
-import {
-  COMMUNITY_MODULES,
-  DEFAULT_CLUB_WAIVER_TEXT,
-  getEnabledModules,
-} from '../../lib/communityExtras';
+import { getEnabledModules } from '../../lib/communityExtras';
 import ConfirmDialog, { useConfirmDialog } from '../ui/ConfirmDialog';
 
 const LeaderEmailStudio = dynamic(() => import('./LeaderEmailStudio'), { ssr: false });
@@ -70,6 +68,8 @@ export default function SettingsTab({
   toast,
   updateCommunity,
   generateChapterHandoverCode,
+  onOpenModules,
+  onOpenAiHelper,
   userName = 'Leader',
   whatsappSettings
 }) {
@@ -79,48 +79,7 @@ export default function SettingsTab({
   const [isGeneratingHandover, setIsGeneratingHandover] = useState(false);
   const [externalJoinInput, setExternalJoinInput] = useState(community?.external_join_url || community?.website || '');
   const [organiserLabelInput, setOrganiserLabelInput] = useState(community?.organiser_display_label || '');
-  const [configModuleId, setConfigModuleId] = useState(null);
-  const [waiverTextDraft, setWaiverTextDraft] = useState(community?.waiver_text || DEFAULT_CLUB_WAIVER_TEXT);
-  const [safeguardingLeadDraft, setSafeguardingLeadDraft] = useState(community?.safeguarding_lead_name || '');
-  const [rhythmDraft, setRhythmDraft] = useState(
-    Array.isArray(community?.first_timer_rhythm) && community.first_timer_rhythm.length > 0
-      ? community.first_timer_rhythm.map((s) => (typeof s === 'string' ? s : `${s.title}: ${s.detail || ''}`.trim())).join('\n')
-      : ''
-  );
-  const [kitDraft, setKitDraft] = useState(
-    Array.isArray(community?.first_timer_kit) && community.first_timer_kit.length > 0
-      ? community.first_timer_kit.join(', ')
-      : ''
-  );
-  const [donateUrlDraft, setDonateUrlDraft] = useState(community?.donate_url || '');
-  const [shopUrlDraft, setShopUrlDraft] = useState(community?.shop_url || '');
-  const [supportPitchDraft, setSupportPitchDraft] = useState(community?.support_pitch || '');
-
-  const activeModules = getEnabledModules(community);
-
-  const toggleModule = (modId) => {
-    const isOn = activeModules.includes(modId);
-    const nextModules = isOn
-      ? activeModules.filter((id) => id !== modId)
-      : [...activeModules, modId];
-    const extraPatch = { enabled_modules: nextModules };
-    if (modId === 'waiver') extraPatch.require_waiver = !isOn;
-    if (modId === 'safeguarding') {
-      extraPatch.safeguarding_enabled = !isOn;
-      extraPatch.show_helpline_footer = !isOn;
-    }
-    if (modId === 'fundraising') extraPatch.support_enabled = !isOn;
-    updateCommunity(community.id, extraPatch);
-    const meta = COMMUNITY_MODULES.find((m) => m.id === modId);
-    toast.success(
-      isOn ? `${meta?.name || 'Module'} Deactivated` : `${meta?.name || 'Module'} Activated ✓`,
-      isOn
-        ? 'Hidden cleanly from your page and event composer.'
-        : 'Now active — click Configure below to customize it.'
-    );
-    if (!isOn) setConfigModuleId(modId);
-    else if (configModuleId === modId) setConfigModuleId(null);
-  };
+  const activeModulesCount = getEnabledModules(community).length;
 
   const currentListingMode =
     community?.listing_mode === 'draft' || community?.listing_mode === 'directory'
@@ -166,16 +125,77 @@ export default function SettingsTab({
   return (
             <div style={{ padding: '0 20px', display: 'flex', flexDirection: 'column', gap: '14px', paddingBottom: '50px' }}>
               {/* Header Title */}
-              <div style={{ marginBottom: '2px', paddingTop: '4px' }}>
-                <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.35rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
-                  Settings &amp; Controls
-                </h2>
-                <p style={{ margin: '4px 0 0', fontFamily: 'var(--font-body)', fontSize: '0.85rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                  Manage community identity, guidelines, messaging channels, and privacy.
-                </p>
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '2px', paddingTop: '4px' }}>
+                <div>
+                  <h2 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.35rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                    Club Settings
+                  </h2>
+                  <p style={{ margin: '4px 0 0', fontFamily: 'var(--font-body)', fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+                    Four simple sections for your profile, member comms, privacy &amp; chapters, and ownership.
+                  </p>
+                </div>
+                {typeof onOpenAiHelper === 'function' && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenAiHelper('Help me find or change a setting for my club')}
+                    className="interactive-press"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '8px 12px',
+                      borderRadius: '10px',
+                      background: 'rgba(139, 92, 246, 0.12)',
+                      border: '1px solid rgba(139, 92, 246, 0.3)',
+                      color: '#a78bfa',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <HelpCircle size={15} /> Ask AI where a setting is
+                  </button>
+                )}
               </div>
 
-              {/* ─── GROUP 1: BRANDING & GUIDELINES (Accordion) ─── */}
+              {/* Clean shortcut banner pointing to the new dedicated Modules tab */}
+              {typeof onOpenModules === 'function' && (
+                <button
+                  type="button"
+                  onClick={onOpenModules}
+                  className="interactive-press"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    padding: '12px 15px',
+                    borderRadius: '14px',
+                    background: 'rgba(56, 189, 248, 0.08)',
+                    border: '1px solid rgba(56, 189, 248, 0.28)',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    width: '100%',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                    <PuzzlePiece size={18} color="#38bdf8" style={{ flexShrink: 0 }} />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--ink-primary)' }}>
+                        Looking for Waivers, Outdoor what3words, Donations or Safeguarding?
+                      </div>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)' }}>
+                        Community Modules now have their own dedicated tab ({activeModulesCount} active).
+                      </div>
+                    </div>
+                  </div>
+                  <span style={{ fontSize: '0.76rem', fontWeight: 800, color: '#38bdf8', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    Open Modules <ChevronRight size={14} />
+                  </span>
+                </button>
+              )}
+
+              {/* ─── GROUP 1: CLUB IDENTITY & RULES (Accordion) ─── */}
               <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', overflow: 'hidden' }}>
                 <button
                   type="button"
@@ -183,11 +203,11 @@ export default function SettingsTab({
                   style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '14px 16px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--brand-accent)' }}>
-                      Branding &amp; Guidelines
+                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.84rem', fontWeight: 800, letterSpacing: '0.03em', textTransform: 'uppercase', color: 'var(--brand-accent)' }}>
+                      1. Club Identity &amp; Rules
                     </span>
-                    <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-secondary)' }}>
-                      {(guidelinesDraft?.length || community?.guidelines?.length || 0) > 0 ? `${guidelinesDraft?.length || community?.guidelines?.length} rules set` : 'No rules yet'}
+                    <span style={{ fontSize: '0.71rem', fontWeight: 600, padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-secondary)' }}>
+                      {(guidelinesDraft?.length || community?.guidelines?.length || 0) > 0 ? `Profile · ${guidelinesDraft?.length || community?.guidelines?.length} rules set` : 'Profile · Guidelines'}
                     </span>
                   </div>
                   {openSettingsGroup === 'branding' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
@@ -530,25 +550,25 @@ export default function SettingsTab({
                 )}
               </div>
 
-              {/* ─── GROUP 2: CHAT & MESSAGING (Accordion) ─── */}
+              {/* ─── GROUP 2: COMMS & MEMBER EMAILS (Merged WhatsApp + Emails) ─── */}
               <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', overflow: 'hidden' }}>
                 <button
                   type="button"
-                  onClick={() => setOpenSettingsGroup(openSettingsGroup === 'messaging' ? null : 'messaging')}
+                  onClick={() => setOpenSettingsGroup((openSettingsGroup === 'messaging' || openSettingsGroup === 'emails') ? null : 'messaging')}
                   style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '14px 16px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--teal-300)' }}>
-                      Communication &amp; Messaging
+                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.84rem', fontWeight: 800, letterSpacing: '0.03em', textTransform: 'uppercase', color: 'var(--teal-300)' }}>
+                      2. Comms &amp; Member Emails
                     </span>
-                    <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: (community?.whatsapp_group || whatsappSettings?.[community?.id]?.groupLink) ? 'rgba(37,211,102,0.16)' : 'var(--surface-elevated)', color: (community?.whatsapp_group || whatsappSettings?.[community?.id]?.groupLink) ? '#16a34a' : 'var(--ink-secondary)', border: '1px solid var(--hairline-border)' }}>
-                      {(community?.whatsapp_group || whatsappSettings?.[community?.id]?.groupLink) ? 'WhatsApp Linked' : 'WhatsApp Not Set'}
+                    <span style={{ fontSize: '0.71rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: (community?.whatsapp_group || whatsappSettings?.[community?.id]?.groupLink) ? 'rgba(37,211,102,0.16)' : 'var(--surface-elevated)', color: (community?.whatsapp_group || whatsappSettings?.[community?.id]?.groupLink) ? '#16a34a' : 'var(--ink-secondary)', border: '1px solid var(--hairline-border)' }}>
+                      {(community?.whatsapp_group || whatsappSettings?.[community?.id]?.groupLink) ? 'WhatsApp Linked · Emails' : 'WhatsApp · Weekly Emails'}
                     </span>
                   </div>
-                  {openSettingsGroup === 'messaging' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
+                  {(openSettingsGroup === 'messaging' || openSettingsGroup === 'emails') ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
                 </button>
-                {openSettingsGroup === 'messaging' && (
-                  <div style={{ padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {(openSettingsGroup === 'messaging' || openSettingsGroup === 'emails') && (
+                  <div style={{ padding: '0 14px 16px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
 
               {/* WhatsApp Integration Button */}
               <button 
@@ -575,7 +595,7 @@ export default function SettingsTab({
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '2px' }}>
                     <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', fontWeight: 600, color: 'var(--ink-primary)' }}>
-                      WhatsApp Integration
+                      WhatsApp Group Link
                     </span>
                     {community?.whatsapp_group || (whatsappSettings && community?.id && whatsappSettings[community.id]?.groupLink) ? (
                       <span style={{ fontFamily: 'var(--font-body)', fontSize: '0.72rem', padding: '2px 8px', borderRadius: '999px', background: 'rgba(37,211,102,0.2)', color: '#25D366', fontWeight: 600 }}>
@@ -588,46 +608,32 @@ export default function SettingsTab({
                     )}
                   </div>
                   <div style={{ fontFamily: 'var(--font-body)', fontSize: '0.82rem', color: 'var(--ink-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    Connect official group chat link & toggle WhatsApp meetup alerts
+                    Connect official group chat link &amp; toggle WhatsApp meetup alerts
                   </div>
                 </div>
                 <ChevronRight size={18} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
               </button>
+
+              {/* Member Emails & Weekly Roundup Studio */}
+              <div style={{ paddingTop: '6px', borderTop: '1px solid var(--hairline-border)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '7px', marginBottom: '10px' }}>
+                  <Mail size={15} color="var(--brand-accent)" />
+                  <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.86rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                    Member Emails &amp; RSVP Notes
+                  </span>
+                </div>
+                <LeaderEmailStudio
+                  community={community}
+                  events={communityEvents}
+                  userName={userName}
+                  toast={toast}
+                />
+              </div>
                   </div>
                 )}
               </div>
 
-              {/* ─── GROUP 2B: MEMBER EMAILS & RSVP NOTES (Accordion) ─── */}
-              <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', overflow: 'hidden' }}>
-                <button
-                  type="button"
-                  onClick={() => setOpenSettingsGroup(openSettingsGroup === 'emails' ? null : 'emails')}
-                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '14px 16px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <Mail size={15} color="var(--brand-accent)" />
-                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--brand-accent)' }}>
-                      Member Emails &amp; RSVP Notes
-                    </span>
-                    <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'rgba(235, 87, 56, 0.12)', border: '1px solid rgba(235, 87, 56, 0.3)', color: 'var(--brand-accent)' }}>
-                      Weekly Roundup + Host Note
-                    </span>
-                  </div>
-                  {openSettingsGroup === 'emails' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
-                </button>
-                {openSettingsGroup === 'emails' && (
-                  <div style={{ padding: '0 14px 16px' }}>
-                    <LeaderEmailStudio
-                      community={community}
-                      events={communityEvents}
-                      userName={userName}
-                      toast={toast}
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* ─── GROUP 3: ACCESS & SAFETY (Accordion) ─── */}
+              {/* ─── GROUP 3: PRIVACY, ACCESS & CHAPTERS (Accordion) ─── */}
               <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', overflow: 'hidden' }}>
                 <button
                   type="button"
@@ -635,11 +641,11 @@ export default function SettingsTab({
                   style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '14px 16px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--teal-300)' }}>
-                      Access &amp; Collaboration
+                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.84rem', fontWeight: 800, letterSpacing: '0.03em', textTransform: 'uppercase', color: 'var(--teal-300)' }}>
+                      3. Privacy, Access &amp; Chapters
                     </span>
-                    <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-secondary)' }}>
-                      Side-Groups: {(community.allow_member_groups ?? community.allowMemberGroups ?? true) ? 'On' : 'Off'} · {communityVisibility}
+                    <span style={{ fontSize: '0.71rem', fontWeight: 600, padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-secondary)' }}>
+                      {communityVisibility} · Guests · Sponsors · Chapters
                     </span>
                   </div>
                   {openSettingsGroup === 'access' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
@@ -1194,278 +1200,7 @@ export default function SettingsTab({
                 )}
               </div>
 
-              {/* ─── GROUP 3.5: OPTIONAL COMMUNITY MODULES (KEEP UI CLEAN) ─── */}
-              <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', overflow: 'hidden' }}>
-                <button
-                  type="button"
-                  onClick={() => setOpenSettingsGroup(openSettingsGroup === 'modules' ? null : 'modules')}
-                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '14px 16px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: '#38bdf8' }}>
-                      Community Modules (Optional Add-Ons)
-                    </span>
-                    <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: activeModules.length > 0 ? 'rgba(56, 189, 248, 0.14)' : 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: activeModules.length > 0 ? '#38bdf8' : 'var(--ink-muted)' }}>
-                      {activeModules.length} Active · Activate Only What You Need
-                    </span>
-                  </div>
-                  {openSettingsGroup === 'modules' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}
-                </button>
-                {openSettingsGroup === 'modules' && (
-                  <div style={{ padding: '0 14px 16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', padding: '10px 12px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)' }}>
-                      <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
-                        Keep your page clean &amp; minimal by default. Activate extra modules below only if your club needs them.
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const allIds = COMMUNITY_MODULES.map((m) => m.id);
-                          updateCommunity(community.id, {
-                            enabled_modules: allIds,
-                            require_waiver: true,
-                            safeguarding_enabled: true,
-                            show_helpline_footer: true,
-                            support_enabled: true,
-                          });
-                          toast.success('Outdoor & Wellbeing Pack Activated ✓', 'All 6 community modules are now active.');
-                        }}
-                        className="btn btn-outline interactive-press"
-                        style={{ padding: '6px 11px', fontSize: '0.74rem', borderRadius: '8px', fontWeight: 700, color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.4)' }}
-                      >
-                        ⚡ Activate Outdoor &amp; Wellbeing Pack
-                      </button>
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px' }}>
-                      {COMMUNITY_MODULES.map((mod) => {
-                        const isActive = activeModules.includes(mod.id);
-                        const isConfiguring = configModuleId === mod.id && isActive;
-                        return (
-                          <div
-                            key={mod.id}
-                            style={{
-                              padding: '13px 14px',
-                              borderRadius: '14px',
-                              background: isActive ? 'rgba(56, 189, 248, 0.06)' : 'var(--surface-elevated)',
-                              border: isActive ? '1.5px solid rgba(56, 189, 248, 0.4)' : '1px solid var(--hairline-border)',
-                              display: 'flex',
-                              flexDirection: 'column',
-                              gap: '8px',
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <span style={{ fontSize: '1.15rem' }}>{mod.icon}</span>
-                                <div>
-                                  <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--ink-primary)', lineHeight: 1.2 }}>{mod.name}</div>
-                                  <span style={{ fontSize: '0.66rem', fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase' }}>{mod.badge}</span>
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => toggleModule(mod.id)}
-                                className="interactive-press"
-                                style={{
-                                  padding: '5px 10px',
-                                  borderRadius: '99px',
-                                  fontSize: '0.72rem',
-                                  fontWeight: 800,
-                                  cursor: 'pointer',
-                                  border: isActive ? '1px solid rgba(16, 185, 129, 0.45)' : '1px solid var(--hairline-border-strong)',
-                                  background: isActive ? 'rgba(16, 185, 129, 0.16)' : 'var(--surface-card)',
-                                  color: isActive ? '#10b981' : 'var(--ink-primary)',
-                                  whiteSpace: 'nowrap',
-                                }}
-                              >
-                                {isActive ? 'Active ✓' : 'Activate'}
-                              </button>
-                            </div>
-                            <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                              {mod.shortDesc}
-                            </div>
-                            {isActive && ['waiver', 'first_timer', 'safeguarding', 'fundraising'].includes(mod.id) && (
-                              <button
-                                type="button"
-                                onClick={() => setConfigModuleId(isConfiguring ? null : mod.id)}
-                                style={{ alignSelf: 'flex-start', background: 'none', border: 'none', padding: 0, color: '#38bdf8', fontSize: '0.74rem', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline' }}
-                              >
-                                {isConfiguring ? 'Hide Settings ↑' : 'Configure Module →'}
-                              </button>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {/* Contextual Module Config Panel (only shown for the 1 active module being edited) */}
-                    {configModuleId === 'waiver' && activeModules.includes('waiver') && (
-                      <div style={{ padding: '14px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid rgba(56, 189, 248, 0.35)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        <div style={{ fontWeight: 800, fontSize: '0.86rem', color: 'var(--ink-primary)' }}>
-                          🛡️ Configure Digital Member Waiver ({Object.keys(community?.waiver_signatures || {}).length} signed)
-                        </div>
-                        <textarea
-                          rows={4}
-                          value={waiverTextDraft}
-                          onChange={(e) => setWaiverTextDraft(e.target.value)}
-                          placeholder={DEFAULT_CLUB_WAIVER_TEXT}
-                          style={{ width: '100%', padding: '9px 11px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.8rem', fontFamily: 'inherit', boxSizing: 'border-box' }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            updateCommunity(community.id, { require_waiver: true, waiver_text: waiverTextDraft.trim() || DEFAULT_CLUB_WAIVER_TEXT });
-                            toast.success('Digital Waiver Saved ✓', 'Members can sign once and show a green ✓ Waiver badge in Roll Call.');
-                          }}
-                          className="btn btn-primary interactive-press"
-                          style={{ alignSelf: 'flex-start', padding: '7px 14px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF' }}
-                        >
-                          Save Waiver Text
-                        </button>
-                      </div>
-                    )}
-
-                    {configModuleId === 'first_timer' && activeModules.includes('first_timer') && (
-                      <div style={{ padding: '14px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid rgba(56, 189, 248, 0.35)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                        <div style={{ fontWeight: 800, fontSize: '0.86rem', color: 'var(--ink-primary)' }}>
-                          👋 Configure First-Timer Guide &amp; Kit List
-                        </div>
-                        <div>
-                          <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: '4px' }}>
-                            Session Rhythm (one step per line, e.g. &quot;Gather: Opening huddle &amp; safety briefing&quot;)
-                          </label>
-                          <textarea
-                            rows={4}
-                            value={rhythmDraft}
-                            onChange={(e) => setRhythmDraft(e.target.value)}
-                            placeholder={'Gather: Opening huddle & welcome new faces\nWarm In: Gentle breathwork & movement\nActivity: Go together at your own pace\nClose: Warm drinks & chat'}
-                            style={{ width: '100%', padding: '9px 11px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.8rem', fontFamily: 'inherit', boxSizing: 'border-box' }}
-                          />
-                        </div>
-                        <div>
-                          <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: '4px' }}>
-                            What to Bring (comma-separated items)
-                          </label>
-                          <input
-                            type="text"
-                            value={kitDraft}
-                            onChange={(e) => setKitDraft(e.target.value)}
-                            placeholder="Towel / Dryrobe, Swim shorts, Warm hat & gloves, Hot flask, Water shoes"
-                            style={{ width: '100%', padding: '9px 11px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.8rem', boxSizing: 'border-box' }}
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const parsedRhythm = rhythmDraft
-                              .split('\n')
-                              .map((line) => line.trim())
-                              .filter(Boolean)
-                              .map((line) => {
-                                const idx = line.indexOf(':');
-                                return idx > 0
-                                  ? { title: line.slice(0, idx).trim(), detail: line.slice(idx + 1).trim() }
-                                  : { title: line, detail: '' };
-                              });
-                            const parsedKit = kitDraft
-                              .split(',')
-                              .map((s) => s.trim())
-                              .filter(Boolean);
-                            updateCommunity(community.id, { first_timer_rhythm: parsedRhythm, first_timer_kit: parsedKit });
-                            toast.success('First-Timer Guide Saved ✓', 'Shown cleanly on your public community page.');
-                          }}
-                          className="btn btn-primary interactive-press"
-                          style={{ alignSelf: 'flex-start', padding: '7px 14px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF' }}
-                        >
-                          Save First-Timer Guide
-                        </button>
-                      </div>
-                    )}
-
-                    {configModuleId === 'safeguarding' && activeModules.includes('safeguarding') && (
-                      <div style={{ padding: '14px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid rgba(56, 189, 248, 0.35)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        <div style={{ fontWeight: 800, fontSize: '0.86rem', color: 'var(--ink-primary)' }}>
-                          💚 Configure Safeguarding &amp; Crisis Helplines
-                        </div>
-                        <input
-                          type="text"
-                          value={safeguardingLeadDraft}
-                          onChange={(e) => setSafeguardingLeadDraft(e.target.value)}
-                          placeholder="Designated Safeguarding Lead name (optional)"
-                          style={{ width: '100%', padding: '9px 11px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.8rem', boxSizing: 'border-box' }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            updateCommunity(community.id, {
-                              safeguarding_enabled: true,
-                              show_helpline_footer: true,
-                              safeguarding_lead_name: safeguardingLeadDraft.trim(),
-                            });
-                            toast.success('Safeguarding Module Saved ✓', 'Safeguarding & Samaritans / Mind / CALM helplines are live on your page.');
-                          }}
-                          className="btn btn-primary interactive-press"
-                          style={{ alignSelf: 'flex-start', padding: '7px 14px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF' }}
-                        >
-                          Save Safeguarding Settings
-                        </button>
-                      </div>
-                    )}
-
-                    {configModuleId === 'fundraising' && activeModules.includes('fundraising') && (
-                      <div style={{ padding: '14px', borderRadius: '12px', background: 'var(--surface-elevated)', border: '1px solid rgba(56, 189, 248, 0.35)', display: 'flex', flexDirection: 'column', gap: '9px' }}>
-                        <div style={{ fontWeight: 800, fontSize: '0.86rem', color: 'var(--ink-primary)' }}>
-                          💛 Configure Club Support, Donations &amp; Merch
-                        </div>
-                        <div style={{ fontSize: '0.74rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
-                          Clubs with Stripe Connect can accept native <strong>0%-fee donations</strong> (optional 10% donor tip supports More). Registered charities can also link JustGiving for +25% Gift Aid and a Merch Shop.
-                        </div>
-                        <input
-                          type="text"
-                          value={supportPitchDraft}
-                          onChange={(e) => setSupportPitchDraft(e.target.value)}
-                          placeholder="Short pitch (e.g. Always free to attend — help fund safety kit & hot brews)"
-                          style={{ width: '100%', padding: '9px 11px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.8rem', boxSizing: 'border-box' }}
-                        />
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '8px' }}>
-                          <input
-                            type="url"
-                            value={donateUrlDraft}
-                            onChange={(e) => setDonateUrlDraft(e.target.value)}
-                            placeholder="External Donate / JustGiving URL (optional)"
-                            style={{ width: '100%', padding: '9px 11px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.8rem', boxSizing: 'border-box' }}
-                          />
-                          <input
-                            type="url"
-                            value={shopUrlDraft}
-                            onChange={(e) => setShopUrlDraft(e.target.value)}
-                            placeholder="Merch / Kit Shop URL (optional)"
-                            style={{ width: '100%', padding: '9px 11px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.8rem', boxSizing: 'border-box' }}
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            updateCommunity(community.id, {
-                              support_enabled: true,
-                              support_pitch: supportPitchDraft.trim(),
-                              donate_url: donateUrlDraft.trim(),
-                              shop_url: shopUrlDraft.trim(),
-                            });
-                            toast.success('Support & Donations Saved ✓', 'Support card is live on your community page.');
-                          }}
-                          className="btn btn-primary interactive-press"
-                          style={{ alignSelf: 'flex-start', padding: '7px 14px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF' }}
-                        >
-                          Save Support Links
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* ─── GROUP 4: DATA & ADVANCED (Accordion) ─── */}
+              {/* ─── GROUP 4: LISTING MODE, HANDOVER & DATA (Accordion) ─── */}
               <div style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '16px', overflow: 'hidden' }}>
                 <button
                   type="button"
@@ -1473,11 +1208,11 @@ export default function SettingsTab({
                   style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '14px 16px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left' }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.82rem', fontWeight: 800, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--ink-secondary)' }}>
-                      Data &amp; Advanced
+                    <span style={{ fontFamily: 'var(--font-heading)', fontSize: '0.84rem', fontWeight: 800, letterSpacing: '0.03em', textTransform: 'uppercase', color: 'var(--ink-secondary)' }}>
+                      4. Listing Mode, Handover &amp; Data
                     </span>
-                    <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-muted)' }}>
-                      CSV Export · Danger Zone
+                    <span style={{ fontSize: '0.71rem', fontWeight: 600, padding: '2px 8px', borderRadius: '999px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border)', color: 'var(--ink-muted)' }}>
+                      Directory/Draft · Transfer · CSV · Delete
                     </span>
                   </div>
                   {openSettingsGroup === 'advanced' ? <ChevronUp size={16} color="var(--ink-muted)" /> : <ChevronDown size={16} color="var(--ink-muted)" />}

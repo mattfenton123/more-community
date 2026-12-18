@@ -1,5 +1,5 @@
 "use client";
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import {
@@ -10,22 +10,242 @@ import {
   ShoppingBag,
   Users,
   Phone,
+  CameraSlash,
+  Warning as AlertTriangle,
   FirstAidKit as HeartPulse,
 } from '@phosphor-icons/react';
 import { supabase } from '../lib/supabaseClient';
 import { useAppContext } from '../context/AppContext';
 import { useToast } from './Toast';
+import BaseModal from './ui/BaseModal';
+import { getMyEmergencyContactAction } from '../lib/actions';
 import { resolveUserAvatar } from '../lib/avatar';
 import {
   hasCommunityModule,
-  hasUserSignedClubWaiver,
-  DEFAULT_CLUB_WAIVER_TEXT,
+  getUserWaiverStatus,
+  getEffectiveWaiverText,
+  MORE_PLATFORM_WAIVER_NOTICE,
   DEFAULT_SAFEGUARDING_SUMMARY,
   UK_CRISIS_HELPLINES,
   sanitizeExternalUrl,
 } from '../lib/communityExtras';
 
 const StripeEmbeddedCheckoutModal = dynamic(() => import('./StripeEmbeddedCheckoutModal'), { ssr: false });
+
+export function ClubWaiverForm({ community, user, onSigned, onCancel, redirectPath }) {
+  const router = useRouter();
+  const { signCommunityWaiver } = useAppContext();
+  const { toast } = useToast();
+  const existingStatus = getUserWaiverStatus(community, user?.id);
+
+  const [typedName, setTypedName] = useState(existingStatus?.typedName || user?.name || '');
+  const [iceName, setIceName] = useState('');
+  const [icePhone, setIcePhone] = useState('');
+  const [photoOptOut, setPhotoOptOut] = useState(Boolean(existingStatus?.photoOptOut));
+  const [waiverChecked, setWaiverChecked] = useState(false);
+  const [signing, setSigning] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let active = true;
+    (async () => {
+      try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const token = sessionData?.session?.access_token;
+        if (!token) return;
+        const ec = await getMyEmergencyContactAction(token);
+        if (active && ec) {
+          if (ec.contactName) setIceName((prev) => prev || ec.contactName);
+          if (ec.contactPhone) setIcePhone((prev) => prev || ec.contactPhone);
+        }
+      } catch {
+        // Non-fatal
+      }
+    })();
+    return () => { active = false; };
+  }, [user?.id]);
+
+  const waiverText = getEffectiveWaiverText(community);
+  const hasPlatformNotice = waiverText.toLowerCase().includes('more community');
+
+  const handleSubmit = async (e) => {
+    e?.preventDefault?.();
+    if (!user?.id) {
+      router.push(`/login?redirect=${encodeURIComponent(redirectPath || `/community/${community.id}`)}`);
+      return;
+    }
+    const cleanName = typedName.trim();
+    if (cleanName.length < 2) {
+      toast.error('Full Name Required', 'Please type your full name to confirm the waiver.');
+      return;
+    }
+    if (!waiverChecked) return;
+    setSigning(true);
+    try {
+      await signCommunityWaiver(community.id, {
+        typedName: cleanName,
+        iceName: iceName.trim(),
+        icePhone: icePhone.trim(),
+        photoOptOut,
+      });
+      toast.success(
+        'Waiver Signed ✓',
+        photoOptOut
+          ? 'Your ✓ Waiver and 📷 No Photos badges are now saved for Roll Call.'
+          : 'Your ✓ Waiver badge will show automatically on Roll Call.'
+      );
+      onSigned?.();
+    } catch (err) {
+      toast.error('Could not save waiver', err?.message || 'Please try again.');
+    } finally {
+      setSigning(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <div
+        style={{
+          maxHeight: '220px',
+          overflowY: 'auto',
+          padding: '12px 14px',
+          borderRadius: '11px',
+          background: 'var(--surface-elevated)',
+          border: '1px solid var(--hairline-border)',
+          fontSize: '0.78rem',
+          color: 'var(--ink-secondary)',
+          lineHeight: 1.58,
+          whiteSpace: 'pre-line',
+        }}
+      >
+        {waiverText}
+        {!hasPlatformNotice && (
+          <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px dashed var(--hairline-border-strong)', fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
+            {MORE_PLATFORM_WAIVER_NOTICE}
+          </div>
+        )}
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px' }}>
+        <div>
+          <label style={{ display: 'block', fontSize: '0.73rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '4px' }}>
+            Full Legal Name (Digital Signature) *
+          </label>
+          <input
+            type="text"
+            required
+            value={typedName}
+            onChange={(e) => setTypedName(e.target.value)}
+            placeholder="e.g. Alex Morgan"
+            style={{ width: '100%', padding: '9px 11px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.84rem' }}
+          />
+        </div>
+        <div>
+          <label style={{ display: 'block', fontSize: '0.73rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '4px' }}>
+            Emergency Contact (ICE Name)
+          </label>
+          <input
+            type="text"
+            value={iceName}
+            onChange={(e) => setIceName(e.target.value)}
+            placeholder="Partner, family or friend"
+            style={{ width: '100%', padding: '9px 11px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.84rem' }}
+          />
+        </div>
+        <div>
+          <label style={{ display: 'block', fontSize: '0.73rem', fontWeight: 700, color: 'var(--ink-primary)', marginBottom: '4px' }}>
+            Emergency Phone (Private · Leads Only)
+          </label>
+          <input
+            type="tel"
+            value={icePhone}
+            onChange={(e) => setIcePhone(e.target.value)}
+            placeholder="07700 900123"
+            style={{ width: '100%', padding: '9px 11px', borderRadius: '9px', border: '1px solid var(--hairline-border-strong)', background: 'var(--surface-card)', color: 'var(--ink-primary)', fontSize: '0.84rem' }}
+          />
+        </div>
+      </div>
+
+      <div style={{ fontSize: '0.71rem', color: 'var(--ink-muted)', lineHeight: 1.4 }}>
+        🔒 UK GDPR: Your ICE number is saved privately on your profile and is only visible to verified volunteer leads on Event Roll Call in an emergency — never shown publicly.
+      </div>
+
+      <label
+        style={{
+          display: 'flex',
+          alignItems: 'flex-start',
+          gap: '8px',
+          padding: '9px 11px',
+          borderRadius: '10px',
+          background: photoOptOut ? 'rgba(139, 92, 246, 0.09)' : 'var(--surface-elevated)',
+          border: photoOptOut ? '1px solid rgba(139, 92, 246, 0.35)' : '1px solid var(--hairline-border)',
+          fontSize: '0.78rem',
+          color: 'var(--ink-primary)',
+          fontWeight: 600,
+          cursor: 'pointer',
+        }}
+      >
+        <input
+          type="checkbox"
+          checked={photoOptOut}
+          onChange={(e) => setPhotoOptOut(e.target.checked)}
+          style={{ marginTop: '2px' }}
+        />
+        <span>
+          <strong>📷 Prefer not to appear in group photos / social media</strong> — adds a discreet <em>No Photos</em> reminder for leads on Roll Call.
+        </span>
+      </label>
+
+      <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '0.8rem', color: 'var(--ink-primary)', fontWeight: 700, cursor: 'pointer' }}>
+        <input
+          type="checkbox"
+          checked={waiverChecked}
+          onChange={(e) => setWaiverChecked(e.target.checked)}
+          style={{ marginTop: '3px' }}
+        />
+        <span>I confirm I have read, understood, and agree to this participation acknowledgement &amp; safety waiver.</span>
+      </label>
+
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <button
+          type="submit"
+          disabled={!waiverChecked || typedName.trim().length < 2 || signing}
+          className="btn btn-primary interactive-press"
+          style={{ padding: '9px 16px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 800, color: '#FFFFFF', opacity: (!waiverChecked || typedName.trim().length < 2) ? 0.55 : 1 }}
+        >
+          {signing ? 'Saving Waiver...' : user?.id ? 'Sign & Save Waiver ✓' : 'Sign In to Confirm Waiver'}
+        </button>
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="btn btn-outline"
+            style={{ padding: '8px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700 }}
+          >
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+export function ClubWaiverModal({ isOpen, onClose, community, user, redirectPath }) {
+  if (!isOpen || !community) return null;
+  return (
+    <BaseModal isOpen={isOpen} onClose={onClose} maxWidth="580px" title={`🛡️ ${community.name} — Participation Waiver`}>
+      <div style={{ padding: '4px 2px' }}>
+        <ClubWaiverForm
+          community={community}
+          user={user}
+          redirectPath={redirectPath}
+          onSigned={onClose}
+          onCancel={onClose}
+        />
+      </div>
+    </BaseModal>
+  );
+}
 
 export default function CommunityModulesSection({
   community,
@@ -34,12 +254,10 @@ export default function CommunityModulesSection({
   onOpenProfile,
 }) {
   const router = useRouter();
-  const { user, signCommunityWaiver } = useAppContext();
+  const { user } = useAppContext();
   const { toast } = useToast();
 
   const [showWaiverBox, setShowWaiverBox] = useState(false);
-  const [waiverChecked, setWaiverChecked] = useState(false);
-  const [signingWaiver, setSigningWaiver] = useState(false);
 
   const [showDonateDrawer, setShowDonateDrawer] = useState(false);
   const [donationAmount, setDonationAmount] = useState(10);
@@ -59,7 +277,8 @@ export default function CommunityModulesSection({
     return null;
   }
 
-  const userSignedWaiver = hasUserSignedClubWaiver(community, user?.id);
+  const waiverStatus = getUserWaiverStatus(community, user?.id);
+  const userSignedWaiver = waiverStatus.current;
   const rhythmSteps = Array.isArray(community.first_timer_rhythm) ? community.first_timer_rhythm : [];
   const kitItems = Array.isArray(community.first_timer_kit) ? community.first_timer_kit : [];
   const teamMembers = [
@@ -72,24 +291,6 @@ export default function CommunityModulesSection({
     community.stripe_account_id && !String(community.stripe_account_id).startsWith('acct_express_demo')
   );
   const tipAmount = includeTip ? Math.round(Number(donationAmount || 0) * 0.1 * 100) / 100 : 0;
-
-  const handleSignWaiver = async () => {
-    if (!user?.id) {
-      router.push(`/login?redirect=${encodeURIComponent(`/community/${community.id}`)}`);
-      return;
-    }
-    if (!waiverChecked) return;
-    setSigningWaiver(true);
-    try {
-      await signCommunityWaiver(community.id);
-      setShowWaiverBox(false);
-      toast.success('Waiver Signed ✓', 'Your green ✓ Waiver badge will show automatically on Roll Call.');
-    } catch (err) {
-      toast.error('Could not save waiver', err?.message || 'Please try again.');
-    } finally {
-      setSigningWaiver(false);
-    }
-  };
 
   const handleStartNativeDonation = async () => {
     if (!user?.id) {
@@ -147,11 +348,20 @@ export default function CommunityModulesSection({
       {/* 1. Digital Member Waiver Module */}
       {hasWaiver && (
         <div
+          id="club-waiver"
           style={{
             padding: '16px 18px',
             borderRadius: '16px',
-            background: userSignedWaiver ? 'rgba(16, 185, 129, 0.08)' : 'rgba(235, 87, 56, 0.06)',
-            border: userSignedWaiver ? '1px solid rgba(16, 185, 129, 0.32)' : '1px solid rgba(235, 87, 56, 0.3)',
+            background: userSignedWaiver
+              ? 'rgba(16, 185, 129, 0.08)'
+              : waiverStatus.needsResign
+                ? 'rgba(245, 158, 11, 0.09)'
+                : 'rgba(235, 87, 56, 0.06)',
+            border: userSignedWaiver
+              ? '1px solid rgba(16, 185, 129, 0.32)'
+              : waiverStatus.needsResign
+                ? '1px solid rgba(245, 158, 11, 0.38)'
+                : '1px solid rgba(235, 87, 56, 0.3)',
             display: 'flex',
             flexDirection: 'column',
             gap: '10px',
@@ -159,53 +369,66 @@ export default function CommunityModulesSection({
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <ShieldCheck size={22} color={userSignedWaiver ? '#10b981' : 'var(--brand-accent)'} style={{ flexShrink: 0 }} />
+              {waiverStatus.needsResign ? (
+                <AlertTriangle size={22} color="#f59e0b" style={{ flexShrink: 0 }} />
+              ) : (
+                <ShieldCheck size={22} color={userSignedWaiver ? '#10b981' : 'var(--brand-accent)'} style={{ flexShrink: 0 }} />
+              )}
               <div>
-                <div style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--ink-primary)' }}>
-                  {userSignedWaiver ? 'First-Timer Participation Waiver Signed ✓' : 'First-Timer Participation Waiver'}
+                <div style={{ fontWeight: 800, fontSize: '0.92rem', color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  {userSignedWaiver
+                    ? 'Participation Waiver Signed ✓'
+                    : waiverStatus.needsResign
+                      ? 'Waiver Updated — Please Re-Confirm'
+                      : 'First-Timer Participation Waiver'}
+                  {userSignedWaiver && waiverStatus.photoOptOut && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '0.68rem', fontWeight: 800, padding: '2px 7px', borderRadius: '99px', background: 'rgba(139, 92, 246, 0.14)', color: '#8b5cf6' }}>
+                      <CameraSlash size={11} /> No Photos
+                    </span>
+                  )}
                 </div>
                 <div style={{ fontSize: '0.78rem', color: 'var(--ink-secondary)' }}>
                   {userSignedWaiver
-                    ? 'On file for this club — leaders see your verified ✓ Waiver badge automatically on Roll Call.'
-                    : 'Sign once before your first session — no paper forms or external links needed on the day.'}
+                    ? `Signed by ${waiverStatus.typedName || 'you'} on ${new Date(waiverStatus.signedAt).toLocaleDateString('en-GB')} · Valid for 12 months on Roll Call.`
+                    : waiverStatus.needsResign
+                      ? waiverStatus.expired
+                        ? 'Your annual waiver has expired — please review and re-confirm before your next session.'
+                        : 'The club updated its safety waiver — please review and re-confirm once.'
+                      : 'Sign once before your first session — includes private emergency contact (ICE) and optional photo opt-out.'}
                 </div>
               </div>
             </div>
-            {!userSignedWaiver && (
-              <button
-                type="button"
-                onClick={() => setShowWaiverBox((v) => !v)}
-                className="btn btn-primary interactive-press"
-                style={{ padding: '8px 14px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 800, color: '#FFFFFF' }}
-              >
-                {showWaiverBox ? 'Hide Waiver' : 'Read & Sign Waiver'}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowWaiverBox((v) => !v)}
+              className={userSignedWaiver ? 'btn btn-outline interactive-press' : 'btn btn-primary interactive-press'}
+              style={{
+                padding: '8px 14px',
+                borderRadius: '10px',
+                fontSize: '0.8rem',
+                fontWeight: 800,
+                color: userSignedWaiver ? 'var(--ink-primary)' : '#FFFFFF',
+              }}
+            >
+              {showWaiverBox
+                ? 'Hide Waiver'
+                : userSignedWaiver
+                  ? 'Update ICE / Preferences'
+                  : waiverStatus.needsResign
+                    ? 'Review & Re-Confirm'
+                    : 'Read & Sign Waiver'}
+            </button>
           </div>
 
-          {showWaiverBox && !userSignedWaiver && (
-            <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <div style={{ fontSize: '0.8rem', color: 'var(--ink-secondary)', lineHeight: 1.55, whiteSpace: 'pre-line' }}>
-                {community.waiver_text || DEFAULT_CLUB_WAIVER_TEXT}
-              </div>
-              <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '0.8rem', color: 'var(--ink-primary)', fontWeight: 600, cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  checked={waiverChecked}
-                  onChange={(e) => setWaiverChecked(e.target.checked)}
-                  style={{ marginTop: '3px' }}
-                />
-                <span>I have read and agree to this participation &amp; safety acknowledgement.</span>
-              </label>
-              <button
-                type="button"
-                disabled={!waiverChecked || signingWaiver}
-                onClick={handleSignWaiver}
-                className="btn btn-primary interactive-press"
-                style={{ alignSelf: 'flex-start', padding: '9px 16px', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 800, color: '#FFFFFF', opacity: !waiverChecked ? 0.55 : 1 }}
-              >
-                {signingWaiver ? 'Signing...' : user?.id ? 'Sign & Save to Profile ✓' : 'Sign In to Confirm Waiver'}
-              </button>
+          {showWaiverBox && (
+            <div style={{ padding: '12px 14px', borderRadius: '12px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)' }}>
+              <ClubWaiverForm
+                community={community}
+                user={user}
+                redirectPath={`/community/${community.id}`}
+                onSigned={() => setShowWaiverBox(false)}
+                onCancel={() => setShowWaiverBox(false)}
+              />
             </div>
           )}
         </div>

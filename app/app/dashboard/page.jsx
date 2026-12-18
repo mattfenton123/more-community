@@ -1,7 +1,7 @@
 "use client";
 import { supabase } from '../../src/lib/supabaseClient';
 import { useState, useRef, useMemo, useEffect } from 'react';
-import { WarningCircle as AlertCircle, Money as Banknote, Copy, Crop, Printer, ArrowSquareOut as ExternalLink, Question as HelpCircle, Users, CalendarBlank as Calendar, Camera, ChatCircle as MessageCircle, ChatText as MessageSquare, TrendUp as TrendingUp, MagnifyingGlass as Search, Plus, MapPin, Image as ImageIcon, CreditCard, CaretRight as ChevronRight, CaretLeft as ChevronLeft, DownloadSimple as Download, Pulse as Activity, Globe, Heart, CrownSimple as Crown, Info, X, MapTrifold as Map, Lightning as Zap, EnvelopeSimple as Mail, Trash as Trash2, UserCheck, Prohibit as Ban, CaretDown as ChevronDown, CaretUp as ChevronUp, GearSix as Settings, Megaphone, QrCode, ChartBar as BarChart3, Ticket, Scan as ScanLine, UserPlus, CurrencyDollar as DollarSign, CurrencyGbp as PoundSterling, DotsThreeVertical as MoreVertical, Clock, PencilSimple as Edit3, Check, CheckCircle as CheckCircle2, Eye, EyeSlash as EyeOff, Shield, Star, Sparkle as Sparkles, BookOpen, ListChecks, Bell, Archive, Microphone as Mic, MicrophoneSlash as MicOff, MagicWand as Wand2, Lightbulb, Car, ShareNetwork as Share2, Broadcast as Radio, Sun, Moon } from '@phosphor-icons/react';
+import { WarningCircle as AlertCircle, Money as Banknote, Copy, Crop, Printer, ArrowSquareOut as ExternalLink, Question as HelpCircle, Users, CalendarBlank as Calendar, Camera, ChatCircle as MessageCircle, ChatText as MessageSquare, TrendUp as TrendingUp, MagnifyingGlass as Search, Plus, MapPin, Image as ImageIcon, CreditCard, CaretRight as ChevronRight, CaretLeft as ChevronLeft, DownloadSimple as Download, Pulse as Activity, Globe, Heart, CrownSimple as Crown, Info, X, MapTrifold as Map, Lightning as Zap, EnvelopeSimple as Mail, Trash as Trash2, UserCheck, Prohibit as Ban, CaretDown as ChevronDown, CaretUp as ChevronUp, GearSix as Settings, Megaphone, QrCode, ChartBar as BarChart3, Ticket, Scan as ScanLine, UserPlus, CurrencyDollar as DollarSign, CurrencyGbp as PoundSterling, DotsThreeVertical as MoreVertical, Clock, PencilSimple as Edit3, Check, CheckCircle as CheckCircle2, Eye, EyeSlash as EyeOff, Shield, Star, Sparkle as Sparkles, BookOpen, ListChecks, Bell, Archive, Microphone as Mic, MicrophoneSlash as MicOff, MagicWand as Wand2, Lightbulb, Car, ShareNetwork as Share2, Broadcast as Radio, Sun, Moon, PuzzlePiece, List } from '@phosphor-icons/react';
 import AppHeader from '../../src/components/AppHeader';
 import InfoExplainer from '../../src/components/InfoExplainer';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -10,7 +10,7 @@ import { getEventPath, SITE_ORIGIN } from '../../src/lib/eventLinks';
 import { findCommunityByParam, getCommunityPath, getCommunitySlug } from '../../src/lib/communityLinks';
 import { isCommunityPendingChapter, isCommunityDeclinedChapter } from '../../src/lib/communityVisibility';
 import { hasValidRecordedInsurance } from '../../src/lib/insurance';
-import { parseEventExtras, stripEventExtrasTags, applyEventExtrasTags, hasCommunityModule } from '../../src/lib/communityExtras';
+import { parseEventExtras, stripEventExtrasTags, applyEventExtrasTags, hasCommunityModule, getEnabledModules } from '../../src/lib/communityExtras';
 import { useAppContext } from '../../src/context/AppContext';
 import { useChat } from '../../src/context/ChatContext';
 import { useToast } from '../../src/components/Toast';
@@ -64,6 +64,8 @@ const FinanceTab = dynamic(() => import('../../src/components/dashboard/FinanceT
 const PeopleTab = dynamic(() => import('../../src/components/dashboard/PeopleTab'), { ssr: false });
 const EventsTab = dynamic(() => import('../../src/components/dashboard/EventsTab'), { ssr: false });
 const SettingsTab = dynamic(() => import('../../src/components/dashboard/SettingsTab'), { ssr: false });
+const ModulesTab = dynamic(() => import('../../src/components/dashboard/ModulesTab'), { ssr: false });
+const LeaderGuideHelperModal = dynamic(() => import('../../src/components/dashboard/LeaderGuideHelperModal'), { ssr: false });
 const CalmLeaderHome = dynamic(() => import('../../src/components/dashboard/CalmLeaderHome'), { ssr: false });
 
 function stripInternalEventTags(rawDesc) {
@@ -110,11 +112,16 @@ export default function LeaderDashboard({ initialCommunityId }) {
     if (t === 'events' || t === 'network') return 'events';
     if (t === 'people' || t === 'members' || t === 'crm') return 'people';
     if (t === 'social hub' || t === 'social' || t === 'broadcast' || t === 'announcements') return 'social hub';
-    if (t === 'monetisation' || t === 'monetization' || t === 'finance' || t === 'billing') return 'monetisation';
+    if (t === 'monetisation' || t === 'monetization' || t === 'finance' || t === 'billing' || t === 'treasury') return 'monetisation';
+    if (t === 'modules' || t === 'addons' || t === 'add-ons') return 'modules';
     if (t === 'settings') return 'settings';
     return 'overview';
   };
   const [activeTab, setActiveTab] = useState(() => normalizeDashboardTab(searchParams?.get('tab')));
+  const [focusModuleId, setFocusModuleId] = useState(null);
+  const [showMobileMoreMenu, setShowMobileMoreMenu] = useState(false);
+  const [showGuideHelper, setShowGuideHelper] = useState(false);
+  const [guideHelperPrompt, setGuideHelperPrompt] = useState('');
   const [networkSearchQuery, setNetworkSearchQuery] = useState('');
   const [markupInfoExp, setMarkupInfoExp] = useState(null);
   const [showSubscriptionInfo, setShowSubscriptionInfo] = useState(false);
@@ -1882,9 +1889,68 @@ export default function LeaderDashboard({ initialCommunityId }) {
 
 
 
+  const openAiGuideHelper = (promptText = '') => {
+    setGuideHelperPrompt(promptText || '');
+    setShowGuideHelper(true);
+  };
+
+  const executeLeaderGuideAction = (action) => {
+    if (!action || !community) return;
+    if (action.type === 'activate_module' && action.moduleId) {
+      const currentMods = getEnabledModules(community);
+      if (!currentMods.includes(action.moduleId)) {
+        const nextMods = [...currentMods, action.moduleId];
+        const patch = { enabled_modules: nextMods };
+        if (action.moduleId === 'waiver') patch.require_waiver = true;
+        if (action.moduleId === 'safeguarding') {
+          patch.safeguarding_enabled = true;
+          patch.show_helpline_footer = true;
+        }
+        if (action.moduleId === 'fundraising') patch.support_enabled = true;
+        updateCommunity(community.id, patch);
+        toast.success('Module Activated ✓', 'Opened straight to its settings for you.');
+      }
+      setActiveTab('modules');
+      setFocusModuleId(action.moduleId);
+      return;
+    }
+    if (action.type === 'tab' && action.tab) {
+      setActiveTab(normalizeDashboardTab(action.tab));
+      if (action.tab === 'events') setEventsSubTab('my-events');
+      return;
+    }
+    if (action.type === 'settings_group' && action.group) {
+      setActiveTab('settings');
+      setOpenSettingsGroup(action.group);
+      return;
+    }
+    if (action.type === 'create_event') {
+      setEditingEventId(null);
+      setEventForm(emptyEventForm);
+      setImageFile(null);
+      setModalType('event');
+      return;
+    }
+    if (action.type === 'edit_profile') {
+      handleEditClick();
+      return;
+    }
+    if (action.type === 'open_shield') {
+      setShowShieldModal(true);
+      return;
+    }
+  };
+
   // ═══════════════════════════════════════════════════════════
   // RENDER
   // ═══════════════════════════════════════════════════════════
+  const activeModulesCount = community ? getEnabledModules(community).length : 0;
+  const isLiveToday = communityEvents.some((e) => e.status !== 'cancelled' && e.status !== 'proposed' && isEventToday(e));
+  const eventsBadgeCount = pendingProposedEvents.length + pendingCoHostSignoffs.length + (stats.pendingJoinRequestsCount || 0);
+  const mobileMoreTabs = ['event-day', 'social hub', 'monetisation', 'settings'];
+  const isMobileMoreActive = mobileMoreTabs.includes(activeTab);
+  const mobileMoreBadgeCount = pendingChapterApplications.length + (isLiveToday ? 1 : 0);
+
   return (
     <div className="view-dashboard dashboard-layout" style={{ position: 'relative', minHeight: '100dvh', display: 'flex' }}>
       {/* Desktop Sidebar */}
@@ -1916,45 +1982,98 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 </button>
               )}
             </div>
+            {/* Instant Ask AI / Help Me Do This Launcher */}
+            <button
+              type="button"
+              onClick={() => openAiGuideHelper('')}
+              className="interactive-press"
+              style={{
+                width: '100%',
+                marginTop: '10px',
+                padding: '8px 11px',
+                borderRadius: '11px',
+                background: 'rgba(139, 92, 246, 0.1)',
+                border: '1px solid rgba(139, 92, 246, 0.28)',
+                color: '#a78bfa',
+                fontSize: '0.76rem',
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '6px',
+                cursor: 'pointer',
+              }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <HelpCircle size={15} /> How do I...?
+              </span>
+              <span style={{ fontSize: '0.67rem', fontWeight: 800, padding: '1px 6px', borderRadius: '99px', background: 'rgba(139, 92, 246, 0.2)', color: '#c4b5fd' }}>
+                Ask AI
+              </span>
+            </button>
           </div>
-          <div style={{ flex: 1 }}>
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {[
-              { id: 'overview', icon: Activity, label: 'Overview' },
               {
-                id: 'event-day',
-                icon: Radio,
-                label: 'Event Day',
-                isLiveToday: communityEvents.some((e) => e.status !== 'cancelled' && e.status !== 'proposed' && isEventToday(e)),
+                section: 'Run Your Club',
+                items: [
+                  { id: 'overview', icon: Activity, label: 'Overview' },
+                  { id: 'event-day', icon: Radio, label: 'Event Day', isLiveToday },
+                  { id: 'events', icon: Calendar, label: 'Events', badge: eventsBadgeCount },
+                  { id: 'people', icon: Users, label: 'People', badge: pendingJoinRequests.length },
+                  { id: 'social hub', icon: Megaphone, label: 'Announcements' },
+                ],
               },
-              { id: 'events', icon: Calendar, label: 'Events', badge: pendingProposedEvents.length + pendingCoHostSignoffs.length + (stats.pendingJoinRequestsCount || 0) },
-              { id: 'people', icon: Users, label: 'People', badge: pendingJoinRequests.length },
-              { id: 'social hub', icon: Megaphone, label: 'Announcements' },
-              { id: 'monetisation', icon: PoundSterling, label: 'Club Fund' },
-              { id: 'settings', icon: Settings, label: 'Settings', badge: pendingChapterApplications.length }
-            ].map(tab => (
-              <button 
-                key={tab.id} 
-                onClick={() => {
-                  setActiveTab(tab.id);
-                  if (tab.id === 'events') setEventsSubTab('my-events');
-                }}
-                className={`dashboard-nav-item ${activeTab === tab.id ? 'active' : ''}`}
-                style={{ justifyContent: 'space-between' }}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
-                  <tab.icon size={17} color={tab.isLiveToday ? '#10b981' : undefined} />
-                  <span>{tab.label}</span>
-                </span>
-                {tab.isLiveToday ? (
-                  <span style={{ fontSize: '0.62rem', fontWeight: 800, background: 'rgba(16, 185, 129, 0.18)', color: '#10b981', padding: '2px 7px', borderRadius: '99px', border: '1px solid rgba(16, 185, 129, 0.4)' }}>
-                    LIVE
-                  </span>
-                ) : tab.badge > 0 ? (
-                  <span style={{ fontSize: '0.66rem', fontWeight: 800, background: 'var(--brand-accent)', color: '#FFFFFF', padding: '1px 7px', borderRadius: '99px' }}>
-                    {tab.badge}
-                  </span>
-                ) : null}
-              </button>
+              {
+                section: 'Grow & Add-Ons',
+                items: [
+                  { id: 'modules', icon: PuzzlePiece, label: 'Modules', pillText: activeModulesCount > 0 ? `${activeModulesCount} on` : 'Add' },
+                  { id: 'monetisation', icon: PoundSterling, label: 'Club Fund' },
+                ],
+              },
+              {
+                section: 'Configure',
+                items: [
+                  { id: 'settings', icon: Settings, label: 'Club Settings', badge: pendingChapterApplications.length },
+                ],
+              },
+            ].map((group) => (
+              <div key={group.section}>
+                <div style={{ fontSize: '0.65rem', fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--ink-muted)', padding: '0 10px 5px' }}>
+                  {group.section}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                  {group.items.map((tab) => (
+                    <button 
+                      key={tab.id} 
+                      onClick={() => {
+                        setActiveTab(tab.id);
+                        if (tab.id === 'events') setEventsSubTab('my-events');
+                      }}
+                      className={`dashboard-nav-item ${activeTab === tab.id ? 'active' : ''}`}
+                      style={{ justifyContent: 'space-between' }}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+                        <tab.icon size={17} color={tab.isLiveToday ? '#10b981' : undefined} />
+                        <span>{tab.label}</span>
+                      </span>
+                      {tab.isLiveToday ? (
+                        <span style={{ fontSize: '0.62rem', fontWeight: 800, background: 'rgba(16, 185, 129, 0.18)', color: '#10b981', padding: '2px 7px', borderRadius: '99px', border: '1px solid rgba(16, 185, 129, 0.4)' }}>
+                          LIVE
+                        </span>
+                      ) : tab.badge > 0 ? (
+                        <span style={{ fontSize: '0.66rem', fontWeight: 800, background: 'var(--brand-accent)', color: '#FFFFFF', padding: '1px 7px', borderRadius: '99px' }}>
+                          {tab.badge}
+                        </span>
+                      ) : tab.pillText ? (
+                        <span style={{ fontSize: '0.65rem', fontWeight: 800, background: activeModulesCount > 0 ? 'rgba(56, 189, 248, 0.16)' : 'var(--surface-elevated)', color: activeModulesCount > 0 ? '#38bdf8' : 'var(--ink-muted)', padding: '2px 7px', borderRadius: '99px' }}>
+                          {tab.pillText}
+                        </span>
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
           <div style={{ paddingTop: '14px', marginTop: '14px', borderTop: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -1975,7 +2094,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
                 gap: '7px',
               }}
             >
-              <Sparkles size={15} /> AI Assistant
+              <Sparkles size={15} /> AI Co-Pilot Studio
             </button>
             {(() => {
               const isLightSidebar =
@@ -2035,11 +2154,11 @@ export default function LeaderDashboard({ initialCommunityId }) {
         <>
           <div className="mobile-only">
             <AppHeader 
-              title="Dashboard" 
+              title="Leader Hub" 
               showBack={true} 
               onBack={() => community?.id ? router.push(`/community/${getCommunitySlug(community, communities)}`) : router.back()} 
             />
-            <div style={{ padding: '4px 20px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+            <div style={{ padding: '4px 16px 10px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
               <div style={{ fontSize: '0.85rem', color: 'var(--ink-secondary)', display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
                 <CommunitySwitcher
                   currentCommunity={community}
@@ -2053,17 +2172,29 @@ export default function LeaderDashboard({ initialCommunityId }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                 <button
                   type="button"
-                  onClick={() => setShowAICoPilot(true)}
-                  className="btn btn-primary interactive-press"
-                  style={{ padding: '6px 11px', borderRadius: '8px', fontSize: '0.74rem', fontWeight: 700, color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  onClick={() => openAiGuideHelper('')}
+                  className="interactive-press"
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: '9px',
+                    fontSize: '0.73rem',
+                    fontWeight: 800,
+                    background: 'rgba(139, 92, 246, 0.14)',
+                    border: '1px solid rgba(139, 92, 246, 0.32)',
+                    color: '#a78bfa',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    cursor: 'pointer',
+                  }}
                 >
-                  <Sparkles size={13} /> AI
+                  <HelpCircle size={13} /> Help
                 </button>
                 {user?.isAdmin && (
                   <button 
                     onClick={() => router.push('/admin')} 
                     className="btn btn-outline interactive-press"
-                    style={{ padding: '6px 10px', borderRadius: '8px', fontSize: '0.74rem', display: 'flex', alignItems: 'center', gap: '4px', borderColor: '#2563eb', color: '#2563eb' }}
+                    style={{ padding: '6px 9px', borderRadius: '9px', fontSize: '0.72rem', display: 'flex', alignItems: 'center', gap: '4px', borderColor: '#2563eb', color: '#2563eb' }}
                   >
                     <Shield size={12} /> Admin
                   </button>
@@ -2073,88 +2204,68 @@ export default function LeaderDashboard({ initialCommunityId }) {
           </div>
 
           <div className="dashboard-content-scroll">
-          {/* Tab Navigation (Mobile) - Event Day Banner + Clean 3x2 Grid */}
-          <div className="mobile-only" style={{ padding: '0 20px', marginBottom: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {(() => {
-              const isLiveToday = communityEvents.some((e) => e.status !== 'cancelled' && e.status !== 'proposed' && isEventToday(e));
-              const isEventDayActive = activeTab === 'event-day';
-              return (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('event-day')}
-                  className="interactive-press"
-                  style={{
-                    width: '100%',
-                    padding: '10px 14px',
-                    borderRadius: '14px',
-                    border: isEventDayActive
-                      ? '1.5px solid var(--brand-accent)'
-                      : isLiveToday
-                        ? '1.5px solid rgba(16, 185, 129, 0.45)'
-                        : '1px solid var(--hairline-border)',
-                    background: isEventDayActive
-                      ? 'var(--brand-accent-soft)'
-                      : isLiveToday
-                        ? 'rgba(16, 185, 129, 0.1)'
-                        : 'var(--surface-card)',
-                    color: isEventDayActive
-                      ? 'var(--brand-accent)'
-                      : isLiveToday
-                        ? '#10b981'
-                        : 'var(--ink-primary)',
-                    fontWeight: 800,
-                    fontSize: '0.82rem',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '8px',
-                  }}
-                >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                    <Radio size={16} color={isLiveToday ? '#10b981' : 'var(--brand-accent)'} />
-                    <span>Event Day Hub</span>
-                  </span>
-                  <span
-                    style={{
-                      fontSize: '0.66rem',
-                      fontWeight: 800,
-                      padding: '2px 8px',
-                      borderRadius: '999px',
-                      background: isLiveToday ? '#10b981' : 'var(--surface-elevated)',
-                      color: isLiveToday ? '#FFFFFF' : 'var(--ink-muted)',
-                    }}
-                  >
-                    {isLiveToday ? 'LIVE TODAY' : 'Registration & ETAs'}
-                  </span>
-                </button>
-              );
-            })()}
+          {/* Tab Navigation (Mobile) - Slim 5-Item Bar + Live Event Day Strip Only When Active Today */}
+          <div className="mobile-only" style={{ padding: '0 16px', marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            {isLiveToday && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('event-day')}
+                className="interactive-press"
+                style={{
+                  width: '100%',
+                  padding: '9px 13px',
+                  borderRadius: '13px',
+                  border: activeTab === 'event-day' ? '1.5px solid var(--brand-accent)' : '1.5px solid rgba(16, 185, 129, 0.45)',
+                  background: activeTab === 'event-day' ? 'var(--brand-accent-soft)' : 'rgba(16, 185, 129, 0.1)',
+                  color: activeTab === 'event-day' ? 'var(--brand-accent)' : '#10b981',
+                  fontWeight: 800,
+                  fontSize: '0.8rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '8px',
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+                  <Radio size={15} color="#10b981" />
+                  <span>Event Day Hub — Roll Call &amp; ETAs</span>
+                </span>
+                <span style={{ fontSize: '0.64rem', fontWeight: 800, padding: '2px 7px', borderRadius: '999px', background: '#10b981', color: '#FFFFFF' }}>
+                  LIVE TODAY
+                </span>
+              </button>
+            )}
+
             <div style={{ 
               display: 'grid', 
-              gridTemplateColumns: 'repeat(3, 1fr)', 
-              gap: '6px', 
+              gridTemplateColumns: 'repeat(5, 1fr)', 
+              gap: '4px', 
               background: 'var(--surface-card)', 
               border: '1px solid var(--hairline-border)', 
-              borderRadius: '16px', 
-              padding: '6px' 
+              borderRadius: '14px', 
+              padding: '5px' 
             }}>
               {[
-                { id: 'overview', icon: Activity, label: 'Overview' },
-                { id: 'events', icon: Calendar, label: 'Events', badge: pendingProposedEvents.length + pendingCoHostSignoffs.length + (stats.pendingJoinRequestsCount || 0) },
+                { id: 'overview', icon: Activity, label: 'Home' },
+                { id: 'events', icon: Calendar, label: 'Events', badge: eventsBadgeCount },
                 { id: 'people', icon: Users, label: 'People', badge: pendingJoinRequests.length },
-                { id: 'social hub', icon: Megaphone, label: 'Announcements' },
-                { id: 'monetisation', icon: PoundSterling, label: 'Club Fund' },
-                { id: 'settings', icon: Settings, label: 'Settings', badge: pendingChapterApplications.length }
-              ].map(tab => {
-                const isActive = activeTab === tab.id;
+                { id: 'modules', icon: PuzzlePiece, label: 'Modules', dot: activeModulesCount > 0 },
+                { id: '__more__', icon: List, label: 'More', isMore: true, activeOverride: isMobileMoreActive, badge: mobileMoreBadgeCount },
+              ].map((tab) => {
+                const isActive = tab.isMore ? tab.activeOverride : activeTab === tab.id;
                 const Icon = tab.icon;
                 return (
                   <button 
                     key={tab.id} 
+                    type="button"
                     onClick={() => {
-                      setActiveTab(tab.id);
-                      if (tab.id === 'events') setEventsSubTab('my-events');
+                      if (tab.isMore) {
+                        setShowMobileMoreMenu(true);
+                      } else {
+                        setActiveTab(tab.id);
+                        if (tab.id === 'events') setEventsSubTab('my-events');
+                      }
                     }}
                     className="interactive-press"
                     style={{
@@ -2163,25 +2274,27 @@ export default function LeaderDashboard({ initialCommunityId }) {
                       flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      gap: '4px',
-                      padding: '9px 4px',
+                      gap: '3px',
+                      padding: '8px 2px',
                       borderRadius: '10px',
-                      border: isActive ? '1px solid rgba(235, 87, 56,0.32)' : '1px solid transparent',
+                      border: isActive ? '1px solid rgba(235, 87, 56, 0.34)' : '1px solid transparent',
                       background: isActive ? 'var(--brand-accent-soft)' : 'transparent',
-                      color: isActive ? 'var(--teal-300)' : 'var(--ink-secondary)',
-                      fontWeight: isActive ? 700 : 500,
-                      fontSize: '0.74rem',
+                      color: isActive ? 'var(--brand-accent)' : 'var(--ink-secondary)',
+                      fontWeight: isActive ? 800 : 600,
+                      fontSize: '0.69rem',
                       cursor: 'pointer',
-                      transition: 'all 0.15s ease'
                     }}
                   >
                     {tab.badge > 0 && (
-                      <span style={{ position: 'absolute', top: '4px', right: '8px', minWidth: '16px', height: '16px', borderRadius: '99px', background: 'var(--brand-accent)', color: '#FFFFFF', fontSize: '0.62rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>
+                      <span style={{ position: 'absolute', top: '3px', right: '6px', minWidth: '15px', height: '15px', borderRadius: '99px', background: 'var(--brand-accent)', color: '#FFFFFF', fontSize: '0.58rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>
                         {tab.badge}
                       </span>
                     )}
-                    <Icon size={16} color={isActive ? 'var(--brand-accent)' : 'var(--ink-secondary)'} />
-                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%' }}>{tab.label}</span>
+                    {!tab.badge && tab.dot && (
+                      <span style={{ position: 'absolute', top: '5px', right: '10px', width: '6px', height: '6px', borderRadius: '50%', background: '#38bdf8' }} />
+                    )}
+                    <Icon size={17} color={isActive ? 'var(--brand-accent)' : 'var(--ink-secondary)'} />
+                    <span style={{ whiteSpace: 'nowrap' }}>{tab.label}</span>
                   </button>
                 );
               })}
@@ -2473,6 +2586,21 @@ export default function LeaderDashboard({ initialCommunityId }) {
           )}
 
           {/* ══════════════════════════════════════════════════════ */}
+          {/* TAB: MODULES & ADD-ONS (Moved out of Settings)       */}
+          {/* ══════════════════════════════════════════════════════ */}
+          {activeTab === 'modules' && (
+            <ModulesTab
+              community={community}
+              updateCommunity={updateCommunity}
+              toast={toast}
+              onNavigateTab={(t) => setActiveTab(normalizeDashboardTab(t))}
+              onOpenAiHelper={(prompt) => openAiGuideHelper(prompt)}
+              focusModuleId={focusModuleId}
+              onClearFocusModule={() => setFocusModuleId(null)}
+            />
+          )}
+
+          {/* ══════════════════════════════════════════════════════ */}
           {/* TAB: SETTINGS  -  Full Config                          */}
           {/* ══════════════════════════════════════════════════════ */}
           {activeTab === 'settings' && (
@@ -2510,6 +2638,8 @@ export default function LeaderDashboard({ initialCommunityId }) {
               toast={toast}
               updateCommunity={updateCommunity}
               generateChapterHandoverCode={generateChapterHandoverCode}
+              onOpenModules={() => setActiveTab('modules')}
+              onOpenAiHelper={(prompt) => openAiGuideHelper(prompt)}
               userName={user?.name || 'Leader'}
               whatsappSettings={whatsappSettings}
             />
@@ -4321,6 +4451,155 @@ export default function LeaderDashboard({ initialCommunityId }) {
           initialMode="community"
           initialCommunityId={community?.id || null}
         />
+      )}
+
+      {showGuideHelper && community && (
+        <LeaderGuideHelperModal
+          isOpen={showGuideHelper}
+          onClose={() => setShowGuideHelper(false)}
+          initialPrompt={guideHelperPrompt}
+          community={community}
+          onExecuteAction={executeLeaderGuideAction}
+          onOpenFullCoPilot={() => setShowAICoPilot(true)}
+        />
+      )}
+
+      {/* Mobile Leader More Menu Sheet */}
+      {showMobileMoreMenu && community && (
+        <BaseModal
+          isOpen={showMobileMoreMenu}
+          onClose={() => setShowMobileMoreMenu(false)}
+          maxWidth="440px"
+          title="Leader Menu"
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+              {[
+                { id: 'event-day', icon: Radio, label: 'Event Day Hub', desc: isLiveToday ? 'LIVE TODAY · Roll Call' : 'Roll Call, QR & ETAs', accent: isLiveToday ? '#10b981' : 'var(--brand-accent)' },
+                { id: 'social hub', icon: Megaphone, label: 'Announcements', desc: 'Broadcasts & polls', accent: '#38bdf8' },
+                { id: 'monetisation', icon: PoundSterling, label: 'Club Fund', desc: 'Stripe, tickets & perks', accent: '#f59e0b' },
+                { id: 'settings', icon: Settings, label: 'Club Settings', desc: 'Profile, emails & handover', accent: 'var(--ink-secondary)', badge: pendingChapterApplications.length },
+              ].map((item) => {
+                const Icon = item.icon;
+                const isAct = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setShowMobileMoreMenu(false);
+                    }}
+                    className="interactive-press"
+                    style={{
+                      position: 'relative',
+                      padding: '13px 12px',
+                      borderRadius: '14px',
+                      textAlign: 'left',
+                      background: isAct ? 'var(--brand-accent-soft)' : 'var(--surface-elevated)',
+                      border: isAct ? '1.5px solid var(--brand-accent)' : '1px solid var(--hairline-border)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '4px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {item.badge > 0 && (
+                      <span style={{ position: 'absolute', top: '8px', right: '8px', minWidth: '18px', height: '18px', borderRadius: '99px', background: 'var(--brand-accent)', color: '#FFFFFF', fontSize: '0.66rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '0 5px' }}>
+                        {item.badge}
+                      </span>
+                    )}
+                    <Icon size={20} color={item.accent} />
+                    <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--ink-primary)', marginTop: '2px' }}>{item.label}</div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', lineHeight: 1.3 }}>{item.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobileMoreMenu(false);
+                openAiGuideHelper('');
+              }}
+              className="interactive-press"
+              style={{
+                width: '100%',
+                padding: '12px 14px',
+                borderRadius: '12px',
+                background: 'rgba(139, 92, 246, 0.12)',
+                border: '1px solid rgba(139, 92, 246, 0.32)',
+                color: '#a78bfa',
+                fontWeight: 800,
+                fontSize: '0.84rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                cursor: 'pointer',
+              }}
+            >
+              <HelpCircle size={17} /> Ask AI: How Do I Do Something?
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobileMoreMenu(false);
+                setShowAICoPilot(true);
+              }}
+              className="btn btn-primary interactive-press"
+              style={{
+                width: '100%',
+                padding: '11px 14px',
+                borderRadius: '12px',
+                color: '#FFFFFF',
+                fontWeight: 800,
+                fontSize: '0.84rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '7px',
+              }}
+            >
+              <Sparkles size={16} /> Open AI Co-Pilot Studio
+            </button>
+
+            {(() => {
+              const isLightSheet =
+                theme === 'light' ||
+                (theme === 'system' &&
+                  typeof document !== 'undefined' &&
+                  document.documentElement.getAttribute('data-theme') === 'light');
+              return (
+                <button
+                  type="button"
+                  onClick={() => setTheme(isLightSheet ? 'dark' : 'light')}
+                  className="interactive-press"
+                  style={{
+                    width: '100%',
+                    padding: '10px 12px',
+                    borderRadius: '11px',
+                    background: 'var(--surface-elevated)',
+                    border: '1px solid var(--hairline-border)',
+                    color: 'var(--ink-secondary)',
+                    fontSize: '0.8rem',
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '7px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {isLightSheet ? <Moon size={15} /> : <Sun size={15} />}
+                  {isLightSheet ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
+                </button>
+              );
+            })()}
+          </div>
+        </BaseModal>
       )}
 
       {showAICoPilot && (

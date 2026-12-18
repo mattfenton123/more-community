@@ -48,6 +48,7 @@ import {
   ArrowsClockwise as RefreshCw,
   Broadcast as Radio,
   Trash as Trash2,
+  List,
 } from '@phosphor-icons/react';
 import { useAppContext } from '../../src/context/AppContext';
 import { useFeed } from '../../src/context/FeedContext';
@@ -56,6 +57,8 @@ import { useToast } from '../../src/components/Toast';
 import { useRouter as useNavigate, useSearchParams } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import InfoExplainer from '../../src/components/InfoExplainer';
+import BaseModal from '../../src/components/ui/BaseModal';
+const AdminSimulateUserModal = dynamic(() => import('../../src/components/admin/AdminSimulateUserModal'), { ssr: false });
 const OperationsMap = dynamic(() => import('../../src/components/admin/OperationsMap'), { ssr: false });
 const LeaderCRM = dynamic(() => import('../../src/components/admin/LeaderCRM'), { ssr: false });
 const Commercials = dynamic(() => import('../../src/components/admin/Commercials'), { ssr: false });
@@ -205,6 +208,9 @@ export default function AdminDashboard() {
 
   const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'overview');
   const [searchTerm, setSearchTerm] = useState('');
+  const [globalSearchQuery, setGlobalSearchQuery] = useState('');
+  const [showSimulateModal, setShowSimulateModal] = useState(false);
+  const [showMobileAdminMore, setShowMobileAdminMore] = useState(false);
   const [expandedId, setExpandedId] = useState(null);
   const [expandedEventId, setExpandedEventId] = useState(null);
   const [communityFilter, setCommunityFilter] = useState('all');
@@ -393,19 +399,68 @@ const ADMIN_EMAILS = [
       const resolvedEmail = extractUserEmail(u);
       const isAdmin = ADMIN_EMAILS.includes(resolvedEmail?.toLowerCase()) || !!u.is_admin;
       const ledCommunity = communities.find(c => {
+        if (c.leader_id === u.id || c.creator_id === u.id) return true;
         const mems = communityMemberships[c.id] || [];
-        return mems.some(m => m.userId === u.id && m.role === 'Leader');
+        return mems.some(m => (m.userId === u.id || m.user_id === u.id) && (m.role === 'Leader' || m.role === 'Co-Leader'));
       });
-      const joinedCount = Object.values(communityMemberships).filter(mems => mems.some(m => m.userId === u.id)).length;
-      return { ...u, email: resolvedEmail, isAdmin, isLeader: !!ledCommunity, ledCommunityName: ledCommunity?.name, joinedCount };
+      const joinedCount = Object.values(communityMemberships).filter(mems => mems.some(m => (m.userId === u.id || m.user_id === u.id))).length;
+      return { ...u, email: resolvedEmail, isAdmin, isLeader: !!ledCommunity, ledCommunityName: ledCommunity?.name, ledCommunityId: ledCommunity?.id || null, joinedCount };
     });
     if (userFilter === 'admins') list = list.filter(u => u.isAdmin);
     if (userFilter === 'leaders') list = list.filter(u => u.isLeader);
     if (userFilter === 'members') list = list.filter(u => !u.isAdmin && !u.isLeader);
     if (userFilter === 'suspended') list = list.filter(u => Boolean(u.is_suspended));
-    if (searchTerm) list = list.filter(u => u.name?.toLowerCase().includes(searchTerm.toLowerCase()) || u.email?.toLowerCase().includes(searchTerm.toLowerCase()));
+    if (searchTerm) {
+      const q = searchTerm.toLowerCase();
+      list = list.filter(u =>
+        u.name?.toLowerCase().includes(q) ||
+        u.email?.toLowerCase().includes(q) ||
+        u.ledCommunityName?.toLowerCase().includes(q)
+      );
+    }
     return list;
   }, [users, communities, communityMemberships, userFilter, searchTerm, authEmailMap]);
+
+  const globalSearchResults = useMemo(() => {
+    const q = globalSearchQuery.trim().toLowerCase();
+    if (q.length < 2) return null;
+    const matchedCommunities = (communities || [])
+      .filter((c) =>
+        String(c.name || '').toLowerCase().includes(q) ||
+        String(c.location_name || '').toLowerCase().includes(q) ||
+        String(c.category || '').toLowerCase().includes(q)
+      )
+      .slice(0, 5);
+    const matchedUsers = (users || [])
+      .map((u) => {
+        const email = extractUserEmail(u);
+        const ledComm = (communities || []).find(
+          (c) =>
+            c.leader_id === u.id ||
+            (communityMemberships[c.id] || []).some(
+              (m) => (m.userId === u.id || m.user_id === u.id) && (m.role === 'Leader' || m.role === 'Co-Leader')
+            )
+        );
+        return { ...u, email, ledComm };
+      })
+      .filter(
+        (u) =>
+          String(u.name || '').toLowerCase().includes(q) ||
+          String(u.email || '').toLowerCase().includes(q) ||
+          String(u.ledComm?.name || '').toLowerCase().includes(q)
+      )
+      .slice(0, 6);
+    const matchedEvents = (events || [])
+      .filter((e) => {
+        const comm = (communities || []).find((c) => c.id === e.communityId);
+        return (
+          String(e.title || '').toLowerCase().includes(q) ||
+          String(comm?.name || '').toLowerCase().includes(q)
+        );
+      })
+      .slice(0, 5);
+    return { matchedCommunities, matchedUsers, matchedEvents };
+  }, [globalSearchQuery, communities, users, events, communityMemberships, authEmailMap]);
 
   const filteredEvents = useMemo(() => {
     let list = events.map(e => {
@@ -795,47 +850,73 @@ const ADMIN_EMAILS = [
           ))}
         </div>
 
-        {/* Quick Role Testing in Sidebar Footer */}
-        <div style={{ paddingTop: '14px', marginTop: '12px', borderTop: '1px solid var(--hairline-border)' }}>
-          <div style={{ fontSize: '0.66rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700, padding: '0 4px 8px', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '5px' }}>
-            <Eye size={11} color="var(--brand-accent)" /> Test Role View
+        {/* Searchable Leader / User Simulator in Sidebar Footer */}
+        <div style={{ paddingTop: '14px', marginTop: '12px', borderTop: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '7px' }}>
+          <div style={{ fontSize: '0.66rem', color: 'var(--ink-muted)', textTransform: 'uppercase', fontWeight: 700, padding: '0 4px', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '5px' }}>
+            <Eye size={11} color="var(--brand-accent)" /> View App As
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
-            {[
-              { key: 'admin', label: 'Admin', icon: Shield, color: '#2563eb' },
-              { key: 'leader', label: 'Leader', icon: Crown, color: '#d97706' },
-              { key: 'member', label: 'Member', icon: Users, color: '#16a34a' },
-              { key: 'sponsor', label: 'Sponsor', icon: Store, color: '#ea580c' },
-              { key: 'partner', label: 'Host', icon: Calendar, color: '#0d9488' }
-            ].map(p => {
-              const active = simulatedPersona === p.key;
-              return (
-                <button
-                  key={p.key}
-                  onClick={() => setSimulatedPersona(p.key)}
-                  className="interactive-press"
-                  style={{
-                    padding: '6px 8px', borderRadius: '8px',
-                    border: active ? `1.5px solid ${p.color}` : '1px solid var(--hairline-border)',
-                    background: active ? `${p.color}18` : 'var(--surface-elevated)',
-                    color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)',
-                    fontSize: '0.72rem', fontWeight: active ? 700 : 600,
-                    cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px'
-                  }}
-                >
-                  <p.icon size={11} color={p.color} />
-                  <span>{p.label}</span>
-                </button>
-              );
-            })}
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowSimulateModal(true)}
+            className="interactive-press"
+            style={{
+              width: '100%',
+              padding: '9px 11px',
+              borderRadius: '10px',
+              border: isSimulating ? '1.5px solid #f59e0b' : '1px solid var(--hairline-border-strong)',
+              background: isSimulating ? 'rgba(245, 158, 11, 0.14)' : 'var(--surface-elevated)',
+              color: 'var(--ink-primary)',
+              fontSize: '0.78rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '6px',
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <Search size={13} color={isSimulating ? '#f59e0b' : 'var(--brand-accent)'} />
+              <span>
+                {impersonatedUserId
+                  ? (users.find((u) => u.id === impersonatedUserId)?.name || 'Simulated User')
+                  : isSimulating
+                    ? `Simulating: ${simulatedPersona}`
+                    : 'Search Leader / User...'}
+              </span>
+            </span>
+            <ChevronRight size={13} color="var(--ink-muted)" />
+          </button>
+          {isSimulating && (
+            <button
+              type="button"
+              onClick={() => {
+                exitSimulator();
+                setSimulatedPersona('admin');
+              }}
+              className="interactive-press"
+              style={{
+                width: '100%',
+                padding: '6px 10px',
+                borderRadius: '8px',
+                background: 'transparent',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                color: '#f59e0b',
+                fontSize: '0.72rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Exit Simulation
+            </button>
+          )}
         </div>
       </div>
 
       {/* Main Dashboard Content */}
       <div className="dashboard-main" style={{ flex: 1, minWidth: 0, paddingBottom: '110px' }}>
-        {/* Desktop Editorial Header (clean, single-line, zero duplication with sidebar) */}
-        <div className="desktop-only" style={{ paddingBottom: '20px', marginBottom: '20px', borderBottom: '1px solid var(--hairline-border)' }}>
+        {/* Desktop Editorial Header + Global Quick Search */}
+        <div className="desktop-only" style={{ paddingBottom: '18px', marginBottom: '20px', borderBottom: '1px solid var(--hairline-border)' }}>
           <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px' }}>
             <div>
               <h1 style={{ fontSize: '1.65rem', fontWeight: 700, color: 'var(--ink-primary)', margin: 0, fontFamily: 'var(--font-heading)', lineHeight: 1.15, display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -849,31 +930,26 @@ const ADMIN_EMAILS = [
               </p>
             </div>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-              {simulatedPersona !== 'admin' && (
-                <>
-                  <button
-                    onClick={() => {
-                      if (simulatedPersona === 'leader') navigate.push('/dashboard');
-                      else if (simulatedPersona === 'member') navigate.push('/discover');
-                      else if (simulatedPersona === 'sponsor' || simulatedPersona === 'partner') navigate.push('/partner');
-                    }}
-                    className="btn btn-primary interactive-press"
-                    style={{ borderRadius: '9px', padding: '8px 14px', fontSize: '0.78rem', fontWeight: 700, color: '#FFFFFF', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                  >
-                    <Eye size={13} /> Open Full App as {simulatedPersona === 'leader' ? 'Leader' : simulatedPersona === 'member' ? 'Member' : simulatedPersona === 'sponsor' ? 'Sponsor' : 'Host'} →
-                  </button>
-                  <button
-                    onClick={() => {
-                      exitSimulator();
-                      setSimulatedPersona('admin');
-                    }}
-                    className="interactive-press"
-                    style={{ background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '9px', padding: '8px 12px', color: 'var(--ink-secondary)', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                  >
-                    <X size={13} /> Exit Preview
-                  </button>
-                </>
-              )}
+              <button
+                type="button"
+                onClick={() => setShowSimulateModal(true)}
+                className="interactive-press"
+                style={{
+                  borderRadius: '9px',
+                  padding: '8px 13px',
+                  fontSize: '0.78rem',
+                  fontWeight: 800,
+                  background: isSimulating ? 'rgba(245, 158, 11, 0.16)' : 'var(--brand-accent-soft)',
+                  border: isSimulating ? '1.5px solid #f59e0b' : '1px solid rgba(235, 87, 56, 0.35)',
+                  color: isSimulating ? '#f59e0b' : 'var(--brand-accent)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer',
+                }}
+              >
+                <Eye size={14} /> {isSimulating ? 'Switch Simulated User' : 'View App As...'}
+              </button>
               <button 
                 onClick={() => handleExportCSV(activeTab === 'users' ? 'users' : activeTab === 'communities' ? 'communities' : activeTab === 'events' ? 'events' : 'revenue')}
                 className="interactive-press"
@@ -883,12 +959,148 @@ const ADMIN_EMAILS = [
               </button>
             </div>
           </div>
+
+          {/* Global Admin Quick Search (Communities, Leaders/Users, Events) */}
+          <div style={{ position: 'relative', marginTop: '14px', maxWidth: '560px' }}>
+            <Search size={15} color="var(--ink-muted)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+            <input
+              type="text"
+              value={globalSearchQuery}
+              onChange={(e) => setGlobalSearchQuery(e.target.value)}
+              placeholder="Quick search any community, leader, member, email, or event..."
+              style={{
+                width: '100%',
+                padding: '9px 34px 9px 36px',
+                borderRadius: '11px',
+                border: '1px solid var(--hairline-border-strong)',
+                background: 'var(--surface-card)',
+                color: 'var(--ink-primary)',
+                fontSize: '0.84rem',
+                boxSizing: 'border-box',
+              }}
+            />
+            {globalSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setGlobalSearchQuery('')}
+                aria-label="Clear search"
+                style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer', padding: '2px' }}
+              >
+                <X size={14} />
+              </button>
+            )}
+            {globalSearchResults && (
+              <div style={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, right: 0, zIndex: 60, background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '14px', boxShadow: '0 18px 45px rgba(0,0,0,0.28)', padding: '10px', display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '420px', overflowY: 'auto' }}>
+                {globalSearchResults.matchedUsers.length === 0 && globalSearchResults.matchedCommunities.length === 0 && globalSearchResults.matchedEvents.length === 0 ? (
+                  <div style={{ padding: '12px', fontSize: '0.8rem', color: 'var(--ink-muted)', textAlign: 'center' }}>
+                    No communities, people, or events match &ldquo;{globalSearchQuery}&rdquo;.
+                  </div>
+                ) : (
+                  <>
+                    {globalSearchResults.matchedUsers.length > 0 && (
+                      <div>
+                        <div style={{ fontSize: '0.67rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', padding: '2px 6px 5px' }}>
+                          Leaders &amp; Users
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          {globalSearchResults.matchedUsers.map((u) => (
+                            <div key={u.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '7px 8px', borderRadius: '9px', background: 'var(--surface-elevated)' }}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveTab('users');
+                                  setSearchTerm(u.name || u.email || '');
+                                  setGlobalSearchQuery('');
+                                }}
+                                style={{ background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', minWidth: 0, flex: 1, padding: 0 }}
+                              >
+                                <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)' }}>{u.name || 'Unnamed'}</div>
+                                <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {u.ledComm ? `Leads ${u.ledComm.name}` : (u.email || 'Member')}
+                                </div>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSimulatedPersona('real');
+                                  setImpersonatedUserId(u.id);
+                                  setGlobalSearchQuery('');
+                                  navigate.push(u.ledComm ? `/dashboard?community=${encodeURIComponent(u.ledComm.id)}` : '/app');
+                                }}
+                                style={{ padding: '4px 9px', borderRadius: '7px', border: '1px solid rgba(235, 87, 56, 0.35)', background: 'var(--brand-accent-soft)', color: 'var(--brand-accent)', fontSize: '0.71rem', fontWeight: 800, cursor: 'pointer', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                              >
+                                <Eye size={11} /> View As
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {globalSearchResults.matchedCommunities.length > 0 && (
+                      <div>
+                        <div style={{ fontSize: '0.67rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', padding: '2px 6px 5px' }}>
+                          Communities
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          {globalSearchResults.matchedCommunities.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => {
+                                setActiveTab('communities');
+                                setSearchTerm(c.name || '');
+                                setGlobalSearchQuery('');
+                              }}
+                              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '7px 8px', borderRadius: '9px', background: 'var(--surface-elevated)', border: 'none', cursor: 'pointer', textAlign: 'left', width: '100%' }}
+                            >
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)' }}>{c.name}</div>
+                                <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)' }}>{c.location_name || 'UK'} · {c.category || 'Community'}</div>
+                              </div>
+                              <ChevronRight size={14} color="var(--ink-muted)" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {globalSearchResults.matchedEvents.length > 0 && (
+                      <div>
+                        <div style={{ fontSize: '0.67rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', padding: '2px 6px 5px' }}>
+                          Events
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          {globalSearchResults.matchedEvents.map((ev) => (
+                            <button
+                              key={ev.id}
+                              type="button"
+                              onClick={() => {
+                                setActiveTab('events');
+                                setSearchTerm(ev.title || '');
+                                setGlobalSearchQuery('');
+                              }}
+                              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '7px 8px', borderRadius: '9px', background: 'var(--surface-elevated)', border: 'none', cursor: 'pointer', textAlign: 'left', width: '100%' }}
+                            >
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ev.title}</div>
+                                <div style={{ fontSize: '0.72rem', color: 'var(--ink-secondary)' }}>{ev.date} · {ev.time || ''}</div>
+                              </div>
+                              <ChevronRight size={14} color="var(--ink-muted)" />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </div>
 
-        {/* Mobile Header (compact, Light + Dark mode crisp) */}
-        <div className="mobile-only" style={{ padding: '16px 18px 14px', background: 'var(--surface-card)', borderBottom: '1px solid var(--hairline-border)' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', marginBottom: '12px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        {/* Mobile Header (clean + Searchable View-As + Global Search) */}
+        <div className="mobile-only" style={{ padding: '14px 16px 12px', background: 'var(--surface-card)', borderBottom: '1px solid var(--hairline-border)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <button
                 type="button"
                 onClick={() => navigate.push('/app')}
@@ -897,348 +1109,218 @@ const ADMIN_EMAILS = [
               >
                 <ChevronLeft size={17} />
               </button>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <h1 style={{ fontSize: '1.15rem', fontWeight: 700, color: 'var(--ink-primary)', margin: 0, fontFamily: 'var(--font-heading)' }}>Platform Admin</h1>
-                  <span style={{ fontSize: '0.6rem', fontWeight: 800, padding: '1px 6px', borderRadius: '99px', background: 'rgba(22, 163, 74, 0.14)', color: '#16a34a' }}>LIVE</span>
-                  {currentTabMeta.helpKey && (
-                    <InfoExplainer explainerKey={currentTabMeta.helpKey} size={14} />
-                  )}
-                </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <h1 style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--ink-primary)', margin: 0, fontFamily: 'var(--font-heading)' }}>Admin</h1>
+                <span style={{ fontSize: '0.58rem', fontWeight: 800, padding: '1px 6px', borderRadius: '99px', background: 'rgba(22, 163, 74, 0.14)', color: '#16a34a' }}>LIVE</span>
               </div>
             </div>
             <div style={{ display: 'flex', gap: '6px' }}>
               <button
-                onClick={() => navigate.push('/dashboard')}
+                type="button"
+                onClick={() => setShowSimulateModal(true)}
                 className="interactive-press"
-                style={{ padding: '6px 10px', borderRadius: '8px', fontSize: '0.72rem', fontWeight: 700, background: 'var(--brand-accent-soft)', border: '1px solid rgba(235, 87, 56, 0.3)', color: 'var(--brand-accent)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: '8px',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  background: isSimulating ? 'rgba(245, 158, 11, 0.16)' : 'var(--brand-accent-soft)',
+                  border: isSimulating ? '1px solid #f59e0b' : '1px solid rgba(235, 87, 56, 0.32)',
+                  color: isSimulating ? '#f59e0b' : 'var(--brand-accent)',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                }}
               >
-                <Crown size={12} /> Leader Hub
+                <Eye size={13} /> View As
               </button>
               <button
-                onClick={() => handleExportCSV(activeTab === 'users' ? 'users' : activeTab === 'communities' ? 'communities' : activeTab === 'events' ? 'events' : 'revenue')}
-                aria-label="Export CSV"
+                onClick={() => navigate.push('/dashboard')}
                 className="interactive-press"
-                style={{ padding: '6px 9px', borderRadius: '8px', background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-primary)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}
+                style={{ padding: '6px 9px', borderRadius: '8px', fontSize: '0.72rem', fontWeight: 700, background: 'var(--surface-elevated)', border: '1px solid var(--hairline-border-strong)', color: 'var(--ink-primary)', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
               >
-                <Download size={14} />
+                <Crown size={12} /> Leader
               </button>
             </div>
           </div>
 
-          {/* Mobile Compact Perspective Switcher */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', overflowX: 'auto', paddingBottom: '2px', WebkitOverflowScrolling: 'touch' }}>
-            <span style={{ fontSize: '0.68rem', color: 'var(--ink-muted)', fontWeight: 700, textTransform: 'uppercase', whiteSpace: 'nowrap' }}>View:</span>
+          {/* Mobile Global Search */}
+          <div style={{ position: 'relative' }}>
+            <Search size={14} color="var(--ink-muted)" style={{ position: 'absolute', left: '11px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none' }} />
+            <input
+              type="text"
+              value={globalSearchQuery}
+              onChange={(e) => setGlobalSearchQuery(e.target.value)}
+              placeholder="Search clubs, leaders, users or events..."
+              style={{
+                width: '100%',
+                padding: '8px 30px 8px 32px',
+                borderRadius: '10px',
+                border: '1px solid var(--hairline-border-strong)',
+                background: 'var(--surface-elevated)',
+                color: 'var(--ink-primary)',
+                fontSize: '0.82rem',
+                boxSizing: 'border-box',
+              }}
+            />
+            {globalSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setGlobalSearchQuery('')}
+                style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--ink-muted)', cursor: 'pointer' }}
+              >
+                <X size={13} />
+              </button>
+            )}
+            {globalSearchResults && (
+              <div style={{ position: 'absolute', top: 'calc(100% + 5px)', left: 0, right: 0, zIndex: 60, background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', borderRadius: '12px', boxShadow: '0 14px 36px rgba(0,0,0,0.3)', padding: '8px', display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '320px', overflowY: 'auto' }}>
+                {globalSearchResults.matchedUsers.map((u) => (
+                  <div key={u.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', padding: '6px 8px', borderRadius: '8px', background: 'var(--surface-elevated)' }}>
+                    <button
+                      type="button"
+                      onClick={() => { setActiveTab('users'); setSearchTerm(u.name || ''); setGlobalSearchQuery(''); }}
+                      style={{ background: 'none', border: 'none', textAlign: 'left', flex: 1, minWidth: 0, padding: 0, cursor: 'pointer' }}
+                    >
+                      <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)' }}>{u.name}</div>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--ink-secondary)' }}>{u.ledComm ? `Leads ${u.ledComm.name}` : 'User'}</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSimulatedPersona('real');
+                        setImpersonatedUserId(u.id);
+                        setGlobalSearchQuery('');
+                        navigate.push(u.ledComm ? `/dashboard?community=${encodeURIComponent(u.ledComm.id)}` : '/app');
+                      }}
+                      style={{ padding: '4px 8px', borderRadius: '7px', border: 'none', background: 'var(--brand-accent)', color: '#fff', fontSize: '0.7rem', fontWeight: 800, cursor: 'pointer' }}
+                    >
+                      View As
+                    </button>
+                  </div>
+                ))}
+                {globalSearchResults.matchedCommunities.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => { setActiveTab('communities'); setSearchTerm(c.name || ''); setGlobalSearchQuery(''); }}
+                    style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', borderRadius: '8px', background: 'var(--surface-elevated)', border: 'none', textAlign: 'left', cursor: 'pointer' }}
+                  >
+                    <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)' }}>🏘️ {c.name}</span>
+                    <ChevronRight size={13} color="var(--ink-muted)" />
+                  </button>
+                ))}
+                {globalSearchResults.matchedEvents.map((ev) => (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    onClick={() => { setActiveTab('events'); setSearchTerm(ev.title || ''); setGlobalSearchQuery(''); }}
+                    style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px', borderRadius: '8px', background: 'var(--surface-elevated)', border: 'none', textAlign: 'left', cursor: 'pointer' }}
+                  >
+                    <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--ink-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>📅 {ev.title}</span>
+                    <ChevronRight size={13} color="var(--ink-muted)" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Clean 5-Item Mobile Admin Bar (replaces 11-pill horizontal scroll) */}
+        <div className="mobile-only" style={{ padding: '10px 14px', borderBottom: '1px solid var(--hairline-border)', background: 'var(--surface-canvas)' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '4px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', borderRadius: '13px', padding: '4px' }}>
             {[
-              { key: 'admin', label: 'Admin', icon: Shield, color: '#2563eb' },
-              { key: 'leader', label: 'Leader', icon: Crown, color: '#d97706' },
-              { key: 'member', label: 'Member', icon: Users, color: '#16a34a' },
-              { key: 'sponsor', label: 'Sponsor', icon: Store, color: '#ea580c' },
-              { key: 'partner', label: 'Host', icon: Calendar, color: '#0d9488' }
-            ].map(p => {
-              const active = simulatedPersona === p.key;
+              { key: 'overview', label: 'Overview', icon: BarChart3 },
+              { key: 'communities', label: 'Clubs', icon: Globe },
+              { key: 'users', label: 'Users', icon: Users },
+              { key: 'events', label: 'Events', icon: Calendar },
+              { key: '__more__', label: 'More', icon: List, isMore: true, badge: moderationCount },
+            ].map((item) => {
+              const isMoreActive = !['overview', 'communities', 'users', 'events'].includes(activeTab);
+              const active = item.isMore ? isMoreActive : activeTab === item.key;
+              const Icon = item.icon;
               return (
                 <button
-                  key={p.key}
-                  onClick={() => setSimulatedPersona(p.key)}
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    if (item.isMore) setShowMobileAdminMore(true);
+                    else { setActiveTab(item.key); setSearchTerm(''); }
+                  }}
                   className="interactive-press"
                   style={{
-                    padding: '5px 10px',
-                    borderRadius: '99px',
-                    border: active ? `1.5px solid ${p.color}` : '1px solid var(--hairline-border)',
-                    background: active ? `${p.color}18` : 'var(--surface-elevated)',
-                    color: active ? 'var(--ink-primary)' : 'var(--ink-secondary)',
-                    fontSize: '0.7rem',
-                    fontWeight: active ? 700 : 600,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
+                    position: 'relative',
+                    display: 'flex',
+                    flexDirection: 'column',
                     alignItems: 'center',
-                    gap: '4px',
-                    whiteSpace: 'nowrap',
+                    justifyContent: 'center',
+                    gap: '3px',
+                    padding: '7px 2px',
+                    borderRadius: '9px',
+                    border: active ? '1px solid rgba(235, 87, 56, 0.35)' : '1px solid transparent',
+                    background: active ? 'var(--brand-accent-soft)' : 'transparent',
+                    color: active ? 'var(--brand-accent)' : 'var(--ink-secondary)',
+                    fontWeight: active ? 800 : 600,
+                    fontSize: '0.68rem',
+                    cursor: 'pointer',
                   }}
                 >
-                  <p.icon size={11} color={p.color} />
-                  <span>{p.label}</span>
+                  {item.badge > 0 && (
+                    <span style={{ position: 'absolute', top: '2px', right: '6px', minWidth: '15px', height: '15px', borderRadius: '99px', background: 'var(--brand-accent)', color: '#fff', fontSize: '0.58rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>
+                      {item.badge}
+                    </span>
+                  )}
+                  <Icon size={16} />
+                  <span>{item.label}</span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Mobile Tab Strip */}
-        <div className="mobile-only" style={{ display: 'flex', gap: '6px', padding: '12px 18px', overflowX: 'auto', borderBottom: '1px solid var(--hairline-border)', background: 'var(--surface-canvas)', WebkitOverflowScrolling: 'touch' }}>
-          {tabs.map(tab => {
-            const active = activeTab === tab.key;
-            return (
-              <button 
-                key={tab.key} 
-                onClick={() => { setActiveTab(tab.key); setSearchTerm(''); }}
-                className="interactive-press"
-                style={{
-                  padding: '7px 14px', borderRadius: '99px',
-                  background: active ? 'var(--brand-accent)' : 'var(--surface-card)',
-                  color: active ? '#FFFFFF' : 'var(--ink-secondary)',
-                  border: active ? '1px solid var(--brand-accent)' : '1px solid var(--hairline-border)',
-                  fontWeight: 700, fontSize: '0.76rem', whiteSpace: 'nowrap', transition: 'all 0.15s ease',
-                  display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer'
-                }}
-              >
-                <tab.icon size={13} />
-                {tab.label}
-                {tab.badge > 0 && (
-                  <span style={{ fontSize: '0.62rem', fontWeight: 800, background: active ? '#FFFFFF' : 'var(--brand-accent)', color: active ? 'var(--brand-accent)' : '#FFFFFF', padding: '0 5px', borderRadius: '99px' }}>
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
         <div className="admin-inner-body">
 
-        {/* SIMULATED PERSPECTIVE VIEWS */}
-        {simulatedPersona === 'leader' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginBottom: '20px' }}>
-            <div style={{
-              background: 'var(--surface-card)',
-              border: '1px solid rgba(217, 119, 6, 0.35)',
-              borderLeft: '4px solid #d97706',
-              borderRadius: '16px',
-              padding: '22px'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-                <div>
-                  <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Sample Preview (Demo Data) · Leader View
-                  </span>
-                  <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--ink-primary)', margin: '4px 0 0', fontFamily: 'var(--font-heading)' }}>
-                    Leading More Shades of Golden
-                  </h2>
-                  <p style={{ fontSize: '0.84rem', color: 'var(--slate-300)', margin: '4px 0 0' }}>
-                    How community organizers experience event RSVPs, the club fund, and guest pitches.
-                  </p>
-                </div>
-                <button
-                  onClick={() => {
-                    setSimulatedPersona('leader');
-                    navigate.push('/dashboard');
-                  }}
-                  className="btn btn-primary interactive-press"
-                  style={{ padding: '10px 18px', borderRadius: '12px', fontSize: '0.88rem', fontWeight: 700 }}
-                >
-                  Simulate Whole App as Leader →
-                </button>
+        {/* Clean Live Simulation Banner when simulating */}
+        {isSimulating && (
+          <div style={{ marginBottom: '18px', padding: '14px 16px', borderRadius: '14px', background: 'rgba(245, 158, 11, 0.1)', border: '1.5px solid rgba(245, 158, 11, 0.42)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+            <div>
+              <div style={{ fontSize: '0.72rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#f59e0b' }}>
+                Live App Simulation Active
               </div>
-
-              {/* Leader KPI Snapshot */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
-                <div style={{ background: 'rgba(255,255,255,0.04)', padding: '14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', textTransform: 'uppercase' }}>Active Members</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--ink-primary)', marginTop: '2px' }}>248</div>
-                  <div style={{ fontSize: '0.7rem', color: '#34d399', marginTop: '4px' }}>+12 this week</div>
-                </div>
-                <div style={{ background: 'rgba(255,255,255,0.04)', padding: '14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', textTransform: 'uppercase' }}>Club Fund Balance</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#34d399', marginTop: '2px' }}>£180.00</div>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--slate-400)', marginTop: '4px' }}>Ready for bank transfer</div>
-                </div>
-                <div style={{ background: 'rgba(255,255,255,0.04)', padding: '14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', textTransform: 'uppercase' }}>Collaborations & Pitches</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#fbbf24', marginTop: '2px' }}>2 Pending</div>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--slate-400)', marginTop: '4px' }}>1 session, 1 sponsor perk</div>
-                </div>
-                <div style={{ background: 'rgba(255,255,255,0.04)', padding: '14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', textTransform: 'uppercase' }}>Club Safety Vault</div>
-                  <div style={{ fontSize: '1rem', fontWeight: 800, color: '#38bdf8', marginTop: '4px' }}>Free Forever</div>
-                  <div style={{ fontSize: '0.7rem', color: '#38bdf8', marginTop: '4px' }}>RAMS PDFs &amp; Independent PLI Tracker</div>
-                </div>
+              <div style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--ink-primary)', marginTop: '2px' }}>
+                Viewing as{' '}
+                <strong>
+                  {impersonatedUserId
+                    ? (users.find((u) => u.id === impersonatedUserId)?.name || 'Selected User')
+                    : simulatedPersona}
+                </strong>
               </div>
             </div>
-          </div>
-        )}
-
-        {simulatedPersona === 'member' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginBottom: '20px' }}>
-            <div style={{
-              background: 'var(--surface-card)',
-              border: '1px solid rgba(22, 163, 74, 0.35)',
-              borderLeft: '4px solid #16a34a',
-              borderRadius: '16px',
-              padding: '22px'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-                <div>
-                  <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#34d399', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Sample Preview (Demo Data) · Member View
-                  </span>
-                  <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--ink-primary)', margin: '4px 0 0', fontFamily: 'var(--font-heading)' }}>
-                    Attendee & Discover Experience
-                  </h2>
-                  <p style={{ fontSize: '0.84rem', color: 'var(--slate-300)', margin: '4px 0 0' }}>
-                    How everyday community members find events, RSVP with passes, and enjoy local sponsor perks.
-                  </p>
-                </div>
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  <button
-                    onClick={() => {
-                      setSimulatedPersona('member');
-                      navigate.push('/app');
-                    }}
-                    className="btn btn-primary interactive-press"
-                    style={{ padding: '10px 18px', borderRadius: '12px', fontSize: '0.88rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}
-                  >
-                    <Users size={15} /> Open Member Home Feed (/app) →
-                  </button>
-                  <button
-                    onClick={() => {
-                      setSimulatedPersona('member');
-                      navigate.push('/discover');
-                    }}
-                    className="btn btn-outline interactive-press"
-                    style={{ padding: '10px 18px', borderRadius: '12px', fontSize: '0.88rem', fontWeight: 700, border: '1px solid rgba(255,255,255,0.2)', color: 'var(--ink-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}
-                  >
-                    <Globe size={15} color="var(--teal-400)" /> Browse Discover (/discover) →
-                  </button>
-                </div>
-              </div>
-
-              {/* Member Perks & RSVP Passes */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '14px' }}>
-                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#34d399', marginBottom: '8px' }}>✓ Your Active Event Ticket Pass</div>
-                  <div style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.98rem' }}>Saturday Morning Ridge Walk & Coffee</div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginTop: '4px' }}>Tomorrow at 09:30 • Dunorlan Park</div>
-                  <div style={{ marginTop: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ background: 'rgba(34,197,94,0.15)', color: '#4ade80', fontSize: '0.72rem', padding: '2px 8px', borderRadius: '99px', fontWeight: 700 }}>Confirmed RSVP</span>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--slate-400)' }}>Waiver signed digitally</span>
-                  </div>
-                </div>
-
-                <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '14px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: '#fbbf24', marginBottom: '8px' }}>★ Unlocked Member Perks in Tunbridge Wells</div>
-                  <div style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.95rem' }}>15% off at The Pantiles Coffee Roastery</div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--slate-400)', marginTop: '4px' }}>Exclusive discount on meetup mornings for group members</div>
-                  <div style={{ marginTop: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span style={{ background: 'rgba(245,158,11,0.15)', color: '#fbbf24', fontSize: '0.72rem', padding: '2px 8px', borderRadius: '99px', fontWeight: 700 }}>Show Pass in Shop</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {simulatedPersona === 'sponsor' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginBottom: '20px' }}>
-            <div style={{
-              background: 'var(--surface-card)',
-              border: '1px solid rgba(234, 88, 12, 0.35)',
-              borderLeft: '4px solid #ea580c',
-              borderRadius: '16px',
-              padding: '22px'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-                <div>
-                  <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Sample Preview (Demo Data) · Sponsor View
-                  </span>
-                  <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--ink-primary)', margin: '4px 0 0', fontFamily: 'var(--font-heading)' }}>
-                    The Pantiles Coffee Roastery
-                  </h2>
-                  <p style={{ fontSize: '0.84rem', color: 'var(--slate-300)', margin: '4px 0 0' }}>
-                    Partnered with More Shades of Golden • £15.00/mo Featured Tier
-                  </p>
-                </div>
-                <button
-                  onClick={() => {
-                    setSimulatedPersona('sponsor');
-                    navigate.push('/partner');
-                  }}
-                  className="btn btn-primary interactive-press"
-                  style={{ padding: '10px 18px', borderRadius: '12px', fontSize: '0.88rem', fontWeight: 700 }}
-                >
-                  Simulate Whole App as Sponsor →
-                </button>
-              </div>
-
-              {/* Sponsor Performance Metrics */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '18px' }}>
-                <div style={{ background: 'rgba(255,255,255,0.04)', padding: '14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', textTransform: 'uppercase' }}>Community Impressions</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--ink-primary)', marginTop: '2px' }}>186</div>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--slate-400)', marginTop: '4px' }}>Seen in group feed & header</div>
-                </div>
-                <div style={{ background: 'rgba(255,255,255,0.04)', padding: '14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', textTransform: 'uppercase' }}>In-Store Perk Redemptions</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#fbbf24', marginTop: '2px' }}>24</div>
-                  <div style={{ fontSize: '0.7rem', color: '#34d399', marginTop: '4px' }}>Real customer footfall</div>
-                </div>
-                <div style={{ background: 'rgba(255,255,255,0.04)', padding: '14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', textTransform: 'uppercase' }}>Club Fund Support</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#34d399', marginTop: '2px' }}>£12.00 / mo</div>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--slate-400)', marginTop: '4px' }}>Directly funding local club equipment</div>
-                </div>
-                <div style={{ background: 'rgba(255,255,255,0.04)', padding: '14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', textTransform: 'uppercase' }}>Monthly Receipt</div>
-                  <div style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--white)', marginTop: '4px' }}>Paid • £15.00</div>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--teal-300)', marginTop: '4px' }}>VAT receipt available</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {simulatedPersona === 'partner' && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', marginBottom: '20px' }}>
-            <div style={{
-              background: 'var(--surface-card)',
-              border: '1px solid rgba(13, 148, 136, 0.35)',
-              borderLeft: '4px solid #0d9488',
-              borderRadius: '16px',
-              padding: '22px'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-                <div>
-                  <span style={{ fontSize: '0.74rem', fontWeight: 700, color: '#4FA88E', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                    Sample Preview (Demo Data) · Host View
-                  </span>
-                  <h2 style={{ fontSize: '1.4rem', fontWeight: 800, color: 'var(--ink-primary)', margin: '4px 0 0', fontFamily: 'var(--font-heading)' }}>
-                    Peak & Trail Navigation Skills
-                  </h2>
-                  <p style={{ fontSize: '0.84rem', color: 'var(--slate-300)', margin: '4px 0 0' }}>
-                    Session: Trail Navigation & Mountain Mastery • Min: 6 / Max: 14 Attendees
-                  </p>
-                </div>
-                <button
-                  onClick={() => {
-                    setSimulatedPersona('partner');
-                    navigate.push('/partner');
-                  }}
-                  className="btn btn-primary interactive-press"
-                  style={{ padding: '10px 18px', borderRadius: '12px', fontSize: '0.88rem', fontWeight: 700 }}
-                >
-                  Simulate Whole App as Host →
-                </button>
-              </div>
-
-              {/* Host Performance Metrics */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', marginBottom: '18px' }}>
-                <div style={{ background: 'rgba(255,255,255,0.04)', padding: '14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', textTransform: 'uppercase' }}>Bookings & Capacity</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#4FA88E', marginTop: '2px' }}>9 / 14</div>
-                  <div style={{ fontSize: '0.7rem', color: '#34d399', marginTop: '4px' }}>Min threshold reached (Session Confirmed)</div>
-                </div>
-                <div style={{ background: 'rgba(255,255,255,0.04)', padding: '14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', textTransform: 'uppercase' }}>Your Payout (After Club Cut)</div>
-                  <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#34d399', marginTop: '2px' }}>£144.00</div>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--slate-400)', marginTop: '4px' }}>£36.00 raised for club fund</div>
-                </div>
-                <div style={{ background: 'rgba(255,255,255,0.04)', padding: '14px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--slate-400)', textTransform: 'uppercase' }}>Payout Model</div>
-                  <div style={{ fontSize: '0.98rem', fontWeight: 800, color: '#38bdf8', marginTop: '4px' }}>Stripe Direct Charges</div>
-                  <div style={{ fontSize: '0.7rem', color: 'var(--slate-400)', marginTop: '4px' }}>Paid directly to leader UK bank account</div>
-                </div>
-              </div>
+            <div style={{ display: 'flex', gap: '7px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => navigate.push(impersonatedUserId || simulatedPersona === 'leader' ? '/dashboard' : simulatedPersona === 'sponsor' || simulatedPersona === 'partner' ? '/partner' : '/app')}
+                className="btn btn-primary interactive-press"
+                style={{ padding: '7px 13px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 800, color: '#FFFFFF' }}
+              >
+                Open Live App →
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowSimulateModal(true)}
+                className="btn btn-outline interactive-press"
+                style={{ padding: '7px 12px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 700 }}
+              >
+                Switch User
+              </button>
+              <button
+                type="button"
+                onClick={() => { exitSimulator(); setSimulatedPersona('admin'); }}
+                className="btn btn-outline interactive-press"
+                style={{ padding: '7px 12px', borderRadius: '9px', fontSize: '0.78rem', fontWeight: 700 }}
+              >
+                Exit
+              </button>
             </div>
           </div>
         )}
@@ -2776,6 +2858,83 @@ const ADMIN_EMAILS = [
             </div>
           </div>
         </div>
+      )}
+      {/* Searchable View-As Leader / User Simulator Modal */}
+      {showSimulateModal && (
+        <AdminSimulateUserModal
+          isOpen={showSimulateModal}
+          onClose={() => setShowSimulateModal(false)}
+          authEmailMap={authEmailMap}
+        />
+      )}
+
+      {/* Mobile Admin More Menu Sheet */}
+      {showMobileAdminMore && (
+        <BaseModal
+          isOpen={showMobileAdminMore}
+          onClose={() => setShowMobileAdminMore(false)}
+          maxWidth="460px"
+          title="Admin Sections"
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            {tabGroups.slice(1).map((group) => (
+              <div key={group.heading}>
+                <div style={{ fontSize: '0.68rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--ink-muted)', marginBottom: '7px' }}>
+                  {group.heading}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}>
+                  {group.items.map((tab) => {
+                    const Icon = tab.icon;
+                    const active = activeTab === tab.key;
+                    return (
+                      <button
+                        key={tab.key}
+                        type="button"
+                        onClick={() => {
+                          setActiveTab(tab.key);
+                          setSearchTerm('');
+                          setShowMobileAdminMore(false);
+                        }}
+                        className="interactive-press"
+                        style={{
+                          position: 'relative',
+                          padding: '12px',
+                          borderRadius: '12px',
+                          textAlign: 'left',
+                          background: active ? 'var(--brand-accent-soft)' : 'var(--surface-elevated)',
+                          border: active ? '1.5px solid var(--brand-accent)' : '1px solid var(--hairline-border)',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '4px',
+                        }}
+                      >
+                        {tab.badge > 0 && (
+                          <span style={{ position: 'absolute', top: '7px', right: '7px', minWidth: '17px', height: '17px', borderRadius: '99px', background: 'var(--brand-accent)', color: '#fff', fontSize: '0.64rem', fontWeight: 800, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '0 4px' }}>
+                            {tab.badge}
+                          </span>
+                        )}
+                        <Icon size={18} color={active ? 'var(--brand-accent)' : 'var(--ink-secondary)'} />
+                        <div style={{ fontSize: '0.84rem', fontWeight: 800, color: 'var(--ink-primary)' }}>{tab.label}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobileAdminMore(false);
+                handleExportCSV(activeTab === 'users' ? 'users' : activeTab === 'communities' ? 'communities' : activeTab === 'events' ? 'events' : 'revenue');
+              }}
+              className="btn btn-outline interactive-press"
+              style={{ width: '100%', padding: '10px', borderRadius: '10px', fontSize: '0.8rem', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+            >
+              <Download size={14} /> Export Current Tab CSV
+            </button>
+          </div>
+        </BaseModal>
       )}
     </div>
   );

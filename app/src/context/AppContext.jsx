@@ -3893,10 +3893,16 @@ export function AppProvider({ children }) {
         const token = await getActiveToken().catch(() => null);
         return await requestCommunityClaimOrRemovalAction(communityId, payload, token);
       },
-      signCommunityWaiver: async (communityId) => {
+      signCommunityWaiver: async (communityId, payload = {}) => {
         const token = await getActiveToken();
-        const res = await signCommunityWaiverAction(communityId, token);
+        const res = await signCommunityWaiverAction(communityId, payload, token);
         if (res?.signed && res?.userId) {
+          const sigObj = res.signature || {
+            signed_at: res.signedAt,
+            name: user?.name || 'Member',
+            typed_name: payload?.typedName || user?.name || 'Member',
+            photo_opt_out: Boolean(payload?.photoOptOut),
+          };
           setCommunities((prev) =>
             prev.map((c) =>
               c.id === communityId
@@ -3904,7 +3910,7 @@ export function AppProvider({ children }) {
                     ...c,
                     waiver_signatures: {
                       ...(c.waiver_signatures || {}),
-                      [res.userId]: { signed_at: res.signedAt, name: user?.name || 'Member' },
+                      [res.userId]: sigObj,
                     },
                   }
                 : c
