@@ -932,12 +932,12 @@ export default function LeaderDashboard({ initialCommunityId }) {
       ? new Date(community.created_at || community.createdAt).getTime()
       : now.getTime() - 49 * 24 * 60 * 60 * 1000;
 
-    const userCreatedById = new Map();
+    const userCreatedById = Object.create(null);
     (users || []).forEach((u) => {
       if (u?.id) {
         const raw = u.created_at || u.createdAt || u.joinedDate;
         const ts = raw ? new Date(raw).getTime() : NaN;
-        if (Number.isFinite(ts)) userCreatedById.set(u.id, ts);
+        if (Number.isFinite(ts)) userCreatedById[u.id] = ts;
       }
     });
 
@@ -945,7 +945,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
       const raw = m.joinedAt || m.createdAt || m.created_at;
       const ts = raw ? new Date(raw).getTime() : NaN;
       if (Number.isFinite(ts)) return ts;
-      const userTs = userCreatedById.get(m.userId);
+      const userTs = userCreatedById[m.userId];
       if (Number.isFinite(userTs)) return userTs;
       return Number.isFinite(fallbackCommTs) ? fallbackCommTs : now.getTime();
     });
