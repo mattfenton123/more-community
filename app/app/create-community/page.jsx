@@ -1,7 +1,7 @@
 "use client";
 import React, { Suspense } from 'react';
 import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import AppHeader from '../../src/components/AppHeader';
 import { useAppContext } from '../../src/context/AppContext';
 
@@ -11,8 +11,19 @@ const CommunityOnboardingFlow = dynamic(
 );
 
 export default function CreateCommunityPage() {
+  return (
+    <Suspense fallback={<div style={{ minHeight: '100dvh', background: 'var(--surface-canvas)' }} />}>
+      <CreateCommunityPageInner />
+    </Suspense>
+  );
+}
+
+function CreateCommunityPageInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { user, isLoading } = useAppContext();
+  const currentQuery = searchParams?.toString() || '';
+  const redirectTarget = currentQuery ? `/create-community?${currentQuery}` : '/create-community';
 
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--surface-canvas)', color: 'var(--ink-primary)' }}>
@@ -63,7 +74,7 @@ export default function CreateCommunityPage() {
             <button
               type="button"
               className="btn btn-primary interactive-press"
-              onClick={() => router.push('/login?mode=signup&redirect=%2Fcreate-community')}
+              onClick={() => router.push(`/login?mode=signup&redirect=${encodeURIComponent(redirectTarget)}`)}
               style={{ padding: '12px 24px', borderRadius: '12px', fontWeight: 700, color: '#FFFFFF' }}
             >
               Sign In / Create Account

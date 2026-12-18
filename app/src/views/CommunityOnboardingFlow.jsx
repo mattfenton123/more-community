@@ -25,9 +25,10 @@ const SEGMENT_ICONS = {
   'Tech, Games & Learning': '💻'
 };
 
-function StepBasics({ name, setName, description, setDescription, parentCommunity, fromPitchId, onGaugeInterest }) {
+function StepBasics({ name, setName, description, setDescription, chapterApplicationNote, setChapterApplicationNote, parentCommunity, fromPitchId, onGaugeInterest }) {
   const nameError = name.length > 0 && name.trim().length < 3;
   const descError = description.length > 0 && description.trim().length < 10;
+  const noteError = Boolean(parentCommunity) && chapterApplicationNote.length > 0 && chapterApplicationNote.trim().length < 15;
 
   return (
     <div className="step-wrapper">
@@ -178,6 +179,24 @@ function StepBasics({ name, setName, description, setDescription, parentCommunit
           <span className="helper-text">Briefly explain what members can expect.</span>
         )}
       </div>
+
+      {parentCommunity && (
+        <div className="input-group">
+          <label className="input-label">Note to Founding HQ (Required)</label>
+          <textarea
+            placeholder={`Tell ${parentCommunity.name} HQ why you'd love to host a local chapter, your local meeting spot, and any relevant experience...`}
+            value={chapterApplicationNote}
+            onChange={(e) => setChapterApplicationNote(e.target.value)}
+            maxLength={500}
+            className={`textarea-input ${noteError ? 'has-error' : ''}`}
+          />
+          {noteError ? (
+            <span className="helper-text error">Please write at least 15 characters so Founding HQ can review your application.</span>
+          ) : (
+            <span className="helper-text">Shared privately with Founding HQ during approval (not shown publicly).</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -913,9 +932,10 @@ export default function CommunityOnboardingFlow({ onComplete }) {
   const [whatsapp, setWhatsapp] = useState('');
   
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [chapterApplicationNote, setChapterApplicationNote] = useState('');
   const [embeddedCheckout, setEmbeddedCheckout] = useState(null);
   
-  const { createCommunity, createEvent, uploadImage, communities } = useAppContext();
+  const { user, createCommunity, createEvent, uploadImage, communities } = useAppContext();
   const router = useRouter();
   const searchParams = useSearchParams();
   const chapterOf = searchParams?.get('chapterOf');
@@ -1086,7 +1106,8 @@ export default function CommunityOnboardingFlow({ onComplete }) {
         allowChapters: allowChapters,
         allow_carpool: allowCarpool,
         allowCarpool: allowCarpool,
-        parent_community_id: parentCommunity?.id || null
+        parent_community_id: parentCommunity?.id || null,
+        chapter_application_note: parentCommunity ? chapterApplicationNote.trim() : ''
       };
 
       // Create Community
@@ -1150,7 +1171,16 @@ export default function CommunityOnboardingFlow({ onComplete }) {
   const isValidWa = whatsapp.trim() === '' || whatsapp.includes('chat.whatsapp.com') || whatsapp.includes('wa.me');
 
   const TOTAL_STEPS = 7;
-  const isStep1Valid = name.trim().length >= 3 && description.trim().length >= 10;
+  const isParentInviteOnlyBlocked = Boolean(
+    parentCommunity?.chapters_invite_only &&
+    !user?.isAdmin &&
+    parentCommunity?.leader_id !== user?.id
+  );
+  const isStep1Valid =
+    !isParentInviteOnlyBlocked &&
+    name.trim().length >= 3 &&
+    description.trim().length >= 10 &&
+    (!parentCommunity || chapterApplicationNote.trim().length >= 15);
   const isStep2Valid = true;
   const isStep3Valid = tags.length > 0;
   const isStep4Valid = true;
@@ -1174,6 +1204,8 @@ export default function CommunityOnboardingFlow({ onComplete }) {
       setName={setName}
       description={description}
       setDescription={setDescription}
+      chapterApplicationNote={chapterApplicationNote}
+      setChapterApplicationNote={setChapterApplicationNote}
       parentCommunity={parentCommunity}
       fromPitchId={fromPitchId}
       onGaugeInterest={() => router.push('/discover#ideas')}

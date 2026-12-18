@@ -3331,6 +3331,12 @@ export default function LeaderDashboard({ initialCommunityId }) {
                                 <div style={{ fontSize: '0.75rem', color: 'var(--ink-secondary)', marginTop: '2px' }}>
                                   Applicant: {applicantLeader?.name || 'Local Organiser'} ({applicantLeader?.email || 'Leader'})
                                 </div>
+                                {app.chapter_application_note && (
+                                  <div style={{ marginTop: '6px', padding: '8px 10px', borderRadius: '8px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', fontSize: '0.76rem', color: 'var(--ink-primary)', lineHeight: 1.45 }}>
+                                    <span style={{ fontWeight: 700, color: 'var(--ink-secondary)', display: 'block', fontSize: '0.7rem', marginBottom: '2px' }}>Applicant Note:</span>
+                                    &ldquo;{app.chapter_application_note}&rdquo;
+                                  </div>
+                                )}
                               </div>
                               <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
                                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', color: 'var(--ink-secondary)', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', padding: '4px 8px', borderRadius: '8px' }}>

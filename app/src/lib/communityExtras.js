@@ -194,12 +194,12 @@ export function parseWelcomeVideo(rawUrl = '') {
   if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(clean)) {
     return { type: 'video', src: clean };
   }
-  // YouTube watch / share / shorts / embed URLs
+  // YouTube watch / share / shorts / embed URLs (privacy-enhanced embed)
   const ytMatch = clean.match(
-    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i
+    /(?:(?:youtube|youtube-nocookie)\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/i
   );
   if (ytMatch) {
-    return { type: 'iframe', src: `https://www.youtube.com/embed/${ytMatch[1]}?rel=0` };
+    return { type: 'iframe', src: `https://www.youtube-nocookie.com/embed/${ytMatch[1]}?rel=0` };
   }
   // Vimeo URLs
   const vimeoMatch = clean.match(/vimeo\.com\/(?:video\/)?(\d+)/i);

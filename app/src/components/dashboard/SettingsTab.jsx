@@ -1174,6 +1174,56 @@ export default function SettingsTab({
                     </div>
                   )}
 
+                  {/* Invite-Only Chapters Toggle (Root/Parent Communities Only) */}
+                  {isRootCommunity && (
+                    <div style={{
+                      padding: '10px 14px',
+                      borderRadius: '10px',
+                      background: 'var(--surface-card)',
+                      border: '1px solid var(--hairline-border)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '12px'
+                    }}>
+                      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '9px', minWidth: 0 }}>
+                        <Users size={17} color="#38bdf8" style={{ flexShrink: 0, marginTop: '2px' }} />
+                        <div>
+                          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--ink-primary)' }}>
+                            Invite-Only Chapters (Handover Links Only)
+                          </div>
+                          <div style={{ fontSize: '0.73rem', color: 'var(--ink-secondary)', lineHeight: 1.4 }}>
+                            Turn off open public chapter applications so new chapters are only created by Founding HQ and handed over after you vet the volunteer.
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nextVal = !Boolean(community.chapters_invite_only);
+                          updateCommunity(community.id, { chapters_invite_only: nextVal });
+                          toast.info(
+                            nextVal ? 'Chapters Set to Invite-Only ✓' : 'Open Chapter Applications Enabled',
+                            nextVal
+                              ? 'Public "Launch a Chapter" forms are hidden; prospective leads can message you directly.'
+                              : 'Local volunteers can now apply to start a chapter (requires your approval).'
+                          );
+                        }}
+                        style={{
+                          width: '44px', height: '24px', borderRadius: '99px',
+                          border: community.chapters_invite_only ? 'none' : '1px solid var(--hairline-border-strong)',
+                          background: community.chapters_invite_only ? '#38bdf8' : 'var(--surface-elevated)',
+                          position: 'relative', cursor: 'pointer', transition: 'background 0.2s', flexShrink: 0
+                        }}
+                      >
+                        <div style={{
+                          width: '20px', height: '20px', borderRadius: '50%', background: 'white', position: 'absolute', top: '2px',
+                          left: community.chapters_invite_only ? '22px' : '2px', transition: 'left 0.2s'
+                        }} />
+                      </button>
+                    </div>
+                  )}
+
                   {/* Umbrella PLI Coverage Toggle (Root/Parent Communities Only) */}
                   {isRootCommunity && (
                     <div style={{

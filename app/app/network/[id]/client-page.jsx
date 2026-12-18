@@ -478,14 +478,27 @@ export default function NetworkBrandClient({ id }) {
               Find Your Chapter <ArrowRight size={15} />
             </button>
             {allowChapters && (
-              <button
-                type="button"
-                onClick={() => router.push(`/create-community?chapterOf=${encodeURIComponent(rootCommunity.id)}`)}
-                className="interactive-press"
-                style={{ padding: '11px 16px', borderRadius: '12px', fontSize: '0.84rem', fontWeight: 700, background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.28)', color: '#FFFFFF', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-              >
-                <Plus size={15} /> Launch a Chapter
-              </button>
+              rootCommunity.chapters_invite_only ? (
+                rootCommunity.leader_id ? (
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/chat/dm/${rootCommunity.leader_id}`)}
+                    className="interactive-press"
+                    style={{ padding: '11px 16px', borderRadius: '12px', fontSize: '0.84rem', fontWeight: 700, background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.28)', color: '#FFFFFF', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  >
+                    Enquire About a Chapter
+                  </button>
+                ) : null
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => router.push(`/create-community?chapterOf=${encodeURIComponent(rootCommunity.id)}`)}
+                  className="interactive-press"
+                  style={{ padding: '11px 16px', borderRadius: '12px', fontSize: '0.84rem', fontWeight: 700, background: 'rgba(255,255,255,0.14)', border: '1px solid rgba(255,255,255,0.28)', color: '#FFFFFF', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                >
+                  <Plus size={15} /> Launch a Chapter
+                </button>
+              )
             )}
             <button
               type="button"

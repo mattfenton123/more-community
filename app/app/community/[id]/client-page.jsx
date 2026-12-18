@@ -2699,11 +2699,86 @@ export default function CommunityProfile() {
                     View All →
                   </button>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', borderRadius: '16px', overflow: 'hidden' }}>
-                  {galleryPhotos.slice(0, 3).map((photo, i) => (
-                    <img key={i} src={typeof photo === 'string' ? photo : photo.url} alt="Community moment" style={{ width: '100%', height: i === 0 ? '210px' : '104px', objectFit: 'cover', gridColumn: i === 0 ? 'span 3' : 'span 1' }} />
-                  ))}
-                </div>
+                {(() => {
+                  const previewPhotos = galleryPhotos.slice(0, 4);
+                  const remainingCount = Math.max(0, galleryPhotos.length - 4);
+                  const openFullGallery = () => {
+                    setActiveTab('feed');
+                    setTimeout(() => {
+                      document.getElementById('community-photos-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 120);
+                  };
+                  const cols = previewPhotos.length >= 4 ? 3 : previewPhotos.length === 3 ? 2 : previewPhotos.length;
+                  return (
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: `repeat(${cols}, 1fr)`,
+                        gap: '8px',
+                        borderRadius: '18px',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {previewPhotos.map((photo, i) => {
+                        const isLead = previewPhotos.length >= 3 && i === 0;
+                        const isLastWithMore = i === previewPhotos.length - 1 && remainingCount > 0;
+                        const src = typeof photo === 'string' ? photo : photo.url;
+                        return (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={openFullGallery}
+                            className="interactive-press"
+                            style={{
+                              position: 'relative',
+                              padding: 0,
+                              border: 'none',
+                              background: 'var(--surface-elevated)',
+                              cursor: 'pointer',
+                              overflow: 'hidden',
+                              display: 'block',
+                              width: '100%',
+                              gridColumn: isLead ? `span ${cols}` : 'span 1',
+                              aspectRatio: isLead ? '16 / 9' : '4 / 3',
+                            }}
+                          >
+                            <img
+                              src={src}
+                              alt={`Community moment ${i + 1}`}
+                              loading="lazy"
+                              style={{
+                                width: '100%',
+                                height: '100%',
+                                objectFit: 'cover',
+                                objectPosition: 'center',
+                                display: 'block',
+                              }}
+                            />
+                            {isLastWithMore && (
+                              <div
+                                style={{
+                                  position: 'absolute',
+                                  inset: 0,
+                                  background: 'rgba(12, 14, 18, 0.56)',
+                                  backdropFilter: 'blur(2px)',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  color: '#FFFFFF',
+                                  fontFamily: 'var(--font-heading)',
+                                  fontSize: '1.05rem',
+                                  fontWeight: 800,
+                                }}
+                              >
+                                +{remainingCount} more
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
             )}
 

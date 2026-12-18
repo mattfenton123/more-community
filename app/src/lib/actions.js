@@ -325,16 +325,101 @@ export async function sendMessageAction(messageData, token) {
 export async function createCommunityAction(communityData, token) {
   if (!communityData?.name) throw new Error("Missing community data");
   const authUser = await verifyUser(token);
-  const creatorId = isAdminUser(authUser) && communityData.creatorId ? communityData.creatorId : authUser.id;
+  const isAdmin = isAdminUser(authUser);
+  const creatorId = isAdmin && communityData.creatorId ? communityData.creatorId : authUser.id;
   const requestedId = typeof communityData.id === 'string' && /^[a-z0-9][a-z0-9-]{1,78}$/i.test(communityData.id.trim())
     ? communityData.id.trim()
     : `${String(communityData.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'community'}-${randomBytes(3).toString('hex')}`;
+
+  let safeTags = Array.isArray(communityData.tags) ? communityData.tags : [];
+  let safeExternalLinks = Array.isArray(communityData.external_links) ? communityData.external_links : [];
+  const requestedSettings = parseCommunitySettingsRow({ tags: safeTags, external_links: safeExternalLinks });
+  const requestedParentId = String(
+    communityData.parent_community_id || requestedSettings.parent_community_id || ''
+  ).trim() || null;
+
+  let parentToNotify = null;
+
+  if (requestedParentId) {
+    const { data: parentRow, error: parentErr } = await supabaseAdmin
+      .from('communities')
+      .select('id, name, leader_id, tags, external_links')
+      .eq('id', requestedParentId)
+      .maybeSingle();
+
+    if (parentErr || !parentRow) {
+      throw new Error('Parent network community not found.');
+    }
+
+    const parentSettings = parseCommunitySettingsRow(parentRow);
+    const isParentOwnerOrAdmin = isAdmin || parentRow.leader_id === authUser.id;
+
+    if (!isParentOwnerOrAdmin) {
+      if (parentSettings.allow_chapters === false || parentSettings.chapters_invite_only) {
+        throw new Error('This network only opens new chapters by invitation from Founding HQ.');
+      }
+
+      // Cap: max 1 pending chapter application per user per parent network
+      const { data: existingMine } = await supabaseAdmin
+        .from('communities')
+        .select('id, tags, external_links')
+        .eq('leader_id', creatorId);
+
+      const alreadyPending = (existingMine || []).some((row) => {
+        const s = parseCommunitySettingsRow(row);
+        return s.parent_community_id === parentRow.id && s.chapter_status === 'pending_approval';
+      });
+      if (alreadyPending) {
+        throw new Error('You already have a pending chapter application awaiting review for this network.');
+      }
+    }
+
+    const parentDefaultRoyalty = Number.isFinite(Number(parentSettings.chapter_royalty))
+      ? Math.min(25, Math.max(0, Math.round(Number(parentSettings.chapter_royalty))))
+      : 5;
+    const lockedStatus = isParentOwnerOrAdmin
+      ? (requestedSettings.chapter_status === 'pending_approval' ? 'pending_approval' : 'approved')
+      : 'pending_approval';
+    const lockedRoyalty = isParentOwnerOrAdmin && Number.isFinite(Number(requestedSettings.chapter_royalty))
+      ? Math.min(25, Math.max(0, Math.round(Number(requestedSettings.chapter_royalty))))
+      : parentDefaultRoyalty;
+    const cleanNote = String(
+      communityData.chapter_application_note ?? requestedSettings.chapter_application_note ?? ''
+    ).trim().slice(0, 500);
+
+    const packed = packCommunitySettingsRow(
+      { tags: safeTags, external_links: safeExternalLinks },
+      {
+        parent_community_id: parentRow.id,
+        chapter_status: lockedStatus,
+        chapter_royalty: lockedRoyalty,
+        umbrella_pli_covers_chapters: false,
+        chapter_application_note: cleanNote,
+      }
+    );
+    safeTags = packed.tags;
+    safeExternalLinks = packed.external_links;
+
+    if (!isParentOwnerOrAdmin && parentRow.leader_id) {
+      parentToNotify = parentRow;
+    }
+  } else if (safeTags.some((t) => typeof t === 'string' && t.startsWith('__cfg:')) || safeExternalLinks.some((i) => i && i.__type === 'community_settings')) {
+    const packed = packCommunitySettingsRow(
+      { tags: safeTags, external_links: safeExternalLinks },
+      {
+        parent_community_id: null,
+        chapter_status: 'approved',
+      }
+    );
+    safeTags = packed.tags;
+    safeExternalLinks = packed.external_links;
+  }
 
   const { data, error } = await supabaseAdmin.from('communities').insert({
     id: requestedId,
     name: String(communityData.name).trim(),
     description: communityData.description || '',
-    tags: Array.isArray(communityData.tags) ? communityData.tags : [],
+    tags: safeTags,
     image: communityData.cover_image || communityData.image || `https://ui-avatars.com/api/?name=${encodeURIComponent(communityData.name)}&background=0D8B93&color=fff&size=512`,
     lat: communityData.lat || null,
     lng: communityData.lng || null,
@@ -345,10 +430,26 @@ export async function createCommunityAction(communityData, token) {
     leader_id: creatorId,
     whatsapp_group: communityData.whatsapp_group || null,
     instagram_handle: communityData.instagram_handle || null,
-    external_links: Array.isArray(communityData.external_links) ? communityData.external_links : []
+    external_links: safeExternalLinks
   }).select().single();
 
   if (error) throw new Error(error.message);
+
+  // Notify Founding HQ immediately if someone applied for a chapter
+  if (parentToNotify?.leader_id && parentToNotify.leader_id !== creatorId) {
+    try {
+      await supabaseAdmin.from('notifications').insert({
+        user_id: parentToNotify.leader_id,
+        type: 'chapter',
+        title: `🏛️ New Chapter Application: ${data.name}`,
+        message: `Someone applied to open "${data.name}" in your network. Review their note and approve or decline in Multi-Chapter HQ.`,
+        link: `/dashboard?community=${encodeURIComponent(parentToNotify.id)}&tab=settings`,
+        is_read: false,
+      });
+    } catch (hqNotifErr) {
+      console.warn('Parent HQ chapter notification skipped:', hqNotifErr?.message);
+    }
+  }
 
   // Automatically make the creator a leader
   if (creatorId) {
@@ -636,6 +737,33 @@ async function partitionCoHostSelection(user, isAdmin, hostCommunityId, requeste
 export async function createEventAction(eventData, token) {
   const { user, isAdmin } = await verifyCommunityManager(token, eventData.communityId);
   const db = getSupabaseClient(token);
+
+  // Freeze event creation while a chapter application is still pending HQ approval or declined
+  if (eventData.communityId && !isAdmin) {
+    const { data: commRow } = await supabaseAdmin
+      .from('communities')
+      .select('id, tags, external_links')
+      .eq('id', eventData.communityId)
+      .maybeSingle();
+    const commSettings = parseCommunitySettingsRow(commRow);
+    if (
+      commSettings.parent_community_id &&
+      (commSettings.chapter_status === 'pending_approval' || commSettings.chapter_status === 'declined')
+    ) {
+      const { data: parentRow } = await supabaseAdmin
+        .from('communities')
+        .select('leader_id')
+        .eq('id', commSettings.parent_community_id)
+        .maybeSingle();
+      if (parentRow?.leader_id !== user.id) {
+        throw new Error(
+          commSettings.chapter_status === 'declined'
+            ? 'This chapter application was declined and cannot publish events.'
+            : 'Your chapter application is awaiting Founding HQ approval before you can publish events.'
+        );
+      }
+    }
+  }
 
   // Ensure caller has Leader/Co-Leader membership in community_memberships so Postgres RLS allows the insert
   if (user?.id) {
@@ -2174,6 +2302,47 @@ export async function updateCommunityAction(communityId, updates, token) {
   if (updates.invite_code !== undefined) dbUpdates.invite_code = updates.invite_code;
   if (updates.require_approval !== undefined) dbUpdates.require_approval = updates.require_approval;
   if (updates.external_links !== undefined) dbUpdates.external_links = updates.external_links;
+
+  // Server-lock chapter governance fields against client tampering (only Parent HQ or Admin may alter)
+  if (!isAdmin && (dbUpdates.tags !== undefined || dbUpdates.external_links !== undefined)) {
+    const { data: existingRow } = await supabaseAdmin
+      .from('communities')
+      .select('id, leader_id, tags, external_links')
+      .eq('id', communityId)
+      .maybeSingle();
+
+    if (existingRow) {
+      const prevSettings = parseCommunitySettingsRow(existingRow);
+      let isParentHQ = false;
+      if (prevSettings.parent_community_id) {
+        const { data: parentRow } = await supabaseAdmin
+          .from('communities')
+          .select('leader_id')
+          .eq('id', prevSettings.parent_community_id)
+          .maybeSingle();
+        isParentHQ = Boolean(parentRow?.leader_id === user.id);
+      }
+
+      if (!isParentHQ) {
+        const candidateRow = {
+          tags: dbUpdates.tags !== undefined ? dbUpdates.tags : existingRow.tags,
+          external_links: dbUpdates.external_links !== undefined ? dbUpdates.external_links : existingRow.external_links,
+        };
+        const lockedPatch = {
+          parent_community_id: prevSettings.parent_community_id || null,
+          chapter_status: prevSettings.parent_community_id ? (prevSettings.chapter_status || 'pending_approval') : 'approved',
+          chapter_application_note: prevSettings.chapter_application_note || '',
+        };
+        if (prevSettings.parent_community_id) {
+          lockedPatch.chapter_royalty = prevSettings.chapter_royalty !== undefined ? Number(prevSettings.chapter_royalty) : 5;
+          lockedPatch.umbrella_pli_covers_chapters = Boolean(prevSettings.umbrella_pli_covers_chapters);
+        }
+        const packed = packCommunitySettingsRow(candidateRow, lockedPatch);
+        if (dbUpdates.tags !== undefined) dbUpdates.tags = packed.tags;
+        if (dbUpdates.external_links !== undefined) dbUpdates.external_links = packed.external_links;
+      }
+    }
+  }
   if (updates.gallery_photos !== undefined) dbUpdates.gallery_photos = updates.gallery_photos;
   if (updates.website !== undefined) dbUpdates.website = updates.website;
   if (updates.whatsapp_group !== undefined) dbUpdates.whatsapp_group = updates.whatsapp_group;
@@ -5217,6 +5386,7 @@ function packCommunitySettingsRow(commRow, patch = {}) {
   const next = {
     __type: 'community_settings',
     allow_chapters: patch.allow_chapters ?? current.allow_chapters ?? true,
+    chapters_invite_only: patch.chapters_invite_only !== undefined ? Boolean(patch.chapters_invite_only) : Boolean(current.chapters_invite_only),
     accepts_pitches: patch.accepts_pitches ?? current.accepts_pitches ?? true,
     allow_carpool: patch.allow_carpool ?? current.allow_carpool ?? true,
     allow_guests: patch.allow_guests ?? current.allow_guests ?? true,
@@ -5225,13 +5395,14 @@ function packCommunitySettingsRow(commRow, patch = {}) {
     chapter_status: patch.chapter_status !== undefined ? patch.chapter_status : (current.chapter_status || 'approved'),
     chapter_royalty: patch.chapter_royalty !== undefined ? Number(patch.chapter_royalty) : (current.chapter_royalty !== undefined ? Number(current.chapter_royalty) : 5),
     umbrella_pli_covers_chapters: patch.umbrella_pli_covers_chapters !== undefined ? Boolean(patch.umbrella_pli_covers_chapters) : Boolean(current.umbrella_pli_covers_chapters),
+    chapter_application_note: patch.chapter_application_note !== undefined ? String(patch.chapter_application_note || '').trim().slice(0, 500) : (current.chapter_application_note || ''),
     listing_mode: safeMode,
     organiser_display_label: patch.organiser_display_label !== undefined ? String(patch.organiser_display_label || '').trim().slice(0, 80) : (current.organiser_display_label || ''),
     external_join_url: patch.external_join_url !== undefined ? String(patch.external_join_url || '').trim().slice(0, 400) : (current.external_join_url || ''),
     directory_click_count: patch.directory_click_count !== undefined ? Math.max(0, Number(patch.directory_click_count) || 0) : Math.max(0, Number(current.directory_click_count) || 0),
     enabled_modules: Array.isArray(patch.enabled_modules) ? patch.enabled_modules : (Array.isArray(current.enabled_modules) ? current.enabled_modules : []),
     require_waiver: patch.require_waiver !== undefined ? Boolean(patch.require_waiver) : Boolean(current.require_waiver),
-    waiver_text: patch.waiver_text !== undefined ? String(patch.waiver_text || '').trim().slice(0, 1500) : (current.waiver_text || ''),
+    waiver_text: patch.waiver_text !== undefined ? String(patch.waiver_text || '').trim().slice(0, 4000) : (current.waiver_text || ''),
     safeguarding_enabled: patch.safeguarding_enabled !== undefined ? Boolean(patch.safeguarding_enabled) : Boolean(current.safeguarding_enabled),
     safeguarding_lead_name: patch.safeguarding_lead_name !== undefined ? String(patch.safeguarding_lead_name || '').trim().slice(0, 80) : (current.safeguarding_lead_name || ''),
     show_helpline_footer: patch.show_helpline_footer !== undefined ? Boolean(patch.show_helpline_footer) : Boolean(current.show_helpline_footer),
@@ -5241,6 +5412,7 @@ function packCommunitySettingsRow(commRow, patch = {}) {
     donate_url: patch.donate_url !== undefined ? String(patch.donate_url || '').trim().slice(0, 400) : (current.donate_url || ''),
     shop_url: patch.shop_url !== undefined ? String(patch.shop_url || '').trim().slice(0, 400) : (current.shop_url || ''),
     support_pitch: patch.support_pitch !== undefined ? String(patch.support_pitch || '').trim().slice(0, 260) : (current.support_pitch || ''),
+    logo_url: patch.logo_url !== undefined ? String(patch.logo_url || '').trim().slice(0, 500) : (current.logo_url || ''),
     ...(current.cover_brand_kit ? { cover_brand_kit: current.cover_brand_kit } : {}),
   };
 
@@ -5560,6 +5732,144 @@ export async function deleteChannelAction(channelId, token) {
   if (delErr) throw new Error(delErr.message);
 
   return { deleted: true, id: channelId };
+}
+
+/**
+ * Founding HQ / Admin server action to approve a pending chapter application
+ * and lock its agreed network royalty %.
+ */
+export async function approveChapterAction(chapterId, overrideRoyalty, token) {
+  const user = await verifyUser(token);
+  const isAdmin = isAdminUser(user);
+  if (!chapterId) throw new Error('Missing chapter ID');
+
+  const { data: chapter, error: fetchErr } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id, tags, external_links')
+    .eq('id', chapterId)
+    .maybeSingle();
+
+  if (fetchErr || !chapter) throw new Error('Chapter not found');
+  const settings = parseCommunitySettingsRow(chapter);
+  const parentId = settings.parent_community_id;
+  if (!parentId) throw new Error('This community is not linked to a parent network.');
+
+  const { data: parent } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id, tags, external_links')
+    .eq('id', parentId)
+    .maybeSingle();
+
+  const isParentLeader = Boolean(parent && parent.leader_id === user.id);
+  if (!isAdmin && !isParentLeader) {
+    throw new Error('Forbidden: Only the Founding HQ leader can approve chapter applications.');
+  }
+
+  const parentSettings = parseCommunitySettingsRow(parent);
+  const lockedRoyalty = overrideRoyalty !== undefined && overrideRoyalty !== null
+    ? Math.min(25, Math.max(0, Math.round(Number(overrideRoyalty))))
+    : (Number.isFinite(Number(settings.chapter_royalty))
+      ? Math.min(25, Math.max(0, Math.round(Number(settings.chapter_royalty))))
+      : (Number.isFinite(Number(parentSettings.chapter_royalty)) ? Number(parentSettings.chapter_royalty) : 5));
+
+  const packed = packCommunitySettingsRow(chapter, {
+    chapter_status: 'approved',
+    chapter_royalty: lockedRoyalty,
+    logo_url: settings.logo_url || parentSettings.logo_url || '',
+  });
+
+  const { error: updErr } = await supabaseAdmin
+    .from('communities')
+    .update({ tags: packed.tags, external_links: packed.external_links })
+    .eq('id', chapterId);
+
+  if (updErr) throw new Error(updErr.message);
+
+  if (parent?.leader_id && parent.leader_id !== chapter.leader_id) {
+    await supabaseAdmin
+      .from('community_memberships')
+      .upsert(
+        [{ community_id: chapterId, user_id: parent.leader_id, role: 'Co-Leader' }],
+        { onConflict: 'community_id,user_id' }
+      );
+  }
+
+  if (chapter.leader_id) {
+    await supabaseAdmin
+      .from('notifications')
+      .insert({
+        user_id: chapter.leader_id,
+        title: 'Chapter Approved! 🎉',
+        message: `Your chapter "${chapter.name}" has been approved by ${parent?.name || 'Founding HQ'} (${lockedRoyalty}% royalty) and is now live!`,
+        type: 'chapter',
+        link: `/dashboard?tab=overview&community=${encodeURIComponent(chapterId)}`,
+        is_read: false,
+      })
+      .catch(() => {});
+  }
+
+  return { approved: true, chapterId, chapterRoyalty: lockedRoyalty, logoUrl: packed.settings.logo_url };
+}
+
+/**
+ * Founding HQ / Admin server action to decline a pending chapter application.
+ */
+export async function declineChapterAction(chapterId, reason = '', token) {
+  const user = await verifyUser(token);
+  const isAdmin = isAdminUser(user);
+  if (!chapterId) throw new Error('Missing chapter ID');
+
+  const { data: chapter, error: fetchErr } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id, tags, external_links')
+    .eq('id', chapterId)
+    .maybeSingle();
+
+  if (fetchErr || !chapter) throw new Error('Chapter not found');
+  const settings = parseCommunitySettingsRow(chapter);
+  const parentId = settings.parent_community_id;
+  if (!parentId) throw new Error('This community is not linked to a parent network.');
+
+  const { data: parent } = await supabaseAdmin
+    .from('communities')
+    .select('id, name, leader_id')
+    .eq('id', parentId)
+    .maybeSingle();
+
+  const isParentLeader = Boolean(parent && parent.leader_id === user.id);
+  if (!isAdmin && !isParentLeader) {
+    throw new Error('Forbidden: Only the Founding HQ leader can decline chapter applications.');
+  }
+
+  const packed = packCommunitySettingsRow(chapter, {
+    chapter_status: 'declined',
+  });
+
+  const { error: updErr } = await supabaseAdmin
+    .from('communities')
+    .update({ tags: packed.tags, external_links: packed.external_links })
+    .eq('id', chapterId);
+
+  if (updErr) throw new Error(updErr.message);
+
+  if (chapter.leader_id) {
+    const cleanReason = String(reason || '').trim().slice(0, 200);
+    await supabaseAdmin
+      .from('notifications')
+      .insert({
+        user_id: chapter.leader_id,
+        title: 'Chapter Application Update',
+        message: cleanReason
+          ? `Your chapter application for "${chapter.name}" was not approved: ${cleanReason}`
+          : `Your chapter application for "${chapter.name}" was not approved at this time.`,
+        type: 'chapter',
+        link: `/community/${encodeURIComponent(chapterId)}`,
+        is_read: false,
+      })
+      .catch(() => {});
+  }
+
+  return { declined: true, chapterId };
 }
 
 /**
