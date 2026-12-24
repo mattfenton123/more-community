@@ -413,6 +413,7 @@ function MainLayout({ children }) {
         severity: 'error',
         message: reason?.message || (typeof reason === 'string' ? reason : 'Unhandled promise rejection'),
         stack: reason?.stack || '',
+        meta: reason?.digest ? { digest: reason.digest } : {},
       });
     };
     window.addEventListener('error', onWindowError);

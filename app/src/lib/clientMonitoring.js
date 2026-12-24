@@ -12,6 +12,11 @@ const IGNORED_PATTERNS = [
   /Load failed/i,
   /chrome-extension:\/\//i,
   /moz-extension:\/\//i,
+  /safari-extension:\/\//i,
+  /safari-web-extension:\/\//i,
+  /webkit-masked-url:\/\//i,
+  /iabjs:\/\//i, // Meta/Facebook Android In-App Browser internal WebView logger
+  /Error invoking postMessage:\s*Java object is gone/i, // Android WebView unload bridge teardown
 ];
 
 function shouldIgnore(message, stack) {

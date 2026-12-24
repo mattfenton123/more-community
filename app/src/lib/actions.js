@@ -30,6 +30,20 @@ import {
 } from './communityExtras';
 import { ADMIN_EMAILS, isPlatformAdminEmail } from './adminAuth';
 
+/**
+ * Inserts in-app notification rows without ever throwing on failure.
+ * (Supabase PostgrestFilterBuilder is a PromiseLike without .catch().)
+ */
+async function safeInsertNotifications(rows) {
+  const payload = Array.isArray(rows) ? rows : rows ? [rows] : [];
+  if (payload.length === 0) return;
+  try {
+    await supabaseAdmin.from('notifications').insert(payload);
+  } catch (err) {
+    console.warn('[notifications] non-fatal insert error:', err?.message || err);
+  }
+}
+
 function isValidServiceRoleKey(key, url) {
   if (!key) return false;
   if (key.startsWith('sb_secret_')) return true;
@@ -5803,17 +5817,14 @@ export async function approveChapterAction(chapterId, overrideRoyalty, token) {
   }
 
   if (chapter.leader_id) {
-    await supabaseAdmin
-      .from('notifications')
-      .insert({
-        user_id: chapter.leader_id,
-        title: 'Chapter Approved! 🎉',
-        message: `Your chapter "${chapter.name}" has been approved by ${parent?.name || 'Founding HQ'} (${lockedRoyalty}% royalty) and is now live!`,
-        type: 'chapter',
-        link: `/dashboard?tab=overview&community=${encodeURIComponent(chapterId)}`,
-        is_read: false,
-      })
-      .catch(() => {});
+    await safeInsertNotifications({
+      user_id: chapter.leader_id,
+      title: 'Chapter Approved! 🎉',
+      message: `Your chapter "${chapter.name}" has been approved by ${parent?.name || 'Founding HQ'} (${lockedRoyalty}% royalty) and is now live!`,
+      type: 'chapter',
+      link: `/dashboard?tab=overview&community=${encodeURIComponent(chapterId)}`,
+      is_read: false,
+    });
   }
 
   return { approved: true, chapterId, chapterRoyalty: lockedRoyalty, logoUrl: packed.settings.logo_url };
@@ -5862,19 +5873,16 @@ export async function declineChapterAction(chapterId, reason = '', token) {
 
   if (chapter.leader_id) {
     const cleanReason = String(reason || '').trim().slice(0, 200);
-    await supabaseAdmin
-      .from('notifications')
-      .insert({
-        user_id: chapter.leader_id,
-        title: 'Chapter Application Update',
-        message: cleanReason
-          ? `Your chapter application for "${chapter.name}" was not approved: ${cleanReason}`
-          : `Your chapter application for "${chapter.name}" was not approved at this time.`,
-        type: 'chapter',
-        link: `/community/${encodeURIComponent(chapterId)}`,
-        is_read: false,
-      })
-      .catch(() => {});
+    await safeInsertNotifications({
+      user_id: chapter.leader_id,
+      title: 'Chapter Application Update',
+      message: cleanReason
+        ? `Your chapter application for "${chapter.name}" was not approved: ${cleanReason}`
+        : `Your chapter application for "${chapter.name}" was not approved at this time.`,
+      type: 'chapter',
+      link: `/community/${encodeURIComponent(chapterId)}`,
+      is_read: false,
+    });
   }
 
   return { declined: true, chapterId };
@@ -5958,14 +5966,14 @@ export async function unlinkChapterAction(chapterId, optionsOrToken, maybeToken)
 
   // Notify chapter leader if parent HQ initiated the unlink
   if (chapter.leader_id && chapter.leader_id !== user.id) {
-    await supabaseAdmin.from('notifications').insert({
+    await safeInsertNotifications({
       user_id: chapter.leader_id,
       type: 'chapter',
       title: 'Chapter Unlinked & De-branded',
       message: `"${chapter.name}" has been unlinked from ${parent?.name || 'the founding network'}${nextName ? ` and renamed to "${nextName}"` : ''}. It now operates independently (0% royalty, network branding & Umbrella PLI removed).`,
       link: `/dashboard?community=${chapterId}`,
       is_read: false,
-    }).catch(() => {});
+    });
   }
 
   return {
@@ -6038,14 +6046,14 @@ export async function reclaimChapterLeadershipAction(chapterId, options = {}, to
         .match({ community_id: chapterId, user_id: prevLeaderId });
     }
 
-    await supabaseAdmin.from('notifications').insert({
+    await safeInsertNotifications({
       user_id: prevLeaderId,
       type: 'chapter',
       title: `Chapter Leadership Reclaimed — ${chapter.name}`,
       message: `${parent.name || 'Founding HQ'} has reclaimed leadership of "${chapter.name}" to manage or appoint a new local lead.`,
       link: `/community/${chapterId}`,
       is_read: false,
-    }).catch(() => {});
+    });
   }
 
   return { reclaimed: true, id: chapterId, leaderId: newLeaderId };
@@ -6091,7 +6099,7 @@ export async function toggleChapterPauseAction(chapterId, paused, token) {
   if (updErr) throw new Error(updErr.message);
 
   if (chapter.leader_id && chapter.leader_id !== user.id) {
-    await supabaseAdmin.from('notifications').insert({
+    await safeInsertNotifications({
       user_id: chapter.leader_id,
       type: 'chapter',
       title: paused ? `Chapter Paused — ${chapter.name}` : `Chapter Resumed — ${chapter.name}`,
@@ -6100,7 +6108,7 @@ export async function toggleChapterPauseAction(chapterId, paused, token) {
         : `${parent?.name || 'Founding HQ'} restored "${chapter.name}" to public listings.`,
       link: `/dashboard?community=${chapterId}`,
       is_read: false,
-    }).catch(() => {});
+    });
   }
 
   return { updated: true, id: chapterId, listing_mode: nextMode, tags: packed.tags, external_links: packed.external_links };
@@ -6154,14 +6162,14 @@ export async function stepDownFromChapterAction(chapterId, token) {
       .update({ role: 'Member' })
       .match({ community_id: chapterId, user_id: user.id });
 
-    await supabaseAdmin.from('notifications').insert({
+    await safeInsertNotifications({
       user_id: parent.leader_id,
       type: 'chapter',
       title: `🤝 Chapter Returned to HQ — ${chapter.name}`,
       message: `The local lead for "${chapter.name}" has stepped down and returned leadership to ${parent.name || 'Founding HQ'}. All members and events are intact — generate a new Handover link whenever ready.`,
       link: `/dashboard?community=${encodeURIComponent(parent.id)}&tab=settings&section=chapters`,
       is_read: false,
-    }).catch(() => {});
+    });
   }
 
   return { steppedDown: true, id: chapterId, returnedToLeaderId: parent.leader_id };
@@ -6218,14 +6226,14 @@ export async function transferChapterLeadershipAction(chapterId, newLeaderUserId
       .match({ community_id: chapterId, user_id: chapter.leader_id });
   }
 
-  await supabaseAdmin.from('notifications').insert({
+  await safeInsertNotifications({
     user_id: newLeaderUserId,
     type: 'chapter',
     title: `👑 You now lead ${chapter.name}!`,
     message: `Leadership of "${chapter.name}" has been handed over to you. Open your Leader Dashboard to manage local events and members.`,
     link: `/dashboard?community=${chapterId}`,
     is_read: false,
-  }).catch(() => {});
+  });
 
   return { transferred: true, chapterId, newLeaderUserId };
 }
@@ -6386,7 +6394,7 @@ export async function claimChapterHandoverAction(chapterId, code, token) {
         .match({ community_id: chapterId, user_id: prevLeaderId });
     }
 
-    await supabaseAdmin.from('notifications').insert({
+    await safeInsertNotifications({
       user_id: prevLeaderId,
       type: 'chapter',
       title: `🤝 ${chapter.name} Handover Complete`,
@@ -6396,7 +6404,7 @@ export async function claimChapterHandoverAction(chapterId, code, token) {
           : `The new leader has claimed ownership of "${chapter.name}". You remain connected as Co-Leader for support.`,
       link: `/dashboard?community=${chapterId}`,
       is_read: false,
-    }).catch(() => {});
+    });
   }
 
   return { claimed: true, chapterId, chapterName: chapter.name };
@@ -6569,7 +6577,7 @@ export async function requestCommunityClaimOrRemovalAction(
   }));
 
   if (notifRows.length > 0) {
-    await supabaseAdmin.from('notifications').insert(notifRows).catch(() => {});
+    await safeInsertNotifications(notifRows);
   }
 
   return {
@@ -6759,7 +6767,7 @@ export async function sendVenueWeatherAlertAction(
         link: `/events/${eventId}`,
         is_read: false,
       }));
-      await supabaseAdmin.from('notifications').insert(notifRows).catch(() => {});
+      await safeInsertNotifications(notifRows);
       notifiedCount = uids.length;
     }
   }

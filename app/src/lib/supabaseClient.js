@@ -7,6 +7,36 @@ if (!process.env.NEXT_PUBLIC_SUPABASE_URL) {
   console.error('⚠️ WARNING: Using fallback hardcoded Supabase keys.');
 }
 
+const nativeWebSocket =
+  typeof WebSocket !== 'undefined'
+    ? WebSocket
+    : typeof globalThis !== 'undefined' && typeof globalThis.WebSocket !== 'undefined'
+      ? globalThis.WebSocket
+      : null;
+
+/**
+ * Fallback WebSocket transport for stripped crawler / headless runtimes (e.g. Bravebot)
+ * where global WebSocket is omitted, preventing Supabase RealtimeClient initialization
+ * from crashing the entire app module.
+ */
+class NoopWebSocket {
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSING = 2;
+  static CLOSED = 3;
+  constructor() {
+    this.readyState = 3;
+    this.binaryType = 'blob';
+    this.timeout = 0;
+    this.onopen = null;
+    this.onerror = null;
+    this.onmessage = null;
+    this.onclose = null;
+  }
+  send() {}
+  close() {}
+}
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     flowType: 'pkce',
@@ -14,4 +44,5 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     persistSession: true,
     autoRefreshToken: true,
   },
+  ...(nativeWebSocket ? {} : { realtime: { transport: NoopWebSocket } }),
 });

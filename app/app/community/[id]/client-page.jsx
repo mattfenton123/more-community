@@ -963,8 +963,12 @@ export default function CommunityProfile() {
               <button
                 type="button"
                 onClick={async () => {
-                  await approveChapter(community.id);
-                  toast.success('Chapter Approved! 🎉', `"${community.name}" is now live in the chapter network.`);
+                  try {
+                    await approveChapter(community.id);
+                    toast.success('Chapter Approved! 🎉', `"${community.name}" is now live in the chapter network.`);
+                  } catch (err) {
+                    toast.error('Approval failed', err?.message || 'Could not approve chapter. Please try again.');
+                  }
                 }}
                 className="interactive-press"
                 style={{ background: '#FFFFFF', color: '#1C1915', border: 'none', padding: '8px 14px', borderRadius: '8px', fontSize: '0.8rem', fontWeight: 800, cursor: 'pointer' }}
@@ -981,8 +985,12 @@ export default function CommunityProfile() {
                     tone: 'danger',
                   });
                   if (confirmed) {
-                    await declineChapter(community.id);
-                    toast.info('Application Declined', `"${community.name}" will remain hidden.`);
+                    try {
+                      await declineChapter(community.id);
+                      toast.info('Application Declined', `"${community.name}" will remain hidden.`);
+                    } catch (err) {
+                      toast.error('Update failed', err?.message || 'Could not decline chapter. Please try again.');
+                    }
                   }
                 }}
                 className="interactive-press"

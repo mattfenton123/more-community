@@ -86,7 +86,11 @@ function InvitePage() {
     setJoining(true);
     try {
       if (code && !isHandoverInvite) {
-        supabase.rpc('redeem_prescribing_link', { p_code: code }).catch(() => {});
+        try {
+          await supabase.rpc('redeem_prescribing_link', { p_code: code });
+        } catch {
+          // Non-fatal referral counter update
+        }
       }
       if (typeof joinCommunity === 'function') {
         await joinCommunity(community.id);
