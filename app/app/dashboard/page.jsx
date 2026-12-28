@@ -1474,7 +1474,12 @@ export default function LeaderDashboard({ initialCommunityId }) {
       allowCash: Boolean(event.allowCash || event.allow_cash),
       allowGuests: event.allowGuests !== false && event.allow_guests !== false,
       allowCarpool: event.allowCarpool !== false && event.allow_carpool !== false && !event.description?.includes('[Carpool: disabled]'),
-      collabCommunityIds: event.collabCommunityIds || [],
+      collabCommunityIds: Array.from(new Set([
+        ...(event.collabCommunityIds || []),
+        ...(event.pendingCollabCommunityIds || []).filter(
+          (entry) => typeof entry === 'string' && entry && !entry.startsWith('req:')
+        ),
+      ])),
       autoReminders: event.autoReminders ?? true,
       autoFeedback: event.autoFeedback ?? true,
       requireApproval: Boolean(event.requireApproval || event.require_approval || (event.description && event.description.includes('[Host Approval Required]'))),
@@ -1536,7 +1541,12 @@ export default function LeaderDashboard({ initialCommunityId }) {
       allowCash: Boolean(event.allowCash || event.allow_cash),
       allowGuests: event.allowGuests !== false && event.allow_guests !== false,
       allowCarpool: event.allowCarpool !== false && event.allow_carpool !== false && !event.description?.includes('[Carpool: disabled]'),
-      collabCommunityIds: event.collabCommunityIds || [],
+      collabCommunityIds: Array.from(new Set([
+        ...(event.collabCommunityIds || []),
+        ...(event.pendingCollabCommunityIds || []).filter(
+          (entry) => typeof entry === 'string' && entry && !entry.startsWith('req:')
+        ),
+      ])),
       autoReminders: event.autoReminders ?? true,
       autoFeedback: event.autoFeedback ?? true,
       requireApproval: Boolean(event.requireApproval || event.require_approval || (event.description && event.description.includes('[Host Approval Required]'))),
@@ -2634,6 +2644,13 @@ export default function LeaderDashboard({ initialCommunityId }) {
           isEditing={Boolean(editingEventId)}
           editingEventId={editingEventId}
           focusSection={eventModalFocusSection}
+          pendingCollabCommunityIds={
+            editingEventId
+              ? (events.find((e) => e.id === editingEventId)?.pendingCollabCommunityIds || []).filter(
+                  (entry) => typeof entry === 'string' && entry && !entry.startsWith('req:')
+                )
+              : []
+          }
           community={community}
           communities={communities}
           communityEvents={communityEvents}

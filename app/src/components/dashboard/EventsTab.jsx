@@ -46,6 +46,7 @@ import { parseDateParts, formatDisplayDate } from './DashboardShared';
 import { parseEventExtras, hasCommunityModule, getEventCrewPlan } from '../../lib/communityExtras';
 import ConfirmDialog, { useConfirmDialog } from '../ui/ConfirmDialog';
 import BaseModal from '../ui/BaseModal';
+import EventCoHostModal from '../EventCoHostModal';
 
 const LeaderEventsCalendar = dynamic(() => import('../LeaderEventsCalendar'), { ssr: false });
 
@@ -111,6 +112,7 @@ export default function EventsTab({
   const [weatherAlertText, setWeatherAlertText] = useState('');
   const [weatherNewLoc, setWeatherNewLoc] = useState('');
   const [isSendingWeatherAlert, setIsSendingWeatherAlert] = useState(false);
+  const [coHostModalEvent, setCoHostModalEvent] = useState(null);
   const [expandedSeriesKeys, setExpandedSeriesKeys] = useState({});
 
   const openWeatherAlertModal = (ev) => {
@@ -767,22 +769,37 @@ export default function EventsTab({
                                     >
                                       <Printer size={12} style={{ marginRight: '4px' }} /> Story Card
                                     </button>
-                                    {event.communityId === community?.id && (
-                                      <button
-                                        onClick={() => handleEditEvent(event, 'cohost')}
-                                        className="btn btn-outline interactive-press"
-                                        style={{
-                                          padding: '6px 12px',
-                                          fontSize: '0.76rem',
-                                          color: (event.collabCommunityIds?.length || 0) > 0 ? 'var(--brand-accent)' : 'var(--ink-primary)',
-                                          borderColor: (event.collabCommunityIds?.length || 0) > 0 ? 'rgba(235,87,56,0.4)' : 'var(--hairline-border-strong)',
-                                          fontWeight: 600,
-                                        }}
-                                        title="Add or manage co-hosting partner communities"
-                                      >
-                                        🤝 {(event.collabCommunityIds?.length || 0) > 0 ? `Co-Hosts (${event.collabCommunityIds.length})` : 'Co-Host'}
-                                      </button>
-                                    )}
+                                    {event.communityId === community?.id && (() => {
+                                      const approvedCount = event.collabCommunityIds?.length || 0;
+                                      const pendingOutCount = (event.pendingCollabCommunityIds || []).filter(
+                                        (entry) => typeof entry === 'string' && !entry.startsWith('req:')
+                                      ).length;
+                                      const totalActive = approvedCount + pendingOutCount;
+                                      const label = approvedCount > 0 && pendingOutCount > 0
+                                        ? `Co-Hosts (${approvedCount} + ${pendingOutCount} pending)`
+                                        : approvedCount > 0
+                                          ? `Co-Hosts (${approvedCount})`
+                                          : pendingOutCount > 0
+                                            ? `Co-Host (${pendingOutCount} pending)`
+                                            : 'Co-Host';
+                                      return (
+                                        <button
+                                          type="button"
+                                          onClick={() => setCoHostModalEvent(event)}
+                                          className="btn btn-outline interactive-press"
+                                          style={{
+                                            padding: '6px 12px',
+                                            fontSize: '0.76rem',
+                                            color: totalActive > 0 ? 'var(--brand-accent)' : 'var(--ink-primary)',
+                                            borderColor: totalActive > 0 ? 'rgba(235,87,56,0.4)' : 'var(--hairline-border-strong)',
+                                            fontWeight: 600,
+                                          }}
+                                          title="Add or manage co-hosting partner communities"
+                                        >
+                                          🤝 {label}
+                                        </button>
+                                      );
+                                    })()}
                                     {hasCommunityModule(community, 'crew_roster') && typeof onOpenCrewForEvent === 'function' && (() => {
                                       const plan = getEventCrewPlan(community, event.id);
                                       const total = (plan?.roles || []).reduce((s, r) => s + Math.max(1, Number(r.slots) || 1), 0);
@@ -1716,6 +1733,33 @@ export default function EventsTab({
                   </div>
                 )}
               </BaseModal>
+
+              <EventCoHostModal
+                isOpen={Boolean(coHostModalEvent)}
+                event={coHostModalEvent ? (events.find((e) => e.id === coHostModalEvent.id) || coHostModalEvent) : null}
+                community={community}
+                communities={communities}
+                user={user}
+                onClose={() => setCoHostModalEvent(null)}
+                onOpenFullEdit={(ev) => handleEditEvent(ev)}
+                onSave={async (targetEvent, nextCollabIds) => {
+                  await updateEvent(targetEvent.id, { collabCommunityIds: nextCollabIds }, { throwOnError: true });
+                  if (nextCollabIds.length === 0) {
+                    toast.info('Co-Hosts Updated', `Removed partner co-hosts from ${targetEvent.title}.`);
+                  } else {
+                    const userLed = new Set(Array.isArray(user?.ledCommunities) ? user.ledCommunities : []);
+                    const hasExternalInvite = !user?.isAdmin && nextCollabIds.some(
+                      (cid) => !userLed.has(cid) && !(targetEvent.collabCommunityIds || []).includes(cid)
+                    );
+                    toast.success(
+                      hasExternalInvite ? 'Co-Host Invite Sent! 🤝' : 'Co-Hosts Updated! 🤝',
+                      hasExternalInvite
+                        ? `Partner club leader(s) will receive a quick Accept / Decline notification for ${targetEvent.title}.`
+                        : `${targetEvent.title} is now shared across ${nextCollabIds.length + 1} community calendars.`
+                    );
+                  }
+                }}
+              />
             </div>
   );
 }

@@ -140,6 +140,7 @@ export default function EventStudioModal({
   isDictatingDescription = false,
   onToggleDictateDescription,
   focusSection = null,
+  pendingCollabCommunityIds = [],
 }) {
   const [mounted, setMounted] = useState(false);
   const [showMobilePreview, setShowMobilePreview] = useState(false);
@@ -191,13 +192,30 @@ export default function EventStudioModal({
       Boolean((eventForm?.collabCommunityIds?.length || 0) > 0 || focusSection === 'cohost')
     );
     setCoHostSearch('');
-
-    if (focusSection === 'cohost') {
-      setTimeout(() => {
-        coHostSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }, 120);
-    }
   }, [isOpen, isEditing, editingEventId, focusSection]);
+
+  // Scroll to co-host section AFTER BaseModal mounts and native showModal() settles focus
+  useEffect(() => {
+    if (!mounted || !isOpen || focusSection !== 'cohost') return;
+    let cancelled = false;
+    let raf2 = 0;
+    let timer = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        timer = setTimeout(() => {
+          if (!cancelled) {
+            coHostSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }, 160);
+      });
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+      if (timer) clearTimeout(timer);
+    };
+  }, [mounted, isOpen, editingEventId, focusSection]);
 
   // Keep paid/capped modes synced if AI fills price or capacity
   useEffect(() => {
@@ -1949,9 +1967,10 @@ export default function EventStudioModal({
               </div>
             </div>
 
-            {/* 5. CO-HOST WITH ANOTHER COMMUNITY (Collapsible by default on solo events) */}
-            {partnerClubs.length > 0 && (() => {
+            {/* 5. CO-HOST WITH ANOTHER COMMUNITY (Always available — collapsible by default on solo events) */}
+            {(() => {
               const selectedIds = Array.isArray(eventForm?.collabCommunityIds) ? eventForm.collabCommunityIds : [];
+              const pendingSet = new Set(Array.isArray(pendingCollabCommunityIds) ? pendingCollabCommunityIds : []);
               const selectedClubs = partnerClubs.filter((p) => selectedIds.includes(p.id));
               const filteredClubs = coHostSearch.trim()
                 ? partnerClubs.filter((p) => (p.name || '').toLowerCase().includes(coHostSearch.trim().toLowerCase()))
@@ -2031,61 +2050,84 @@ export default function EventStudioModal({
                         Tap any partner club to share this event on <strong>both calendars</strong> with one combined RSVP list, shared Event Discussion, and joint host branding. Clubs you also lead link immediately; other clubs receive a quick <strong>Accept / Decline sign-off</strong> first.
                       </div>
 
-                      {partnerClubs.length > 6 && (
-                        <input
-                          type="text"
-                          value={coHostSearch}
-                          onChange={(e) => setCoHostSearch(e.target.value)}
-                          placeholder="Filter partner communities..."
-                          style={{ ...fieldStyle, padding: '8px 12px', fontSize: '0.82rem' }}
-                        />
-                      )}
+                      {partnerClubs.length === 0 ? (
+                        <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', padding: '10px 12px', borderRadius: '10px', background: 'var(--surface-card)', border: '1px dashed var(--hairline-border)' }}>
+                          No other communities are available to co-host with right now.
+                        </div>
+                      ) : (
+                        <>
+                          {partnerClubs.length > 6 && (
+                            <input
+                              type="text"
+                              value={coHostSearch}
+                              onChange={(e) => setCoHostSearch(e.target.value)}
+                              placeholder="Filter partner communities..."
+                              style={{ ...fieldStyle, padding: '8px 12px', fontSize: '0.82rem' }}
+                            />
+                          )}
 
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
-                        {filteredClubs.map((partner) => {
-                          const selected = selectedIds.includes(partner.id);
-                          return (
-                            <button
-                              key={partner.id}
-                              type="button"
-                              onClick={() => {
-                                const updated = selected
-                                  ? selectedIds.filter((id) => id !== partner.id)
-                                  : [...selectedIds, partner.id];
-                                setEventForm((prev) => ({ ...prev, collabCommunityIds: updated }));
-                              }}
-                              className="interactive-press"
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '7px',
-                                padding: '6px 12px 6px 7px',
-                                borderRadius: '99px',
-                                fontSize: '0.78rem',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                                background: selected ? 'var(--brand-accent-soft)' : 'var(--surface-card)',
-                                border: selected
-                                  ? '1.5px solid var(--brand-accent)'
-                                  : '1px solid var(--hairline-border-strong)',
-                                color: selected ? 'var(--brand-accent)' : 'var(--ink-primary)',
-                              }}
-                            >
-                              {partner.image ? (
-                                <img
-                                  src={partner.image}
-                                  alt=""
-                                  style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
-                                />
-                              ) : (
-                                <Users size={13} />
-                              )}
-                              <span>{partner.name}</span>
-                              {selected && <Check size={13} strokeWidth={2.75} />}
-                            </button>
-                          );
-                        })}
-                      </div>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
+                            {filteredClubs.map((partner) => {
+                              const selected = selectedIds.includes(partner.id);
+                              const isPendingInvite = selected && pendingSet.has(partner.id);
+                              return (
+                                <button
+                                  key={partner.id}
+                                  type="button"
+                                  onClick={() => {
+                                    const updated = selected
+                                      ? selectedIds.filter((id) => id !== partner.id)
+                                      : [...selectedIds, partner.id];
+                                    setEventForm((prev) => ({ ...prev, collabCommunityIds: updated }));
+                                  }}
+                                  className="interactive-press"
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '7px',
+                                    padding: '6px 12px 6px 7px',
+                                    borderRadius: '99px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 700,
+                                    cursor: 'pointer',
+                                    background: isPendingInvite
+                                      ? 'rgba(245, 158, 11, 0.14)'
+                                      : selected
+                                        ? 'var(--brand-accent-soft)'
+                                        : 'var(--surface-card)',
+                                    border: isPendingInvite
+                                      ? '1.5px solid rgba(245, 158, 11, 0.5)'
+                                      : selected
+                                        ? '1.5px solid var(--brand-accent)'
+                                        : '1px solid var(--hairline-border-strong)',
+                                    color: isPendingInvite
+                                      ? '#d97706'
+                                      : selected
+                                        ? 'var(--brand-accent)'
+                                        : 'var(--ink-primary)',
+                                  }}
+                                >
+                                  {partner.image ? (
+                                    <img
+                                      src={partner.image}
+                                      alt=""
+                                      style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+                                    />
+                                  ) : (
+                                    <Users size={13} />
+                                  )}
+                                  <span>{partner.name}</span>
+                                  {isPendingInvite ? (
+                                    <span style={{ fontSize: '0.68rem', fontWeight: 700 }}>⏳ Pending</span>
+                                  ) : selected ? (
+                                    <Check size={13} strokeWidth={2.75} />
+                                  ) : null}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </>
+                      )}
 
                       {selectedClubs.length > 0 && (
                         <div
