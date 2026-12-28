@@ -2958,7 +2958,8 @@ export function AppProvider({ children }) {
           return {
             id: e.id,
             communityId: e.community_id,
-            collabCommunityIds: e.cohost_community_ids || formattedEvents[idx]?.collabCommunityIds || [],
+            collabCommunityIds: Array.isArray(e.cohost_community_ids) ? e.cohost_community_ids : [],
+            pendingCollabCommunityIds: Array.isArray(e.pending_cohost_community_ids) ? e.pending_cohost_community_ids : [],
             title: e.title,
             description: e.description || '',
             date: e.date,

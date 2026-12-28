@@ -342,7 +342,10 @@ export default function EventStudioModal({
   };
 
   const partnerClubs = useMemo(
-    () => (communities || []).filter((c) => c.id !== community?.id),
+    () =>
+      (communities || [])
+        .filter((c) => c && c.id && c.id !== community?.id && !c.is_banned)
+        .sort((a, b) => (a.name || '').localeCompare(b.name || '')),
     [communities, community?.id]
   );
 
@@ -1972,8 +1975,14 @@ export default function EventStudioModal({
               const selectedIds = Array.isArray(eventForm?.collabCommunityIds) ? eventForm.collabCommunityIds : [];
               const pendingSet = new Set(Array.isArray(pendingCollabCommunityIds) ? pendingCollabCommunityIds : []);
               const selectedClubs = partnerClubs.filter((p) => selectedIds.includes(p.id));
-              const filteredClubs = coHostSearch.trim()
-                ? partnerClubs.filter((p) => (p.name || '').toLowerCase().includes(coHostSearch.trim().toLowerCase()))
+              const q = coHostSearch.trim().toLowerCase();
+              const filteredClubs = q
+                ? partnerClubs.filter((p) => {
+                    const name = (p.name || '').toLowerCase();
+                    const loc = cleanLocationName(p.location_name || p.location || '').toLowerCase();
+                    const cat = (p.category || '').toLowerCase();
+                    return name.includes(q) || loc.includes(q) || cat.includes(q);
+                  })
                 : partnerClubs;
               return (
                 <div
@@ -2056,16 +2065,21 @@ export default function EventStudioModal({
                         </div>
                       ) : (
                         <>
-                          {partnerClubs.length > 6 && (
+                          {partnerClubs.length > 4 && (
                             <input
-                              type="text"
+                              type="search"
                               value={coHostSearch}
                               onChange={(e) => setCoHostSearch(e.target.value)}
-                              placeholder="Filter partner communities..."
+                              placeholder={`Filter ${partnerClubs.length} partner communities by name, town, or activity...`}
                               style={{ ...fieldStyle, padding: '8px 12px', fontSize: '0.82rem' }}
                             />
                           )}
 
+                          {filteredClubs.length === 0 ? (
+                            <div style={{ fontSize: '0.78rem', color: 'var(--ink-muted)', padding: '10px 12px', borderRadius: '10px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border)', textAlign: 'center' }}>
+                              No communities matching &ldquo;{coHostSearch}&rdquo;.
+                            </div>
+                          ) : (
                           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
                             {filteredClubs.map((partner) => {
                               const selected = selectedIds.includes(partner.id);
@@ -2126,6 +2140,7 @@ export default function EventStudioModal({
                               );
                             })}
                           </div>
+                          )}
                         </>
                       )}
 

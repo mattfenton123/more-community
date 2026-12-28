@@ -1053,16 +1053,18 @@ export async function createEventsBatchAction(eventsData, token) {
   }
 
   const payloads = [];
+  const batchInvitedPartnerIds = new Set();
   for (const eventData of nonDuplicateBatch) {
     const rawRequestedCohosts = Array.isArray(eventData.collabCommunityIds)
       ? eventData.collabCommunityIds
       : (Array.isArray(eventData.cohost_community_ids) ? eventData.cohost_community_ids : []);
-    const { approved: approvedCohosts, pending: pendingCohosts } = await partitionCoHostSelection(
+    const { approved: approvedCohosts, pending: pendingCohosts, newlyInvited } = await partitionCoHostSelection(
       user,
       isAdmin,
       communityId,
       rawRequestedCohosts
     );
+    (newlyInvited || []).forEach((pid) => batchInvitedPartnerIds.add(pid));
     payloads.push({
       id: eventData.id || crypto.randomUUID(),
       community_id: communityId,
@@ -1095,7 +1097,33 @@ export async function createEventsBatchAction(eventsData, token) {
     console.error('Batch event creation failed:', error);
     throw new Error(error.message);
   }
-  return data || [];
+
+  const createdList = data || [];
+  if (batchInvitedPartnerIds.size > 0 && createdList.length > 0) {
+    try {
+      const { data: hostComm } = await supabaseAdmin.from('communities').select('name').eq('id', communityId).maybeSingle();
+      const hostName = hostComm?.name || 'A partner community';
+      const firstEv = createdList[0];
+      const cleanSeriesTitle = firstEv?.title || 'a recurring event';
+      const firstDate = firstEv?.date || '';
+      await Promise.all(
+        Array.from(batchInvitedPartnerIds).map((partnerId) =>
+          notifyCommunityManagers(partnerId, {
+            type: 'cohost_invite',
+            title: `🤝 Co-Host Invite: ${cleanSeriesTitle}`,
+            message: createdList.length > 1
+              ? `${hostName} invited your community to co-host ${createdList.length} upcoming "${cleanSeriesTitle}" dates${firstDate ? ` (starting ${firstDate})` : ''}. Accept or decline in your Leader Dashboard.`
+              : `${hostName} invited your community to co-host "${cleanSeriesTitle}" on ${firstDate}. Accept or decline in your Leader Dashboard.`,
+            link: `/dashboard?tab=events&community=${partnerId}`,
+          })
+        )
+      );
+    } catch (notifyErr) {
+      console.warn('Could not send batch co-host invite notifications:', notifyErr?.message || notifyErr);
+    }
+  }
+
+  return createdList;
 }
 
 export async function leaveCommunityAction(userId, communityId, token) {
