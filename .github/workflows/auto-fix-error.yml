@@ -1,0 +1,147 @@
+name: Smart Auto-Ship Error Fix
+
+on:
+  workflow_dispatch:
+    inputs:
+      error_id:
+        description: 'UUID of the row in public.app_error_logs'
+        required: true
+        type: string
+      source:
+        description: 'Error source category'
+        required: false
+        default: 'unknown'
+        type: string
+      severity:
+        description: 'Error severity (warn/error/fatal)'
+        required: false
+        default: 'error'
+        type: string
+      route:
+        description: 'Application route where error occurred'
+        required: false
+        default: ''
+        type: string
+      message:
+        description: 'Error message'
+        required: true
+        type: string
+      stack:
+        description: 'Sanitized stack trace'
+        required: false
+        default: ''
+        type: string
+      admin_note:
+        description: 'Optional context note added by admin'
+        required: false
+        default: ''
+        type: string
+      requested_by:
+        description: 'Admin who triggered this fix'
+        required: false
+        default: 'admin'
+        type: string
+      auto_merge:
+        description: 'Smart Auto-Ship: auto-merge to master if low-risk and all CI gates pass'
+        required: false
+        default: 'true'
+        type: string
+
+concurrency:
+  group: auto-fix-${{ inputs.error_id }}
+  cancel-in-progress: false
+
+jobs:
+  smart-auto-fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    name: Diagnose, Verify & Smart Auto-Ship Fix
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout master (no persisted git credentials during AI step)
+        uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: 'app/package-lock.json'
+
+      - name: Notify Admin Monitor (Running)
+        env:
+          ERROR_ID: ${{ inputs.error_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CALLBACK_URL: ${{ vars.AUTO_FIX_CALLBACK_URL || 'https://www.morecommunity.app/api/admin/error-fix-callback' }}
+          AUTO_FIX_CALLBACK_SECRET: ${{ secrets.AUTO_FIX_CALLBACK_SECRET }}
+        run: node .github/scripts/auto-fix-error.mjs --phase=notify-start
+
+      - name: Install App Dependencies
+        working-directory: ./app
+        run: npm ci
+
+      - name: Install Gemini CLI
+        run: npm install -g @google/gemini-cli
+
+      # Isolated AI step: NO GH_TOKEN, NO AUTO_FIX_CALLBACK_SECRET, NO DB/Stripe keys.
+      - name: Diagnose, Patch & Verify Lint + Build
+        id: fix
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_AUTOFIX_MODEL: ${{ vars.GEMINI_AUTOFIX_MODEL || '' }}
+          ERROR_ID: ${{ inputs.error_id }}
+          ERROR_SOURCE: ${{ inputs.source }}
+          ERROR_SEVERITY: ${{ inputs.severity }}
+          ERROR_ROUTE: ${{ inputs.route }}
+          ERROR_MESSAGE: ${{ inputs.message }}
+          ERROR_STACK: ${{ inputs.stack }}
+          ADMIN_NOTE: ${{ inputs.admin_note }}
+          REQUESTED_BY: ${{ inputs.requested_by }}
+          AUTO_MERGE: ${{ inputs.auto_merge }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co' }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QMPEXQKfkPDK1XktnEOIDQ_Fhs_p7rQ' }}
+        run: node .github/scripts/auto-fix-error.mjs --phase=fix
+
+      - name: Install Playwright Chromium
+        if: steps.fix.outputs.should_verify == 'true'
+        working-directory: ./app
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E Gate (Production Build)
+        id: e2e
+        if: steps.fix.outputs.should_verify == 'true'
+        continue-on-error: true
+        working-directory: ./app
+        env:
+          PW_USE_PROD: '1'
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co' }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QMPEXQKfkPDK1XktnEOIDQ_Fhs_p7rQ' }}
+          PW_TEST_EMAIL: ${{ secrets.PW_TEST_EMAIL || '' }}
+          PW_TEST_PASSWORD: ${{ secrets.PW_TEST_PASSWORD || '' }}
+        run: npx playwright test
+
+      # Deterministic finalizer (no LLM): pushes verified branch, auto-merges or holds Draft PR, emails admin.
+      - name: Finalize PR / Smart Auto-Ship & Notify Admin
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CALLBACK_URL: ${{ vars.AUTO_FIX_CALLBACK_URL || 'https://www.morecommunity.app/api/admin/error-fix-callback' }}
+          AUTO_FIX_CALLBACK_SECRET: ${{ secrets.AUTO_FIX_CALLBACK_SECRET }}
+          ERROR_ID: ${{ inputs.error_id }}
+          ERROR_SOURCE: ${{ inputs.source }}
+          ERROR_SEVERITY: ${{ inputs.severity }}
+          ERROR_ROUTE: ${{ inputs.route }}
+          ERROR_MESSAGE: ${{ inputs.message }}
+          REQUESTED_BY: ${{ inputs.requested_by }}
+          AUTO_MERGE: ${{ inputs.auto_merge }}
+          E2E_OUTCOME: ${{ steps.e2e.outcome }}
+        run: node .github/scripts/auto-fix-error.mjs --phase=finalize

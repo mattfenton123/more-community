@@ -125,7 +125,7 @@ async function sendAdminErrorAlertEmail({ source, severity, route, message, stac
         Open /admin Error Monitor &rarr;
       </a>
       <p style="margin: 14px 0 0; font-size: 11px; color: #9C948B;">
-        Duplicates of this same error are automatically grouped so you only receive one alert per new issue.
+        Duplicates of this same error are automatically grouped so you only receive one alert per new issue. From /admin on your phone you can tap <strong>Draft Fix PR</strong> to spin up an AI fix PR or tap <strong>Resolve</strong>.
       </p>
     </div>
   `;
@@ -178,6 +178,10 @@ export async function logServerError({
       } else {
         // Safely truncate large metadata objects without breaking JSON parsing
         safeMeta = { truncated: true, preview: scrubbed.slice(0, 1600) };
+      }
+      // Never allow untrusted callers to spoof or overwrite server-managed auto_fix metadata
+      if (safeMeta && typeof safeMeta === 'object' && 'auto_fix' in safeMeta) {
+        delete safeMeta.auto_fix;
       }
     }
 

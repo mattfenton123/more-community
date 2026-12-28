@@ -4897,6 +4897,177 @@ export async function resolveAllErrorLogsAction(token) {
   return await getErrorLogsAction(token);
 }
 
+/**
+ * Admin-only action triggered from /admin Error Monitor (including on mobile)
+ * to dispatch the locked-down GitHub Actions Draft Fix PR workflow for a
+ * specific logged production error. Never merges to master and never runs SQL.
+ */
+export async function requestErrorFixPrAction(errorId, adminNote = '', token, options = {}) {
+  const admin = await verifyAdmin(token);
+
+  const rl = checkRateLimit(`autofix:${admin.id}`, 6, 10 * 60 * 1000);
+  if (!rl.success) {
+    return {
+      ok: false,
+      error: 'Too many auto-fix requests in a short window. Please wait a few minutes and try again.',
+    };
+  }
+
+  const safeId = String(errorId || '').trim();
+  if (!safeId || safeId.length > 128) {
+    return { ok: false, error: 'Invalid error log ID.' };
+  }
+
+  const { data: row, error: fetchErr } = await supabaseAdmin
+    .from('app_error_logs')
+    .select('id, created_at, source, severity, route, message, stack, meta, resolved')
+    .eq('id', safeId)
+    .maybeSingle();
+
+  if (fetchErr || !row) {
+    return { ok: false, error: fetchErr?.message || 'Error log not found.' };
+  }
+
+  const prevMeta = row.meta && typeof row.meta === 'object' ? row.meta : {};
+  const prevFix = prevMeta.auto_fix && typeof prevMeta.auto_fix === 'object' ? prevMeta.auto_fix : null;
+  const forceRetry = Boolean(options?.forceRetry);
+  const autoMerge = options?.autoMerge !== false; // Default true: Smart Auto-Ship
+
+  if (!forceRetry && prevFix) {
+    const prevAgeMs = prevFix.requested_at ? Date.now() - new Date(prevFix.requested_at).getTime() : Infinity;
+    if ((prevFix.status === 'queued' || prevFix.status === 'running') && prevAgeMs < 10 * 60 * 1000) {
+      const fresh = await getErrorLogsAction(token);
+      return {
+        ok: true,
+        alreadyRunning: true,
+        actionsUrl: prevFix.run_url || prevFix.actions_url || null,
+        message: 'An auto-fix run is already in progress for this error.',
+        logs: fresh.logs,
+      };
+    }
+    if (prevFix.status === 'pr_opened' && prevFix.pr_url) {
+      const fresh = await getErrorLogsAction(token);
+      return {
+        ok: true,
+        alreadyOpened: true,
+        prUrl: prevFix.pr_url,
+        message: 'A Draft Fix PR is already open for this error.',
+        logs: fresh.logs,
+      };
+    }
+    if (prevFix.status === 'merged' && prevFix.pr_url) {
+      const fresh = await getErrorLogsAction(token);
+      return {
+        ok: true,
+        alreadyMerged: true,
+        prUrl: prevFix.pr_url,
+        message: 'A fix for this error was already shipped live.',
+        logs: fresh.logs,
+      };
+    }
+  }
+
+  const ghToken = (process.env.GITHUB_FIX_DISPATCH_TOKEN || process.env.GITHUB_ACTIONS_TOKEN || '').trim();
+  const repo = (process.env.GITHUB_AUTOFIX_REPO || 'mattfenton123/more-community').trim();
+  const baseBranch = (process.env.GITHUB_AUTOFIX_BASE_BRANCH || 'master').trim();
+
+  if (!ghToken) {
+    return {
+      ok: false,
+      configMissing: true,
+      error:
+        'Add GITHUB_FIX_DISPATCH_TOKEN (fine-grained GitHub PAT with Actions: Read & write on ' +
+        repo +
+        ') in Vercel Environment Variables to trigger fixes from your phone.',
+    };
+  }
+
+  const cleanNote = String(adminNote || '').trim().slice(0, 400);
+  const dispatchUrl = `https://api.github.com/repos/${repo}/actions/workflows/auto-fix-error.yml/dispatches`;
+
+  let dispatchRes;
+  try {
+    dispatchRes = await fetch(dispatchUrl, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${ghToken}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Content-Type': 'application/json',
+        'User-Agent': 'more-community-admin-autofix',
+      },
+      body: JSON.stringify({
+        ref: baseBranch,
+        inputs: {
+          error_id: String(row.id),
+          source: String(row.source || 'unknown').slice(0, 64),
+          severity: String(row.severity || 'error').slice(0, 16),
+          route: String(row.route || '').slice(0, 200),
+          message: String(row.message || '').slice(0, 600),
+          stack: String(row.stack || '').slice(0, 2500),
+          admin_note: cleanNote,
+          requested_by: String(admin.email || admin.id).slice(0, 120),
+          auto_merge: autoMerge ? 'true' : 'false',
+        },
+      }),
+    });
+  } catch (networkErr) {
+    return {
+      ok: false,
+      error: `Could not reach GitHub Actions: ${networkErr?.message || 'network error'}`,
+    };
+  }
+
+  if (!dispatchRes.ok) {
+    const errText = await dispatchRes.text().catch(() => '');
+    let detail = `GitHub returned HTTP ${dispatchRes.status}`;
+    try {
+      const parsed = JSON.parse(errText);
+      if (parsed?.message) detail = `GitHub: ${parsed.message}`;
+    } catch {}
+    return { ok: false, error: detail };
+  }
+
+  const nowIso = new Date().toISOString();
+  const actionsUrl = `https://github.com/${repo}/actions/workflows/auto-fix-error.yml`;
+
+  await supabaseAdmin
+    .from('app_error_logs')
+    .update({
+      meta: {
+        ...prevMeta,
+        auto_fix: {
+          status: 'queued',
+          mode: autoMerge ? 'smart_auto_ship' : 'draft_pr',
+          requested_at: nowIso,
+          updated_at: nowIso,
+          requested_by: admin.email || admin.id,
+          note: cleanNote || null,
+          actions_url: actionsUrl,
+          run_url: null,
+          pr_url: null,
+          pr_number: null,
+          branch: null,
+          summary: null,
+          hold_reason: null,
+          files_changed: [],
+          sensitive_touched: false,
+        },
+      },
+    })
+    .eq('id', row.id);
+
+  const fresh = await getErrorLogsAction(token);
+  return {
+    ok: true,
+    actionsUrl,
+    message: autoMerge
+      ? 'Smart Auto-Ship started — low-risk verified fixes will ship live automatically (sensitive changes hold as a Draft PR).'
+      : 'Draft Fix PR started — we will email you as soon as the PR & Preview link are ready.',
+    logs: fresh.logs,
+  };
+}
+
 export async function getEmailPreferencesAction(token) {
   const caller = await verifyUser(token);
   const db = hasValidServiceKey ? supabaseAdmin : getSupabaseClient(token);
