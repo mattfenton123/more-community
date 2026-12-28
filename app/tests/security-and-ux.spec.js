@@ -81,6 +81,10 @@ test.describe('Security Headers, CSP, API Gates & UX Polish', () => {
 
     await page.goto('/chat/non-existent-community-test-999999/general', { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(/\/login/, { timeout: 15000 });
+
+    // Regression guard: /community/[id]/admin must NEVER be treated as a public route
+    await page.goto('/community/more-community-walks/admin', { waitUntil: 'domcontentloaded' });
+    await expect(page).toHaveURL(/\/login/, { timeout: 15000 });
   });
 
   test('exposes Dark, Light, and Auto theme options on /settings', async ({ page }) => {
@@ -138,5 +142,16 @@ test.describe('Security Headers, CSP, API Gates & UX Polish', () => {
 
     const leaderPulseRes = await request.get('/api/cron/leader-pulse');
     expect([401, 503]).toContain(leaderPulseRes.status());
+
+    // Regression guards: live-update and semantic auto-embed endpoints require authentication
+    const liveUpdateRes = await request.post('/api/events/live-update', {
+      data: { eventId: 'test', message: 'hi' },
+    });
+    expect(liveUpdateRes.status()).toBe(401);
+
+    const semanticPatchRes = await request.patch('/api/search/semantic', {
+      data: { communityId: 'more-community-walks' },
+    });
+    expect(semanticPatchRes.status()).toBe(401);
   });
 });

@@ -21,7 +21,6 @@ import { parseReviewContent, parseWelcomeVideo, isVerifiedCommunityAttendee } fr
 
 const VideoUploader = dynamic(() => import('../../../src/components/VideoUploader'), { ssr: false });
 const EmojiPicker = dynamic(() => import('emoji-picker-react'), { ssr: false });
-const PhotoGallery = dynamic(() => import('../../../src/components/PhotoGallery'), { ssr: false });
 const SwipeDiscovery = dynamic(() => import('../../../src/components/SwipeDiscovery'), { ssr: false });
 const MemberDirectory = dynamic(() => import('../../../src/components/MemberDirectory'), { ssr: false });
 const InlineComments = dynamic(() => import('../../../src/components/InlineComments'), { ssr: false });
@@ -160,6 +159,8 @@ export default function CommunityProfile() {
   const pastEventPhotoInputRef = useRef(null);
   const [targetPastEventId, setTargetPastEventId] = useState(null);
   const [uploadingPastEventId, setUploadingPastEventId] = useState(null);
+  const [pitchExperienceTarget, setPitchExperienceTarget] = useState(null);
+  const [pitchExperienceMessage, setPitchExperienceMessage] = useState('');
   
   const rawParam = id || (user?.joinedCommunities?.length > 0 ? user.joinedCommunities[0] : 'tw-tech-meetup');
   const community = findCommunityByParam(communities, rawParam);
@@ -725,11 +726,19 @@ export default function CommunityProfile() {
   };
 
   const handlePitchExperience = (experience) => {
-    const userMessage = prompt(`Add a message for pitching "${experience.title}":`, "I think this would be really fun for us!");
-    if (userMessage === null) return;
-    
+    setPitchExperienceTarget(experience);
+    setPitchExperienceMessage('I think this would be really fun for us!');
+  };
+
+  const handleConfirmPitchExperience = (e) => {
+    e.preventDefault();
+    if (!pitchExperienceTarget) return;
+    const experience = pitchExperienceTarget;
+    const userMessage = pitchExperienceMessage.trim() || 'I think this would be really fun for us!';
     const pitchText = `🚀 **CAMPAIGN:** [${experience.id}]\n${userMessage}\n\n📍 Location: ${experience.location}\n⏱ Duration: ${experience.duration}\n💰 Price: £${experience.basePrice}\n\n*Click "I'm Interested" to support the idea!*`;
     handlePitchPost(pitchText, experience.image);
+    setPitchExperienceTarget(null);
+    setPitchExperienceMessage('');
     setActiveTab('feed');
   };
 
@@ -4462,6 +4471,84 @@ export default function CommunityProfile() {
           subtitle="Complete your community membership securely inside More Community"
           onClose={() => setEmbeddedCheckout(null)}
         />
+      )}
+
+      {pitchExperienceTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Pitch ${pitchExperienceTarget.title}`}
+          onClick={() => setPitchExperienceTarget(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(0, 0, 0, 0.72)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+          }}
+        >
+          <form
+            onSubmit={handleConfirmPitchExperience}
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              background: 'var(--surface-card)',
+              border: '1px solid var(--hairline-border-strong)',
+              borderRadius: '20px',
+              padding: '22px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
+            <h3 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.15rem', color: 'var(--ink-primary)' }}>
+              Pitch &ldquo;{pitchExperienceTarget.title}&rdquo;
+            </h3>
+            <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--ink-secondary)', lineHeight: 1.45 }}>
+              Add a quick note to share this experience idea with the group feed.
+            </p>
+            <textarea
+              rows={3}
+              value={pitchExperienceMessage}
+              onChange={(e) => setPitchExperienceMessage(e.target.value)}
+              placeholder="I think this would be really fun for us!"
+              style={{
+                width: '100%',
+                padding: '12px',
+                borderRadius: '12px',
+                border: '1px solid var(--hairline-border-strong)',
+                background: 'var(--surface-elevated)',
+                color: 'var(--ink-primary)',
+                fontSize: '0.9rem',
+                fontFamily: 'inherit',
+                resize: 'vertical',
+                boxSizing: 'border-box',
+              }}
+            />
+            <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setPitchExperienceTarget(null)}
+                style={{ padding: '10px 16px', borderRadius: '11px', fontWeight: 700 }}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary"
+                style={{ padding: '10px 18px', borderRadius: '11px', fontWeight: 700, color: '#FFFFFF' }}
+              >
+                Post to Feed
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       <ConfirmDialog {...confirmDialogProps} />

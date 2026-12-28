@@ -6,13 +6,16 @@ test.describe('Public Routes, Security Guards & Clean Formatting', () => {
     await expect(page.locator('body')).toContainText(/MORE|Community|Tunbridge Wells/i);
   });
 
-  test('/discover and /experiences are publicly accessible without redirecting to /login', async ({ page }) => {
+  test('/discover, /experiences, and /leaderboard are publicly accessible without redirecting to /login', async ({ page }) => {
     await page.goto('/discover');
     await expect(page).toHaveURL(/\/discover/);
     await expect(page.getByPlaceholder(/Search groups/i)).toBeVisible({ timeout: 15000 });
 
     await page.goto('/experiences');
     await expect(page).toHaveURL(/\/experiences/);
+
+    await page.goto('/leaderboard');
+    await expect(page).toHaveURL(/\/leaderboard/);
   });
 
   test('/events renders cleanly without leaking raw @lat,lng coordinate tokens', async ({ page }) => {

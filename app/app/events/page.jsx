@@ -35,6 +35,7 @@ import AreaFilterBar from '../../src/components/AreaFilterBar';
 import TownAlertCard from '../../src/components/TownAlertCard';
 import SwipeDiscovery from '../../src/components/SwipeDiscovery';
 import VoiceMicButton from '../../src/components/VoiceMicButton';
+import ConfirmDialog, { useConfirmDialog } from '../../src/components/ui/ConfirmDialog';
 import {
   isEventUpcoming,
   isEventPast,
@@ -155,6 +156,7 @@ export default function EventsHub() {
   const [collapseSeries, setCollapseSeries] = useState(true);
   const [expandedNetworkIds, setExpandedNetworkIds] = useState({});
   const [deletingProposalId, setDeletingProposalId] = useState(null);
+  const { confirm, confirmDialogProps } = useConfirmDialog();
   const filtersHydratedRef = useRef(false);
 
   // Restore Events filters & tab from URL on mount so browser Back preserves the user's state
@@ -620,9 +622,13 @@ export default function EventsHub() {
 
   const handleDeleteOwnProposal = async (proposal) => {
     if (!proposal?.id || typeof deleteProposedEvent !== 'function') return;
-    if (typeof window !== 'undefined' && !window.confirm(`Delete your proposed event "${proposal.title}"? This removes it from the leader's pending review list.`)) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: `Delete "${proposal.title}"?`,
+      description: "This withdraws your proposed event and removes it from the leader's pending review list.",
+      confirmLabel: 'Delete Proposal',
+      tone: 'danger',
+    });
+    if (!confirmed) return;
     setDeletingProposalId(proposal.id);
     try {
       await deleteProposedEvent(proposal.id);
@@ -3439,6 +3445,8 @@ export default function EventsHub() {
           }}
         />
       )}
+
+      <ConfirmDialog {...confirmDialogProps} />
     </div>
   );
 }
