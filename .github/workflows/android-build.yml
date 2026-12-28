@@ -11,6 +11,7 @@ on:
       - 'app/public/**'
       - 'app/package.json'
       - 'app/capacitor.config.json'
+      - '.github/workflows/android-build.yml'
   workflow_dispatch:
 
 jobs:
@@ -43,6 +44,10 @@ jobs:
       - name: Build Web Application
         working-directory: ./app
         run: npm run build
+
+      - name: Sync Capacitor Android Project
+        working-directory: ./app
+        run: npx cap sync android
 
       - name: Make Gradle Wrapper Executable
         working-directory: ./app/android
