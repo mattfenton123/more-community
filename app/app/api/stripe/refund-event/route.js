@@ -167,6 +167,26 @@ export async function POST(req) {
               ? await stripe.refunds.create(refundParams, { stripeAccount: connectedAccountId, idempotencyKey })
               : await stripe.refunds.create(refundParams, { idempotencyKey });
 
+            // If this ticket used 3-way Separate Charges & Transfers (child chapter + founding parent royalty),
+            // reverse all associated transfers so neither chapter nor founding HQ retains funds from a refunded ticket.
+            if (!onConnectedAccount && session?.metadata?.splitMode === 'separate_charges_transfers') {
+              const transferGroup = session.metadata?.transferGroup || `mc_split_${row.stripe_session_id}`;
+              try {
+                const transfersList = await stripe.transfers.list({ transfer_group: transferGroup, limit: 10 });
+                for (const tr of transfersList.data || []) {
+                  if (tr?.id && !tr.reversed) {
+                    await stripe.transfers.createReversal(
+                      tr.id,
+                      {},
+                      { idempotencyKey: `rev_${eventId}_${tr.id}` }
+                    );
+                  }
+                }
+              } catch (revErr) {
+                console.error(`Transfer reversal failed for group ${transferGroup}:`, revErr);
+              }
+            }
+
             refundedCount += 1;
             totalRefundedPence += Number(refund?.amount || session?.amount_total || 0);
           } catch (refundErr) {

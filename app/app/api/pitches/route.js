@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
 import { checkRateLimit } from '../../../src/lib/rateLimit';
 import { extractInternalEmail } from '../../../src/lib/profileSanitize';
+import { isPlatformAdminEmail } from '../../../src/lib/adminAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,19 +42,8 @@ const ALLOWED_CATEGORIES = new Set([
   'Parents & Family',
 ]);
 
-const ADMIN_EMAILS = new Set([
-  'msf199@hotmail.com',
-  'mattfenton123@gmail.com',
-  'matthewfenton123@gmail.com',
-  'matt@inspiredventures.co.uk',
-  'alex@maorecommunity.co.uk',
-  'alex@morecommunity.co.uk',
-  'matt@morecommunity.app',
-  'alex@morecommunity.app',
-]);
-
 function isPlatformAdmin(caller) {
-  return Boolean(caller?.email && ADMIN_EMAILS.has(String(caller.email).toLowerCase()));
+  return Boolean(caller?.email && isPlatformAdminEmail(caller.email));
 }
 
 const HOST_SEEKING_TAG = '__host:seeking';
@@ -390,7 +380,7 @@ export async function PATCH(req) {
               title: `🎉 "${pitch.title}" is now live!`,
               message: `The local idea you backed just launched as a real community — tap to join your founding group and catch Meetup #1.`,
               link: `/community/${communityId}`,
-              read: false,
+              is_read: false,
             }));
             await supabase.from('notifications').insert(notifRows);
           }
@@ -473,7 +463,7 @@ export async function PATCH(req) {
           uid === pitch.creator_id || unlockedHostPref === 'seeking_host'
             ? `/create-community?fromPitch=${pitch.id}&name=${encodeURIComponent(pitch.title)}&desc=${encodeURIComponent(pitch.description || '')}&town=${encodeURIComponent(pitch.town || '')}&category=${encodeURIComponent(pitch.category || '')}`
             : '/discover#ideas',
-        read: false,
+        is_read: false,
       }));
       if (notifRows.length > 0) {
         await supabase.from('notifications').insert(notifRows);
@@ -481,12 +471,19 @@ export async function PATCH(req) {
 
       // Send celebration email to the pitch founder
       if (resend) {
-        const { data: creatorRow } = await supabase
-          .from('users')
-          .select('name, email, bio')
-          .eq('id', pitch.creator_id)
-          .maybeSingle();
-        const creatorEmail = (creatorRow?.email || extractInternalEmail(creatorRow?.bio) || '').trim();
+        const [{ data: creatorRow }, { data: rpcEmail }] = await Promise.all([
+          supabase
+            .from('users')
+            .select('name, bio, interests')
+            .eq('id', pitch.creator_id)
+            .maybeSingle(),
+          supabase.rpc('get_user_email_by_id', { p_user_id: pitch.creator_id }),
+        ]);
+        const creatorEmail = (
+          (typeof rpcEmail === 'string' ? rpcEmail : '') ||
+          extractInternalEmail(creatorRow) ||
+          ''
+        ).trim();
         if (creatorEmail && creatorEmail.includes('@')) {
           const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app';
           const launchUrl = `${baseUrl}/create-community?fromPitch=${encodeURIComponent(pitch.id)}`;

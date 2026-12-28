@@ -87,22 +87,33 @@ export async function POST(req) {
       return NextResponse.json({ error: 'Missing Stripe session ID' }, { status: 400 });
     }
 
-    // Retrieve directly from Stripe (on connected account if applicable, verified against community record)
+    // Retrieve directly from Stripe (auto-resolve connected account from community record for Direct Charge club sponsorships)
     let verifiedStripeAccount = null;
-    if (stripeAccount && proposal.community_id && proposal.community_id !== 'regional') {
+    if (proposal.tier !== 'town_supporter' && proposal.community_id && proposal.community_id !== 'regional') {
       const { data: commRow } = await supabaseAdmin
         .from('communities')
         .select('stripe_account_id')
         .eq('id', proposal.community_id)
         .maybeSingle();
-      if (commRow?.stripe_account_id && commRow.stripe_account_id === stripeAccount) {
-        verifiedStripeAccount = stripeAccount;
+      const dbAcct = commRow?.stripe_account_id && !commRow.stripe_account_id.startsWith('acct_express_demo')
+        ? commRow.stripe_account_id
+        : null;
+      if (dbAcct && (!stripeAccount || stripeAccount === dbAcct)) {
+        verifiedStripeAccount = dbAcct;
       }
     }
 
-    const session = verifiedStripeAccount
-      ? await stripe.checkout.sessions.retrieve(resolvedSessionId, { stripeAccount: verifiedStripeAccount })
-      : await stripe.checkout.sessions.retrieve(resolvedSessionId);
+    let session = null;
+    if (verifiedStripeAccount) {
+      try {
+        session = await stripe.checkout.sessions.retrieve(resolvedSessionId, { stripeAccount: verifiedStripeAccount });
+      } catch {
+        // Fallback to platform account if session was created on platform
+        session = await stripe.checkout.sessions.retrieve(resolvedSessionId);
+      }
+    } else {
+      session = await stripe.checkout.sessions.retrieve(resolvedSessionId);
+    }
 
     if (!session || session.payment_status !== 'paid') {
       return NextResponse.json({ error: 'Payment has not settled yet' }, { status: 402 });

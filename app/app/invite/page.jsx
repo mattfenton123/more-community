@@ -23,7 +23,7 @@ function InvitePage() {
   const handoverChapterId = searchParams.get('handover');
   const { toast } = useToast();
 
-  const { user, prescribingLinks, communities, joinCommunity, claimChapterHandover } = useAppContext();
+  const { user, isLoading: appLoading, prescribingLinks, communities, joinCommunity, claimChapterHandover } = useAppContext();
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
   const [chapterTermsAccepted, setChapterTermsAccepted] = useState(false);
@@ -32,6 +32,10 @@ function InvitePage() {
   const isHandoverInvite = Boolean(handoverChapterId && code && String(code).startsWith('HO-'));
 
   useEffect(() => {
+    // Wait for AppContext initial load before concluding an invite link is missing
+    if (appLoading && (!communities || communities.length === 0)) {
+      return;
+    }
     if (isHandoverInvite) {
       const target = (communities || []).find((c) => c.id === handoverChapterId) || null;
       setCommunity(target);
@@ -53,7 +57,7 @@ function InvitePage() {
       setCommunity(foundCommunity);
     }
     setLoading(false);
-  }, [code, handoverChapterId, isHandoverInvite, prescribingLinks, communities]);
+  }, [code, handoverChapterId, isHandoverInvite, prescribingLinks, communities, appLoading]);
 
   const handleClaimHandover = async () => {
     const returnUrl = `/invite?handover=${encodeURIComponent(handoverChapterId)}&code=${encodeURIComponent(code)}`;
@@ -80,7 +84,8 @@ function InvitePage() {
     }
     const destination = `/community/${community.id}`;
     if (!user?.id) {
-      router.push(`/login?mode=signup&redirect=${encodeURIComponent(destination)}`);
+      const returnUrl = code ? `/invite?code=${encodeURIComponent(code)}` : destination;
+      router.push(`/login?mode=signup&redirect=${encodeURIComponent(returnUrl)}`);
       return;
     }
     setJoining(true);

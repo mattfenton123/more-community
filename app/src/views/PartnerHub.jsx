@@ -945,7 +945,11 @@ export default function PartnerHub() {
                                       const pRes = await fetch('/api/stripe/portal', {
                                         method: 'POST',
                                         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
-                                        body: JSON.stringify({ returnUrl: window.location.href }),
+                                        body: JSON.stringify({
+                                          returnUrl: window.location.href,
+                                          proposalId: item.id,
+                                          communityId: item.communityId,
+                                        }),
                                       });
                                       const pJson = await pRes.json();
                                       if (pJson?.url) window.location.href = pJson.url;

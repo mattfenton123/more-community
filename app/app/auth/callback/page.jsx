@@ -24,7 +24,16 @@ function AuthCallbackContent() {
       router.replace(`/login?${params.toString()}`);
     };
 
-    const finishSuccess = () => {
+    const finishSuccess = async () => {
+      if (!active) return;
+      try {
+        const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (aalData?.currentLevel === 'aal1' && aalData?.nextLevel === 'aal2') {
+          if (!active) return;
+          router.replace(`/login?mfa=1&redirect=${encodeURIComponent(safeNext)}`);
+          return;
+        }
+      } catch {}
       if (!active) return;
       router.replace(safeNext);
     };

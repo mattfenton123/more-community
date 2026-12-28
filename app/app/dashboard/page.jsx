@@ -189,16 +189,21 @@ export default function LeaderDashboard({ initialCommunityId }) {
   }, [initialCommunityId]);
   
   // ─── Derived Data ─────────────────────────────────────────
-  const availableCommunities = user?.isAdmin 
-    ? communities 
-    : communities.filter(comm => 
-        (user?.ledCommunities || []).includes(comm.id) ||
-        comm.leader_id === user?.id ||
-        comm.creator_id === user?.id ||
-        comm.creatorId === user?.id ||
-        comm.id === activeCommunityId ||
-        (communityMemberships[comm.id] || []).some(m => (m.userId === user?.id || m.user_id === user?.id) && (m.role === 'co-founder' || m.role === 'Leader' || m.role === 'Co-Leader' || m.role === 'Admin'))
-      );
+  const isUserLeaderOfCommunity = (comm) => {
+    if (!user?.id || !comm) return false;
+    if (user?.isAdmin) return true;
+    if ((user?.ledCommunities || []).includes(comm.id)) return true;
+    if (comm.leader_id === user.id || comm.creator_id === user.id || comm.creatorId === user.id) return true;
+    return (communityMemberships[comm.id] || []).some(
+      (m) =>
+        (m.userId === user.id || m.user_id === user.id) &&
+        (m.role === 'co-founder' || m.role === 'Leader' || m.role === 'Co-Leader' || m.role === 'Admin')
+    );
+  };
+
+  const availableCommunities = user?.id
+    ? (user?.isAdmin ? communities : communities.filter((comm) => isUserLeaderOfCommunity(comm)))
+    : [];
 
   useEffect(() => {
     if (!activeCommunityId && availableCommunities.length > 0) {
@@ -207,8 +212,15 @@ export default function LeaderDashboard({ initialCommunityId }) {
   }, [availableCommunities, activeCommunityId]);
 
   const rawCommunityParam = activeCommunityId || availableCommunities[0]?.id || user?.ledCommunities?.[0] || (user?.isAdmin && communities.length > 0 ? communities[0].id : null);
-  const community = findCommunityByParam(communities, rawCommunityParam) || findCommunityByParam(availableCommunities, rawCommunityParam);
-  const communityIdLed = community?.id || rawCommunityParam;
+  // Only allow selecting a community the signed-in user is actually authorized to lead (or admin)
+  const community = findCommunityByParam(availableCommunities, rawCommunityParam) || availableCommunities[0] || null;
+  const communityIdLed = community?.id || null;
+  const requestedUnauthorisedCommunity = Boolean(
+    !isLoading &&
+    rawCommunityParam &&
+    user?.id &&
+    !findCommunityByParam(availableCommunities, rawCommunityParam)
+  );
 
   useEffect(() => {
     if (!community || typeof window === 'undefined') return;
@@ -1863,7 +1875,7 @@ export default function LeaderDashboard({ initialCommunityId }) {
         if (result.isTestMode) toast.info('Using Test Mode (API Keys missing)');
         setDiscoveryResults(result.data);
       } else {
-        toast.error('API Error: ' + result.message);
+        toast.error('API Error: ' + (result.message || result.error || 'Could not query provider API.'));
       }
     } catch (err) {
       toast.error('Failed to query provider API.');
@@ -1993,6 +2005,48 @@ export default function LeaderDashboard({ initialCommunityId }) {
   // ═══════════════════════════════════════════════════════════
   // RENDER
   // ═══════════════════════════════════════════════════════════
+  if (!user?.id) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', background: 'var(--surface-canvas)' }}>
+        <div style={{ maxWidth: '420px', width: '100%', padding: '28px 24px', borderRadius: '20px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', textAlign: 'center' }}>
+          <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.35rem', margin: '0 0 10px' }}>Leader Sign-In Required</h1>
+          <p style={{ color: 'var(--ink-secondary)', fontSize: '0.9rem', margin: '0 0 20px', lineHeight: 1.5 }}>
+            Please sign in with a community leader account to access the Leader Workspace.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary interactive-press"
+            onClick={() => router.replace(`/login?redirect=${encodeURIComponent(typeof window !== 'undefined' ? window.location.pathname + window.location.search : '/dashboard')}`)}
+            style={{ width: '100%', padding: '12px 18px', borderRadius: '12px', fontWeight: 700 }}
+          >
+            Sign In
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (requestedUnauthorisedCommunity && availableCommunities.length === 0) {
+    return (
+      <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '24px', background: 'var(--surface-canvas)' }}>
+        <div style={{ maxWidth: '440px', width: '100%', padding: '28px 24px', borderRadius: '20px', background: 'var(--surface-card)', border: '1px solid var(--hairline-border-strong)', textAlign: 'center' }}>
+          <h1 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.35rem', margin: '0 0 10px' }}>Leader Access Required</h1>
+          <p style={{ color: 'var(--ink-secondary)', fontSize: '0.9rem', margin: '0 0 20px', lineHeight: 1.5 }}>
+            You need to be a Leader or Co-Leader of this community to manage its dashboard.
+          </p>
+          <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-primary interactive-press" onClick={() => router.push('/app')} style={{ padding: '10px 18px', borderRadius: '12px', fontWeight: 700 }}>
+              Back to App
+            </button>
+            <button type="button" className="btn btn-secondary interactive-press" onClick={() => router.push('/create-community')} style={{ padding: '10px 18px', borderRadius: '12px', fontWeight: 700 }}>
+              Start Your Own Community
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   const activeModulesCount = community ? getEnabledModules(community).length : 0;
   const isLiveToday = communityEvents.some((e) => e.status !== 'cancelled' && e.status !== 'proposed' && isEventToday(e));
   const eventsBadgeCount = pendingProposedEvents.length + pendingCoHostSignoffs.length + (stats.pendingJoinRequestsCount || 0);

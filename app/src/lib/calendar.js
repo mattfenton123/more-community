@@ -34,6 +34,45 @@ export function parseEventEndDateTime(dateStr, timeStr, fallbackStart) {
   return new Date(startTime.getTime() + 2 * 60 * 60 * 1000);
 }
 
+function escapeIcsText(value) {
+  return String(value ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\r\n|\r|\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
+}
+
+function getLondonUtcTimestamp(year, month, day, hours, minutes, seconds = 0, ms = 0) {
+  const utcGuess = Date.UTC(year, month - 1, day, hours, minutes, seconds, ms);
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/London',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(new Date(utcGuess));
+    const map = {};
+    for (const p of parts) map[p.type] = p.value;
+    const asLondonUtc = Date.UTC(
+      Number(map.year),
+      Number(map.month) - 1,
+      Number(map.day),
+      Number(map.hour),
+      Number(map.minute),
+      Number(map.second),
+      ms
+    );
+    const offsetMs = asLondonUtc - utcGuess;
+    return utcGuess - offsetMs;
+  } catch {
+    return utcGuess;
+  }
+}
+
 export function downloadIcs(event, communityName) {
   const startTime = parseDateTime(event.date, event.time);
   const endTime = parseEventEndDateTime(event.date, event.time, startTime);
@@ -53,20 +92,22 @@ export function downloadIcs(event, communityName) {
     `DTSTAMP:${formatDate(new Date())}`,
     `DTSTART:${formatDate(startTime)}`,
     `DTEND:${formatDate(endTime)}`,
-    `SUMMARY:${event.title} - ${communityName}`,
-    `DESCRIPTION:${event.description || ''}\\n\\nView on More Community: ${eventUrl}`,
-    `LOCATION:${cleanLoc}`,
+    `SUMMARY:${escapeIcsText(`${event.title} - ${communityName || 'More Community'}`)}`,
+    `DESCRIPTION:${escapeIcsText(`${event.description || ''}\n\nView on More Community: ${eventUrl}`)}`,
+    `LOCATION:${escapeIcsText(cleanLoc)}`,
     'END:VEVENT',
     'END:VCALENDAR'
   ].join('\r\n');
 
   const blob = new Blob([icsData], { type: 'text/calendar;charset=utf-8' });
+  const blobUrl = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
+  link.href = blobUrl;
   link.download = `${event.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.ics`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
 }
 
 export function getCalendarFeedUrls(communityId, calendarToken = '') {
@@ -122,30 +163,39 @@ export function getWhatsAppShareUrl(event, communityName, allEvents, refName = n
 export function parseEventDateTime(dateStr, timeStr) {
   if (!dateStr) return null;
   try {
+    let hours = 23;
+    let minutes = 59;
+    let seconds = 59;
+    let ms = 999;
+
+    if (timeStr) {
+      const timeMatch = String(timeStr).match(/(\d+):(\d+)\s*(am|pm)?/i);
+      if (timeMatch) {
+        hours = parseInt(timeMatch[1], 10);
+        minutes = parseInt(timeMatch[2], 10);
+        const meridian = timeMatch[3]?.toLowerCase();
+        if (meridian === 'pm' && hours < 12) hours += 12;
+        if (meridian === 'am' && hours === 12) hours = 0;
+        seconds = 0;
+        ms = 0;
+      }
+    }
+
+    // Parse YYYY-MM-DD wall-clock date in UK timezone (Europe/London) so GMT/BST transitions are exact on both UTC servers and browsers
+    const isoMatch = String(dateStr).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) {
+      const y = parseInt(isoMatch[1], 10);
+      const m = parseInt(isoMatch[2], 10);
+      const day = parseInt(isoMatch[3], 10);
+      return new Date(getLondonUtcTimestamp(y, m, day, hours, minutes, seconds, ms));
+    }
+
     let d = new Date(dateStr.includes('T') ? dateStr : `${dateStr}T00:00:00`);
     if (isNaN(d.getTime())) {
       d = new Date(dateStr);
     }
     if (isNaN(d.getTime())) return null;
-
-    if (timeStr) {
-      const timeMatch = timeStr.match(/(\d+):(\d+)\s*(am|pm)?/i);
-      if (timeMatch) {
-        let hours = parseInt(timeMatch[1], 10);
-        const minutes = parseInt(timeMatch[2], 10);
-        const meridian = timeMatch[3]?.toLowerCase();
-        
-        if (meridian === 'pm' && hours < 12) hours += 12;
-        if (meridian === 'am' && hours === 12) hours = 0;
-        
-        d.setHours(hours, minutes, 0, 0);
-      } else {
-        d.setHours(23, 59, 59, 999);
-      }
-    } else {
-      // Default to end of the day so events happening today stay "Upcoming" for the full day
-      d.setHours(23, 59, 59, 999);
-    }
+    d.setHours(hours, minutes, seconds, ms);
     return d;
   } catch (e) {
     return null;

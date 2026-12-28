@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
@@ -78,7 +79,7 @@ export async function POST(req) {
 
     const { data: event, error: evErr } = await supabase
       .from('events')
-      .select('id, title, date, time, location, community_id, status')
+      .select('id, title, date, time, location, community_id, cohost_community_ids, status')
       .eq('id', eventId)
       .maybeSingle();
 
@@ -86,32 +87,36 @@ export async function POST(req) {
       return NextResponse.json({ error: 'Event not found.' }, { status: 404 });
     }
 
-    // Verify leader / co-leader / host / platform admin
-    let authorized = Boolean(
-      isPlatformAdminEmail(caller.email) ||
-        (event.host_id && event.host_id === caller.id)
+    // Verify leader / co-leader of primary or co-hosting community, or platform admin
+    let authorized = Boolean(isPlatformAdminEmail(caller.email));
+
+    const cohostIds = Array.isArray(event.cohost_community_ids)
+      ? event.cohost_community_ids.filter(Boolean)
+      : [];
+    const hostCommunityIds = Array.from(
+      new Set([event.community_id, ...cohostIds].filter(Boolean))
     );
 
-    const { data: community } = event.community_id
+    const { data: hostCommunities } = hostCommunityIds.length > 0
       ? await supabase
           .from('communities')
           .select('id, name, leader_id')
-          .eq('id', event.community_id)
-          .maybeSingle()
-      : { data: null };
+          .in('id', hostCommunityIds)
+      : { data: [] };
 
-    if (!authorized && community?.leader_id === caller.id) {
+    const community = (hostCommunities || []).find((c) => c.id === event.community_id) || null;
+
+    if (!authorized && (hostCommunities || []).some((c) => c.leader_id === caller.id)) {
       authorized = true;
     }
 
-    if (!authorized && event.community_id) {
-      const { data: mem } = await supabase
+    if (!authorized && hostCommunityIds.length > 0) {
+      const { data: mems } = await supabase
         .from('community_memberships')
         .select('role')
-        .eq('community_id', event.community_id)
-        .eq('user_id', caller.id)
-        .maybeSingle();
-      if (mem?.role === 'Leader' || mem?.role === 'Co-Leader') {
+        .in('community_id', hostCommunityIds)
+        .eq('user_id', caller.id);
+      if ((mems || []).some((m) => m.role === 'Leader' || m.role === 'Co-Leader')) {
         authorized = true;
       }
     }
@@ -147,20 +152,22 @@ export async function POST(req) {
     }`;
 
     await supabase.from('event_comments').insert({
+      id: `cmt_${randomUUID()}`,
       event_id: event.id,
-      user_id: caller.id,
+      author_id: caller.id,
       text: commentText,
     });
 
-    // Fetch confirmed attendees (members + guest RSVPs)
+    // Fetch confirmed attendees only (exclude declined, waitlist, pending_approval, cancelled)
     const { data: rsvps } = await supabase
       .from('event_rsvps')
-      .select('user_id, guest_name, guest_email, status')
+      .select('user_id, guest_name, status')
       .eq('event_id', event.id);
 
-    const confirmed = (rsvps || []).filter(
-      (r) => r.status !== 'declined' && r.status !== 'waitlist'
-    );
+    const confirmed = (rsvps || []).filter((r) => {
+      const st = String(r.status || '').toLowerCase();
+      return st === 'going' || st === 'checked_in';
+    });
 
     const attendeeUserIds = Array.from(
       new Set(confirmed.map((r) => r.user_id).filter((uid) => uid && uid !== caller.id))
@@ -179,7 +186,7 @@ export async function POST(req) {
         title: notifTitle,
         message: notifBody,
         link: `/events/${event.id}`,
-        read: false,
+        is_read: false,
       }));
       const { error: nErr } = await supabase.from('notifications').insert(notifRows);
       if (!nErr) notifiedCount = notifRows.length;
@@ -187,34 +194,45 @@ export async function POST(req) {
       // Best-effort push notifications
       await Promise.allSettled(
         attendeeUserIds.slice(0, 40).map((uid) =>
-          sendPushNotificationToUser(supabase, uid, {
-            title: notifTitle,
-            body: notifBody,
-            url: `/events/${event.id}`,
-          })
+          sendPushNotificationToUser(
+            uid,
+            {
+              title: notifTitle,
+              body: notifBody,
+              url: `/events/${event.id}`,
+            },
+            'events'
+          )
         )
       );
     }
 
-    // 2. Email alerts (registered attendees + guest RSVPs)
+    // 2. Email alerts (registered members + guest RSVPs via secure email RPC / profile metadata)
     const recipientEmails = new Map(); // email -> displayName
     if (attendeeUserIds.length > 0) {
       const { data: userRows } = await supabase
         .from('users')
-        .select('id, name, email, bio')
+        .select('id, name, bio, interests')
         .in('id', attendeeUserIds);
-      for (const u of userRows || []) {
-        const email = (u.email || extractInternalEmail(u.bio) || '').trim().toLowerCase();
-        if (email && email.includes('@') && !email.endsWith('@example.com')) {
-          recipientEmails.set(email, u.name || 'there');
-        }
-      }
-    }
-    for (const r of confirmed) {
-      const gEmail = String(r.guest_email || '').trim().toLowerCase();
-      if (gEmail && gEmail.includes('@') && !recipientEmails.has(gEmail)) {
-        recipientEmails.set(gEmail, r.guest_name || 'there');
-      }
+      const userById = new Map((userRows || []).map((u) => [u.id, u]));
+
+      await Promise.allSettled(
+        attendeeUserIds.slice(0, 60).map(async (uid) => {
+          const u = userById.get(uid);
+          let resolvedEmail = '';
+          try {
+            const { data: rpcEmail } = await supabase.rpc('get_user_email_by_id', { p_user_id: uid });
+            if (typeof rpcEmail === 'string') resolvedEmail = rpcEmail.trim().toLowerCase();
+          } catch {}
+          if (!resolvedEmail && u) {
+            resolvedEmail = String(extractInternalEmail(u) || '').trim().toLowerCase();
+          }
+          if (resolvedEmail && resolvedEmail.includes('@') && !resolvedEmail.endsWith('@example.com')) {
+            const guestRsvp = confirmed.find((r) => r.user_id === uid);
+            recipientEmails.set(resolvedEmail, u?.name || guestRsvp?.guest_name || 'there');
+          }
+        })
+      );
     }
 
     let emailedCount = 0;

@@ -40,7 +40,7 @@ export async function GET(request) {
       db.from('sponsors').select('*'),
       db.from('sponsorship_assignments').select('*'),
       db.from('communities').select('id, name'),
-      db.from('community_memberships').select('community_id'),
+      db.from('community_memberships').select('community_id, role'),
       db.from('events').select('id, community_id, date, status').eq('status', 'published').gte('date', sinceIso.slice(0, 10)),
       db.from('ai_discovery_events').select('event_type, community_id').gte('created_at', sinceIso),
       db.from('sponsor_analytics_events').select('sponsor_id, event_type').gte('created_at', sinceIso),
@@ -49,7 +49,9 @@ export async function GET(request) {
     const commById = new Map((communities || []).map((c) => [c.id, c.name]));
     const membersByComm = {};
     for (const m of memberships || []) {
-      if (m.community_id) membersByComm[m.community_id] = (membersByComm[m.community_id] || 0) + 1;
+      if (m.community_id && String(m.role || '').toLowerCase() !== 'pending') {
+        membersByComm[m.community_id] = (membersByComm[m.community_id] || 0) + 1;
+      }
     }
     const eventsByComm = {};
     for (const ev of recentEvents || []) {
@@ -64,8 +66,14 @@ export async function GET(request) {
 
     let sent = 0;
     let skippedNoEmail = 0;
+    let skippedInactive = 0;
 
     for (const sp of sponsors || []) {
+      const spStatus = String(sp.status || 'active').toLowerCase();
+      if (spStatus === 'cancelled' || spStatus === 'inactive' || spStatus === 'archived' || spStatus === 'declined') {
+        skippedInactive += 1;
+        continue;
+      }
       const contactEmail = String(sp.contact_email || sp.email || '').trim().toLowerCase();
       if (!contactEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
         skippedNoEmail += 1;
@@ -77,6 +85,7 @@ export async function GET(request) {
       const targetCommIds = isGlobal
         ? (communities || []).map((c) => c.id)
         : spAssigns.map((a) => a.target_id).filter(Boolean);
+      const targetCommSet = new Set(targetCommIds);
 
       const communityNames = isGlobal
         ? ['All Tunbridge Wells & Kent Communities']
@@ -89,6 +98,17 @@ export async function GET(request) {
       const profileViews = spTrack.filter((e) => e.event_type === 'profile_view' || e.event_type === 'badge_impression').length;
       const websiteClicks = spTrack.filter((e) => e.event_type === 'website_click' || e.event_type === 'perk_click').length;
 
+      const scopedAiRecs = isGlobal
+        ? totalAiRecs
+        : (aiEvents || []).filter(
+            (e) => targetCommSet.has(e.community_id) && ['mcp_search', 'mcp_event_details', 'mcp_communities'].includes(e.event_type)
+          ).length;
+      const scopedAiBookings = isGlobal
+        ? totalAiBookings
+        : (aiEvents || []).filter(
+            (e) => targetCommSet.has(e.community_id) && ['ai_rsvp_prepared', 'ai_rsvp_confirmed'].includes(e.event_type)
+          ).length;
+
       const report = buildSponsorImpactEmail({
         sponsorName: sp.name || 'Local Partner',
         monthLabel,
@@ -97,8 +117,8 @@ export async function GET(request) {
         eventsHosted,
         profileViews,
         websiteClicks,
-        aiRecommendations: totalAiRecs,
-        aiBookings: totalAiBookings,
+        aiRecommendations: scopedAiRecs,
+        aiBookings: scopedAiBookings,
       });
 
       if (resend) {
@@ -118,6 +138,7 @@ export async function GET(request) {
       monthLabel,
       sent,
       skippedNoEmail,
+      skippedInactive,
       totalAiRecs,
       totalAiBookings,
     });

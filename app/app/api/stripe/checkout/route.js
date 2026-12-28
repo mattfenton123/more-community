@@ -119,12 +119,36 @@ export async function POST(req) {
     } else if (type === 'subscription') {
       const { data: commData, error: commErr } = await supabase
         .from('communities')
-        .select('id, name, subscription_price, stripe_account_id')
+        .select('id, name, subscription_price, stripe_account_id, is_banned, is_private, visibility, require_approval, leader_id')
         .eq('id', communityId)
         .maybeSingle();
 
       if (commErr || !commData) {
         return NextResponse.json({ error: 'Community not found' }, { status: 404 });
+      }
+      if (commData.is_banned) {
+        return NextResponse.json({ error: 'This community is currently unavailable' }, { status: 403 });
+      }
+
+      const isRestrictedClub = Boolean(
+        commData.is_private ||
+          commData.visibility === 'private' ||
+          commData.visibility === 'invite-only' ||
+          commData.require_approval
+      );
+      if (isRestrictedClub && commData.leader_id !== userId && !isPlatformAdminEmail(authUser.email)) {
+        const { data: existingMem } = await supabase
+          .from('community_memberships')
+          .select('role')
+          .eq('community_id', communityId)
+          .eq('user_id', userId)
+          .maybeSingle();
+        if (!existingMem || String(existingMem.role || '').toLowerCase() === 'pending') {
+          return NextResponse.json(
+            { error: 'Please request and receive leader approval to join this community before starting a paid membership.' },
+            { status: 403 }
+          );
+        }
       }
 
       verifiedPrice = Number(commData.subscription_price || 0);
@@ -231,7 +255,7 @@ export async function POST(req) {
       // Event Ticket
       const { data: eventData, error: eventErr } = await supabase
         .from('events')
-        .select('id, title, ticket_price, community_id, status, max_capacity, cohost_community_ids')
+        .select('id, title, ticket_price, community_id, status, max_capacity, cohost_community_ids, description, require_emergency_contact')
         .eq('id', eventId)
         .maybeSingle();
 
@@ -240,6 +264,21 @@ export async function POST(req) {
       }
       if (eventData.status && eventData.status !== 'published') {
         return NextResponse.json({ error: 'Ticket sales are closed for this event' }, { status: 400 });
+      }
+
+      if (eventData.description && eventData.description.includes('[Host Approval Required]') && !isPlatformAdminEmail(authUser.email)) {
+        const { data: existingRsvp } = await supabase
+          .from('event_rsvps')
+          .select('status')
+          .eq('event_id', eventId)
+          .eq('user_id', userId)
+          .maybeSingle();
+        if (!existingRsvp || (existingRsvp.status !== 'going' && existingRsvp.status !== 'checked_in' && existingRsvp.status !== 'approved')) {
+          return NextResponse.json(
+            { error: 'This event requires host approval before purchasing a ticket.' },
+            { status: 403 }
+          );
+        }
       }
 
       verifiedPrice = Number(eventData.ticket_price || 0);

@@ -166,10 +166,20 @@ export async function logServerError({
     const safeStack = stack ? truncate(stack, 3000) : null;
     const safeRoute = route ? truncate(route, 250) : null;
     const safeUA = userAgent ? truncate(userAgent, 250) : null;
-    const safeMeta =
-      meta && typeof meta === 'object' && !Array.isArray(meta)
-        ? JSON.parse(scrubSecrets(JSON.stringify(meta)).slice(0, 1800) || '{}')
-        : {};
+    let safeMeta = {};
+    if (meta && typeof meta === 'object' && !Array.isArray(meta)) {
+      const scrubbed = scrubSecrets(JSON.stringify(meta));
+      if (scrubbed.length <= 1800) {
+        try {
+          safeMeta = JSON.parse(scrubbed);
+        } catch {
+          safeMeta = { raw: scrubbed.slice(0, 1600) };
+        }
+      } else {
+        // Safely truncate large metadata objects without breaking JSON parsing
+        safeMeta = { truncated: true, preview: scrubbed.slice(0, 1600) };
+      }
+    }
 
     const nowIso = new Date().toISOString();
     const fingerprint = buildErrorFingerprint(safeSource, safeRoute, safeMessage);

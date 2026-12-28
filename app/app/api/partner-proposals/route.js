@@ -278,7 +278,7 @@ export async function POST(req) {
     // Fetch proposer profile name & target communities
     const [{ data: proposerRow }, { data: targetComms }] = await Promise.all([
       supabaseAdmin.from('users').select('name').eq('id', authUser.id).maybeSingle(),
-      supabaseAdmin.from('communities').select('id, name, leader_id, location_name').in('id', targetIds),
+      supabaseAdmin.from('communities').select('id, name, leader_id, location_name, tags, external_links').in('id', targetIds),
     ]);
 
     const validComms = targetComms || [];
@@ -339,8 +339,21 @@ export async function POST(req) {
         });
       } else if (tier === 'network_sponsor') {
         // Multi-Chapter Network Sponsor (£99/mo Founding Rate — 80% (£79.20) to Founding Network Fund, 20% More)
-        // Single unified proposal sent to the Founding HQ leader covering ALL chapters in target_community_ids
-        const primaryCommId = validComms[0]?.id || singleCommunityId;
+        // Resolve the true Founding HQ root community (no parent= tag / parent_community_id) rather than arbitrary IN() return order
+        const getParentId = (comm) => {
+          const tags = Array.isArray(comm?.tags) ? comm.tags : [];
+          const cfgTag = tags.find((t) => typeof t === 'string' && t.startsWith('__cfg:')) || '';
+          const match = cfgTag.match(/(?:^|[,:])parent=([^,]+)/);
+          if (match?.[1]) return match[1].trim();
+          const links = Array.isArray(comm?.external_links) ? comm.external_links : [];
+          const settings = links.find((i) => i && i.__type === 'community_settings');
+          return settings?.parent_community_id || null;
+        };
+        const hqComm =
+          validComms.find((c) => !getParentId(c)) ||
+          validComms.find((c) => c.id === singleCommunityId) ||
+          validComms[0];
+        const primaryCommId = hqComm?.id || singleCommunityId;
         rowsToInsert.push({
           type: 'business_sponsor',
           status: 'pending',
@@ -453,8 +466,16 @@ export async function POST(req) {
       const notifTitle = isSponsor
         ? `🏪 New Sponsor Offer: ${prop.title}`
         : `🎓 New Workshop Pitch: ${prop.title}`;
+      const sponsorTierSummary =
+        prop.tier === 'town_supporter'
+          ? '£49/mo Town Spotlight'
+          : prop.tier === 'network_sponsor'
+            ? '£99/mo · £79.20/mo to network fund'
+            : prop.tier === 'club_headline'
+              ? '£49/mo · £39.20/mo to club fund'
+              : `£${Number(prop.monthly_amount || 15)}/mo · £${Number(prop.leader_cut || 12)}/mo to club fund`;
       const notifMsg = isSponsor
-        ? `${prop.title} wants to sponsor ${targetComm?.name || 'your club'} (${prop.tier === 'town_supporter' ? '£49/mo Town Supporter' : '£15/mo · £12/mo to club fund'}). Tap to review & approve.`
+        ? `${prop.title} wants to sponsor ${targetComm?.name || 'your club'} (${sponsorTierSummary}). Tap to review & approve.`
         : `${prop.proposer_name} pitched "${prop.title}" to ${targetComm?.name || 'your club'} (£${prop.session_details?.ticketPrice || 0} ticket · £${prop.session_details?.clubCut || 0}/ticket to club fund).`;
       const notifLink = `/dashboard?community=${encodeURIComponent(prop.community_id)}&open=pitches`;
 

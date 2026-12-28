@@ -126,8 +126,11 @@ export async function GET(request, { params }) {
     lines.push(`DTEND:${formatIcsDate(endTime)}`);
     lines.push(`SUMMARY:${escapeIcsText(`${isCancelled ? '[Cancelled] ' : ''}${event.title}`)}`);
     
+    const isSecretLocation = Boolean(
+      event.description && event.description.includes('[Host Approval Required]')
+    );
     let desc = `${event.description || ''}\n\n`;
-    if (event.meetingPoint) {
+    if (event.meetingPoint && !isSecretLocation) {
       desc += `Meeting Point: ${event.meetingPoint}\n`;
     }
     if (event.ticketPrice > 0) {
@@ -138,7 +141,10 @@ export async function GET(request, { params }) {
     
     lines.push(`DESCRIPTION:${escapeIcsText(desc)}`);
     if (event.location) {
-      lines.push(`LOCATION:${escapeIcsText(cleanLocationName(event.location))}`);
+      const displayLoc = isSecretLocation
+        ? 'Exact location revealed once RSVP is approved'
+        : cleanLocationName(event.location);
+      lines.push(`LOCATION:${escapeIcsText(displayLoc)}`);
     }
     lines.push(`URL:${eventUrl}`);
     lines.push(`STATUS:${isCancelled ? 'CANCELLED' : 'CONFIRMED'}`);

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { isPlatformAdminEmail } from '../../../../src/lib/adminAuth';
 import { checkRateLimit } from '../../../../src/lib/rateLimit';
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co';
@@ -88,20 +89,10 @@ export async function PUT(req) {
     const token = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
     const cronSecret = process.env.CRON_SECRET;
 
-    const ADMIN_EMAILS = [
-      'msf199@hotmail.com',
-      'mattfenton123@gmail.com',
-      'matthewfenton123@gmail.com',
-      'matt@inspiredventures.co.uk',
-      'alex@maorecommunity.co.uk',
-      'alex@morecommunity.co.uk',
-      'matt@morecommunity.app',
-      'alex@morecommunity.app',
-    ];
     let authorized = Boolean(cronSecret && token && token === cronSecret);
     if (!authorized && token) {
       const { data } = await supabase.auth.getUser(token);
-      if (data?.user?.email && ADMIN_EMAILS.includes(data.user.email.toLowerCase())) {
+      if (data?.user?.email && isPlatformAdminEmail(data.user.email)) {
         authorized = true;
       }
     }
@@ -178,14 +169,43 @@ export async function PATCH(req) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
     const { data: authData } = await supabase.auth.getUser(token);
-    if (!authData?.user?.id) {
+    const caller = authData?.user;
+    if (!caller?.id) {
       return NextResponse.json({ error: 'Invalid session' }, { status: 401 });
     }
+
+    const rl = checkRateLimit(`semantic_patch_${caller.id}`, 15, 60 * 1000);
+    if (!rl.success) {
+      return NextResponse.json({ error: 'Too many indexing requests. Please wait a moment.' }, { status: 429 });
+    }
+
+    const isAdmin = isPlatformAdminEmail(caller.email);
+    const canManageCommunity = async (cid) => {
+      if (!cid) return false;
+      if (isAdmin) return true;
+      const [{ data: cRow }, { data: mRow }] = await Promise.all([
+        supabase.from('communities').select('leader_id').eq('id', cid).maybeSingle(),
+        supabase
+          .from('community_memberships')
+          .select('role')
+          .eq('community_id', cid)
+          .eq('user_id', caller.id)
+          .maybeSingle(),
+      ]);
+      return Boolean(
+        cRow?.leader_id === caller.id ||
+          mRow?.role === 'Leader' ||
+          mRow?.role === 'Co-Leader'
+      );
+    };
 
     const { communityId, eventId, eventIds } = await req.json().catch(() => ({}));
     let updated = 0;
 
     if (communityId) {
+      if (!(await canManageCommunity(communityId))) {
+        return NextResponse.json({ error: 'Forbidden: Only community leaders can update search embeddings.' }, { status: 403 });
+      }
       const { data: c } = await supabase
         .from('communities')
         .select('id, name, category, tags, description, location_name')
@@ -207,17 +227,26 @@ export async function PATCH(req) {
     }
 
     const idsToEmbed = Array.isArray(eventIds)
-      ? eventIds.slice(0, 20)
+      ? eventIds.slice(0, 12)
       : eventId
         ? [eventId]
         : [];
+    const managedCache = new Map();
     for (const eid of idsToEmbed) {
       const { data: ev } = await supabase
         .from('events')
-        .select('id, title, description, location')
+        .select('id, title, description, location, community_id')
         .eq('id', eid)
         .maybeSingle();
       if (ev) {
+        let allowed = isAdmin;
+        if (!allowed && ev.community_id) {
+          if (!managedCache.has(ev.community_id)) {
+            managedCache.set(ev.community_id, await canManageCommunity(ev.community_id));
+          }
+          allowed = managedCache.get(ev.community_id);
+        }
+        if (!allowed) continue;
         const doc = [ev.title, ev.description, ev.location].filter(Boolean).join(' — ');
         const vec = await generateEmbedding(doc, 'RETRIEVAL_DOCUMENT');
         if (vec) {

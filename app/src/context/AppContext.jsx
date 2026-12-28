@@ -2385,32 +2385,63 @@ export function AppProvider({ children }) {
     return await sendEventReminderAction(eventId, customMessage, token);
   };
 
-  // ─── Offline Trail Mode Check-in & Queue ─────────────────────────
+  // ─── Offline Trail Mode Check-in & Walk-In Queue ─────────────────────────
   const flushOfflineCheckinQueue = async () => {
     if (typeof window === 'undefined') return 0;
     try {
-      const raw = localStorage.getItem('more_offline_checkin_queue');
-      const queue = raw ? JSON.parse(raw) : [];
-      if (!Array.isArray(queue) || queue.length === 0) return 0;
-
-      let syncedCount = 0;
-      const remaining = [];
       const token = await getActiveToken();
       if (!token) return 0;
 
-      for (const item of queue) {
-        try {
-          const checkedVal = item.checkedIn !== undefined ? Boolean(item.checkedIn) : true;
-          await checkInAttendeeAction(item.eventId, item.userId, checkedVal, token, {
-            collectCash: Boolean(item.collectCash),
-          });
-          syncedCount++;
-        } catch (e) {
-          remaining.push(item);
+      let syncedCount = 0;
+
+      // 1. Flush offline member check-ins
+      const rawCheckins = localStorage.getItem('more_offline_checkin_queue');
+      const checkinQueue = rawCheckins ? JSON.parse(rawCheckins) : [];
+      if (Array.isArray(checkinQueue) && checkinQueue.length > 0) {
+        const remainingCheckins = [];
+        for (const item of checkinQueue) {
+          try {
+            const checkedVal = item.checkedIn !== undefined ? Boolean(item.checkedIn) : true;
+            await checkInAttendeeAction(item.eventId, item.userId, checkedVal, token, {
+              collectCash: Boolean(item.collectCash),
+            });
+            syncedCount++;
+          } catch {
+            remainingCheckins.push(item);
+          }
         }
+        localStorage.setItem('more_offline_checkin_queue', JSON.stringify(remainingCheckins));
       }
 
-      localStorage.setItem('more_offline_checkin_queue', JSON.stringify(remaining));
+      // 2. Flush offline walk-in guest registrations recorded in RollCallModal
+      const rawWalkIns = localStorage.getItem('more_offline_walkin_guest_queue');
+      const walkInQueue = rawWalkIns ? JSON.parse(rawWalkIns) : [];
+      let syncedWalkIns = 0;
+      if (Array.isArray(walkInQueue) && walkInQueue.length > 0) {
+        const remainingWalkIns = [];
+        for (const item of walkInQueue) {
+          try {
+            const res = await fetch('/api/events/guest-rsvp', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify(item),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            syncedCount++;
+            syncedWalkIns++;
+          } catch {
+            remainingWalkIns.push(item);
+          }
+        }
+        localStorage.setItem('more_offline_walkin_guest_queue', JSON.stringify(remainingWalkIns));
+      }
+
+      if (syncedWalkIns > 0 && typeof refreshData === 'function') {
+        refreshData().catch(() => {});
+      }
       return syncedCount;
     } catch (err) {
       console.warn('Could not flush offline checkin queue:', err);

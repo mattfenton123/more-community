@@ -10,6 +10,7 @@ import { FeedProvider } from '../src/context/FeedContext';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { ToastProvider } from '../src/components/Toast';
 import BottomNav from '../src/components/BottomNav';
+import { supabase } from '../src/lib/supabaseClient';
 import { reportClientError } from '../src/lib/clientMonitoring';
 import { initPwaInstallListener } from '../src/lib/pwaInstall';
 
@@ -356,6 +357,9 @@ function MainLayout({ children }) {
   const hideTabBar = currentPath === '/login' || currentPath === '/dev-login' || currentPath === '/onboarding' || currentPath === '/auth/callback' || isChatRoom;
   const isDesktopFriendly = true;
 
+  const isCommunityAdminRoute = Boolean(
+    currentPath?.startsWith('/community/') && currentPath?.endsWith('/admin')
+  );
   const isPublicRoute = Boolean(
     currentPath === '/' ||
     currentPath === '/login' ||
@@ -365,8 +369,10 @@ function MainLayout({ children }) {
     currentPath === '/events' ||
     currentPath === '/invite' ||
     currentPath === '/update-password' ||
+    currentPath === '/leaderboard' ||
     currentPath?.startsWith('/events/') ||
-    currentPath?.startsWith('/community/') ||
+    (currentPath?.startsWith('/community/') && !isCommunityAdminRoute) ||
+    currentPath?.startsWith('/network/') ||
     currentPath?.startsWith('/legal/') ||
     currentPath === '/experiences' ||
     currentPath === '/partner' ||
@@ -379,7 +385,9 @@ function MainLayout({ children }) {
     if (authLoading || appLoading) return;
 
     if (!authUser && !isPublicRoute) {
-      const redirectUrl = currentPath && currentPath !== '/' ? `/login?redirect=${encodeURIComponent(currentPath)}` : '/login';
+      const searchStr = typeof window !== 'undefined' ? window.location.search || '' : '';
+      const fullTarget = currentPath && currentPath !== '/' ? `${currentPath}${searchStr}` : '';
+      const redirectUrl = fullTarget ? `/login?redirect=${encodeURIComponent(fullTarget)}` : '/login';
       router.push(redirectUrl);
       return;
     }
@@ -388,6 +396,26 @@ function MainLayout({ children }) {
       router.push('/onboarding');
     }
   }, [authUser, user, authLoading, appLoading, currentPath, isPublicRoute, router]);
+
+  // Enforce TOTP 2FA (aal2) across all protected routes when the user has an enrolled verified MFA factor
+  useEffect(() => {
+    if (authLoading || !authUser || isPublicRoute) return;
+    let cancelled = false;
+    supabase.auth.mfa
+      .getAuthenticatorAssuranceLevel()
+      .then(({ data }) => {
+        if (cancelled) return;
+        if (data?.currentLevel === 'aal1' && data?.nextLevel === 'aal2') {
+          const searchStr = typeof window !== 'undefined' ? window.location.search || '' : '';
+          const target = currentPath ? `${currentPath}${searchStr}` : '/app';
+          router.replace(`/login?mfa=1&redirect=${encodeURIComponent(target)}`);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser, authLoading, isPublicRoute, currentPath, router]);
 
   useEffect(() => {
     initPwaInstallListener();

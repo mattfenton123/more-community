@@ -206,9 +206,14 @@ export default function RollCallModal({ event, onClose }) {
   const refreshQueueCount = () => {
     if (typeof window === 'undefined') return;
     try {
-      const raw = localStorage.getItem('more_offline_checkin_queue');
-      const queue = raw ? JSON.parse(raw) : [];
-      setQueuedCount(Array.isArray(queue) ? queue.length : 0);
+      const rawCheckins = localStorage.getItem('more_offline_checkin_queue');
+      const checkinQueue = rawCheckins ? JSON.parse(rawCheckins) : [];
+      const rawWalkIns = localStorage.getItem('more_offline_walkin_guest_queue');
+      const walkInQueue = rawWalkIns ? JSON.parse(rawWalkIns) : [];
+      const count =
+        (Array.isArray(checkinQueue) ? checkinQueue.length : 0) +
+        (Array.isArray(walkInQueue) ? walkInQueue.length : 0);
+      setQueuedCount(count);
     } catch {
       setQueuedCount(0);
     }
@@ -1807,6 +1812,7 @@ export default function RollCallModal({ event, onClose }) {
                           queuedAt: new Date().toISOString(),
                         });
                         localStorage.setItem(key, JSON.stringify(existing));
+                        refreshQueueCount();
                         toast.info('Saved Offline 📶', `${cleanN} queued as walk-in — sync once back in signal.`);
                         setGuestWalkInName('');
                         setGuestWalkInEmail('');

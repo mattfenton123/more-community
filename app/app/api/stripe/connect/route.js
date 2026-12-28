@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { checkRateLimit } from '../../../../src/lib/rateLimit';
+import { isPlatformAdminEmail } from '../../../../src/lib/adminAuth';
 
 const stripeKey = (process.env.STRIPE_SECRET_KEY || '').trim();
 const isLiveKey = Boolean(stripeKey && (stripeKey.startsWith('sk_live_') || stripeKey.startsWith('rk_live_')));
@@ -17,19 +18,6 @@ const hasPublishableKey = Boolean(
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QMPEXQKfkPDK1XktnEOIDQ_Fhs_p7rQ';
 const supabase = createClient(supabaseUrl, supabaseKey);
-
-const ADMIN_EMAILS = [
-  'msf199@hotmail.com',
-  'mattfenton123@gmail.com',
-  'matthewfenton123@gmail.com',
-  'matt@inspiredventures.co.uk',
-  'alex@maorecommunity.co.uk',
-  'alex@morecommunity.co.uk',
-  'matt@morecommunity.app',
-  'alex@morecommunity.app',
-];
-
-const isPlatformAdminEmail = (email) => Boolean(email && ADMIN_EMAILS.includes(String(email).toLowerCase()));
 
 function appendAccountIdParam(rawUrl, accountId) {
   const parsed = new URL(rawUrl);
@@ -328,25 +316,24 @@ export async function GET(req) {
       return NextResponse.json({ error: 'Missing accountId' }, { status: 400 });
     }
 
-    // Verify caller manages the community owning this Stripe account (or is platform admin)
+    // Verify caller manages at least one community owning this Stripe account (or is platform admin)
     if (!isPlatformAdminEmail(authUser.email)) {
-      const { data: comm } = await supabase
+      const { data: comms } = await supabase
         .from('communities')
         .select('id, leader_id')
-        .eq('stripe_account_id', accountId)
-        .maybeSingle();
-      if (!comm) {
+        .eq('stripe_account_id', accountId);
+      if (!comms || comms.length === 0) {
         return NextResponse.json({ error: 'Account not found' }, { status: 404 });
       }
-      let allowed = comm.leader_id === authUser.id;
+      let allowed = comms.some((c) => c.leader_id === authUser.id);
       if (!allowed) {
-        const { data: mem } = await supabase
+        const commIds = comms.map((c) => c.id);
+        const { data: mems } = await supabase
           .from('community_memberships')
           .select('role')
-          .eq('community_id', comm.id)
-          .eq('user_id', authUser.id)
-          .maybeSingle();
-        allowed = mem?.role === 'Leader' || mem?.role === 'Co-Leader';
+          .in('community_id', commIds)
+          .eq('user_id', authUser.id);
+        allowed = (mems || []).some((m) => m.role === 'Leader' || m.role === 'Co-Leader');
       }
       if (!allowed) {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });

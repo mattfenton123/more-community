@@ -159,7 +159,7 @@ export default function CarpoolHub({ event, user, isAttendee = false, community,
   const handleReserve = async (carpool) => {
     if (!user?.id) {
       toast.info('Sign in required', 'Please sign in to reserve a carpool seat.');
-      router.push(`/login?redirect=/events/${event?.id}#carpool`);
+      router.push(`/login?redirect=${encodeURIComponent(`/events/${event?.id}#carpool`)}`);
       return;
     }
     

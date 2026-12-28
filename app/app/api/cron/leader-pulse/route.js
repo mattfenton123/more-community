@@ -45,10 +45,11 @@ export async function GET(req) {
     const minIntervalMs = 5 * 24 * 60 * 60 * 1000;
     const sevenDaysAgoIso = new Date(sevenDaysAgoMs).toISOString().slice(0, 10);
 
-    const [commsRes, memsRes, eventsRes, rsvpsRes, usersRes, prefsRes] = await Promise.all([
-      supabase.from('communities').select('id, name, leader_id, members, status, tags, external_links'),
-      supabase.from('community_memberships').select('community_id, user_id, role, created_at'),
+    const [commsRes, memsRes, eventsRes, allEventsRes, rsvpsRes, usersRes, prefsRes] = await Promise.all([
+      supabase.from('communities').select('id, name, leader_id, members, is_banned, tags, external_links'),
+      supabase.from('community_memberships').select('community_id, user_id, role, joined_at'),
       supabase.from('events').select('id, title, date, time, location, community_id, status').neq('status', 'cancelled').gte('date', sevenDaysAgoIso),
+      supabase.from('events').select('id, community_id, status').neq('status', 'cancelled'),
       supabase.from('event_rsvps').select('event_id, user_id, status, created_at').in('status', ['going', 'checked_in']),
       supabase.from('users').select('id, name, is_suspended'),
       supabase.from('user_email_preferences').select('user_id, weekly_digest_opt_in, leader_pulse_last_sent_at, unsubscribe_token'),
@@ -57,15 +58,17 @@ export async function GET(req) {
     if (commsRes.error) throw commsRes.error;
     if (memsRes.error) throw memsRes.error;
 
-    // Exclude system network and non-hosted (draft / directory) listings from weekly leader pulse
+    // Exclude system network, banned, and non-hosted (draft / directory) listings from weekly leader pulse
     const communities = (commsRes.data || []).filter((c) => {
-      if (!c.id || c.id === 'more-leaders-network') return false;
+      if (!c.id || c.id === 'more-leaders-network' || c.is_banned) return false;
       const tags = Array.isArray(c.tags) ? c.tags : [];
       const cfg = tags.find((t) => typeof t === 'string' && t.startsWith('__cfg:')) || '';
       if (cfg.includes('mode=draft') || cfg.includes('mode=directory')) return false;
       return true;
     });
-    const memberships = memsRes.data || [];
+    const memberships = (memsRes.data || []).filter(
+      (m) => String(m.role || '').toLowerCase() !== 'pending'
+    );
     const events = (eventsRes.data || []).filter((e) => {
       const st = String(e.status || '').toLowerCase();
       return st !== 'cancelled' && st !== 'draft' && st !== 'proposed';
@@ -77,7 +80,14 @@ export async function GET(req) {
     const rsvpCountByEvent = new Map();
     const rsvpsByEvent = new Map();
     const earliestRsvpByCommUser = new Map();
-    const eventCommMap = new Map(events.map((e) => [e.id, e.community_id]));
+    const eventCommMap = new Map(
+      (allEventsRes.data || [])
+        .filter((e) => {
+          const st = String(e.status || '').toLowerCase();
+          return st !== 'cancelled' && st !== 'draft' && st !== 'proposed';
+        })
+        .map((e) => [e.id, e.community_id])
+    );
 
     for (const r of rsvps) {
       rsvpCountByEvent.set(r.event_id, (rsvpCountByEvent.get(r.event_id) || 0) + 1);
@@ -104,7 +114,7 @@ export async function GET(req) {
       const cMems = memberships.filter((m) => m.community_id === c.id);
       const totalMembers = Math.max(cMems.length, Number(c.members || 0), 1);
       const newMembers7d = cMems.filter((m) => {
-        const ts = m.created_at ? new Date(m.created_at).getTime() : 0;
+        const ts = m.joined_at ? new Date(m.joined_at).getTime() : 0;
         return ts >= sevenDaysAgoMs;
       }).length;
 

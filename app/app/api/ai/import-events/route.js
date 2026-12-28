@@ -299,7 +299,7 @@ function extractJsonLdEventsFromHtml(html) {
 
 // --- 3. Hardened Gemini Extractor (Plain Text, Webpage Fallback, or Flyer Image) ---
 async function extractEventsWithGemini({ text = '', imageBase64 = '', imageMimeType = '' }) {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY;
   if (!apiKey) {
     throw new Error('AI extraction is temporarily unavailable (missing server key).');
   }
@@ -345,7 +345,7 @@ async function extractEventsWithGemini({ text = '', imageBase64 = '', imageMimeT
           generationConfig: {
             temperature: 0.1,
             responseMimeType: 'application/json',
-            thinkingConfig: { thinkingBudget: 0 },
+            thinkingConfig: { thinkingLevel: 'minimal' },
           },
         }),
       }
@@ -356,7 +356,14 @@ async function extractEventsWithGemini({ text = '', imageBase64 = '', imageMimeT
       throw new Error(json?.error?.message || `AI extraction failed (${res.status}).`);
     }
 
-    const rawText = json?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const responseParts = json?.candidates?.[0]?.content?.parts || [];
+    const rawText =
+      responseParts
+        .filter((p) => !p?.thought && typeof p?.text === 'string')
+        .map((p) => p.text)
+        .join('') ||
+      responseParts[0]?.text ||
+      '';
     const parsed = JSON.parse(rawText);
     const arr = Array.isArray(parsed?.events) ? parsed.events : [];
     return arr

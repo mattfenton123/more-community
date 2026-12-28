@@ -129,12 +129,25 @@ export async function POST(request) {
     }
     const isLeaderCaller = await isEventLeaderOrAdmin(db, authUser, event);
 
-    // Require leader/admin authentication for walk-in recording, immediate check-in, or recording paid cash
-    const wantsPrivilegedWalkIn = Boolean(isWalkIn || checkInNow || paymentMethod === 'cash_paid');
+    // Require leader/admin authentication for recording paid cash or leader-mode walk-ins.
+    // Self-service Door QR walk-ins (?walkin=1, waiverRecordedBy === 'self_qr') are allowed for guests
+    // on public events (never cash_paid) and still go through all eligibility, capacity, ICE & waiver checks.
+    const isSelfQrWalkIn = Boolean(
+      isWalkIn && waiverRecordedBy === 'self_qr' && paymentMethod !== 'cash_paid'
+    );
+    const wantsPrivilegedWalkIn = Boolean(
+      paymentMethod === 'cash_paid' || ((isWalkIn || checkInNow) && !isSelfQrWalkIn)
+    );
     if (wantsPrivilegedWalkIn && !isLeaderCaller) {
       return NextResponse.json(
         { error: 'Leader authentication is required to record walk-ins or check attendees in.' },
         { status: 403 }
+      );
+    }
+    if (isSelfQrWalkIn && !isLeaderCaller && !waiverAccepted) {
+      return NextResponse.json(
+        { error: 'Please accept the safety & participation waiver before checking in at the door.' },
+        { status: 400 }
       );
     }
 
@@ -179,7 +192,7 @@ export async function POST(request) {
           { status: 403 }
         );
       }
-      if (Number(event.ticket_price || 0) > 0) {
+      if (Number(event.ticket_price || 0) > 0 && !(isSelfQrWalkIn && paymentMethod === 'cash_pending')) {
         return NextResponse.json(
           { error: 'Please sign in to purchase a ticket for this paid event.' },
           { status: 400 }
@@ -208,12 +221,14 @@ export async function POST(request) {
     }
 
     const waiverAcceptedAt = waiverAccepted ? new Date().toISOString() : null;
-    const isCashPayment = isLeaderCaller && (paymentMethod === 'cash_paid' || paymentMethod === 'cash_pending');
+    const isCashPayment =
+      (isLeaderCaller && (paymentMethod === 'cash_paid' || paymentMethod === 'cash_pending')) ||
+      (isSelfQrWalkIn && paymentMethod === 'cash_pending' && Number(event.ticket_price || 0) > 0);
     const numericCash = Number(cashAmount) || Number(event.ticket_price) || 0;
     const paymentSummary =
       isLeaderCaller && paymentMethod === 'cash_paid'
         ? `Cash Paid (£${numericCash})`
-        : isLeaderCaller && paymentMethod === 'cash_pending'
+        : isCashPayment && paymentMethod === 'cash_pending'
           ? `Cash Due at Door (£${numericCash})`
           : 'Free / Complimentary';
 
@@ -256,6 +271,10 @@ export async function POST(request) {
       const { error: userErr } = await db.from('users').insert(userPayload);
       if (userErr) {
         console.error('[GuestRSVP] Error creating user record:', userErr.message);
+        return NextResponse.json(
+          { error: 'Could not register attendee profile. Please try again.' },
+          { status: 500 }
+        );
       } else if (hasServiceRole) {
         const { error: idxErr } = await db.rpc('register_guest_email', {
           p_user_id: guestId,
@@ -268,12 +287,23 @@ export async function POST(request) {
     }
 
     // 3. Insert or update RSVP in public.event_rsvps
-    const shouldCheckIn = Boolean(isLeaderCaller && (checkInNow || isWalkIn));
+    // Self-QR door check-in sets checked_in=true only within ±24h of event date so future links can't pre-check-in.
+    let isNearEventDay = false;
+    if (event.date) {
+      const evTs = Date.parse(`${event.date}T12:00:00Z`);
+      if (!Number.isNaN(evTs)) {
+        isNearEventDay = Math.abs(Date.now() - evTs) <= 36 * 60 * 60 * 1000;
+      }
+    }
+    const shouldCheckIn = Boolean(
+      (isLeaderCaller && (checkInNow || isWalkIn)) ||
+        (isSelfQrWalkIn && checkInNow && isNearEventDay)
+    );
     const resolvedTicketType = isCashPayment ? 'cash_on_arrival' : 'free';
     const rsvpAnswerNote = [
       answer ? String(answer).trim().slice(0, 500) : '',
       isLeaderCaller && isWalkIn && paymentMethod === 'cash_paid' ? `Cash Paid (£${numericCash})` : '',
-      isLeaderCaller && isWalkIn && paymentMethod === 'cash_pending' ? `Cash Pending (£${numericCash})` : '',
+      isCashPayment && paymentMethod === 'cash_pending' ? `Cash Pending (£${numericCash})` : '',
       waiverAcceptedAt ? 'Waiver Confirmed' : '',
     ]
       .filter(Boolean)
@@ -323,6 +353,10 @@ export async function POST(request) {
       }
       if (rsvpErr) {
         console.error('[GuestRSVP] Error creating RSVP record:', rsvpErr.message);
+        return NextResponse.json(
+          { error: 'Could not save your RSVP right now. Please try again.' },
+          { status: 500 }
+        );
       }
     }
 
@@ -391,10 +425,17 @@ export async function POST(request) {
             interests: [`__profile_meta:${JSON.stringify(plusOneMeta)}`]
           });
           if (!plusOneErr && hasServiceRole) {
-            await db.rpc('register_guest_email', {
-              p_user_id: plusOneId,
-              p_email: plusOneData.email,
-            }).catch(() => {});
+            try {
+              const { error: plusOneIdxErr } = await db.rpc('register_guest_email', {
+                p_user_id: plusOneId,
+                p_email: plusOneData.email,
+              });
+              if (plusOneIdxErr) {
+                console.warn('[GuestRSVP] +1 email index warning:', plusOneIdxErr.message);
+              }
+            } catch (plusOneRpcErr) {
+              console.warn('[GuestRSVP] +1 email index exception:', plusOneRpcErr?.message || plusOneRpcErr);
+            }
           }
         }
 

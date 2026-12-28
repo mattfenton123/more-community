@@ -29,6 +29,7 @@ import {
   computeWaiverVersion,
 } from './communityExtras';
 import { ADMIN_EMAILS, isPlatformAdminEmail } from './adminAuth';
+import { checkRateLimit } from './rateLimit';
 
 /**
  * Inserts in-app notification rows without ever throwing on failure.
@@ -288,12 +289,12 @@ export async function sendMessageAction(messageData, token) {
   
   // --- WhatsApp Broadcast (Outbound Sync) ---
   try {
-    const { data: community } = await supabaseAdmin.from('communities').select('whatsapp_group_id').eq('id', messageData.communityId).single();
+    const { data: community } = await supabaseAdmin.from('communities').select('whatsapp_group').eq('id', messageData.communityId).maybeSingle();
     
-    if (community?.whatsapp_group_id && process.env.WHATSAPP_ACCESS_TOKEN) {
+    if (community?.whatsapp_group && process.env.WHATSAPP_ACCESS_TOKEN) {
       const WHATSAPP_PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID;
       const WHATSAPP_ACCESS_TOKEN = process.env.WHATSAPP_ACCESS_TOKEN;
-      const targetGroupId = community.whatsapp_group_id;
+      const targetGroupId = community.whatsapp_group;
 
       // 2. Fetch the sender's name to attribute the message
       const { data: user } = await supabaseAdmin.from('users').select('name').eq('id', messageData.authorId).single();
@@ -1793,7 +1794,7 @@ export async function checkInAttendeeAction(eventId, targetUserId, checkedIn = t
 
   const { data: event } = await supabaseAdmin
     .from('events')
-    .select('id, community_id, cohost_community_ids, ticket_price')
+    .select('id, community_id, cohost_community_ids, ticket_price, status, max_capacity, description, require_emergency_contact')
     .eq('id', eventId)
     .maybeSingle();
   if (!event) throw new Error("Event not found");
@@ -1812,6 +1813,9 @@ export async function checkInAttendeeAction(eventId, targetUserId, checkedIn = t
   }
 
   if (!isManager && isSelfCheckIn) {
+    if (event.status && event.status !== 'published') {
+      throw new Error("Check-in is closed for this event.");
+    }
     const { data: existing } = await supabaseAdmin
       .from('event_rsvps')
       .select('status, payment_status, ticket_type')
@@ -1824,6 +1828,69 @@ export async function checkInAttendeeAction(eventId, targetUserId, checkedIn = t
     }
     if (existing?.status === 'pending_approval' || existing?.status === 'waitlist') {
       throw new Error("Your RSVP must be confirmed before checking in.");
+    }
+
+    const alreadyConfirmed = existing?.status === 'going' || existing?.status === 'checked_in';
+    if (!alreadyConfirmed) {
+      // Self-service door QR check-in without a prior confirmed RSVP must satisfy ALL standard RSVP gates
+      if (event.description && event.description.includes('[Host Approval Required]')) {
+        throw new Error("This event requires host approval before you can check in.");
+      }
+      if (event.community_id) {
+        const { data: commRow } = await supabaseAdmin
+          .from('communities')
+          .select('id, is_private, visibility, is_banned, leader_id, external_links')
+          .eq('id', event.community_id)
+          .maybeSingle();
+        if (commRow?.is_banned) throw new Error("This community is currently unavailable.");
+        const isPrivateComm = Boolean(
+          commRow && (commRow.is_private || commRow.visibility === 'private' || commRow.visibility === 'invite-only')
+        );
+        if (isPrivateComm && commRow.leader_id !== caller.id && !isAdminUser(caller)) {
+          const checkIds = [event.community_id, ...(Array.isArray(event.cohost_community_ids) ? event.cohost_community_ids : [])].filter(Boolean);
+          const { data: mems } = await supabaseAdmin
+            .from('community_memberships')
+            .select('role')
+            .eq('user_id', caller.id)
+            .in('community_id', checkIds);
+          if (!(mems || []).some((m) => m.role && String(m.role).toLowerCase() !== 'pending')) {
+            throw new Error("Join this private community before checking in to its events.");
+          }
+        }
+        const commLinks = Array.isArray(commRow?.external_links) ? commRow.external_links : [];
+        const commSettings = commLinks.find((i) => i && i.__type === 'community_settings') || {};
+        const enabledMods = Array.isArray(commSettings.enabled_modules) ? commSettings.enabled_modules : [];
+        if (commSettings.require_waiver || enabledMods.includes('waiver')) {
+          const { data: sig } = await supabaseAdmin
+            .from('community_waiver_signatures')
+            .select('user_id')
+            .match({ community_id: event.community_id, user_id: caller.id })
+            .maybeSingle();
+          if (!sig) {
+            throw new Error("Please sign the club safety waiver on the event page before checking in.");
+          }
+        }
+      }
+      if (event.require_emergency_contact || (event.description && event.description.includes('[Emergency Contact Required]'))) {
+        const { data: ec } = await supabaseAdmin
+          .from('event_rsvp_emergency_contacts')
+          .select('user_id')
+          .match({ event_id: eventId, user_id: caller.id })
+          .maybeSingle();
+        if (!ec) {
+          throw new Error("Please add an emergency contact on the event page before checking in.");
+        }
+      }
+      if (event.max_capacity && Number(event.max_capacity) > 0) {
+        const { count: goingCount } = await supabaseAdmin
+          .from('event_rsvps')
+          .select('user_id', { count: 'exact', head: true })
+          .eq('event_id', eventId)
+          .in('status', ['going', 'checked_in']);
+        if ((goingCount || 0) >= Number(event.max_capacity)) {
+          throw new Error("This event is at full capacity. Please ask the host at the door.");
+        }
+      }
     }
   }
 
@@ -2766,16 +2833,40 @@ export async function notifyCommunityLeadersAction(communityId, { title, message
   const caller = await verifyUser(token);
   if (!communityId || !title) throw new Error("Missing community notification details");
 
-  const [{ data: comm }, { data: managers }] = await Promise.all([
-    supabaseAdmin.from('communities').select('id, name, leader_id').eq('id', communityId).maybeSingle(),
+  // Rate limit per user + community (max 5 alerts per 15 minutes) to prevent notification & Web Push flooding
+  const rl = checkRateLimit(`notify_leaders_${caller.id}_${communityId}`, 5, 15 * 60 * 1000);
+  if (!rl.success) {
+    throw new Error('Too many notifications sent recently. Please wait a few minutes.');
+  }
+
+  const [{ data: comm }, { data: managers }, { data: callerMem }] = await Promise.all([
+    supabaseAdmin.from('communities').select('id, name, leader_id, is_private, visibility').eq('id', communityId).maybeSingle(),
     supabaseAdmin
       .from('community_memberships')
       .select('user_id, role')
       .eq('community_id', communityId)
       .in('role', ['Leader', 'Co-Leader']),
+    supabaseAdmin
+      .from('community_memberships')
+      .select('role')
+      .match({ community_id: communityId, user_id: caller.id })
+      .maybeSingle(),
   ]);
 
   if (!comm) throw new Error("Community not found");
+
+  const isPrivilegedCaller =
+    isAdminUser(caller) ||
+    comm.leader_id === caller.id ||
+    (callerMem?.role && String(callerMem.role).toLowerCase() !== 'pending');
+
+  const safeType = String(type || 'alert').slice(0, 40);
+  // Only allow non-members on public communities to send legitimate pitch/proposal notifications; block arbitrary alerts
+  const isPrivateComm = Boolean(comm.is_private || comm.visibility === 'private' || comm.visibility === 'invite-only');
+  const allowedNonMemberTypes = new Set(['pitch', 'service_pitch', 'sponsor_proposal', 'join_request', 'chapter']);
+  if (!isPrivilegedCaller && (isPrivateComm || !allowedNonMemberTypes.has(safeType))) {
+    throw new Error('Forbidden: You must be a member of this community to alert its leaders.');
+  }
 
   const recipientIds = new Set();
   if (comm.leader_id) recipientIds.add(comm.leader_id);
@@ -3936,7 +4027,7 @@ export async function deleteCommunityAction(communityId, token, confirmName) {
   try {
     const { data: community } = await supabaseAdmin
       .from('communities')
-      .select('id, name, tags, external_links, parent_community_id')
+      .select('id, name, tags, external_links')
       .eq('id', communityId)
       .maybeSingle();
     if (!community) throw new Error("Community not found");
@@ -3946,17 +4037,22 @@ export async function deleteCommunityAction(communityId, token, confirmName) {
     // Local chapter leads must use "Step Down & Return to HQ" so members & history aren't wiped out.
     const caller = await verifyUser(token);
     const chSettings = parseCommunitySettingsRow(community);
-    const parentId = chSettings.parent_community_id || community.parent_community_id || null;
+    const parentId = chSettings.parent_community_id || null;
     if (parentId && !isAdminUser(caller)) {
       const { data: parentRow } = await supabaseAdmin
         .from('communities')
         .select('id, name, leader_id')
         .eq('id', parentId)
         .maybeSingle();
-      if (parentRow?.leader_id && parentRow.leader_id !== caller.id) {
-        throw new Error(
-          `Official chapters of ${parentRow.name || 'this network'} can only be deleted by Founding HQ. Use "Step Down & Return to HQ" in Settings instead.`
-        );
+      if (parentRow) {
+        if (parentRow.leader_id !== caller.id) {
+          throw new Error(
+            `Official chapters of ${parentRow.name || 'this network'} can only be deleted by Founding HQ. Use "Step Down & Return to HQ" in Settings instead.`
+          );
+        }
+      } else {
+        // Orphaned chapter whose parent HQ no longer exists: fall back to chapter leader authorization
+        await verifyCommunityManager(token, communityId, { leaderOnly: true });
       }
     } else {
       // Standalone community: only the Leader (or a platform admin) may delete; Co-Leaders may not.
@@ -4054,6 +4150,14 @@ export async function deleteUserAction(userId, token) {
       safeCleanup(db.from('messages').delete().eq('author_id', userId)),
       safeCleanup(db.from('direct_messages').delete().or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)),
       safeCleanup(db.from('user_blocks').delete().or(`blocker_id.eq.${userId},blocked_id.eq.${userId}`)),
+      safeCleanup(db.from('event_rsvp_emergency_contacts').delete().eq('user_id', userId)),
+      safeCleanup(db.from('community_waiver_signatures').delete().eq('user_id', userId)),
+      safeCleanup(db.from('event_crew_signups').delete().eq('user_id', userId)),
+      safeCleanup(db.from('user_email_preferences').delete().eq('user_id', userId)),
+      safeCleanup(db.from('user_push_subscriptions').delete().eq('user_id', userId)),
+      safeCleanup(db.from('partner_proposals').delete().eq('proposer_user_id', userId)),
+      safeCleanup(db.from('community_pitch_backers').delete().eq('user_id', userId)),
+      safeCleanup(db.from('community_dues_records').delete().eq('user_id', userId)),
       safeCleanup(db.from('communities').update({ leader_id: null }).eq('leader_id', userId)),
     ]);
 
@@ -4961,7 +5065,7 @@ export async function sendTestCommunityEmailAction(communityId, rawConfig, token
   const [{ data: community }, { data: profile }, { data: rawEvents }] = await Promise.all([
     supabaseAdmin
       .from('communities')
-      .select('id, name, slug, location_name')
+      .select('id, name, location_name')
       .eq('id', communityId)
       .maybeSingle(),
     supabaseAdmin.from('users').select('name').eq('id', caller.id).maybeSingle(),
@@ -5031,7 +5135,7 @@ export async function sendCommunityRoundupNowAction(communityId, rawConfig, toke
   const [{ data: community }, { data: rawEvents }, { data: memberships }] = await Promise.all([
     supabaseAdmin
       .from('communities')
-      .select('id, name, slug, location_name')
+      .select('id, name, location_name')
       .eq('id', communityId)
       .maybeSingle(),
     supabaseAdmin
@@ -5044,7 +5148,7 @@ export async function sendCommunityRoundupNowAction(communityId, rawConfig, toke
       .limit(6),
     supabaseAdmin
       .from('community_memberships')
-      .select('user_id')
+      .select('user_id, role')
       .eq('community_id', communityId),
   ]);
 
@@ -5059,7 +5163,12 @@ export async function sendCommunityRoundupNowAction(communityId, rawConfig, toke
   }
 
   const memberIds = Array.from(
-    new Set((memberships || []).map((m) => m.user_id).filter((id) => id && !String(id).startsWith('guest_')))
+    new Set(
+      (memberships || [])
+        .filter((m) => String(m.role || '').toLowerCase() !== 'pending')
+        .map((m) => m.user_id)
+        .filter((id) => id && !String(id).startsWith('guest_'))
+    )
   );
   if (memberIds.length === 0) {
     throw new Error('No registered members in this community to email yet.');
@@ -5600,10 +5709,7 @@ export async function bulkUpdateEventSeriesAction(eventId, updates = {}, mode = 
   if (anchorErr || !anchor) throw new Error('Event not found');
   await verifyEventManager(token, anchor, { allowCoHost: false });
 
-  const normTitle = (t) => {
-    const s = String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
-    return /^weekly\b/.test(s) ? '__weekly__' : s;
-  };
+  const normTitle = (t) => String(t || '').toLowerCase().replace(/\s+/g, ' ').trim();
   const anchorTitleKey = normTitle(anchor.title);
   const anchorTimeKey = String(anchor.time || '').trim().slice(0, 5);
 
@@ -5626,12 +5732,21 @@ export async function bulkUpdateEventSeriesAction(eventId, updates = {}, mode = 
   if (matchIds.length === 0) return { affectedIds: [], skippedPaidIds: [] };
 
   if (mode === 'cancel_future') {
-    const { error } = await supabaseAdmin
-      .from('events')
-      .update({ status: 'cancelled' })
-      .in('id', matchIds);
-    if (error) throw new Error(error.message);
-    return { affectedIds: matchIds, skippedPaidIds: [] };
+    const { data: paidRows } = await supabaseAdmin
+      .from('event_rsvps')
+      .select('event_id')
+      .in('event_id', matchIds)
+      .eq('payment_status', 'paid');
+    const paidSet = new Set((paidRows || []).map((r) => r.event_id));
+    const cancellable = matchIds.filter((id) => !paidSet.has(id));
+    if (cancellable.length > 0) {
+      const { error } = await supabaseAdmin
+        .from('events')
+        .update({ status: 'cancelled' })
+        .in('id', cancellable);
+      if (error) throw new Error(error.message);
+    }
+    return { affectedIds: cancellable, skippedPaidIds: Array.from(paidSet) };
   }
 
   if (mode === 'delete_future') {
@@ -5777,7 +5892,7 @@ export async function deleteChannelAction(channelId, token) {
     throw new Error('Only community leaders or the group creator can delete this channel.');
   }
 
-  await supabaseAdmin.from('messages').delete().eq('channel_id', channelId);
+  await supabaseAdmin.from('messages').delete().match({ community_id: ch.community_id, channel: channelId });
   const { error: delErr } = await supabaseAdmin.from('channels').delete().eq('id', channelId);
   if (delErr) throw new Error(delErr.message);
 
@@ -6579,11 +6694,18 @@ export async function requestCommunityClaimOrRemovalAction(
   if (comm.leader_id) recipientIds.add(comm.leader_id);
 
   try {
-    const { data: adminUsers } = await supabaseAdmin
-      .from('users')
-      .select('id, email')
-      .in('email', ADMIN_EMAILS);
-    (adminUsers || []).forEach((u) => u?.id && recipientIds.add(u.id));
+    let page = 1;
+    while (page <= 5) {
+      const { data: authPage } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 200 });
+      const batch = authPage?.users || [];
+      for (const au of batch) {
+        if (au?.id && au?.email && ADMIN_EMAILS.includes(String(au.email).toLowerCase())) {
+          recipientIds.add(au.id);
+        }
+      }
+      if (batch.length < 200) break;
+      page += 1;
+    }
   } catch {}
 
   const title =
@@ -6864,6 +6986,21 @@ function sanitizeCrewPlanPayload(plan = {}, prevPlan = {}) {
   return { roles, tasks, updatedAt: new Date().toISOString() };
 }
 
+async function verifyEventBelongsToCommunity(eventId, communityId) {
+  if (!eventId || !communityId) throw new Error('Missing community or event ID');
+  const { data: ev } = await supabaseAdmin
+    .from('events')
+    .select('id, title, community_id, cohost_community_ids')
+    .eq('id', eventId)
+    .maybeSingle();
+  if (!ev) throw new Error('Event not found');
+  const cohosts = Array.isArray(ev.cohost_community_ids) ? ev.cohost_community_ids : [];
+  if (ev.community_id !== communityId && !cohosts.includes(communityId)) {
+    throw new Error('Forbidden: Event does not belong to this community.');
+  }
+  return ev;
+}
+
 async function assembleCrewPlanFromTables(communityId, eventId, fallbackPlan = null) {
   const [{ data: planRow }, { data: signupRows }] = await Promise.all([
     supabaseAdmin
@@ -6879,6 +7016,9 @@ async function assembleCrewPlanFromTables(communityId, eventId, fallbackPlan = n
   ]);
 
   if (!planRow) {
+    return fallbackPlan || null;
+  }
+  if (communityId && planRow.community_id && planRow.community_id !== communityId) {
     return fallbackPlan || null;
   }
 
@@ -6909,14 +7049,16 @@ export async function saveEventCrewPlanAction(communityId, eventId, plan, token)
   const isAdmin = isAdminUser(user);
   if (!communityId || !eventId) throw new Error('Missing community or event ID');
 
+  const evRow = await verifyEventBelongsToCommunity(eventId, communityId);
+  const canonicalCommunityId = evRow.community_id || communityId;
   const role = await getCommunityRole(user.id, communityId);
   if (!isAdmin && role !== 'Leader' && role !== 'Co-Leader') {
     throw new Error('Forbidden: Only community leaders or co-leaders can edit crew shifts.');
   }
 
   const [{ data: comm, error: fetchErr }, existingTablePlan] = await Promise.all([
-    supabaseAdmin.from('communities').select('id, external_links').eq('id', communityId).maybeSingle(),
-    assembleCrewPlanFromTables(communityId, eventId),
+    supabaseAdmin.from('communities').select('id, external_links').eq('id', canonicalCommunityId).maybeSingle(),
+    assembleCrewPlanFromTables(canonicalCommunityId, eventId),
   ]);
   if (fetchErr || !comm) throw new Error('Community not found');
 
@@ -6932,7 +7074,7 @@ export async function saveEventCrewPlanAction(communityId, eventId, plan, token)
     .upsert(
       {
         event_id: eventId,
-        community_id: communityId,
+        community_id: canonicalCommunityId,
         roles: rolesWithoutInlineVols,
         tasks: sanitized.tasks || [],
         updated_at: nowIso,
@@ -6987,8 +7129,38 @@ export async function toggleCrewShiftSignupAction(communityId, eventId, roleId, 
   const user = await verifyUser(token);
   if (!communityId || !eventId || !roleId) throw new Error('Missing shift details');
 
+  const evRow = await verifyEventBelongsToCommunity(eventId, communityId);
+  const canonicalCommunityId = evRow.community_id || communityId;
+
+  // Enforce private community membership before signing up as event crew
+  const { data: commAccess } = await supabaseAdmin
+    .from('communities')
+    .select('id, is_private, visibility, is_banned, leader_id')
+    .eq('id', canonicalCommunityId)
+    .maybeSingle();
+  if (!commAccess || commAccess.is_banned) throw new Error('Community unavailable');
+  const isPrivateComm = Boolean(
+    commAccess.is_private ||
+      commAccess.visibility === 'private' ||
+      commAccess.visibility === 'invite-only'
+  );
+  if (isPrivateComm && !isAdminUser(user) && commAccess.leader_id !== user.id) {
+    const checkIds = Array.from(
+      new Set([canonicalCommunityId, ...(Array.isArray(evRow.cohost_community_ids) ? evRow.cohost_community_ids : [])].filter(Boolean))
+    );
+    const { data: mems } = await supabaseAdmin
+      .from('community_memberships')
+      .select('role')
+      .eq('user_id', user.id)
+      .in('community_id', checkIds);
+    const isApprovedMember = (mems || []).some((m) => m.role && String(m.role).toLowerCase() !== 'pending');
+    if (!isApprovedMember) {
+      throw new Error('Forbidden: Join this private community before volunteering for its crew shifts.');
+    }
+  }
+
   const [tablePlan, { data: userRow }] = await Promise.all([
-    assembleCrewPlanFromTables(communityId, eventId),
+    assembleCrewPlanFromTables(canonicalCommunityId, eventId),
     supabaseAdmin.from('users').select('name').eq('id', user.id).maybeSingle(),
   ]);
 
@@ -7099,12 +7271,15 @@ export async function toggleCrewTaskDoneAction(communityId, eventId, taskId, tok
   const isAdmin = isAdminUser(user);
   if (!communityId || !eventId || !taskId) throw new Error('Missing task details');
 
-  let currentPlan = await assembleCrewPlanFromTables(communityId, eventId);
+  const evRow = await verifyEventBelongsToCommunity(eventId, communityId);
+  const canonicalCommunityId = evRow.community_id || communityId;
+
+  let currentPlan = await assembleCrewPlanFromTables(canonicalCommunityId, eventId);
   if (!currentPlan) {
     const { data: comm } = await supabaseAdmin
       .from('communities')
       .select('id, external_links')
-      .eq('id', communityId)
+      .eq('id', canonicalCommunityId)
       .maybeSingle();
     const { byEvent } = unpackCrewPlansFromLinks(comm?.external_links);
     currentPlan = byEvent[eventId] || null;
@@ -7129,7 +7304,7 @@ export async function toggleCrewTaskDoneAction(communityId, eventId, taskId, tok
     .upsert(
       {
         event_id: eventId,
-        community_id: communityId,
+        community_id: canonicalCommunityId,
         roles: (currentPlan.roles || []).map(({ volunteers: _v, ...r }) => r),
         tasks: nextTasks,
         updated_at: nowIso,
@@ -7138,14 +7313,17 @@ export async function toggleCrewTaskDoneAction(communityId, eventId, taskId, tok
     );
   if (updErr) throw new Error(updErr.message);
 
-  const nextPlan = (await assembleCrewPlanFromTables(communityId, eventId)) || { ...currentPlan, tasks: nextTasks, updatedAt: nowIso };
-  return { ok: true, communityId, eventId, taskId, plan: nextPlan };
+  const nextPlan = (await assembleCrewPlanFromTables(canonicalCommunityId, eventId)) || { ...currentPlan, tasks: nextTasks, updatedAt: nowIso };
+  return { ok: true, communityId: canonicalCommunityId, eventId, taskId, plan: nextPlan };
 }
 
 export async function sendCrewBroadcastAction(communityId, eventId, message, token) {
   const user = await verifyUser(token);
   const isAdmin = isAdminUser(user);
   if (!communityId || !eventId) throw new Error('Missing community or event ID');
+
+  const evRow = await verifyEventBelongsToCommunity(eventId, communityId);
+  const canonicalCommunityId = evRow.community_id || communityId;
 
   const role = await getCommunityRole(user.id, communityId);
   if (!isAdmin && role !== 'Leader' && role !== 'Co-Leader') {
@@ -7156,9 +7334,9 @@ export async function sendCrewBroadcastAction(communityId, eventId, message, tok
   if (cleanMsg.length < 4) throw new Error('Please enter a short crew briefing message.');
 
   const [{ data: comm }, { data: ev }, tablePlan] = await Promise.all([
-    supabaseAdmin.from('communities').select('id, name, external_links').eq('id', communityId).maybeSingle(),
+    supabaseAdmin.from('communities').select('id, name, external_links').eq('id', canonicalCommunityId).maybeSingle(),
     supabaseAdmin.from('events').select('id, title').eq('id', eventId).maybeSingle(),
-    assembleCrewPlanFromTables(communityId, eventId),
+    assembleCrewPlanFromTables(canonicalCommunityId, eventId),
   ]);
   if (!comm) throw new Error('Community not found');
 

@@ -62,7 +62,7 @@ export async function generateMetadata({ params }) {
   const { id } = resolvedParams;
   const { root, count, slug } = await loadNetworkRootForParam(id);
 
-  if (!root || root.is_private || root.visibility === 'private') {
+  if (!root || root.is_private || root.visibility === 'private' || root.visibility === 'invite-only' || root.is_banned) {
     return {
       title: 'Community Network | More Community',
       description: 'Discover official UK community chapters and real-life local events on More Community.',

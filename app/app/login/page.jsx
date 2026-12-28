@@ -4,6 +4,7 @@ import { EnvelopeSimple as Mail, ArrowRight, Users, CalendarBlank as Calendar, C
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '../../src/context/AuthContext';
+import { supabase } from '../../src/lib/supabaseClient';
 import MoreIcon from '../../src/components/ui/MoreIcon';
 import { FALLBACK_IMAGES, LAUNCH_CITY } from '../../src/lib/constants';
 import { checkPasswordStrengthAndBreach } from '../../src/lib/passwordSecurity';
@@ -11,19 +12,24 @@ import { checkPasswordStrengthAndBreach } from '../../src/lib/passwordSecurity';
 function LoginScreenContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const rawRedirect = searchParams?.get('redirect') || '/app';
+  const joinCommunityParam = (searchParams?.get('joinCommunity') || '').trim();
+  const rawRedirect =
+    searchParams?.get('redirect') ||
+    (joinCommunityParam ? `/community/${encodeURIComponent(joinCommunityParam)}` : '/app');
   const redirectTarget = /^\/(?!\/)/.test(rawRedirect) ? rawRedirect : '/app';
   const isJoinInvite = Boolean(
     redirectTarget.includes('/community/') || 
     redirectTarget.includes('/events/') || 
+    Boolean(joinCommunityParam) ||
     searchParams?.get('action') === 'join' ||
-    searchParams?.get('mode') === 'signup'
+    searchParams?.get('mode') === 'signup' ||
+    searchParams?.get('signup') === '1'
   );
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => (searchParams?.get('email') || '').trim());
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(() => (searchParams?.get('name') || '').trim());
   const [isSignUp, setIsSignUp] = useState(() => isJoinInvite);
   const [isForgotPassword, setIsForgotPassword] = useState(false);
   const [resetEmailSent, setResetEmailSent] = useState(false);
@@ -31,30 +37,96 @@ function LoginScreenContent() {
   const [resendNotice, setResendNotice] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [mfaRequired, setMfaRequired] = useState(() => searchParams?.get('mfa') === '1');
+  const [mfaFactorId, setMfaFactorId] = useState(null);
+  const [mfaCode, setMfaCode] = useState('');
+  const [isVerifyingMfa, setIsVerifyingMfa] = useState(false);
   const initialAuthError = searchParams?.get('auth_error');
   const allowSwitchAccount = searchParams?.get('switch') === '1';
   const [error, setError] = useState(() => (initialAuthError ? { title: 'Sign In Failed', message: initialAuthError } : null));
   const { authUser, isLoading: authLoading, signOut, signInWithEmail, signUpWithEmail, signInWithGoogle, resetPassword, resendConfirmationEmail } = useAuth();
   const hasRedirectedRef = useRef(false);
 
-  // If the visitor is already signed in (or just signed in), redirect once cleanly without colliding router.replace + router.push calls
+  // If the visitor is already signed in (or just signed in), check whether TOTP 2FA verification is required before redirecting
   useEffect(() => {
+    let cancelled = false;
+    let fallbackTimer = null;
+
     if (!authLoading && authUser && !allowSwitchAccount) {
-      if (!hasRedirectedRef.current) {
-        hasRedirectedRef.current = true;
-        router.replace(redirectTarget);
-      }
-      // Safety net: if a Next.js App Router soft transition ever stalls while auth state hydrates, complete navigation cleanly
-      const fallbackTimer = setTimeout(() => {
-        if (typeof window !== 'undefined' && window.location.pathname === '/login') {
-          window.location.replace(redirectTarget);
+      (async () => {
+        try {
+          const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+          if (cancelled) return;
+          if (aalData?.currentLevel === 'aal1' && aalData?.nextLevel === 'aal2') {
+            setMfaRequired(true);
+            const { data: factorsData } = await supabase.auth.mfa.listFactors();
+            if (cancelled) return;
+            const verifiedTotp = (factorsData?.totp || []).find((f) => f.status === 'verified');
+            setMfaFactorId(verifiedTotp?.id || null);
+            return;
+          }
+        } catch {}
+
+        if (cancelled) return;
+        setMfaRequired(false);
+        if (!hasRedirectedRef.current) {
+          hasRedirectedRef.current = true;
+          router.replace(redirectTarget);
         }
-      }, 1500);
-      return () => clearTimeout(fallbackTimer);
+        // Safety net: if a Next.js App Router soft transition ever stalls while auth state hydrates, complete navigation cleanly
+        fallbackTimer = setTimeout(() => {
+          if (typeof window !== 'undefined' && window.location.pathname === '/login') {
+            window.location.replace(redirectTarget);
+          }
+        }, 1500);
+      })();
+
+      return () => {
+        cancelled = true;
+        if (fallbackTimer) clearTimeout(fallbackTimer);
+      };
     } else if (!authUser) {
       hasRedirectedRef.current = false;
+      setMfaRequired(false);
+      setMfaFactorId(null);
+      setMfaCode('');
     }
   }, [authLoading, authUser, allowSwitchAccount, redirectTarget, router]);
+
+  const handleVerifyMfa = async (e) => {
+    e.preventDefault();
+    const cleanCode = mfaCode.replace(/\D/g, '').slice(0, 6);
+    if (cleanCode.length !== 6 || isVerifyingMfa) return;
+    setIsVerifyingMfa(true);
+    setError(null);
+    try {
+      let factorId = mfaFactorId;
+      if (!factorId) {
+        const { data: factorsData } = await supabase.auth.mfa.listFactors();
+        const verifiedTotp = (factorsData?.totp || []).find((f) => f.status === 'verified');
+        factorId = verifiedTotp?.id || null;
+        setMfaFactorId(factorId);
+      }
+      if (!factorId) {
+        throw new Error('No verified authenticator app factor found for this account.');
+      }
+      const { error: mfaErr } = await supabase.auth.mfa.challengeAndVerify({
+        factorId,
+        code: cleanCode,
+      });
+      if (mfaErr) throw mfaErr;
+      setMfaRequired(false);
+      hasRedirectedRef.current = true;
+      router.replace(redirectTarget);
+    } catch (err) {
+      setError({
+        title: 'Invalid Verification Code',
+        message: err?.message || 'That 6-digit code did not match. Please try the current code from your authenticator app.',
+      });
+    } finally {
+      setIsVerifyingMfa(false);
+    }
+  };
 
   const handleGoogleSignIn = async () => {
     if (isGoogleLoading || isLoading) return;
@@ -159,10 +231,7 @@ function LoginScreenContent() {
         setIsLoading(false);
         return;
       }
-      if (!hasRedirectedRef.current) {
-        hasRedirectedRef.current = true;
-        router.replace(redirectTarget);
-      }
+      // Let the authUser useEffect check MFA (aal1 -> aal2) and handle navigation once cleanly
     }
     setIsLoading(false);
   };
@@ -209,6 +278,104 @@ function LoginScreenContent() {
   };
 
 
+
+  if (!authLoading && authUser && mfaRequired && !allowSwitchAccount) {
+    return (
+      <div
+        style={{
+          minHeight: '100dvh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '24px',
+          background: 'var(--surface-canvas)',
+        }}
+      >
+        <div
+          style={{
+            width: '100%',
+            maxWidth: '400px',
+            padding: '28px 24px',
+            borderRadius: '20px',
+            background: 'var(--surface-card)',
+            border: '1px solid var(--hairline-border-strong)',
+            textAlign: 'center',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '14px',
+          }}
+        >
+          <div style={{ fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.07em', color: 'var(--brand-accent)' }}>
+            Two-Factor Verification
+          </div>
+          <h1 style={{ margin: 0, fontFamily: 'var(--font-heading)', fontSize: '1.45rem', color: 'var(--ink-primary)' }}>
+            Enter your 6-digit code
+          </h1>
+          <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--ink-secondary)', lineHeight: 1.5 }}>
+            Open your authenticator app for <strong>{authUser.email || 'your account'}</strong> and enter the 6-digit security code.
+          </p>
+          <form onSubmit={handleVerifyMfa} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="000000"
+              aria-label="6-digit authenticator code"
+              value={mfaCode}
+              onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              style={{
+                width: '100%',
+                padding: '14px 16px',
+                borderRadius: '12px',
+                border: '1px solid var(--hairline-border-strong)',
+                background: 'var(--surface-elevated)',
+                color: 'var(--ink-primary)',
+                fontSize: '1.35rem',
+                fontWeight: 700,
+                letterSpacing: '0.28em',
+                textAlign: 'center',
+                boxSizing: 'border-box',
+              }}
+            />
+            {error && (
+              <div style={{ background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '10px', padding: '10px 12px', color: '#f87171', fontSize: '0.82rem', textAlign: 'left' }}>
+                {typeof error === 'object' ? error.message : error}
+              </div>
+            )}
+            <button
+              type="submit"
+              disabled={isVerifyingMfa || mfaCode.length !== 6}
+              className="btn btn-primary interactive-press"
+              style={{ width: '100%', minHeight: '46px', borderRadius: '12px', fontWeight: 800, opacity: isVerifyingMfa || mfaCode.length !== 6 ? 0.5 : 1 }}
+            >
+              {isVerifyingMfa ? 'Verifying…' : 'Verify & Continue →'}
+            </button>
+          </form>
+          <button
+            type="button"
+            onClick={async () => {
+              await signOut?.();
+              setMfaRequired(false);
+              setMfaCode('');
+              router.replace('/login?switch=1');
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'var(--ink-muted)',
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              padding: '6px',
+            }}
+          >
+            Sign out &amp; use a different account
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!authLoading && authUser && !allowSwitchAccount) {
     return (

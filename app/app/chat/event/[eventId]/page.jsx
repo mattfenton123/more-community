@@ -20,7 +20,7 @@ import { useChat } from '../../../../src/context/ChatContext';
 import { useToast } from '../../../../src/components/Toast';
 import { getEventPath } from '../../../../src/lib/eventLinks';
 import { getProfilePath } from '../../../../src/lib/profileLinks';
-import { checkRateLimit } from '../../../../src/lib/rateLimit';
+import { checkRateLimit } from '../../../../src/lib/chatSecurity';
 import { resolveUserAvatar } from '../../../../src/lib/avatar';
 import { cleanLocationName } from '../../../../src/lib/location';
 import {

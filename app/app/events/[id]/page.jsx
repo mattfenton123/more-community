@@ -69,12 +69,12 @@ function buildEventJsonLd(event, baseUrl, goingCount = 0) {
   if (!event || !event.title) return null;
   const hostComm = event.communities;
   const isPrivateEvent = Boolean(
-    hostComm && (hostComm.visibility === 'private' || hostComm.visibility === 'invite-only' || hostComm.is_private)
+    hostComm && (hostComm.visibility === 'private' || hostComm.visibility === 'invite-only' || hostComm.is_private || hostComm.is_banned)
   );
   if (isPrivateEvent) return null;
 
   const status = String(event.status || '').toLowerCase();
-  if (status === 'draft') return null;
+  if (status === 'draft' || status === 'proposed') return null;
 
   const startDate = buildEventStartDate(event.date, event.time);
   if (!startDate) return null;

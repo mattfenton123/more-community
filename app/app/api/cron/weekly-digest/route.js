@@ -64,10 +64,10 @@ export async function GET(req) {
         .lte('date', nextWeekIso),
       supabase
         .from('communities')
-        .select('id, name, slug, location_name, visibility, is_private'),
+        .select('id, name, location_name, visibility, is_private'),
       supabase
         .from('community_memberships')
-        .select('user_id, community_id'),
+        .select('user_id, community_id, role'),
       supabase
         .from('users')
         .select('id, name, is_suspended'),
@@ -132,6 +132,7 @@ export async function GET(req) {
     const joinedCommIdsByUser = new Map();
     for (const m of membershipsRes.data || []) {
       if (!m.user_id || !m.community_id) continue;
+      if (String(m.role || '').toLowerCase() === 'pending') continue;
       if (!joinedCommIdsByUser.has(m.user_id)) joinedCommIdsByUser.set(m.user_id, new Set());
       joinedCommIdsByUser.get(m.user_id).add(m.community_id);
     }
@@ -236,6 +237,7 @@ export async function GET(req) {
       const memberIdsByComm = new Map();
       for (const m of membershipsRes.data || []) {
         if (!m.user_id || !m.community_id) continue;
+        if (String(m.role || '').toLowerCase() === 'pending') continue;
         if (!memberIdsByComm.has(m.community_id)) memberIdsByComm.set(m.community_id, []);
         memberIdsByComm.get(m.community_id).push(m.user_id);
       }

@@ -713,13 +713,16 @@ export default function EventClient({ id }) {
       toast.info("You're already checked in! ✓", "No need to scan again — here's your verified pass.");
       setShowTicket(event);
     } else if (typeof checkInMember === 'function') {
-      setHasCheckedInLocally(true);
       checkInMember(event.id, user.id, true)
         .then(() => {
+          setHasCheckedInLocally(true);
           toast.success('Checked In via QR! ✓', `Welcome to ${event.title}.`);
           setShowTicket(event);
         })
-        .catch(() => {});
+        .catch((err) => {
+          walkInAutoHandledRef.current = false;
+          toast.error('Check-in could not be completed', err?.message || 'Please RSVP or ask the host to check you in.');
+        });
     }
   }, [isWalkInQrVisit, event?.id, user?.id]);
 

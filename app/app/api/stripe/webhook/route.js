@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { logServerError } from '../../../../src/lib/monitoring';
+import { sendTicketConfirmationEmail } from '../../../../src/lib/emailService';
+import { getCommunityPrimarySponsor } from '../../../../src/lib/sponsorEmailLookup';
 import {
   activateSponsorProposal,
   deactivateSponsorSubscription,
@@ -120,7 +122,7 @@ export async function POST(req) {
         return NextResponse.json({ received: true });
       }
 
-      const { type, eventId, proposalId, userId, communityId, referredBy, guestName } = session.metadata || {};
+      const { type, eventId, proposalId, userId, communityId, referredBy, guestName, guestEmail } = session.metadata || {};
 
       if (type === 'sponsor_subscription' && proposalId) {
         if (isConnectEvent && communityId) {
@@ -160,17 +162,28 @@ export async function POST(req) {
           console.warn(`Blocked Connect account ${event.account} mismatch for subscription on ${communityId}`);
           return NextResponse.json({ error: 'Account/community mismatch' }, { status: 403 });
         }
+        // Preserve Leader / Co-Leader / Admin roles so leaders subscribing to their own club are never demoted
+        const { data: existingMem } = await supabaseAdmin
+          .from('community_memberships')
+          .select('role')
+          .eq('community_id', communityId)
+          .eq('user_id', userId)
+          .maybeSingle();
+        const preservedRole =
+          existingMem?.role && ['Leader', 'Co-Leader', 'Admin', 'co-founder'].includes(existingMem.role)
+            ? existingMem.role
+            : 'Member';
         const { error } = await supabaseAdmin.from('community_memberships').upsert([{
           community_id: communityId,
           user_id: userId,
-          role: 'Member',
+          role: preservedRole,
         }], { onConflict: 'community_id,user_id' });
 
         if (error) throw new Error(`Failed to activate membership subscription: ${error.message}`);
       } else if (eventId && userId) {
         const { data: evRow } = await supabaseAdmin
           .from('events')
-          .select('id, community_id, ticket_price')
+          .select('id, title, date, time, location, community_id, ticket_price, communities(id, name, image)')
           .eq('id', eventId)
           .maybeSingle();
 
@@ -197,6 +210,46 @@ export async function POST(req) {
 
         const { error } = await supabaseAdmin.from('event_rsvps').upsert([rsvpPayload], { onConflict: 'event_id,user_id' });
         if (error) throw new Error(`Failed to save paid event RSVP: ${error.message}`);
+
+        // Send paid ticket confirmation email (buyer + optional +1 guest)
+        try {
+          const [{ data: buyerRow }, { data: rpcEmail }] = await Promise.all([
+            supabaseAdmin.from('users').select('name').eq('id', userId).maybeSingle(),
+            supabaseAdmin.rpc('get_user_email_by_id', { p_user_id: userId }),
+          ]);
+          const buyerEmail = (
+            (typeof rpcEmail === 'string' ? rpcEmail : '') ||
+            session.customer_details?.email ||
+            ''
+          ).trim();
+          const primarySponsor = evRow.community_id
+            ? await getCommunityPrimarySponsor(supabaseAdmin, evRow.community_id).catch(() => null)
+            : null;
+          const plusOneObj = guestName || guestEmail ? { name: guestName || 'Guest', email: guestEmail || '' } : null;
+          if (buyerEmail && buyerEmail.includes('@')) {
+            await sendTicketConfirmationEmail({
+              to: buyerEmail,
+              name: buyerRow?.name || session.customer_details?.name || 'Member',
+              event: evRow,
+              community: evRow.communities || null,
+              isGuest: false,
+              plusOne: plusOneObj,
+              sponsor: primarySponsor,
+            });
+          }
+          if (guestEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestEmail) && guestEmail.toLowerCase() !== buyerEmail.toLowerCase()) {
+            await sendTicketConfirmationEmail({
+              to: guestEmail.trim(),
+              name: guestName || 'Guest',
+              event: evRow,
+              community: evRow.communities || null,
+              isGuest: true,
+              sponsor: primarySponsor,
+            });
+          }
+        } catch (emailErr) {
+          console.warn('Paid ticket confirmation email warning:', emailErr?.message || emailErr);
+        }
 
         // Execute automated 3-way chapter split payouts (Child Chapter + Founding Parent Royalty) via Stripe Transfers
         const meta = session.metadata || {};
@@ -252,9 +305,10 @@ export async function POST(req) {
           } catch (splitErr) {
             console.error('Chapter 3-way Stripe split transfer error:', splitErr);
             await logServerError({
-              source: 'stripe_webhook_chapter_split',
+              source: 'api',
+              route: '/api/stripe/webhook',
               message: splitErr?.message || 'Chapter 3-way split transfer failed',
-              context: { sessionId: session.id, eventId },
+              meta: { step: 'chapter_split_transfer', sessionId: session.id, eventId },
             });
           }
         }
@@ -292,10 +346,12 @@ export async function POST(req) {
         if (!ownsComm) {
           return NextResponse.json({ error: 'Account/community mismatch' }, { status: 403 });
         }
-        const { error } = await supabaseAdmin.from('community_memberships').delete().match({
-          community_id: communityId,
-          user_id: userId,
-        });
+        // Only remove standard Member rows — never strip a Leader or Co-Leader on subscription cancel
+        const { error } = await supabaseAdmin
+          .from('community_memberships')
+          .delete()
+          .match({ community_id: communityId, user_id: userId })
+          .eq('role', 'Member');
         if (error) throw new Error(`Failed to remove cancelled subscription membership: ${error.message}`);
       }
     }

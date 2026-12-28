@@ -43,7 +43,7 @@ export async function POST(req) {
       return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
-    const { customerId: incomingCustomerId, returnUrl: clientReturnUrl } = await req.json();
+    const { customerId: incomingCustomerId, returnUrl: clientReturnUrl, proposalId, communityId } = await req.json();
     const baseUrl = (process.env.NEXT_PUBLIC_BASE_URL || 'https://www.morecommunity.app').replace(/\/$/, '');
     const defaultReturnUrl = `${baseUrl}/dashboard?tab=monetisation`;
     let returnUrl = defaultReturnUrl;
@@ -68,16 +68,84 @@ export async function POST(req) {
       });
     }
 
-    // 3. Resolve customer ID securely server-side
+    // 3. Resolve customer ID securely server-side (supports both platform & connected Direct Charge accounts)
     let targetCustomerId = null;
+    let targetStripeAccount = null;
 
+    // Collect candidate connected Stripe accounts if caller manages a sponsorship or club membership billed via Direct Charges
+    const candidateAccounts = [];
+    if (proposalId) {
+      const { data: prop } = await supabase
+        .from('partner_proposals')
+        .select('community_id, proposer_user_id, tier')
+        .eq('id', proposalId)
+        .maybeSingle();
+      if (prop && prop.proposer_user_id === authUser.id && prop.tier !== 'town_supporter' && prop.community_id && prop.community_id !== 'regional') {
+        const { data: cRow } = await supabase.from('communities').select('stripe_account_id').eq('id', prop.community_id).maybeSingle();
+        if (cRow?.stripe_account_id && !cRow.stripe_account_id.startsWith('acct_express_demo')) {
+          candidateAccounts.push(cRow.stripe_account_id);
+        }
+      }
+    }
+    if (communityId && communityId !== 'regional') {
+      const { data: cRow } = await supabase.from('communities').select('stripe_account_id').eq('id', communityId).maybeSingle();
+      if (cRow?.stripe_account_id && !cRow.stripe_account_id.startsWith('acct_express_demo') && !candidateAccounts.includes(cRow.stripe_account_id)) {
+        candidateAccounts.push(cRow.stripe_account_id);
+      }
+    }
+
+    // If a specific Direct Charge connected account was identified, check it first
     if (authUser?.email) {
+      for (const acctId of candidateAccounts) {
+        try {
+          const cList = await stripe.customers.list({ email: authUser.email, limit: 1 }, { stripeAccount: acctId });
+          if (cList.data?.length > 0) {
+            targetCustomerId = cList.data[0].id;
+            targetStripeAccount = acctId;
+            break;
+          }
+        } catch {}
+      }
+    }
+
+    // Next check platform Stripe account
+    if (!targetCustomerId && authUser?.email) {
       const customers = await stripe.customers.list({
         email: authUser.email,
         limit: 1
       });
       if (customers.data && customers.data.length > 0) {
         targetCustomerId = customers.data[0].id;
+      }
+    }
+
+    // Fallback: scan caller's active partner proposals' connected accounts (if caller didn't pass proposalId)
+    if (!targetCustomerId && authUser?.email) {
+      const { data: myProps } = await supabase
+        .from('partner_proposals')
+        .select('community_id')
+        .eq('proposer_user_id', authUser.id)
+        .in('status', ['active', 'approved_awaiting_payment'])
+        .limit(10);
+      const propCommIds = Array.from(new Set((myProps || []).map((p) => p.community_id).filter((id) => id && id !== 'regional')));
+      if (propCommIds.length > 0) {
+        const { data: comms } = await supabase
+          .from('communities')
+          .select('stripe_account_id')
+          .in('id', propCommIds);
+        const acctIds = Array.from(
+          new Set((comms || []).map((c) => c.stripe_account_id).filter((a) => a && !a.startsWith('acct_express_demo') && !candidateAccounts.includes(a)))
+        );
+        for (const acctId of acctIds) {
+          try {
+            const cList = await stripe.customers.list({ email: authUser.email, limit: 1 }, { stripeAccount: acctId });
+            if (cList.data?.length > 0) {
+              targetCustomerId = cList.data[0].id;
+              targetStripeAccount = acctId;
+              break;
+            }
+          } catch {}
+        }
       }
     }
 
@@ -102,10 +170,15 @@ export async function POST(req) {
       return NextResponse.json({ error: 'No active Stripe billing customer found for your account' }, { status: 404 });
     }
 
-    const portalSession = await stripe.billingPortal.sessions.create({
-      customer: targetCustomerId,
-      return_url: returnUrl,
-    });
+    const portalSession = targetStripeAccount
+      ? await stripe.billingPortal.sessions.create(
+          { customer: targetCustomerId, return_url: returnUrl },
+          { stripeAccount: targetStripeAccount }
+        )
+      : await stripe.billingPortal.sessions.create({
+          customer: targetCustomerId,
+          return_url: returnUrl,
+        });
 
     return NextResponse.json({ url: portalSession.url, simulated: false });
   } catch (error) {

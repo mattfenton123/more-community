@@ -7,11 +7,15 @@ export const revalidate = 3600;
 
 function isPrivateCommunity(community) {
   if (!community) return false;
+  const tags = Array.isArray(community.tags) ? community.tags : [];
+  const cfgTag = tags.find((t) => typeof t === 'string' && t.startsWith('__cfg:')) || '';
   return Boolean(
     community.id === 'more-leaders-network' ||
     community.visibility === 'private' ||
     community.visibility === 'invite-only' ||
-    community.is_private
+    community.is_private ||
+    community.is_banned ||
+    cfgTag.includes('mode=draft')
   );
 }
 
@@ -53,7 +57,7 @@ export default async function sitemap() {
       Promise.all([
         supabase
           .from('communities')
-          .select('id, name, visibility, is_private, created_at')
+          .select('id, name, visibility, is_private, is_banned, tags, created_at')
           .limit(500),
         supabase
           .from('events')
@@ -93,7 +97,7 @@ export default async function sitemap() {
     if (/^\s*test\b/i.test(String(ev.title))) return false;
     if (ev.community_id && privateCommunityIds.has(ev.community_id)) return false;
     const status = String(ev.status || '').toLowerCase();
-    if (status === 'cancelled' || status === 'draft') return false;
+    if (status === 'cancelled' || status === 'draft' || status === 'proposed') return false;
     const evDate = parseDateSafe(ev.date);
     if (evDate && evDate < thirtyDaysAgo) return false;
     return true;

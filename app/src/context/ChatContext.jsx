@@ -39,7 +39,13 @@ export function ChatProvider({ children }) {
     : '';
 
   useEffect(() => {
-    if (!authUserId || !user?.id) return;
+    if (!authUserId || !user?.id) {
+      setMessages([]);
+      setDirectMessages([]);
+      setChatReadReceipts([]);
+      setIsChatLoading(false);
+      return;
+    }
     let cancelled = false;
     
     const fetchChatData = async () => {
@@ -272,7 +278,10 @@ export function ChatProvider({ children }) {
       markChatRead(null, receiverId);
     } catch (err) {
       console.error(err);
-      toast.error('Send Failed', 'Could not send DM. Please refresh or log in again.');
+      const errMsg = err?.message && !/fetch|network/i.test(err.message)
+        ? err.message
+        : 'Could not send DM. Please refresh or log in again.';
+      toast.error('Send Failed', errMsg);
       setDirectMessages(prev => prev.filter(m => m.id !== tempId));
     }
   };

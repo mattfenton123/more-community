@@ -22,18 +22,68 @@ export default function UpdatePasswordPage() {
     let active = true;
     const verifySession = async () => {
       try {
-        const { data } = await supabase.auth.getSession();
-        if (active) setHasSession(Boolean(data?.session));
-      } catch {
-        if (active) setHasSession(false);
-      } finally {
-        if (active) setCheckingSession(false);
+        const params =
+          typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+        const urlErr = params?.get('error_description') || params?.get('error');
+        if (urlErr) {
+          if (active) {
+            setError(urlErr);
+            setHasSession(false);
+            setCheckingSession(false);
+          }
+          return;
+        }
+
+        // First check if detectSessionInUrl already completed the PKCE exchange
+        const { data: initial } = await supabase.auth.getSession();
+        if (initial?.session) {
+          if (active) {
+            setHasSession(true);
+            setCheckingSession(false);
+          }
+          return;
+        }
+
+        // Explicitly exchange PKCE ?code= if present
+        const code = params?.get('code');
+        if (code) {
+          const { data: exData, error: exErr } = await supabase.auth.exchangeCodeForSession(code);
+          if (exData?.session) {
+            if (active) {
+              setHasSession(true);
+              setCheckingSession(false);
+            }
+            return;
+          }
+          if (exErr) {
+            // Re-check in case auto-exchange raced and succeeded
+            const { data: retry } = await supabase.auth.getSession();
+            if (active) {
+              setHasSession(Boolean(retry?.session));
+              if (!retry?.session) setError(exErr.message || 'Reset link is invalid or expired.');
+              setCheckingSession(false);
+            }
+            return;
+          }
+        }
+
+        if (active) {
+          setHasSession(false);
+          setCheckingSession(false);
+        }
+      } catch (err) {
+        if (active) {
+          setError(err?.message || '');
+          setHasSession(false);
+          setCheckingSession(false);
+        }
       }
     };
     verifySession();
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (active && (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN') && session) {
         setHasSession(true);
+        setError('');
         setCheckingSession(false);
       }
     });
