@@ -11,19 +11,19 @@ test.describe('Community Discovery & Profile Tabs', () => {
     await communityLinks.first().click();
     await expect(page).toHaveURL(/\/community\//);
 
-    // Verify tabs exist and switch cleanly without errors
-    const eventsTab = page.getByRole('button', { name: /^Events/i }).first();
+    // Verify accessible tabs exist and switch cleanly without errors
+    const eventsTab = page.getByRole('tab', { name: /^Events/i }).first();
     await expect(eventsTab).toBeVisible({ timeout: 10000 });
     await eventsTab.click();
 
-    const feedTab = page.getByRole('button', { name: /^Feed/i }).first();
+    const feedTab = page.getByRole('tab', { name: /Chat & Photos|^Feed/i }).first();
     if (await feedTab.isVisible()) {
       await feedTab.click();
     }
 
-    const aboutTab = page.getByRole('button', { name: /^About/i }).first();
-    if (await aboutTab.isVisible()) {
-      await aboutTab.click();
+    const overviewTab = page.getByRole('tab', { name: /^Overview|^About/i }).first();
+    if (await overviewTab.isVisible()) {
+      await overviewTab.click();
     }
   });
 });

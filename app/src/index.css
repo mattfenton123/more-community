@@ -437,6 +437,7 @@ html, body {
   margin: 0;
   padding: 0;
   height: 100%;
+  scroll-padding-top: 84px;
   font-family: var(--font-body);
   color: var(--white);
   background-color: var(--slate-950);
@@ -807,6 +808,7 @@ html, body {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden !important;
+  scroll-padding-top: 84px;
   max-width: 100%;
   width: 100%;
   box-sizing: border-box;

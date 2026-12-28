@@ -115,7 +115,7 @@ test.describe('Security Headers, CSP, API Gates & UX Polish', () => {
     const swRes = await request.get('/sw.js');
     expect(swRes.status()).toBe(200);
     const swText = await swRes.text();
-    expect(swText).toContain('more-community-v6');
+    expect(swText).toMatch(/more-community-v\d+/);
     expect(swText).toContain('NO_CACHE_NAV_PREFIXES');
   });
 

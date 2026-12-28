@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { EnvelopeSimple as Mail, ArrowRight, Users, CalendarBlank as Calendar, ChatCircle as MessageCircle, Key as KeyRound, CheckCircle as CheckCircle2, WarningCircle as AlertCircle, Eye, EyeSlash as EyeOff } from '@phosphor-icons/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -35,11 +35,24 @@ function LoginScreenContent() {
   const allowSwitchAccount = searchParams?.get('switch') === '1';
   const [error, setError] = useState(() => (initialAuthError ? { title: 'Sign In Failed', message: initialAuthError } : null));
   const { authUser, isLoading: authLoading, signOut, signInWithEmail, signUpWithEmail, signInWithGoogle, resetPassword, resendConfirmationEmail } = useAuth();
+  const hasRedirectedRef = useRef(false);
 
-  // If the visitor is already signed in, send them straight into the app instead of showing a blank login form
+  // If the visitor is already signed in (or just signed in), redirect once cleanly without colliding router.replace + router.push calls
   useEffect(() => {
     if (!authLoading && authUser && !allowSwitchAccount) {
-      router.replace(redirectTarget);
+      if (!hasRedirectedRef.current) {
+        hasRedirectedRef.current = true;
+        router.replace(redirectTarget);
+      }
+      // Safety net: if a Next.js App Router soft transition ever stalls while auth state hydrates, complete navigation cleanly
+      const fallbackTimer = setTimeout(() => {
+        if (typeof window !== 'undefined' && window.location.pathname === '/login') {
+          window.location.replace(redirectTarget);
+        }
+      }, 1500);
+      return () => clearTimeout(fallbackTimer);
+    } else if (!authUser) {
+      hasRedirectedRef.current = false;
     }
   }, [authLoading, authUser, allowSwitchAccount, redirectTarget, router]);
 
@@ -124,7 +137,10 @@ function LoginScreenContent() {
         return;
       }
       if (data?.session) {
-        router.push(redirectTarget);
+        if (!hasRedirectedRef.current) {
+          hasRedirectedRef.current = true;
+          router.replace(redirectTarget);
+        }
       } else if (Array.isArray(data?.user?.identities) && data.user.identities.length === 0) {
         // Supabase returns empty identities when an account with this email already exists
         setIsSignUp(false);
@@ -137,13 +153,16 @@ function LoginScreenContent() {
         setSignUpEmailSent(true);
       }
     } else {
-      const { data, error: authErr } = await signInWithEmail(email, password);
+      const { error: authErr } = await signInWithEmail(email, password);
       if (authErr) {
         setError(formatAuthError(authErr));
         setIsLoading(false);
         return;
       }
-      router.push(redirectTarget);
+      if (!hasRedirectedRef.current) {
+        hasRedirectedRef.current = true;
+        router.replace(redirectTarget);
+      }
     }
     setIsLoading(false);
   };
@@ -228,7 +247,10 @@ function LoginScreenContent() {
           </p>
           <button
             type="button"
-            onClick={() => router.replace(redirectTarget)}
+            onClick={() => {
+              if (typeof window !== 'undefined') window.location.assign(redirectTarget);
+              else router.replace(redirectTarget);
+            }}
             className="btn btn-primary interactive-press"
             style={{ width: '100%', minHeight: '46px', borderRadius: '12px', fontWeight: 800 }}
           >
