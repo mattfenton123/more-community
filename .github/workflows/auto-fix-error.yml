@@ -46,6 +46,11 @@ on:
         required: false
         default: 'true'
         type: string
+      error_origin:
+        description: 'Origin trust tier (server, authenticated_user, anonymous_client)'
+        required: false
+        default: 'unknown'
+        type: string
 
 concurrency:
   group: auto-fix-${{ inputs.error_id }}
@@ -105,6 +110,7 @@ jobs:
           ADMIN_NOTE: ${{ inputs.admin_note }}
           REQUESTED_BY: ${{ inputs.requested_by }}
           AUTO_MERGE: ${{ inputs.auto_merge }}
+          ERROR_ORIGIN: ${{ inputs.error_origin }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL || 'https://xasaxxjxxkdruuqbrcmf.supabase.co' }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'sb_publishable_QMPEXQKfkPDK1XktnEOIDQ_Fhs_p7rQ' }}
         run: node .github/scripts/auto-fix-error.mjs --phase=fix

@@ -4920,7 +4920,7 @@ export async function requestErrorFixPrAction(errorId, adminNote = '', token, op
 
   const { data: row, error: fetchErr } = await supabaseAdmin
     .from('app_error_logs')
-    .select('id, created_at, source, severity, route, message, stack, meta, resolved')
+    .select('id, created_at, source, severity, route, message, stack, user_id, meta, resolved')
     .eq('id', safeId)
     .maybeSingle();
 
@@ -4983,6 +4983,19 @@ export async function requestErrorFixPrAction(errorId, adminNote = '', token, op
   }
 
   const cleanNote = String(adminNote || '').trim().slice(0, 400);
+  const clientPublicSources = new Set([
+    'window_error',
+    'unhandled_rejection',
+    'client_boundary',
+    'global_boundary',
+  ]);
+  const isAnonymousClientError = clientPublicSources.has(row.source) && !row.user_id;
+  const errorOrigin = isAnonymousClientError
+    ? 'anonymous_client'
+    : row.user_id
+    ? 'authenticated_user'
+    : 'server';
+
   const dispatchUrl = `https://api.github.com/repos/${repo}/actions/workflows/auto-fix-error.yml/dispatches`;
 
   let dispatchRes;
@@ -5008,6 +5021,7 @@ export async function requestErrorFixPrAction(errorId, adminNote = '', token, op
           admin_note: cleanNote,
           requested_by: String(admin.email || admin.id).slice(0, 120),
           auto_merge: autoMerge ? 'true' : 'false',
+          error_origin: errorOrigin,
         },
       }),
     });
@@ -5061,9 +5075,11 @@ export async function requestErrorFixPrAction(errorId, adminNote = '', token, op
   return {
     ok: true,
     actionsUrl,
-    message: autoMerge
-      ? 'Smart Auto-Ship started — low-risk verified fixes will ship live automatically (sensitive changes hold as a Draft PR).'
-      : 'Draft Fix PR started — we will email you as soon as the PR & Preview link are ready.',
+    message: !autoMerge
+      ? 'Draft Fix PR started — we will email you as soon as the PR & Preview link are ready.'
+      : isAnonymousClientError
+      ? 'Fix started — because this came from an anonymous browser, it will build & test cleanly and hold as a Draft PR for your 1-tap Merge.'
+      : 'Smart Auto-Ship started — low-risk verified fixes will ship live automatically (sensitive changes hold as a Draft PR).',
     logs: fresh.logs,
   };
 }

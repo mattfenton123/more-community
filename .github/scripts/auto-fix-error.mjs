@@ -66,6 +66,61 @@ const SENSITIVE_PATTERNS = [
   /partner-proposals\/activate/i,
 ];
 
+const CLIENT_PUBLIC_SOURCES = new Set([
+  'window_error',
+  'unhandled_rejection',
+  'client_boundary',
+  'global_boundary',
+]);
+
+// Deterministic security checks on newly added lines (any hit blocks auto-merge -> Draft PR).
+const SUSPICIOUS_DIFF_RULES = [
+  { label: 'dangerouslySetInnerHTML / innerHTML', re: /dangerouslySetInnerHTML|\.(inner|outer)HTML\s*=|document\.write\s*\(/i },
+  { label: 'script/iframe tag or javascript: URI', re: /<\s*(script|iframe)\b|javascript:/i },
+  { label: 'eval / new Function', re: /\beval\s*\(|new\s+Function\s*\(/ },
+  { label: 'document.cookie access', re: /document\.cookie/i },
+  { label: 'process.env access', re: /\bprocess\.env\b/ },
+  { label: 'privileged DB admin client', re: /\bsupabaseAdmin\b|service_role/i },
+  { label: 'network call (fetch/WebSocket/sendBeacon)', re: /\bfetch\s*\(|new\s+WebSocket\s*\(|navigator\.sendBeacon\s*\(/ },
+  { label: 'external URL', re: /https?:\/\/(?!(?:www\.)?morecommunity\.app\b|www\.w3\.org\b)[^\s'"`<>)]+/i },
+];
+
+function scanDiffForSuspiciousAdditions(files) {
+  const findings = new Set();
+  const addedLines = [];
+
+  const diffRes = runCmd('git', ['diff', '-U0', '--', ...files]);
+  if (diffRes.status === 0) {
+    for (const line of diffRes.stdout.split('\n')) {
+      if (line.startsWith('+') && !line.startsWith('+++')) {
+        addedLines.push(line.slice(1));
+      }
+    }
+  }
+
+  const untrackedRes = runCmd('git', ['ls-files', '--others', '--exclude-standard', '--', ...files]);
+  if (untrackedRes.status === 0) {
+    for (const rel of untrackedRes.stdout.split('\n').map((s) => s.trim()).filter(Boolean)) {
+      const abs = path.join(REPO_ROOT, rel);
+      if (fs.existsSync(abs) && fs.statSync(abs).isFile()) {
+        addedLines.push(...fs.readFileSync(abs, 'utf8').split('\n'));
+      }
+    }
+  }
+
+  for (const line of addedLines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('//')) continue;
+    for (const rule of SUSPICIOUS_DIFF_RULES) {
+      if (rule.re.test(line)) {
+        findings.add(rule.label);
+      }
+    }
+  }
+
+  return [...findings];
+}
+
 function getPhase() {
   const arg = process.argv.find((a) => a.startsWith('--phase='));
   return arg ? arg.slice('--phase='.length).trim() : '';
@@ -439,13 +494,24 @@ async function phaseFix() {
 
   const totalLinesChanged = countTotalLinesChanged(changedFiles);
   const sensitiveFiles = changedFiles.filter((f) => isSensitiveFile(f));
+  const diffSecurityFlags = scanDiffForSuspiciousAdditions(changedFiles);
+  const errorOrigin = (process.env.ERROR_ORIGIN || 'unknown').trim();
+  const isAnonymousClient =
+    errorOrigin === 'anonymous_client' ||
+    (CLIENT_PUBLIC_SOURCES.has((process.env.ERROR_SOURCE || '').trim()) && errorOrigin !== 'authenticated_user');
 
   const holdReasons = [];
   if (process.env.AUTO_MERGE !== 'true') {
     holdReasons.push('Draft PR Only mode was requested');
   }
+  if (isAnonymousClient) {
+    holdReasons.push('Anonymous logged-out browser error report (held as Draft PR against prompt injection)');
+  }
   if (sensitiveFiles.length > 0) {
     holdReasons.push(`Sensitive area touched (${sensitiveFiles.join(', ')})`);
+  }
+  if (diffSecurityFlags.length > 0) {
+    holdReasons.push(`Diff security scanner flagged added code (${diffSecurityFlags.join(', ')})`);
   }
   if (changedFiles.length > MAX_AUTO_MERGE_FILES) {
     holdReasons.push(`${changedFiles.length} files modified (auto-ship cap is ${MAX_AUTO_MERGE_FILES})`);
@@ -462,6 +528,7 @@ async function phaseFix() {
     changedFiles,
     totalLinesChanged,
     sensitiveFiles,
+    diffSecurityFlags,
     holdReasons,
     prTitle:
       (finalResult?.prTitle || `fix: resolve ${process.env.ERROR_SOURCE || 'production'} error`).slice(0, 72),
@@ -720,7 +787,7 @@ async function phaseFinalize() {
     summary: state.summary,
     hold_reason: holdReasons.join('; '),
     files_changed: changedFiles,
-    sensitive_touched: (state.sensitiveFiles || []).length > 0,
+    sensitive_touched: (state.sensitiveFiles || []).length > 0 || (state.diffSecurityFlags || []).length > 0,
   });
 }
 
