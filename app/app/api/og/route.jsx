@@ -1,5 +1,6 @@
 import { ImageResponse } from 'next/og';
 import sharp from 'sharp';
+import { checkRateLimit } from '../../../src/lib/rateLimit';
 
 export const runtime = 'nodejs';
 
@@ -71,6 +72,16 @@ async function fetchCoverAsDataUri(imageUrl) {
 
 export async function GET(request) {
   try {
+    const ip =
+      request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() ||
+      request.headers.get('x-real-ip')?.trim() ||
+      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      'anon';
+    const rate = checkRateLimit(`og_img_${ip}`, 30, 60_000);
+    if (!rate.success) {
+      return new Response('Too many requests', { status: 429, headers: { 'Retry-After': '60' } });
+    }
+
     const { searchParams } = new URL(request.url);
 
     const title = (searchParams.get('title') || 'Find Your People, Connect in Real Life').slice(0, 120);

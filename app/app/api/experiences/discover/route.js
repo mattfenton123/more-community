@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { checkPersistentRateLimit } from '../../../../src/lib/rateLimit';
 
 function categorize(title, desc) {
   const text = ((title || '') + ' ' + (desc || '')).toLowerCase();
@@ -36,10 +37,30 @@ function formatDuration(d) {
 
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
-  const query = searchParams.get('q') || 'Tunbridge Wells';
+  const query = String(searchParams.get('q') || 'Tunbridge Wells').trim().slice(0, 80);
   const count = Math.min(50, Math.max(1, Number(searchParams.get('count')) || 24));
-  const provider = searchParams.get('provider') || 'viator';
+  const provider = String(searchParams.get('provider') || 'viator').trim().slice(0, 32);
   const code = searchParams.get('code');
+
+  const clientIp =
+    request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() ||
+    request.headers.get('x-real-ip')?.trim() ||
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    'anon';
+
+  // Protect paid Viator & Google Places API quotas from scripted abuse
+  const isPhotoFetch = provider === 'google-photo';
+  const rate = await checkPersistentRateLimit(
+    `exp_discover_${isPhotoFetch ? 'photo' : 'search'}_${clientIp}`,
+    isPhotoFetch ? 45 : 20,
+    60_000
+  );
+  if (!rate.success) {
+    return NextResponse.json(
+      { status: 'error', message: 'Too many requests. Please wait a moment and try again.' },
+      { status: 429 }
+    );
+  }
 
   const VIATOR_API_KEY = (process.env.VIATOR_API_KEY || '').trim();
 
@@ -420,10 +441,10 @@ export async function GET(request) {
     });
 
   } catch (error) {
-    console.error("Discovery API Error:", error);
+    console.error("Discovery API Error:", error?.message || error);
     return NextResponse.json({ 
       status: 'error', 
-      message: error.message 
+      message: 'Experiences discovery is temporarily unavailable.' 
     }, { status: 500 });
   }
 }

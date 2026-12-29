@@ -238,11 +238,14 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Prompt or notes are required' }, { status: 400 });
     }
 
-    // Auth: require signed-in session for leader/authoring modes; allow public rate-limited access only for 'match-events'
+    // Auth: require signed-in session for leader/authoring modes; allow tight public rate-limited access only for 'match-events'
     const authHeader = request.headers.get('authorization') || '';
     const token = authHeader.replace(/^Bearer\s+/i, '').trim();
-    const forwardedFor = request.headers.get('x-forwarded-for') || 'unknown-client';
-    const clientIp = forwardedFor.split(',')[0].trim();
+    const clientIp =
+      request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim() ||
+      request.headers.get('x-real-ip')?.trim() ||
+      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      'unknown-client';
 
     let authedUserId = null;
     if (token) {
@@ -262,8 +265,15 @@ export async function POST(request) {
       );
     }
 
+    if (!authedUserId && mode === 'match-events' && prompt.length > 240) {
+      return NextResponse.json(
+        { error: 'Search query is too long. Please keep it under 240 characters.' },
+        { status: 400 }
+      );
+    }
+
     const rateKey = authedUserId ? `ai_gen_user_${authedUserId}` : `ai_match_ip_${clientIp}`;
-    const rate = await checkPersistentRateLimit(rateKey, mode === 'match-events' ? 15 : 18, 60000);
+    const rate = await checkPersistentRateLimit(rateKey, authedUserId ? 18 : 6, 60000);
     if (!rate.success) {
       return NextResponse.json(
         { error: 'Too many AI requests. Please wait a moment before trying again.' },

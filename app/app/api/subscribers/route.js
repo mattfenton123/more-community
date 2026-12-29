@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { sendTownAlertConfirmationEmail } from '../../../src/lib/emailService';
@@ -45,15 +46,17 @@ export async function POST(request) {
       return NextResponse.json({ error: 'Too many requests. Please try again later.' }, { status: 429 });
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
     const { email, name, source = 'newsletter', town = '' } = body || {};
 
-    if (!email || !String(email).includes('@')) {
+    const cleanEmail = String(email || '').trim().toLowerCase().slice(0, 254);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
       return NextResponse.json({ error: 'Valid email required' }, { status: 400 });
     }
 
-    const cleanEmail = String(email).trim().toLowerCase();
-    const subscriberName = (name || cleanEmail.split('@')[0]).trim();
+    const cleanTown = String(town || '').trim().slice(0, 100);
+    const cleanSource = String(source || 'newsletter').trim().slice(0, 64);
+    const subscriberName = String(name || cleanEmail.split('@')[0]).trim().slice(0, 100);
     const { db, hasServiceRole } = getDbClient();
 
     // Prevent duplicate user/subscriber records for the same email
@@ -61,8 +64,8 @@ export async function POST(request) {
     if (!existingMatch) {
       const subId = `sub_${crypto.randomUUID()}`;
       const subscriberMeta = {
-        source,
-        town: town || 'general',
+        source: cleanSource,
+        town: cleanTown || 'general',
         opt_in: true,
       };
 
@@ -74,7 +77,7 @@ export async function POST(request) {
         joined: `Joined ${new Date().toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}`,
         avatar: getDefaultAvatar(subscriberName),
         interests: [`__profile_meta:${JSON.stringify(subscriberMeta)}`],
-        location: town || ''
+        location: cleanTown || ''
       });
 
       if (userErr) {
@@ -90,21 +93,26 @@ export async function POST(request) {
       }
     }
 
-    if (town) {
-      try {
-        await sendTownAlertConfirmationEmail({
-          to: cleanEmail,
-          name: subscriberName,
-          town: town
-        });
-      } catch (emailErr) {
-        console.error('[Subscribers] Confirmation email error:', emailErr?.message || emailErr);
+    // Only email genuinely new subscribers (with per-email cooldown) to prevent inbox bombing
+    if (cleanTown && !existingMatch) {
+      const emailHash = createHash('sha256').update(cleanEmail).digest('hex').slice(0, 16);
+      const emailRl = checkRateLimit(`subscribers_mail_${emailHash}`, 1, 15 * 60_000);
+      if (emailRl.success) {
+        try {
+          await sendTownAlertConfirmationEmail({
+            to: cleanEmail,
+            name: subscriberName,
+            town: cleanTown
+          });
+        } catch (emailErr) {
+          console.error('[Subscribers] Confirmation email error:', emailErr?.message || emailErr);
+        }
       }
     }
 
-    return NextResponse.json({ success: true, email: cleanEmail, town });
+    return NextResponse.json({ success: true, email: cleanEmail, town: cleanTown });
   } catch (err) {
-    console.error('[Subscribers] Server error:', err);
-    return NextResponse.json({ error: err.message || 'Server error' }, { status: 500 });
+    console.error('[Subscribers] Server error:', err?.message || err);
+    return NextResponse.json({ error: 'Could not complete subscription. Please try again.' }, { status: 500 });
   }
 }
