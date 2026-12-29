@@ -4,9 +4,11 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const isProd = process.env.NODE_ENV === 'production';
+
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://js.stripe.com https://connect-js.stripe.com https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com",
+  `script-src 'self' 'unsafe-inline'${isProd ? '' : " 'unsafe-eval'"} https://js.stripe.com https://connect-js.stripe.com https://maps.googleapis.com https://maps.gstatic.com https://*.googleapis.com`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://maps.gstatic.com",
   "font-src 'self' data: https://fonts.gstatic.com https://maps.gstatic.com",
   "img-src 'self' data: blob: https:",
